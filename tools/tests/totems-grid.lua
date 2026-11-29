@@ -92,7 +92,8 @@ gameTotems:SetParent(parent)
 gameTotems:SetPoint("BOTTOM", parent, "BOTTOM", 10, 20)
 assert(gameTotems:GetParent() == holder and gameTotems:GetPoint() == "TOPLEFT")
 
-holder.settings[2].set(nil, 3)
+assert(holder.settings[2].name == "Growth" and holder.settings[2].get() == "FORWARD")
+holder.settings[3].set(nil, 3)
 db.totems.timer, db.totems.swipe = "middle", "icon"
 gameTotems:Layout()
 assert(select(4, all[1]:GetPoint()) == 62 and select(5, all[1]:GetPoint()) == 0)
@@ -145,6 +146,37 @@ do
     assert(frame:GetWidth() == 22 and cooldown.circular == true)
     button.Icon = old
     db.totems.swipe, db.totems.timer = "none", "none"
+    ns.Totems.ApplyLayout()
+end
+
+-- (11-28, Ivve) Growth: Right (default), Left, Down, Up. Totems in layout order: all[2], all[3], all[1].
+-- Left and Up start at the far edge of the full grid; Down and Up make columns.
+do
+    local function at(b) return select(4, b:GetPoint()), select(5, b:GetPoint()) end
+    local function check(grow, perRow, expect)
+        holder.settings[2].set(nil, grow)
+        holder.settings[3].set(nil, perRow)
+        for i, b in ipairs({ all[2], all[3], all[1] }) do
+            local x, y = at(b)
+            assert(x == expect[i][1] and y == expect[i][2],
+                grow .. " totem " .. i .. ": " .. tostring(x) .. ", " .. tostring(y))
+        end
+    end
+    -- (timer none: rows close up to the columns' 31)
+    check("FORWARD", 2, { { 0, 0 }, { 31, 0 }, { 0, -31 } })
+    check("BACK", 2, { { 31, 0 }, { 0, 0 }, { 31, -31 } })
+    check("DOWN", 2, { { 0, 0 }, { 0, -31 }, { 31, 0 } })
+    check("UP", 2, { { 0, -31 }, { 0, 0 }, { 31, -31 } })
+    -- one column of four: the holder turns tall
+    check("DOWN", 4, { { 0, 0 }, { 0, -31 }, { 0, -62 } })
+    assert(math.abs(holder:GetWidth() - 37 * 1.1) < 1e-6 and math.abs(holder:GetHeight() - 130 * 1.1) < 1e-6)
+    check("UP", 4, { { 0, -93 }, { 0, -62 }, { 0, -31 } })
+    -- the samples follow too
+    assert(select(5, holder.preview.buttons[1]:GetPoint()) == -93)
+    db.totems.grow = "nonsense"
+    ns.Totems.ApplyLayout()
+    assert(select(4, all[3]:GetPoint()) == 31, "an unknown value reads as Right")
+    db.totems.grow, db.totems.perRow = nil, 3
     ns.Totems.ApplyLayout()
 end
 

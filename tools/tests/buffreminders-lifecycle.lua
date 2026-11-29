@@ -313,6 +313,21 @@ br.Update()
 assert(iconFor("food"):GetAttribute("item") == "item:123")
 assert(not iconFor("flask"), "food without flask")
 assert(iconFor("durability").count:GetText() == "10%")
+-- Only Items in Your Bags (GitHub #230): food and flask stay quiet while you carry none
+do
+    local had = bag[123]
+    db.flask, db.consumablesInBags = true, true
+    br.Update()
+    assert(iconFor("food") and not iconFor("flask"), "the food you carry still reminds; no flask, no icon")
+    bag[123] = 0
+    br.Update()
+    assert(not iconFor("food"), "the last food eaten is gone from the bags: no icon")
+    db.consumablesInBags = false
+    br.Update()
+    assert(iconFor("food") and iconFor("flask"), "off: both remind as before")
+    bag[123], db.flask = had, false
+    br.Update()
+end
 
 class, role, group = "HUNTER", "DAMAGER", false
 known = { [883] = true, [982] = true, [136] = true, [13165] = true }

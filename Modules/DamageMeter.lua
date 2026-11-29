@@ -1673,6 +1673,8 @@ function DamageMeter.SetThreatWindow(on)
     local db = GetDb()
     if not db then return end
     db.threatWindow = on and true or false
+    -- Move to Own Window gives the free window; Dock as a Tab ends Beside the Meter too
+    db.threatBeside = false
     if InFight() then
         DamageMeter._pendingRefresh = true
         if on then DamageMeter.threatPlacePending = true end
@@ -2004,15 +2006,33 @@ do
         db.threatWindowLayouts = db.threatWindowLayouts or {}
         return ns.LayoutHome(db.threatWindowLayouts, layoutName)
     end
+    -- Beside the Meter: the window glued to the right of the meter's first window, top to bottom, so the
+    -- two read as one window with a damage and a threat column. Blizzard's window is only anchored to,
+    -- never changed (its list is secure). Not while the meter sits in the chat: the free window then.
+    local function Beside()
+        local db = GetDb()
+        return db and db.threatWindow and db.threatBeside and not DamageMeter.chatTabApplied and Source() and true or false
+    end
+    Solo.Beside = Beside
     local function Place(layoutName)
         local f = Solo.frame
         if not f then return end
+        if Beside() then
+            -- the two borders meet and make the line between the columns
+            local src = Source()
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", src, "TOPRIGHT", 0, 0)
+            f:SetPoint("BOTTOMLEFT", src, "BOTTOMRIGHT", 0, 0)
+            return
+        end
         local store = Store(layoutName)
         local pos = (store and store.point) and store or DEFAULTS
         f:ClearAllPoints()
         f:SetPoint(pos.point, f:GetParent(), pos.point, pos.x or 0, pos.y or 0)
     end
     local function OnMoved(_, layoutName, point, x, y)
+        -- glued: a drag snaps back, and the free window's saved spot stays as it was
+        if Beside() then Place(layoutName) return end
         local store = Store(layoutName)
         if not store then return end
         store.point, store.x, store.y = point, math.floor(x + 0.5), math.floor(y + 0.5)
@@ -2030,8 +2050,10 @@ do
             db.threatWindowWidth = (width and width > 0) and math.floor(width + 0.5) or 300
             db.threatWindowHeight = (height and height > 0) and math.floor(height + 0.5) or 150
         end
-        f:SetSize(math.max(MIN_W, math.min(MAX_W, db.threatWindowWidth)),
-                  math.max(MIN_H, math.min(MAX_H, db.threatWindowHeight or 150)))
+        local width = math.max(MIN_W, math.min(MAX_W, db.threatWindowWidth))
+        -- glued: the meter's height comes from the anchors, only the width is its own
+        if Beside() then f:SetWidth(width) return end
+        f:SetSize(width, math.max(MIN_H, math.min(MAX_H, db.threatWindowHeight or 150)))
     end
 
     local function Look()
@@ -2071,7 +2093,9 @@ do
             { name = L["Width"], kind = LEM.SettingType.Slider, default = 300, minValue = MIN_W, maxValue = MAX_W, valueStep = 1,
               get = get("threatWindowWidth", 300), set = set("threatWindowWidth") },
             { name = L["Height"], kind = LEM.SettingType.Slider, default = 150, minValue = MIN_H, maxValue = MAX_H, valueStep = 1,
-              get = get("threatWindowHeight", 150), set = set("threatWindowHeight") },
+              get = get("threatWindowHeight", 150), set = set("threatWindowHeight"),
+              -- (Beside the Meter: as tall as the meter)
+              hidden = function() return Beside() end },
         })
         return settings
     end
@@ -2217,6 +2241,8 @@ do
         Solo.view.showing = shown
         if want then
             Size()
+            -- (a switch between Separate Window and Beside the Meter, or the meter in or out of the chat)
+            Place()
             Look()
             Solo.view.sample = IsEditModeActive() or nil
         end
@@ -2595,6 +2621,14 @@ local function DownAlpha()
     local v = V and V.GetMinAlpha and V:GetMinAlpha("meter") or 0
     return math_max(0, math_min(1, (tonumber(v) or 0) / 100))
 end
+-- Opacity (11-29, as every other Fading section has it since #195): how see-through the meter is when it
+-- shows; never under its Faded Opacity. Edit Mode still shows it at full strength.
+local function UpAlpha()
+    local V = ns.Visibility
+    local v = V and V.GetMaxAlpha and V:GetMaxAlpha("meter") or 100
+    return math_max(DownAlpha(), math_min(1, (tonumber(v) or 100) / 100))
+end
+DamageMeter.UpAlpha = UpAlpha
 
 -- Show Speed (coming back) / Hide Speed (fading away): the meter's, in its group the group's.
 -- On the Meter tab in the chat they still fade it in and out as the tabs switch.
@@ -2644,7 +2678,7 @@ local function FadeStep(self, meter, elapsed)
     elapsed = self.restWait
     self.restWait = 0
     local target = fadeTarget
-    if meter.FlareUI_MouseHidden then target = (MeterUnderMouse(meter) and not PanelsInTheWay()) and 1 or DownAlpha() end
+    if meter.FlareUI_MouseHidden then target = (MeterUnderMouse(meter) and not PanelsInTheWay()) and UpAlpha() or DownAlpha() end
     local alpha = meter:GetAlpha()
     -- Hold a visible meter during auto-hide. Once it reaches its faded opacity, only Show on Mouseover can reveal it.
     if autoFading and meter:IsShown() and alpha > target and MeterUnderMouse(meter) then
@@ -2670,7 +2704,7 @@ local function FadeStep(self, meter, elapsed)
     if not self.atRest then meter:SetAlpha(alpha) end
     if alpha ~= target then return end
     autoFading = false
-    if target < 1 and DamageMeter.viewBackPending then DamageMeter.ShowDamageViews() end
+    if target < UpAlpha() and DamageMeter.viewBackPending then DamageMeter.ShowDamageViews() end
     if hideWhenFaded and target == 0 then
         hideWhenFaded = false
         local wasApplying = applying
@@ -2695,7 +2729,7 @@ function DamageMeter.FadingOut()
     local meter = _G.DamageMeter
     if not (meter and meter:IsShown() and fadeDriver:IsShown() and meter:GetAlpha() > 0) then return false end
     if meter.FlareUI_MouseHidden then return not (MeterUnderMouse(meter) and not PanelsInTheWay()) end
-    return fadeTarget < 1
+    return fadeTarget < UpAlpha()
 end
 
 -- Fades toward target (hide: once at 0); the first step runs now, so an instant change lands first
@@ -2770,7 +2804,7 @@ local function ApplyVisibilityBody(meter)
         -- held back in a fight (ShowMeter): it stays down, and comes up with its fade after it
         local shown = ShowMeter(meter)
         meter.FlareUI_Up = shown
-        if shown then FadeMeter(meter, 1) end
+        if shown then FadeMeter(meter, UpAlpha()) end
     elseif wasUp and not meter:IsShown() and not (meter:GetAlpha() > DownAlpha()
         and MeterUnderMouse(meter) and not PanelsInTheWay() and ShowMeter(meter)) then
         -- Blizzard already hid it. Start at the faded opacity if the settings keep the frame up.
@@ -3828,6 +3862,18 @@ end
 -- minimap's), never in Blizzard's table: addon-written entries there would taint Edit Mode. Their
 -- stored values are left as they are, unused.
 --------------------------------------------------
+-- Blizzard's own meter settings that get in FlareUI's way: Visibility on Hidden or In a Group
+-- (blocking), Transparency under 100% (faint)
+function DamageMeter.BlizzardSettingsWrong()
+    local kinds, meter = Enum.DamageMeterVisibility, _G.DamageMeter
+    if not meter then return false, false end
+    local own = meter.visibility
+    local blocking = kinds and (own == kinds.Hidden or own == kinds.InGroup) and true or false
+    local alpha = meter.GetWindowAlpha and meter:GetWindowAlpha()
+    local faint = type(alpha) == "number" and canaccessvalue(alpha) and alpha < 0.995 or false
+    return blocking, faint
+end
+
 local function TrimMeterDialog(dialog)
     local system = dialog and dialog.attachedToSystem
     if not (system and system.system == Enum.EditModeSystem.DamageMeter and dialog.Settings) then return end
@@ -3837,12 +3883,12 @@ local function TrimMeterDialog(dialog)
     -- Blizzard's own Visibility stays in view while it is Hidden or In a Group: Blizzard
     -- applies it again as a fight starts and the meter can't come back until the fight ends, so the
     -- settings banner sends the player here to set it to Always (it was hidden, and they couldn't)
-    local kinds, meter = Enum.DamageMeterVisibility, _G.DamageMeter
-    local own = meter and meter.visibility
-    local blocking = kinds and (own == kinds.Hidden or own == kinds.InGroup)
+    -- Transparency the same way: under 100% (Blizzard's Modern preset sets 50) the meter stays see-through
+    -- whatever FlareUI's Opacity says, and with the row hidden the player couldn't fix it (GitHub #227)
+    local blocking, faint = DamageMeter.BlizzardSettingsWrong()
     local hidden = {
         [setting.Visibility] = not blocking,
-        [setting.Transparency] = true,
+        [setting.Transparency] = not faint,
         [setting.BackgroundTransparency] = true,
     }
     -- Text Size too: the meter's fonts are in FlareUI's settings (Meters › Fonts)
@@ -3876,7 +3922,7 @@ end
 -- small window says so and opens Edit Mode, where the row shows while it's wrong (TrimMeterDialog).
 -- Don't Show Again: damagemeter.visibilityNoWarn.
 ns.Dialogs["FLAREUI_METER_VISIBILITY"] = {
-    text = L["Blizzard's own Visibility for the damage meter is set to In a Group or Hidden, so it will hide the meter when a fight starts.\n\nOpen Edit Mode, click the Damage Meter and set its Visibility to Always. FlareUI's own Visibility then decides when it shows."],
+    text = L["FlareUI's meter needs two of Blizzard's own damage meter settings set this way in Edit Mode:\n\nVisibility: Always\nTransparency: 100%\n\nOpen Edit Mode, click the Damage Meter and set them there. FlareUI's own Visibility and Opacity then take over."],
     button1 = L["Open Edit Mode"],
     button2 = L["Not Now"],
     button3 = L["Don't Show Again"],
@@ -3892,9 +3938,8 @@ function DamageMeter.CheckBlizzardVisibility()
     if DamageMeter.visibilityWarned or not (db and db.enabled) or db.visibilityNoWarn then return end
     -- (with the Meter tab too: Blizzard hides the meter there as a fight starts just the same)
     if InFight() or not MeterAllowed() then return end
-    local kinds, meter = Enum.DamageMeterVisibility, _G.DamageMeter
-    local own = meter and meter.visibility
-    if not (kinds and (own == kinds.Hidden or own == kinds.InGroup)) then return end
+    local blocking, faint = DamageMeter.BlizzardSettingsWrong()
+    if not (blocking or faint) then return end
     DamageMeter.visibilityWarned = true
     ns.ShowDialog("FLAREUI_METER_VISIBILITY")
 end

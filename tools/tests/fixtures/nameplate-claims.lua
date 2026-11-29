@@ -8,6 +8,8 @@ local code = [[
 local NP = { ready = true }
 local queue = { plates = {}, processing = {} }
 function NP.ClearAuras() end
+function NP.UnqueueAuras() end
+NP.byUnit = {}
 function NP.QueueAuras() end
 function NP.DispelSide() end
 function NP.ResetPendingCast(p) p.pendingCast, p.castEventGUID = nil, nil end

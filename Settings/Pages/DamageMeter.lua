@@ -32,9 +32,11 @@ S:Module{
         -- Blizzard's own Edit Mode visibility re-applies itself when a fight starts, and an addon can't
         -- show the meter again in a fight (it would taint Blizzard's meter). In Combat is no trouble:
         -- Blizzard shows it in fights then.
-        local meter, kinds = _G.DamageMeter, Enum.DamageMeterVisibility
-        local visibility = meter and meter.visibility
-        if kinds and (visibility == kinds.Hidden or visibility == kinds.InGroup) then
+        -- Transparency under 100% too: it keeps the meter see-through whatever FlareUI's Opacity says
+        local dm = ns.DamageMeter
+        local blocking, faint = false, false
+        if dm and dm.BlizzardSettingsWrong then blocking, faint = dm.BlizzardSettingsWrong() end
+        if blocking or faint then
             return S:ModuleText("dm", "banner2"), S:ModuleText("dm", "banner2Button"), function()
                 if not S:OpenEditMode("dm") and InCombatLockdown() then
                     print("|cffff9900FlareUI:|r " .. L["Edit Mode can't open during a fight."])
@@ -134,13 +136,21 @@ end
 -- Threat Window (where threat shows) first, Threat Text second: one choice over
 -- damagemeter.threatWindow and damagemeter.autoThreat. Separate Window appears right above or below
 -- the meter (DamageMeter.PlaceThreatWindow)
-S:Row{ key = "dm.threatMode", kind = "choice", tab = "threat", section = "dm.threat", choices = { "off", "window", "combat" },
+S:Row{ key = "dm.threatMode", kind = "choice", tab = "threat", section = "dm.threat", choices = { "off", "window", "beside", "combat" },
     get = function()
-        if S:GetPath("damagemeter.threatWindow") then return "window" end
+        if S:GetPath("damagemeter.threatWindow") then
+            return S:GetPath("damagemeter.threatBeside") and "beside" or "window"
+        end
         return S:GetPath("damagemeter.autoThreat") and "combat" or "off"
     end,
     set = function(value)
-        S:SetPath("damagemeter.threatWindow", value == "window")
+        -- Beside the Meter is the separate window, glued to the meter's right (DamageMeter.lua 16b)
+        S:SetPath("damagemeter.threatWindow", value == "window" or value == "beside")
+        -- picked: its width starts again as the meter's, so the two columns match
+        if value == "beside" and not S:GetPath("damagemeter.threatBeside") then
+            S:SetPath("damagemeter.threatWindowWidth", nil)
+        end
+        S:SetPath("damagemeter.threatBeside", value == "beside")
         S:SetPath("damagemeter.autoThreat", value == "combat")
     end,
     resetValue = function() return "off" end,

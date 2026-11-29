@@ -1776,6 +1776,9 @@ local function Check(entry, before)
             return 1, 1, "player", nil, ItemIcon(item), running, { item = "item:" .. item, tipItem = item },
                 running and left or nil
         end
+        -- Only Items in Your Bags (auras.reminder.consumablesInBags, off; Duenke, GitHub #230): food and
+        -- flask stay quiet while you carry none (food: the last buff food you ate, as above)
+        if def.consumable and (GetDb() or {}).consumablesInBags then return 0, 1 end
         return 1, 1, "player", nil, nil, running, def.items and { text = L["Flask"], none = true } or nil,
             running and left or nil
     end

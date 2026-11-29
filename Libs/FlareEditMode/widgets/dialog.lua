@@ -122,8 +122,12 @@ local function Half(widget)
 	if widget.MarkDirty then widget:MarkDirty() end
 end
 function internal.PairCheckboxes(settings)
-	local list = {}
-	for _, widget in ipairs(settings.widgets or {}) do list[#list + 1] = widget end
+	-- (each widget once: a rebuild that runs while another is filling the list can hand the same
+	-- pooled widget out twice, and pairing a switch with itself anchors it to itself: an error)
+	local list, seen = {}, {}
+	for _, widget in ipairs(settings.widgets or {}) do
+		if not seen[widget] then seen[widget] = true list[#list + 1] = widget end
+	end
 	table.sort(list, function(a, b) return (a.layoutIndex or 0) < (b.layoutIndex or 0) end)
 	for _, widget in ipairs(list) do
 		if widget.setting and widget.setting.kind == lib.SettingType.Checkbox then Unpair(widget) end
@@ -132,7 +136,7 @@ function internal.PairCheckboxes(settings)
 	for _, widget in ipairs(list) do
 		if widget:IsShown() then
 			if widget.setting and widget.setting.kind == lib.SettingType.Checkbox then
-				if first then
+				if first and first ~= widget then
 					Half(first)
 					Half(widget)
 					widget.ignoreInLayout = true

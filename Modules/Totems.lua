@@ -90,11 +90,37 @@ local function RowStep()
     return TimerBelow() and ROW_STEP or COL_STEP
 end
 
+-- Growth: which way the totems go from the first one. Right (the default) and Left fill rows that
+-- stack downwards; Down and Up fill columns side by side (Totems per Row then counts down a column).
+-- Left and Up start at the far edge of the full grid, so the first totem keeps its spot.
+local function Growth()
+    local db = GetDb()
+    local grow = db and db.totems and db.totems.grow
+    return (grow == "BACK" or grow == "DOWN" or grow == "UP") and grow or "FORWARD"
+end
+
+-- columns and rows of the full grid (MAX totems)
+local function GridSize(perRow)
+    local lines = math_ceil(MAX / perRow)
+    local grow = Growth()
+    if grow == "DOWN" or grow == "UP" then return lines, perRow end
+    return perRow, lines
+end
+TOT.GridSize = GridSize
+
 local function SlotOffset(n, perRow)
-    local col = (n - 1) % perRow
-    local row = math_floor((n - 1) / perRow)
+    local along = (n - 1) % perRow
+    local across = math_floor((n - 1) / perRow)
+    local cols, rows = GridSize(perRow)
+    local grow = Growth()
+    local col, row
+    if grow == "BACK" then col, row = cols - 1 - along, across
+    elseif grow == "DOWN" then col, row = across, along
+    elseif grow == "UP" then col, row = across, rows - 1 - along
+    else col, row = along, across end
     return col * COL_STEP, -row * RowStep()
 end
+TOT.SlotOffset = SlotOffset
 
 local function PlaceInGrid(buttons, parent, perRow)
     for n, button in ipairs(buttons) do
@@ -387,8 +413,8 @@ end
 local function ApplyLayout()
     if not holder then return end
     local scale, perRow = GetSettings()
-    local rows = math_ceil(MAX / perRow)
-    local width = BUTTON + (perRow - 1) * COL_STEP
+    local cols, rows = GridSize(perRow)
+    local width = BUTTON + (cols - 1) * COL_STEP
     local height = BUTTON + (rows - 1) * RowStep() + (TimerBelow() and TEXT_BELOW or 0)
     holder:SetSize(width * scale, height * scale)
 
@@ -431,6 +457,11 @@ local function BuildSettings()
     return ns.EditSection("Frame", {
         { name = L["Scale"], kind = LEM.SettingType.Slider, default = size, minValue = 50, maxValue = 200, valueStep = 5,
           get = get("size", size), set = set("size") },
+        { name = L["Growth"], kind = LEM.SettingType.Dropdown, default = "FORWARD",
+          values = { { text = L["Right"], value = "FORWARD", isRadio = true }, { text = L["Left"], value = "BACK", isRadio = true },
+                     { text = L["Down"], value = "DOWN", isRadio = true }, { text = L["Up"], value = "UP", isRadio = true } },
+          desc = L["Which way the totems go from the first one. Down and Up make columns."],
+          get = get("grow", "FORWARD"), set = set("grow") },
         { name = L["Totems per Row"], kind = LEM.SettingType.Slider, default = perRow, minValue = 1, maxValue = MAX, valueStep = 1,
           get = get("perRow", perRow), set = set("perRow") },
         -- (Aura Icon Shape, Aura Swipe and Aura Timer: Settings > Buffs & Debuffs > Totems)

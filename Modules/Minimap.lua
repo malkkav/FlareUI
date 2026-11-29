@@ -101,11 +101,19 @@ MM.SQUARE_BORDERS = {
                barBottom = 8, sun = 6, sunRoom = 33, eye = 3.25, buttons = 1.25,
                mask = "Interface\\AddOns\\FlareUI\\Media\\Art\\MinimapMaskThin" },
 }
+-- None (11-29, Malkkav): no frame at all, the map alone. Laid out as Thin (the Info Bar, sundial, edge
+-- icons and addon buttons keep their places), with no edge drawn and the map's square corners.
+do
+    local none = {}
+    for k, v in pairs(MM.SQUARE_BORDERS.thin) do none[k] = v end
+    none.lsm, none.edge, none.mask, none.none = nil, nil, nil, true
+    MM.SQUARE_BORDERS.none = none
+end
 -- each style's border numbers; Headerless with a FlareUI border is a style of its own (flare: its border)
 HEADER_STYLES.headerless.border = MM.SQUARE_BORDERS.bronze
 HEADER_STYLES.art.border = MM.SQUARE_BORDERS.bronze
 for _, spec in pairs(MM.SQUARE_BORDERS) do
-    if spec.lsm then
+    if spec.lsm or spec.none then
         local style = {}
         for k, v in pairs(HEADER_STYLES.headerless) do style[k] = v end
         for _, k in ipairs({ "side", "headerTop", "band", "shift" }) do style[k] = spec[k] end
@@ -411,7 +419,7 @@ local function ApplyBorder(border, above, style)
     if flare and not above.Flare then
         above.Flare = CreateFrame("Frame", nil, above, "BackdropTemplate")
     end
-    if flare and above.Flare.spec ~= flare then
+    if flare and flare.lsm and above.Flare.spec ~= flare then
         local edge = above.Flare
         edge.spec = flare
         edge:ClearAllPoints()
@@ -420,7 +428,8 @@ local function ApplyBorder(border, above, style)
         local c = ns.BORDER_COLOR
         edge:SetBackdropBorderColor(c.r, c.g, c.b, 1)
     end
-    if above.Flare then above.Flare:SetShown(flare and true or false) end
+    -- (Border: None draws no edge)
+    if above.Flare then above.Flare:SetShown(flare and flare.lsm and true or false) end
     for _, key in ipairs({ "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
                            "TopEdge", "BottomEdge", "LeftEdge", "RightEdge" }) do
         if border[key] then border[key]:SetAlpha((bronze or flare) and 0 or 1) end
@@ -852,6 +861,27 @@ Bar.sources.guild = {
         Bar.ListTip(owner, _G.GUILD or "Guild", Bar.GuildList())
     end,
 }
+-- Ammo: the arrows or bullets in the ammo slot, or the thrown weapons in the ranged slot, with the
+-- item's own icon; orange under Bar.AMMO_WARN, red under Bar.AMMO_ALERT, "-" with none
+Bar.AMMO_WARN, Bar.AMMO_ALERT, Bar.AMMO_SLOT, Bar.RANGED_SLOT = 200, 50, _G.INVSLOT_AMMO or 0, _G.INVSLOT_RANGED or 18
+function Bar.AmmoText()
+    local slot = Bar.AMMO_SLOT
+    local count = GetInventoryItemTexture("player", slot) and GetInventoryItemCount("player", slot) or 0
+    if count <= 0 then
+        -- thrown weapons stack in the ranged slot (a bow or gun counts 1: not ammo)
+        local thrown = GetInventoryItemCount("player", Bar.RANGED_SLOT) or 0
+        if thrown > 1 then slot, count = Bar.RANGED_SLOT, thrown end
+    end
+    local icon = count > 0 and GetInventoryItemTexture("player", slot)
+    if not icon then return "|TInterface\\Icons\\INV_Ammo_Arrow_02:0|t -" end
+    local color = count < Bar.AMMO_ALERT and Bar.ALERT or count < Bar.AMMO_WARN and Bar.WARN or "|cffffffff"
+    return ("|T%s:0|t %s%d|r"):format(icon, color, count)
+end
+Bar.sources.ammo = {
+    text = Bar.AmmoText,
+    sample = "|TInterface\\Icons\\INV_Ammo_Arrow_02:0|t 8888",
+    events = { "UNIT_INVENTORY_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED" },
+}
 -- The cell's hover, for a source with a tip: it takes no clicks, so the map below keeps them
 function Bar.PlaceHover(i, centre, width)
     local source = Bar.sources[Bar.picks[Bar.SIDES[i]]]
@@ -1142,7 +1172,8 @@ function Bar.Update()
         f:RegisterEvent("PLAYER_ENTERING_WORLD")
         for _, side in ipairs(Bar.SIDES) do
             for _, event in ipairs(Bar.sources[Bar.picks[side]] and Bar.sources[Bar.picks[side]].events or {}) do
-                f:RegisterEvent(event)
+                -- (a UNIT_ event only for you: the party's gear changes would redraw the bar)
+                if event:find("^UNIT_") then f:RegisterUnitEvent(event, "player") else f:RegisterEvent(event) end
             end
         end
         f:Show()

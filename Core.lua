@@ -617,6 +617,7 @@ local defaults = {
             threatTankLead = true,      -- Threat tab: the tank's percent is its threat against second place (125%), not 100%
             threatValueDisplay = "percent", -- Threat tab: "both" / "percent" / "value"
             threatWindow = false,       -- Separate Window: threat in its own window, no Threat tab
+            threatBeside = false,       -- Beside the Meter (with threatWindow): that window glued to the meter's right, as a second column
             threatVisibility = "meter", -- its Visibility: meter (as the meter) / instance / group / combat
             reportLines = 5,            -- Report to Chat (meter menu): how many names it sends, 3 / 5 / 10
         },
@@ -882,6 +883,7 @@ local defaults = {
             reminder = { group = "all", size = 36, before = 2, orientation = "HORIZONTAL", grow = "FORWARD",
                          blessing = "auto", consumables = "off", pets = true, thorns = "tank", camping = false, gathering = false,
                          food = true, flask = true, elixirOn = true, elixirSource = "ticked", elixirMode = "each",   -- Food, Flask, Elixirs to Watch / to Keep Up
+                         consumablesInBags = false,   -- Only Items in Your Bags: food and flask only while you carry one
                          weaponOil = false,   -- Weapon Oil / Stone
                          elixirs = "none", weaponScope = "always", petScope = "always", readyCheck = false,
                          classScope = "always", timeLeft = true,   -- Where > Class Buffs; Edit Mode > Alerts > Time Left

@@ -1434,7 +1434,13 @@ local function ApplyButtonState(button, info)
 
     -- a world marker already placed: the button picks it up again
     local marker = entry and entry.kind == "worldmarker" and entry.marker
-    button.Placed:SetShown(marker and marker > 0 and IsRaidMarkerActive and IsRaidMarkerActive(marker) or false)
+    -- (the game can hide the answer from addons: then no mark, never a test on it; Tride 11-28)
+    local placed = false
+    if marker and marker > 0 and IsRaidMarkerActive then
+        local active = IsRaidMarkerActive(marker)
+        placed = canaccessvalue(active) and active == true
+    end
+    button.Placed:SetShown(placed)
 
     local t = (outOfRange and TINT_OUT_OF_RANGE) or (usable and TINT_USABLE) or (noMana and TINT_NO_MANA or TINT_UNUSABLE)
     button.Icon:SetVertexColor(t[1], t[2], t[3])

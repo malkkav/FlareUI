@@ -545,6 +545,11 @@ do
     one.hiddenPlate = true
     plates.SetAuraUnits(one)
     assert(one.auras.cc.set[3] == "none" and one.auras.debuffs.set[4] == "none")
+    -- (11-28 stutter fix) a plate kept on its game plate only leaves the queue: its rows keep the token
+    local before = #two.auras.buffs.set
+    plates.QueueAuras(two)
+    plates.UnqueueAuras(two)
+    assert(#queue.list == 0 and #two.auras.buffs.set == before and two.auras.buffs.unit == "nameplate12")
     plates.QueueAuras({})
     assert(#queue.list == 0, "a client without aura rows")
 end
@@ -579,7 +584,48 @@ assert(live.heal:GetValue() == 8 and live.absorb:GetValue() == 12)
 
 testMob.health, testMob.raid, testMob.threat, testMob.inRange = 10, 3, 2, true
 reads = {}
-for _ = 1, 8 do live.events:RunScript("OnEvent", "UNIT_HEALTH", token) end
+-- (11-28 stutter fix) one frame listens for every plate: a claim registers nothing on the plate's own
+-- frame, and the shared one hands the event to the plate showing that unit
+assert(not live.events:IsEventRegistered("UNIT_HEALTH") and plates.Router:IsEventRegistered("UNIT_HEALTH"))
+assert(plates.byUnit[token] == live)
+plates.Router:RunScript("OnEvent", "UNIT_HEALTH", "party1")   -- (no plate: nothing)
+do
+    local sides, old = 0, plates.CheckSides
+    plates.CheckSides = function() sides = sides + 1 end
+    plates.Router:RunScript("OnEvent", "UNIT_FACTION", "player")
+    assert(sides == 1, "your own side changed: checked once, not once per plate")
+    plates.CheckSides = old
+end
+-- (11-28 stutter trace) Target Scale: only the plate that becomes or stops being your target glides
+do
+    local wasShown, scale = live.root:IsShown(), live.root:GetScale()
+    live.root:Show()
+    plates.StopScale(live)
+    live.scaleFresh, live.scaleNow, live.scaleThreat, live.scaleTarget, live.targetShown = nil, 1, live.threatKey, false, false
+    local tdb = plates.TypeDB(live.kind)
+    local saved = { tdb.targetScale, tdb.notTargetScale, tdb.noTargetScale }
+    tdb.targetScale, tdb.notTargetScale, tdb.noTargetScale = 1.2, 0.8, 1
+    local visible = live.root:IsVisible()
+    plates.ApplyScale(live, { hasTarget = true })
+    assert(not plates.Glide.plates[live] and live.scaleNow < 1, "another plate: no glide")
+    if visible then
+        -- one step, a few plates a frame: waits for the driver
+        assert(plates.Glide.steps[live] == live.scaleNow and live.root:GetScale() ~= live.scaleNow)
+        plates.Glide.driver:RunScript("OnUpdate", 0.01)
+        assert(not plates.Glide.steps[live])
+    end
+    assert(live.root:GetScale() == live.scaleNow, "another plate: its size in one step")
+    live.targetShown = true
+    plates.ApplyScale(live, { hasTarget = true })
+    assert(live.scaleNow > 1 and (plates.Glide.plates[live] ~= nil) == visible, "your new target glides")
+    plates.StopScale(live)
+    tdb.targetScale, tdb.notTargetScale, tdb.noTargetScale = saved[1], saved[2], saved[3]
+    live.targetShown, live.scaleNow, live.scaleTarget = nil, nil, nil
+    live.root:SetScale(scale)
+    if not wasShown then live.root:Hide() end
+end
+for _ = 1, 4 do plates.Router:RunScript("OnEvent", "UNIT_HEALTH", token) end
+for _ = 1, 4 do live.events:RunScript("OnEvent", "UNIT_HEALTH", token) end
 assert(not reads.health and live.health:GetValue() == 100, "health events wait for the shared driver")
 nextFrame()
 assert(reads.health == 1 and not reads.max and not reads.incoming and not reads.absorb,
@@ -1674,8 +1720,16 @@ assert(gamePlate.UnitFrame:IsEventRegistered("UNIT_HEALTH") and not live.events:
 units[token] = { attack = true, friend = false, health = 47, max = 80, threat = 0, incoming = 0, absorb = 0 }
 castName, castIcon, castSpell, castGUID = "Fireball", 165, 133, "new mob"
 targetName, targetClass, aimedAtPlayer = "Willow", "MAGE", false
+-- (11-28 stutter fix) a plate let go stays on its game plate, hidden: the next unit there only shows it
+assert(plates.byUnit[token] == nil, "the shared event frame no longer hands this unit to it")
+assert(live.holder:GetParent() == gamePlate and not live.holder:IsShown() and live.parkedOn == gamePlate)
+local moves = 0
+local oldSetParent = live.holder.SetParent
+live.holder.SetParent = function(self, ...) moves = moves + 1 return oldSetParent(self, ...) end
 send("NAME_PLATE_UNIT_ADDED", token)
 assert(plates.PartsFor(gamePlate) == live, "release returns the plate to the pool")
+assert(moves == 0 and live.holder:IsShown() and live.parkedOn == nil, "the same game plate again: nothing moved")
+live.holder.SetParent = oldSetParent
 reads = {}
 nextFrame()
 assert(not reads.health and live.health:GetValue() == 47, "an old queued event cannot update the new owner")

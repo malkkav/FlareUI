@@ -206,8 +206,15 @@ set("dm.chatTab", "group,login")
 assert(row("dm.chatTab"):Get() == "group,login" and row("dm.matchChat"):IsDisabled() and calls["meter visibility"] == 1)
 set("dm.threatMode", "window")
 assert(calls["threat placement"] == 1 and row("dm.threatMode"):Get() == "window" and not setting("damagemeter.autoThreat"))
+-- (11-28) Beside the Meter: the separate window, glued; its width starts again as the meter's
+S:SetPath("damagemeter.threatWindowWidth", 222)
+set("dm.threatMode", "beside")
+assert(row("dm.threatMode"):Get() == "beside" and setting("damagemeter.threatWindow") and setting("damagemeter.threatBeside"))
+assert(setting("damagemeter.threatWindowWidth") == nil)
+set("dm.threatMode", "window")
+assert(row("dm.threatMode"):Get() == "window" and not setting("damagemeter.threatBeside"))
 set("dm.threatMode", "combat")
-assert(row("dm.threatMode"):Get() == "combat" and not setting("damagemeter.threatWindow"))
+assert(row("dm.threatMode"):Get() == "combat" and not setting("damagemeter.threatWindow") and not setting("damagemeter.threatBeside"))
 
 set("qt.autoMinimize", "instances,taxi")
 assert(row("qt.autoMinimize"):Get() == "instances,taxi" and setting("objectivetracker.autoMinimize.raid") == "minimize"

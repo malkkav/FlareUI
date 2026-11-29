@@ -274,8 +274,9 @@ end)
 --------------------------------------------------
 ns.EscMenu = {}
 function ns.EscMenu.Add(menu)
-    -- (not in the Gamepad UI: the game menu has the pad's focus, and an addon's button in it breaks that)
-    if ns.IsGamepadUI() or not (ns.db and ns.db.global and ns.db.global.escMenuButton) then return end
+    -- (also in the Gamepad UI: a guard added 11-23 on research alone hid it there, and controller players
+    -- had used it fine since launch; GitHub #224)
+    if not (ns.db and ns.db.global and ns.db.global.escMenuButton) then return end
     local after
     for _, b in ipairs(menu.buttons or {}) do
         local text = b:GetText()

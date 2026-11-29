@@ -178,7 +178,7 @@ hidden:Hide()
 local pool = {}           -- every plate we built
 local spare = {}          -- plates not on a game plate
 local byPlate = {}        -- game plate -> our plate
-local stats = { claimed = 0, given = 0, forbidden = 0, secret = 0, failed = 0, lastError = nil }
+local stats = { claimed = 0, given = 0, forbidden = 0, secret = 0, failed = 0, stayed = 0, lastError = nil }
 NP.stats = stats
 local state = { role = "damage", tanks = {}, inGroup = false, mouseover = nil }
 
@@ -681,6 +681,8 @@ function NP.Build(parent, sample)
     root:SetSize(1, 1)
     root:Hide()
     p.root = root
+    -- (no SetFlattensRenderLayers, as other plate addons use: tried 11-28, the Target Scale glide then cost
+    -- 0.8-3 ms a frame, as each scale step rebuilt the batch, and plates got dearer to show)
 
     -- the frame round the bar: background, border and target colour
     local box = CreateFrame("Frame", nil, root, "BackdropTemplate")
@@ -1517,13 +1519,18 @@ function NP.QueueAuras(p)
     queue.list[#queue.list + 1] = p
     queue.driver:Show()
 end
+-- off the queue only: the rows keep their unit (a plate kept on its game plate, Release)
+function NP.UnqueueAuras(p)
+    if not p.aurasQueued then return end
+    p.aurasQueued = nil
+    local list = NP.AuraQueue.list
+    for i = #list, 1, -1 do if list[i] == p then table.remove(list, i) end end
+end
+-- Each SetUnit makes Blizzard's container register its events again and read every aura (so does
+-- every show and hide): a plate's four rows are switched only when they must be
 function NP.ClearAuras(p)
     if not p.auras then return end
-    if p.aurasQueued then
-        p.aurasQueued = nil
-        local list = NP.AuraQueue.list
-        for i = #list, 1, -1 do if list[i] == p then table.remove(list, i) end end
-    end
+    NP.UnqueueAuras(p)
     for _, entry in pairs(p.auras) do
         if entry.unit ~= "none" then
             entry.unit = "none"
@@ -1694,6 +1701,8 @@ function NP.NameRoom() return 0 end
 function NP.Layout(p)
     local db = PDB(p)
     if not db then return end
+    -- (a plate kept on its last game plate goes to the parking frame first: it can't be measured there)
+    if p.parkedOn then NP.Park(p) end
     p.barDirty, p.borderDirty = true, true   -- (painted again after a layout: NP.BarColor, NP.PaintBorder)
     p.smoothHealth, p.damageTrail, p.healthEdge = db.smoothBars, db.damageTrail, db.edgeGlow
     p.healthTint, p.hideHealthTextAtFull = db.healthColor == "health", db.hideTextAtFull
@@ -2157,27 +2166,52 @@ function NP.ApplyScale(p, targetState)
     end
     -- a plate just taken, a threat change and the previews jump; picking a target grows and shrinks
     local jump = p.sample or p.scaleFresh or not p.scaleNow or p.scaleThreat ~= p.threatKey
+    -- (11-28 stutter trace: every scale step re-lays out the whole plate, about 1.2 ms a frame with all
+    -- plates gliding at once) only the plate that becomes or stops being your target glides; the others
+    -- (Non-Target Scale, No Target Scale) take their size in one step
+    local wasTarget = p.scaleTarget
+    p.scaleTarget = p.targetShown and true or false
+    -- (and in one step all at once cost up to 5.6 ms in one frame: those go a few plates a frame)
+    local spread = not jump and wasTarget == p.scaleTarget
     p.scaleFresh, p.scaleThreat = nil, p.threatKey
     if p.scaleNow == k then return end
     p.scaleNow = k
-    jump = jump or not p.root:IsVisible()
-    if jump then NP.StopScale(p) p.root:SetScale(k) else NP.GlideScale(p, k) end
+    local visible = p.root:IsVisible()
+    if spread and visible then NP.SpreadScale(p, k)
+    elseif jump or spread or not visible then NP.StopScale(p) p.root:SetScale(k)
+    else NP.GlideScale(p, k) end
 end
 
 -- TARGET SCALE, as smooth as Blizzard's own plates: one clock over the plates on their way to a new size
 C.SCALE_TIME = 0.15
-NP.Glide = { plates = {}, driver = CreateFrame("Frame") }
+C.SCALE_STEPS_A_FRAME = 3   -- one-step size changes (Non-Target Scale) a frame: each re-lays out a whole plate
+NP.Glide = { plates = {}, steps = {}, driver = CreateFrame("Frame") }
 NP.Glide.driver:Hide()
 function NP.GlideScale(p, k)
+    NP.Glide.steps[p] = nil
     local glide = NP.Glide.plates[p] or {}
     glide.from, glide.to, glide.time = p.root:GetScale(), k, 0
     NP.Glide.plates[p] = glide
     NP.Glide.driver:Show()
 end
+-- the plates whose size changes in one step, a few a frame (the latest size wins)
+function NP.SpreadScale(p, k)
+    NP.Glide.plates[p] = nil
+    NP.Glide.steps[p] = k
+    NP.Glide.driver:Show()
+end
 function NP.StopScale(p)
     NP.Glide.plates[p] = nil
+    NP.Glide.steps[p] = nil
 end
 NP.Glide.driver:SetScript("OnUpdate", function(driver, elapsed)
+    local steps, n = NP.Glide.steps, 0
+    for p, k in pairs(steps) do
+        if n >= C.SCALE_STEPS_A_FRAME then break end
+        steps[p] = nil
+        p.root:SetScale(k)
+        n = n + 1
+    end
     for p, glide in pairs(NP.Glide.plates) do
         glide.time = glide.time + elapsed
         local left = 1 - glide.time / C.SCALE_TIME
@@ -2188,7 +2222,7 @@ NP.Glide.driver:SetScript("OnUpdate", function(driver, elapsed)
             p.root:SetScale(glide.to + (glide.from - glide.to) * left * left)   -- (slows down as it gets there)
         end
     end
-    if not next(NP.Glide.plates) then driver:Hide() end
+    if not next(NP.Glide.plates) and not next(steps) then driver:Hide() end
 end)
 
 -- The bar's colour, and the Outer Glow's with it (the glow always takes the bar's colour)
@@ -3473,8 +3507,35 @@ C.QUIET = {
              "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_UPDATE",
              "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" },
 }
+-- (11-28 stutter fix) the lists cut once to the events this client has, so each claim asks the frame
+-- straight out, with no error guard around every one of some forty calls (an unknown event errors)
+C.QUIET_OK = {}
+function C.QuietList(list)
+    local ok = C.QUIET_OK[list]
+    if ok == nil then
+        local valid = C_EventUtils and C_EventUtils.IsEventValid
+        if not valid then C.QUIET_OK[list] = false return nil end
+        ok = {}
+        for _, event in ipairs(list) do if valid(event) then ok[#ok + 1] = event end end
+        C.QUIET_OK[list] = ok
+    end
+    return ok or nil
+end
 local function Quiet(p, frame, list)
     if not frame or frame:IsForbidden() then return end
+    local known = C.QuietList(list)
+    if known then
+        for _, event in ipairs(known) do
+            local registered, unit1, unit2 = frame:IsEventRegistered(event)
+            if registered then
+                local rec = table.remove(p.quietSpare) or {}
+                rec[1], rec[2], rec[3], rec[4] = frame, event, unit1, unit2
+                p.quieted[#p.quieted + 1] = rec
+                frame:UnregisterEvent(event)
+            end
+        end
+        return
+    end
     for _, event in ipairs(list) do
         local ok, registered, unit1, unit2 = pcall(frame.IsEventRegistered, frame, event)
         if ok and registered then
@@ -3546,17 +3607,31 @@ local function ShowBlizzard(p, live)
     p.blizz = nil
 end
 
+-- STUTTER FIX (11-28): one frame listens for every plate's unit events, registered once, and hands each
+-- to the plate showing that unit (NP.byUnit). A claim registered 21-31 events on the plate's own frame,
+-- and plates come and go several times a second out of a fight. The plate's frame keeps the handler.
+-- Cast events come for every plate too: OnCastEvent drops them where the type has no cast bar.
+NP.byUnit = {}
+NP.Router = CreateFrame("Frame")
+NP.Router:SetScript("OnEvent", function(_, event, unit, ...)
+    -- your own side changed: every plate's side is checked once (each plate's frame used to get it)
+    if unit == "player" then
+        if event == "UNIT_FACTION" then NP.CheckSides() end
+        return
+    end
+    local p = NP.byUnit[unit]
+    if p and p.events then OnCastEvent(p.events, event, unit, ...) end
+end)
+function NP.ListenAll(on)
+    local r = NP.Router
+    r:UnregisterAllEvents()
+    if not on then return end
+    for _, event in ipairs(UNIT_EVENTS) do r:RegisterEvent(event) end
+    for _, event in ipairs(CAST_EVENTS) do r:RegisterEvent(event) end
+end
 local function RegisterUnit(p, unit)
-    local ev = p.events
-    ev:UnregisterAllEvents()
-    for _, event in ipairs(UNIT_EVENTS) do
-        -- (your own side counts too, as on Blizzard's plates)
-        if event == "UNIT_FACTION" then ev:RegisterUnitEvent(event, unit, "player") else ev:RegisterUnitEvent(event, unit) end
-    end
-    if PDB(p).castbar then
-        for _, event in ipairs(CAST_EVENTS) do ev:RegisterUnitEvent(event, unit) end
-    end
-    ev:SetScript("OnEvent", OnCastEvent)
+    NP.byUnit[unit] = p
+    p.events:SetScript("OnEvent", OnCastEvent)
 end
 
 -- A unit's plate type: enemyPlayer, enemyNpc, friendlyPlayer, friendlyNpc or minor (NP.WantsPlate
@@ -3697,8 +3772,15 @@ function NP.Claim(unit)
     -- (and laid out for the fight as it stands now: Show Plates in Combat, NP.CombatFull)
     local full = NP.ShowsFull(look, { unit = unit })
     local p
+    -- (first the one kept on this very game plate: nothing to move, Release)
     for i = #spare, 1, -1 do
-        if spare[i].layKind == look and spare[i].layFull == full then p = table.remove(spare, i) break end
+        local s = spare[i]
+        if s.parkedOn == plate and s.layKind == look and s.layFull == full then p = table.remove(spare, i) break end
+    end
+    if not p then
+        for i = #spare, 1, -1 do
+            if spare[i].layKind == look and spare[i].layFull == full then p = table.remove(spare, i) break end
+        end
     end
     -- (else the one let go longest ago: the last ones are the types in use, and a new layout costs the most)
     if not p then
@@ -3719,16 +3801,31 @@ function NP.Claim(unit)
     local ok, err = pcall(function()
         p.gamePlate, p.unit = plate, unit
         byPlate[plate] = p
-        p.holder:SetParent(plate)
-        p.holder:ClearAllPoints()
-        p.holder:SetAllPoints(plate)
+        -- (still on this game plate from its last unit, laid out the same: only shown again)
+        local stays = p.parkedOn == plate and p.rootRoom == (p.nameRoom or 0)
+        if stays then stats.stayed = stats.stayed + 1 end
+        if not stays then
+            if p.parkedOn and p.parkedOn ~= plate then p.parkedOn = nil end
+            p.holder:SetParent(plate)
+            p.holder:ClearAllPoints()
+            p.holder:SetAllPoints(plate)
+            p.root:ClearAllPoints()
+            -- the name and bar together sit in the middle of the game plate's box
+            p.root:SetPoint("CENTER", plate, "CENTER", 0, -(p.nameRoom or 0) / 2)
+            p.rootRoom = p.nameRoom or 0
+        end
+        p.parkedOn = nil
         p.holder:SetAlpha(1)
         p.rangeAlphaNow = 1
         p.barDirty, p.borderDirty = true, true   -- (a new unit: its colours painted afresh)
+        -- rows kept on another unit (a plate that came from another game plate) go to none before
+        -- they show: shown, they would read that unit's auras until the queue reaches them
+        if p.auras then
+            for _, entry in pairs(p.auras) do
+                if entry.unit ~= "none" and entry.unit ~= unit then NP.ClearAuras(p) break end
+            end
+        end
         p.holder:Show()
-        p.root:ClearAllPoints()
-        -- the name and bar together sit in the middle of the game plate's box
-        p.root:SetPoint("CENTER", plate, "CENTER", 0, -(p.nameRoom or 0) / 2)
         SetClickArea(plate, p.hiddenPlate or p.unitHidden or p.tdb.clickThrough)
         -- the check: our frame must be usable on this plate
         -- (nothing is measured here: the game refuses measuring nameplate parts under restrictions)
@@ -3782,7 +3879,9 @@ function Release(p)
     queue.plates[p], queue.processing[p] = nil, nil
     NP.ResetPendingCast(p)
     if p.events then p.events:UnregisterAllEvents() end
-    NP.ClearAuras(p)
+    -- (a plate that stays on its game plate keeps its rows on that plate's unit token: the game names
+    -- the next unit there the same, so NP.Claim has nothing to switch. Hidden rows listen to nothing.)
+    if p.gamePlate and not p.gamePlate:IsForbidden() then NP.UnqueueAuras(p) else NP.ClearAuras(p) end
     if p.cast then
         if UF and UF.EndCastFlash then UF.EndCastFlash(p.cast) end
         if UF and UF.SetDamageTrail then UF.SetDamageTrail(p.trail, nil, false, false) end
@@ -3802,11 +3901,20 @@ function Release(p)
     pcall(NP.DieProxy, p.gamePlate, nil)
     pcall(NP.ReturnQuestie, p)
     if p.gamePlate and byPlate[p.gamePlate] == p then byPlate[p.gamePlate] = nil end
+    if p.unit and NP.byUnit[p.unit] == p then NP.byUnit[p.unit] = nil end
+    -- STUTTER FIX (11-28, /fui perf trace: moving the whole plate off the game plate and back took
+    -- about 0.5 ms each way, and turning the camera out of a fight adds and removes plates all the time):
+    -- the plate stays on its game plate, hidden. The game hands the same plate out again for the next
+    -- unit, and NP.Claim then only shows it. NP.Park moves it to the parking frame when it must go.
+    local onPlate = p.gamePlate
+    if onPlate and not onPlate:IsForbidden() then
+        p.holder:Hide()
+        p.parkedOn = onPlate
+    else
+        NP.Park(p)
+    end
     p.gamePlate, p.unit, p.targetShown = nil, nil, nil
     p.root:Hide()
-    p.holder:SetParent(hidden)
-    p.holder:ClearAllPoints()
-    p.root:ClearAllPoints()
     p.highlight:Hide()
     if state.mouseover == p then state.mouseover = nil end
     local known = false
@@ -3815,6 +3923,14 @@ function Release(p)
     if unit and NP.ComboPlateChanged then pcall(NP.ComboPlateChanged) end
 end
 NP.ReleasePlate = Release
+
+-- A spare plate to the parking frame, off the game plate it was kept on (Release)
+function NP.Park(p)
+    p.parkedOn, p.rootRoom = nil, nil
+    p.holder:SetParent(hidden)
+    p.holder:ClearAllPoints()
+    p.root:ClearAllPoints()
+end
 
 function NP.ReleaseUnit(unit)
     if not canaccessvalue(unit) then return end
@@ -3861,9 +3977,12 @@ function NP.StandDown()
     local held = {}
     for _, p in pairs(byPlate) do held[#held + 1] = p end
     for _, p in ipairs(held) do Release(p) end
+    -- (nothing of ours left on the game's plates for the addon that takes over)
+    for _, p in ipairs(pool) do if p.parkedOn then NP.Park(p) end end
     queue.scheduled, queue.world = false, 0
     queue.driver:Hide()
     NP:UnregisterAllEvents()
+    NP.ListenAll(false)
     -- Blizzard's own plate size back (the other addon sets its own if it wants)
     if state.blizzW and not InCombatLockdown() then pcall(C_NamePlate.SetNamePlateSize, state.blizzW, state.blizzH) end
     NP.RestoreZoom()
@@ -4663,6 +4782,7 @@ function NP.Report()
         ("Plates now: %d from the game, %d drawn by FlareUI, %d spare"):format(onPlates, mine, #spare),
         ("Since login: %d drawn, %d left to Blizzard (forbidden), %d (hidden unit), %d (none spare), %d failed"):format(
             stats.claimed, stats.forbidden, stats.secret, stats.given, stats.failed),
+        ("Kept on their game plate: %d of %d drawn"):format(stats.stayed, stats.claimed),
         ("Enemy plates: %s, friendly players: %s, always: %s"):format(tostring(GetCVarBool("nameplateShowEnemies")),
             tostring(GetCVarBool("nameplateShowFriendlyPlayers")), tostring(GetCVarBool("nameplateShowAll"))),
         ("Role: %s"):format(state.role),
@@ -4939,6 +5059,7 @@ function NP:Init()
     if K.HasAuraSupport then K.HasAuraSupport() end
     BuildPool()
     NP.ready = true
+    NP.ListenAll(true)   -- (every plate's unit events, once: NP.Router)
     if ns.db.RegisterCallback then
         for _, event in ipairs({ "OnProfileChanged", "OnProfileCopied", "OnProfileReset" }) do
             ns.db.RegisterCallback(self, event, "ProfileChanged")

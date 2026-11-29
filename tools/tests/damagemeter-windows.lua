@@ -37,6 +37,7 @@ local ns = {
 function visibility:ElementShown() return self.wanted end
 function visibility:HasToken(_, token) return token == "mouseover" and self.mouseover end
 function visibility:GetMinAlpha() return self.min or 0 end
+function visibility:GetMaxAlpha() return self.max or 100 end
 function visibility:GetFadeDelay() return self.delay or 0 end
 function visibility:GetFadeIn() return "fast" end
 function visibility:GetFadeOut() return "fast" end
@@ -267,6 +268,17 @@ visibility.wanted = true
 ui:emit("GROUP_JOINED")
 tick(0.25)
 assert(meter:IsShown() and meter:GetAlpha() == 1)
+-- Opacity (11-29): the meter shows at it, never under its Faded Opacity; the pointer brings it to Opacity too
+visibility.max = 60
+meterUI:ApplyVisibility()
+tick(0.25)
+assert(math.abs(meter:GetAlpha() - 0.6) < 1e-6, "shown at its Opacity")
+visibility.max = 10
+assert(meterUI.UpAlpha() == 0.25, "never under Faded Opacity")
+visibility.max = nil
+meterUI:ApplyVisibility()
+tick(0.25)
+assert(meter:GetAlpha() == 1)
 
 ui.combat = true
 meterUI.SetThreatWindow(true)
@@ -289,6 +301,36 @@ do
     meter.GetWindowAlpha = get
     meter:OnWindowAlphaChanged(was or 1)
     meter.windowAlpha = was
+end
+-- (11-28, zephryl) Beside the Meter: glued to the right of the meter's first window, top to bottom;
+-- only the width is its own, the Height row hides, a drag snaps back and the free spot is kept
+do
+    local threat, src = env.FlareUI_ThreatMeter, env.DamageMeterSessionWindow1
+    local p1, _, _, x1, y1 = threat:GetPoint()
+    db.threatBeside = true
+    meterUI.ApplyThreatWindow()
+    local point, rel, relPoint = threat:GetPoint(1)
+    local point2, rel2, relPoint2 = threat:GetPoint(2)
+    assert(point == "TOPLEFT" and rel == src and relPoint == "TOPRIGHT")
+    assert(point2 == "BOTTOMLEFT" and rel2 == src and relPoint2 == "BOTTOMRIGHT")
+    local height
+    for _, s in ipairs(threat.testSettings) do if s.name == "Height" then height = s end end
+    assert(height and height.hidden() == true)
+    threat.testMoved(threat, "Modern", "CENTER", 5, 5)
+    assert(threat:GetPoint(1) == "TOPLEFT", "a drag snaps back")
+    -- the meter in the chat: the free window again
+    meterUI.chatTabApplied = true
+    meterUI.ApplyThreatWindow()
+    assert(threat:GetPoint() == p1 and select(4, threat:GetPoint()) == x1 and select(5, threat:GetPoint()) == y1)
+    assert(height.hidden() == false)
+    meterUI.chatTabApplied = nil
+    -- Move to Own Window / Dock as a Tab end it
+    db.threatBeside = true
+    meterUI.SetThreatWindow(true)
+    assert(db.threatBeside == false)
+    ui:flushTimers()
+    meterUI.ApplyThreatWindow()
+    assert(threat:GetPoint() == "BOTTOMLEFT")
 end
 -- a row whose fill is Blizzard's atlas again gets the chosen Bar Texture back
 do
@@ -470,4 +512,33 @@ meterUI:CheckInstanceReset(true)
 assert(saved.meterInstance == 6 and resetCount == 2, "a reload keeps the meter")
 meterUI:GROUP_LEFT()
 assert(resetCount == 3)
+
+-- (11-28, GitHub #227) Blizzard's own Visibility (Hidden / In a Group) and Transparency under 100%
+-- (its Modern preset sets 50) both get in the way: the check names each, and the warning shows once
+do
+    env.Enum = env.Enum or {}
+    local kinds = env.Enum.DamageMeterVisibility or { Always = 0, InCombat = 1, Hidden = 2, InGroup = 3 }
+    env.Enum.DamageMeterVisibility = kinds
+    local DM = ns.DamageMeter
+    local oldVisibility, oldAlpha = meter.visibility, meter.windowAlpha
+    meter.visibility, meter.windowAlpha = kinds.Always, 1
+    local blocking, faint = DM.BlizzardSettingsWrong()
+    assert(blocking == false and faint == false)
+    meter.windowAlpha = 0.5
+    blocking, faint = DM.BlizzardSettingsWrong()
+    assert(blocking == false and faint == true, "Transparency 50 is caught")
+    meter.visibility, meter.windowAlpha = kinds.InGroup, 1
+    blocking, faint = DM.BlizzardSettingsWrong()
+    assert(blocking == true and faint == false)
+    local shown = 0
+    local oldShow = ns.ShowDialog
+    ns.ShowDialog = function(name) assert(name == "FLAREUI_METER_VISIBILITY"); shown = shown + 1 end
+    meter.visibility, meter.windowAlpha = kinds.Always, 0.5
+    DM.visibilityWarned, db.visibilityNoWarn = nil, nil
+    DM.CheckBlizzardVisibility()
+    DM.CheckBlizzardVisibility()
+    assert(shown == 1, "once per session: " .. shown)
+    if shown == 1 then assert(ns.Dialogs.FLAREUI_METER_VISIBILITY.text:find("Transparency: 100%", 1, true)) end
+    ns.ShowDialog, meter.visibility, meter.windowAlpha = oldShow, oldVisibility, oldAlpha
+end
 print("PASS: damage meter windows, preview bars, fades, separate threat and instance resets")

@@ -41,7 +41,7 @@ S:Row{ key = "mm.style", kind = "styles", choices = { "square", "round" }, hideL
 -- (11-26, SupS) then a line and every Shared Media border: laid out as Thick, they may not line up
 S:Row{ key = "mm.squareBorder", kind = "choice", section = "mm.styleSection",
     choices = function()
-        local list = { "bronze", "header", "thin", "thick" }
+        local list = { "none", "bronze", "header", "thin", "thick" }   -- (None first: no frame, the map alone)
         -- FlareUI Frames, then other addons' borders (ns.AddonMedia: never Blizzard's, Malkkav 11-27)
         local LSM = LibStub("LibSharedMedia-3.0", true)
         local extra = {}
@@ -56,7 +56,7 @@ S:Row{ key = "mm.squareBorder", kind = "choice", section = "mm.styleSection",
     get = function()
         if S:GetPath("minimap.squareHeader") == "art" then return "header" end
         local value = S:GetPath("minimap.squareBorder")
-        if value == "thick" or value == "thin" then return value end
+        if value == "thick" or value == "thin" or value == "none" then return value end
         if ns.Minimap and ns.Minimap.CustomBorderSpec and ns.Minimap.CustomBorderSpec(value) then return value end
         return "bronze"
     end,
@@ -72,7 +72,7 @@ S:Row{ key = "mm.squareBorder", kind = "choice", section = "mm.styleSection",
     end }
 -- the Info Bar
 -- (the Info Bar shows under the round map too)
-local BAR_VALUES = { "none", "gold", "bags", "durability", "fps", "latency", "coords", "coordsSimple", "xp", "friends", "guild" }
+local BAR_VALUES = { "none", "gold", "bags", "durability", "ammo", "fps", "latency", "coords", "coordsSimple", "xp", "friends", "guild" }
 -- the three cells on one line with no labels, laid out as the bar itself; pointing at
 -- one shows its Left / Center / Right text
 -- the round map shows the Center cell only, inside the circle: Left and Right greyed there until

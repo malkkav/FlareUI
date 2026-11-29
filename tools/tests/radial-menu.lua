@@ -380,6 +380,20 @@ do
     rm.ApplyButtonState(button, info)
     assert(button.Label:GetText() == "Blink" and asked == "player", "no friendly target: the spell's own name again")
 
+    -- a world marker already placed shows the mark; an answer hidden from addons is never tested (Tride 11-28)
+    do
+        local marker = rm:ResolveEntry({ kind = "worldmarker", marker = 1 })
+        rm.ApplyButtonState(button, marker)
+        assert(button.Placed:IsShown(), "marker 1 placed")
+        local secret = {}
+        local oldActive, oldAccess = env.IsRaidMarkerActive, env.canaccessvalue
+        env.IsRaidMarkerActive = function() return secret end
+        env.canaccessvalue = function(v) return v ~= secret end
+        rm.ApplyButtonState(button, marker)
+        assert(not button.Placed:IsShown(), "hidden answer: no mark, no error")
+        env.IsRaidMarkerActive, env.canaccessvalue = oldActive, oldAccess
+    end
+
     -- Show Spell Rank (11-24, off): a spell below its best rank, on the icon, after the name, or both
     local rdb = ns.db.profile.radialmenu
     local savedLevel = rdb.spellRank

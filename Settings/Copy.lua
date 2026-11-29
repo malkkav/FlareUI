@@ -62,7 +62,7 @@ ns.Copy = {
         },
         dm = {
             banner = L["Blizzard's damage meter is off. FlareUI's meter needs it."],
-            banner2 = L["Blizzard's own Visibility for the meter, in Edit Mode, hides it at the start of some fights, and FlareUI can't bring it back until the fight ends. Set it to Always there and let FlareUI's Visibility decide."],
+            banner2 = L["Two of Blizzard's own meter settings in Edit Mode get in the way. Set its Visibility to Always and its Transparency to 100%, and FlareUI's own Visibility and Opacity take over."],
             banner2Button = L["Open Edit Mode"],
             bannerButton = L["Turn It On"],
             desc = L["Blizzard's damage meter in a FlareUI frame, with a threat view."],
@@ -835,6 +835,13 @@ ns.Copy = {
             tags = { "food and flask", "food", "flask", "well fed", "elixirs" },
             tip = L["Choose where they show on the When and Where tab."],
         },
+        ["br.consumablesInBags"] = {
+            desc = L["Shows the Food and Flask reminders only while you carry one. Food counts the last buff food you ate."],
+            label = L["Only Items in Your Bags"],
+            section = "br.consumablesSection",
+            tags = { "bags", "carry", "have", "food", "flask", "consumables", "only in bags" },
+            tip = L["Elixirs do the same with All in Your Bags. Weapon Oil / Stone already shows only while you carry one."],
+        },
         ["br.consumablesWhere"] = {
             choices = { L["Always"], L["In Dungeons and Raids"], L["In Raids"], L["Mouseover"] },
             desc = L["Where reminders show for food, flasks and elixirs."],
@@ -1363,11 +1370,11 @@ ns.Copy = {
             tip = L["The same number as the unit frames' and nameplates' Threat Text."],
         },
         ["dm.threatMode"] = {
-            choices = { L["Meters Tab"], L["Separate Window"], L["Auto-Switch in Combat"] },
-            desc = L["Where threat shows:\n* Meters Tab: only on the meter's Threat tab\n* Separate Window: in its own window too. Move and size it in Edit Mode\n* Auto-Switch in Combat: the meter shows threat during fights, damage after"],
+            choices = { L["Meters Tab"], L["Separate Window"], L["Beside the Meter"], L["Auto-Switch in Combat"] },
+            desc = L["Where threat shows:\n* Meters Tab: only on the meter's Threat tab\n* Separate Window: in its own window too. Move and size it in Edit Mode\n* Beside the Meter: a second column on the meter's right, damage left and threat right\n* Auto-Switch in Combat: the meter shows threat during fights, damage after"],
             label = L["Threat Window"],
             section = "dm.threat",
-            tags = { "threat window", "threat meter", "separate threat", "threat view in combat", "in the meter in combat" },
+            tags = { "threat window", "threat meter", "separate threat", "threat view in combat", "in the meter in combat", "split", "side by side", "beside" },
         },
         ["dm.threatValue"] = {
             choices = { L["Value and Percent"], L["Percent"], L["Value"] },
@@ -1484,11 +1491,11 @@ ns.Copy = {
             tags = { "info bar border", "info bar background", "data panel box" },
         },
         ["mm.barCenter"] = {
-            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
+            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
             desc = L["What the middle of the Info Bar shows."],
             label = L["Centre"],
             section = "mm.infoBar",
-            tip = L["Bags counts used and total slots. Durability is your most worn piece. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
+            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
         },
         ["mm.barHover"] = {
             desc = L["The Info Bar shows only while you point at the minimap."],
@@ -1497,19 +1504,19 @@ ns.Copy = {
             tags = { "info bar on hover", "hide info bar", "data panel mouseover" },
         },
         ["mm.barLeft"] = {
-            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
+            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
             desc = L["What the left side of the Info Bar shows."],
             label = L["Left"],
             section = "mm.infoBar",
-            tags = { "info bar data panel gold bags durability coordinates whole numbers decimals" },
-            tip = L["Bags counts used and total slots. Durability is your most worn piece. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
+            tags = { "info bar data panel gold bags durability ammo arrows bullets coordinates whole numbers decimals" },
+            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
         },
         ["mm.barRight"] = {
-            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
+            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
             desc = L["What the right side of the Info Bar shows."],
             label = L["Right"],
             section = "mm.infoBar",
-            tip = L["Bags counts used and total slots. Durability is your most worn piece. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
+            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
         },
         ["mm.buttonsHover"] = {
             desc = L["Hides the addon buttons on the minimap's edge until you point at the minimap or at one of them."],
@@ -1591,11 +1598,11 @@ ns.Copy = {
             tags = { "move minimap icons", "minimap icon size", "reset sundial", "reset group finder icon" },
         },
         ["mm.squareBorder"] = {
-            choices = { L["Bronze (Clean)"], L["Bronze (Header)"], L["FlareUI Thin"], L["FlareUI Thick"] },
-            desc = L["The frame around the square minimap:\n* Bronze (Clean): Forever's heavy bronze\n* Bronze (Header): Blizzard's metal frame, with a title bar\n* FlareUI Thin, FlareUI Thick: FlareUI's borders\n* Under the line: your Shared Media borders"],
+            choices = { L["None"], L["Bronze (Clean)"], L["Bronze (Header)"], L["FlareUI Thin"], L["FlareUI Thick"] },
+            desc = L["The frame around the square minimap:\n* None: no frame, only the map\n* Bronze (Clean): Forever's heavy bronze\n* Bronze (Header): Blizzard's metal frame, with a title bar\n* FlareUI Thin, FlareUI Thick: FlareUI's borders\n* Under the line: your Shared Media borders"],
             label = L["Border"],
             section = "mm.styleSection",
-            tags = { "minimap border", "thin border", "minimap frame", "header", "title bar", "shared media", "custom border" },
+            tags = { "minimap border", "thin border", "minimap frame", "header", "title bar", "shared media", "custom border", "no border", "borderless" },
             tip = L["Shared Media borders may not line up with the map's edge."],
         },
         ["mm.style"] = {
