@@ -2092,6 +2092,7 @@ function UF.PlayerCastSettings(cast)
 end
 
 function UF.HideCraftTotal(cast)
+    if cast.craftTicker then cast.craftTicker:Cancel(); cast.craftTicker = nil end
     local text = cast.CraftTotal
     if not (text and text:IsShown()) then return end
     text:Hide()
@@ -2138,8 +2139,8 @@ function UF.CraftBatchStep(cast, isTradeskill, startMs, endMs, castBarID)
     return b
 end
 
--- "(2/5)" in the timer's place; the timer moves to its left
-function UF.ShowCraftCount(cast, b)
+-- The text after the timer: in the timer's place, the timer moved to its left
+function UF.CraftText(cast)
     local text = cast.CraftTotal
     if not text then
         text = UF.NewText(cast.Time:GetParent())
@@ -2160,7 +2161,36 @@ function UF.ShowCraftCount(cast, b)
         end
         text:Show()
     end
-    text:SetText(("(%d/%d)"):format(b.done, b.total))
+    return text
+end
+
+-- "(2/5)" after the timer (Craft Batch on)
+function UF.ShowCraftCount(cast, b)
+    if cast.craftTicker then cast.craftTicker:Cancel(); cast.craftTicker = nil end
+    UF.CraftText(cast):SetText(("(%d/%d)"):format(b.done, b.total))
+end
+
+-- BATCH TIME LEFT (Craft Batch off; lusupls, as 7.1.1's Craft Batch Time did): each craft keeps its own
+-- bar and timer, followed by the whole batch's time left, "6.1 (0:38)". Each craft takes this one's time.
+function UF.ShowCraftTimeLeft(cast, isTradeskill, startMs, endMs)
+    local remaining = 0
+    if canaccessvalue(isTradeskill) and isTradeskill == true and C_TradeSkillUI and C_TradeSkillUI.GetRemainingRecasts
+        and canaccessvalue(startMs) and canaccessvalue(endMs) and type(startMs) == "number" and type(endMs) == "number"
+        and endMs > startMs then
+        local ok, n = pcall(C_TradeSkillUI.GetRemainingRecasts)
+        if ok and type(n) == "number" then remaining = n end
+    end
+    if remaining <= 0 then UF.HideCraftTotal(cast) return end
+    cast.craftEnd = endMs / 1000 + remaining * (endMs - startMs) / 1000
+    local text = UF.CraftText(cast)
+    local function Tick()
+        local left = cast.craftEnd and cast.craftEnd - GetTime() or 0
+        if left <= 0 then UF.HideCraftTotal(cast) return end
+        left = math.floor(left + 0.5)
+        text:SetText(("(%d:%02d)"):format(math.floor(left / 60), left % 60))
+    end
+    Tick()
+    if text:IsShown() and not cast.craftTicker then cast.craftTicker = C_Timer.NewTicker(0.25, Tick) end
 end
 
 -- A craft of a batch ended with more to come: the bar stays and counts it. Nothing next within a
@@ -2518,7 +2548,9 @@ local function UpdateCastBar(cast, enabled, event, by, barID)
     end
     cast:SetTimerDuration(duration, Enum.StatusBarInterpolation.Immediate, direction)
     SetCastTimer(cast, duration)
-    if batch then UF.ShowCraftCount(cast, batch) elseif cast.CraftTotal then UF.HideCraftTotal(cast) end
+    if batch then UF.ShowCraftCount(cast, batch)
+    elseif pc and not channeling then UF.ShowCraftTimeLeft(cast, isTradeskill, startMs, endMs)
+    elseif cast.CraftTotal then UF.HideCraftTotal(cast) end
 
     -- `text or name` would boolean-test a secret; only pick when the value is readable
     local label = text
@@ -5078,7 +5110,8 @@ function UpdateIndicators(f)
         end
     end
     if f.LeaderIcon then
-        local leader = readable(UnitIsGroupLeader(unit))
+        -- (Hansomnia) any group's leader, as Blizzard's target frame shows it: not only your own group's
+        local leader = readable(UnitIsGroupLeader(unit)) or (UnitLeadsAnyGroup and readable(UnitLeadsAnyGroup(unit)))
         local assist = readable(UnitIsGroupAssistant(unit))
         if not ICON_UI.Shown(unit, "leader") then
             f.LeaderIcon:Hide()
@@ -6658,7 +6691,7 @@ local function BuildPlayerCastSettings()
         { name = L["Show Spell Pushback"], kind = LEM.SettingType.Checkbox, default = false, get = get("pushback", false), set = set("pushback"),
           desc = L["Next to the timer: how far hits pushed your cast back or cut your channel short, like \"+0.5\"."] },
         { name = L["Show Craft Batch"], kind = LEM.SettingType.Checkbox, default = false, get = get("craftBatch", false), set = set("craftBatch"),
-          desc = L["Crafting several of one item runs one bar over them all: the batch's time left, then how many are made, like (2/5)."] },
+          desc = L["Crafting several of one item runs one bar over them all, with how many are made, like (2/5). Off: a bar per craft, with the batch's time left after it."] },
         UF.LatencySetting(get("latency", true), set("latency")),
     }
     Section("Look", {
@@ -7145,7 +7178,7 @@ local function BuildSettings(unit)
                 { name = L["Show Spell Pushback"], kind = LEM.SettingType.Checkbox, default = false, get = flag("pushback", false), set = set("pushback"),
                   desc = L["Next to the timer: how far hits pushed your cast back or cut your channel short, like \"+0.5\"."] },
                 { name = L["Show Craft Batch"], kind = LEM.SettingType.Checkbox, default = false, get = flag("craftBatch", false), set = set("craftBatch"),
-                  desc = L["Crafting several of one item runs one bar over them all: the batch's time left, then how many are made, like (2/5)."] },
+                  desc = L["Crafting several of one item runs one bar over them all, with how many are made, like (2/5). Off: a bar per craft, with the batch's time left after it."] },
             }
             for _, item in ipairs(extras) do
                 item.hidden = noCast
@@ -7546,3 +7579,26 @@ function UF:Init()
     self:Refresh()
     C_Timer.After(0, function() self:Refresh() end)
 end
+
+--------------------------------------------------
+-- PUBLIC API (API.md): FlareUI_UnitFramesAPI, version 1
+-- For addons that put something on a unit frame's portrait (MiniAuras: CC and defensive icons over
+-- the portrait; it attaches to Blizzard's portraits, which FlareUI hides). Read-only lookups.
+--------------------------------------------------
+FlareUI_UnitFramesAPI = {
+    version = 1,
+    -- FlareUI's frame for "player", "target" or "focus", or nil (module off, or that frame off)
+    GetFrame = function(_, unit)
+        return type(unit) == "string" and frames[unit] or nil
+    end,
+    -- that frame's portrait while one shows: the portrait frame (draw your icon over it, at a frame
+    -- level above it) and, in the ring styles, the round mask its picture uses (nil when square)
+    GetPortrait = function(_, unit)
+        local f = type(unit) == "string" and frames[unit]
+        local portrait = f and f.Portrait
+        if not (portrait and portrait:IsShown()) then return nil end
+        local ring = f.RingFrame
+        local mask = ring and ns.UFRing and ns.UFRing.Applies and ns.UFRing.Applies(f) and ring.PortraitMask or nil
+        return portrait, mask
+    end,
+}

@@ -55,11 +55,9 @@ S:Row{ key = "qol.plateCombo", half = true, tab = "gameplay", section = "qol.oth
     disabled = function() return ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon() and true or false end }
 -- (Nameplate Combo Points is gone: Blizzard's plates always show them, NameplateExtras.lua)
 -- EXTRAS (tab key "interface"): Hide Clutter, then Camera and Controller
--- the main bar's gryphons and the raid manager. The raid manager
--- works with Quality of Life off (ignoreModule). Gryphons: one choice over Hide Gryphons and Gryphons
--- Behind Bars, all of it Quality of Life's own (Gryphons.lua), with no link to Action Bars.
+-- the raid manager, which works with Quality of Life off (ignoreModule). (The gryphons left Quality of
+-- Life in 7.1.8: Blizzard's own Edit Mode option hides them.)
 local function BarsRefresh()
-    if ns.Gryphons then ns.Gryphons.Refresh() end
     if ns.Visibility and ns.Visibility.Refresh then ns.Visibility:Refresh() end
 end
 -- Hide Clutter in pairs: messages (Error Messages | Contextual Tips), group frames
@@ -71,17 +69,6 @@ S:Row{ key = "ab.hideRaidManager", module = "qol", tab = "interface", section = 
 S:Row{ key = "qol.hideFrameNumbers", half = true, tab = "interface", path = "tweaks.hidePortraitNumbers", apply = Refresh }
 S:Row{ key = "qol.hideZoneText", half = true, tab = "interface", path = "tweaks.hideZoneText", reload = true }
 S:Row{ key = "qol.hideLootAlerts", half = true, tab = "interface", path = "tweaks.hideLootAlerts", apply = Refresh }
-S:Row{ key = "qol.gryphons", kind = "choice", tab = "interface", section = "qol.hideClutter",
-    choices = { "shown", "behind", "hidden" }, apply = BarsRefresh,
-    get = function()
-        if S:GetPath("visibility.hideEndCaps") then return "hidden" end
-        return S:GetPath("actionbars.gryphonsBehind") and "behind" or "shown"
-    end,
-    set = function(value)
-        S:SetPath("visibility.hideEndCaps", value == "hidden")
-        S:SetPath("actionbars.gryphonsBehind", value == "behind")
-    end,
-    resetValue = function() return "shown" end }
 
 -- The camera: two sliders. Each starts at Blizzard's own value; back on it,
 -- FlareUI leaves the game's setting alone (nil). The old Better Camera switches (tweaks.maxCameraZoom, fasterCameraZoom) read as 2.6 and 50.

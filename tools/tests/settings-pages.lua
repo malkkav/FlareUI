@@ -164,10 +164,8 @@ assert(setting("tweaks.cameraMaxZoom") == nil and row("qol.cameraMaxZoom"):Get()
 assert(S.rows["qol.mapCoords"] == nil)
 set("qol.flightDestinations", true)
 assert(setting("tweaks.flightDestinations") == true and row("qol.flightDestinations"):Get())
-set("qol.gryphons", "behind")
-assert(row("qol.gryphons"):Get() == "behind" and not setting("visibility.hideEndCaps"))
-set("qol.gryphons", "hidden")
-assert(row("qol.gryphons"):Get() == "hidden" and not setting("actionbars.gryphonsBehind"))
+-- (Malkkav 11-29, 7.1.8) the gryphons left Quality of Life: Blizzard's Edit Mode option hides them
+assert(not S.rows["qol.gryphons"])
 
 set("mm.style", "round")
 assert(row("mm.squareBorder"):IsHidden() and row("mm.barLeft"):IsDisabled() and not row("mm.barCenter"):IsDisabled())
@@ -439,7 +437,7 @@ end
 -- (Malkkav 11-27) Quality of Life > Hide Clutter: messages, group frames, screen announcements
 do
     local got = PageOrder("qol", "interface", "%.", "qol.hideClutter")
-    assert(got == "qol.gryphons qol.hideErrors| qol.hideTips| ab.hideRaidManager| qol.hideFrameNumbers| qol.hideZoneText| qol.hideLootAlerts|", got)
+    assert(got == "qol.hideErrors| qol.hideTips| ab.hideRaidManager| qol.hideFrameNumbers| qol.hideZoneText| qol.hideLootAlerts|", got)
 end
 -- (Malkkav 11-27) Unit Frames > Frames: Target of Target | Target of Focus on the bottom line
 do

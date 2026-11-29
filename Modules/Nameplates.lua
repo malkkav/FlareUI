@@ -217,7 +217,7 @@ C.TYPE_KEYS = {
     groupColor = true, raidColor = true,
     castIcon = true, castTimer = true, castTarget = true, kickReady = true, castKickMark = true, castTargetedFlash = true, castImportant = true,
     -- the Auras and Aura Positions sections
-    auraStyle = true, auraSwipe = true, auraTimer = true, auraTimerColor = true, auraRows = true, auraAlign = true,
+    auraStyle = true, auraSwipe = true, auraTimer = true, auraTimerColor = true, auraRows = true, auraAlign = true, typeScale = true,
     nameAbove = true, nameOnlyFull = true, nameOnlyTarget = true, castGlow = true,
     -- the cast bar's own look; names by class on a full plate, guild colour, titles
     castTexture = true, castBorder = true, nameClassColor = true, guildColor = true, showTitles = true, showGuild = true,
@@ -280,6 +280,7 @@ C.OLD_TYPE_BASE = {
         kickReady = true, castKickMark = true, castTargetedFlash = true,
         debuffs = "off", debuffSize = 20, debuffMax = 6, buffs = "off", buffSize = 16, buffMax = 3, hideBuffs = "OFF",
         cc = false, ccSize = 28, defensives = false,
+        typeScale = 80,   -- (Malkkav 11-29: Minor at 80% for every account)
     },
 }
 -- The defaults for new players: every type with a cast bar, purgeable buffs over your
@@ -295,7 +296,7 @@ C.ENEMY_BASE = {
     execute = "auto", raidColor = false, aggroFlash = true, showTitles = false,
     castbar = true, castHeight = 12, castIcon = false, castTarget = false,
     kickReady = true, castKickMark = true, castTargetedFlash = true, castImportant = true,
-    auraTimer = "middle", auraTimerColor = true, auraRows = "buffsTop", auraAlign = "center",
+    auraTimer = "middle", auraTimerColor = true, auraRows = "buffsTop", auraAlign = "center", typeScale = 100,
     debuffs = "mine", debuffSize = 24, debuffMax = 6, buffs = "purge", buffSize = 30, buffMax = 3,
     cc = true, ccSize = 32, defensives = true, ccStyle = "round", ccSwipe = "both", ccTimer = "middle",
 }
@@ -309,6 +310,7 @@ C.TYPE_BASE = {
         width = 100, level = "off", hideTextAtFull = false, combo = false,
         barText = { health = { left = {}, middle = { percent = 1 }, right = {} } }, nameAbove = "middle:firstname",
         castHeight = 10, debuffMax = 4, buffMax = 1, ccSize = 28,
+        typeScale = 80,   -- (Malkkav 11-29: Minor at 80% for every account)
     }, { __index = C.ENEMY_BASE }),
 }
 -- which tables a profile reads: the old ones for an account that used FlareUI before the new-player defaults (nameplates.legacyBase)
@@ -1615,7 +1617,8 @@ local function LayoutAuras(p, db)
         local line = (place == "debuffs" or place == "buffs") and NP.AuraRowWidth(p, db) or db.width
         pcall(container.SetFlowLayoutMaximumLineSize, container, math_max(size, line))
         pcall(container.SetFlowLayoutPadding, container, 0, 0, 0, 0)
-        local on = #list > 0
+        -- (Name Only: no auras, crowd control or defensives; Malkkav 11-29)
+        local on = #list > 0 and not p.nameOnly
         pcall(container.SetEnabled, container, on)
         container:SetShown(on)
     end
@@ -1968,6 +1971,18 @@ function NP.Layout(p)
     p.nameOnly = db.plate == "name" and not p.layFull
     NP.LayoutNameAbove(p, db)
     LayoutAuras(p, db)
+    -- NAME ONLY SHOWS ONLY ITS OWN PARTS (Malkkav 11-29: a cast bar showed under a name): the name, the
+    -- lines under it, its level and the raid marker (kept, over the name). No cast bar or quest mark; the
+    -- auras are off above. Each part checks it too (NP.UpdateCast, NP.QuestParts); back as the whole plate returns.
+    if p.nameOnly then
+        if p.cast then p.cast:Hide() end
+        p.quest:Hide()
+        p.questText:Hide()
+    elseif p.wasNameOnly and p.unit then
+        pcall(NP.UpdateCast, p)
+        pcall(NP.UpdateQuest, p)
+    end
+    p.wasNameOnly = p.nameOnly
     NP.PlaceBelow(p)
     p.hiddenPlate = db.plate == "hidden"
     p.health:SetShown(not p.nameOnly)
@@ -2178,6 +2193,8 @@ function NP.ApplyScale(p, targetState)
         if p.targetShown then k = db.targetScale or 1
         else k = OtherPlateValue(targetState, db.notTargetScale, db.noTargetScale) end
         if db.threatScale and state.role == "tank" and p.threatKey then k = k * (C.THREAT_SCALE[p.threatKey] or 1) end
+        -- (Ballsy 11-29) the type's own Scale: Minor at 80% and the rest at 100%, the target scale on top
+        k = k * (tonumber(db.typeScale) or 100) / 100
     end
     -- a plate just taken, a threat change and the previews jump; picking a target grows and shrinks
     local jump = p.sample or p.scaleFresh or not p.scaleNow or p.scaleThreat ~= p.threatKey
@@ -2900,7 +2917,7 @@ end
 function NP.UpdateCast(p, pending)
     local cast, unit, db = p.cast, p.unit, PDB(p)
     if not cast or NP.testing then return end   -- (Test on Plates draws its own casts)
-    if not (unit and db.castbar) then cast:Hide() return end
+    if not (unit and db.castbar) or p.nameOnly then cast:Hide() return end
     local channeling, name, text, texture, notInterruptible, spellID, castBarID, liveGUID = CastDetails(false, UnitCastingInfo(unit))
     if channeling == nil then
         channeling, name, text, texture, notInterruptible, spellID, castBarID = CastDetails(true, UnitChannelInfo(unit))
@@ -3147,7 +3164,10 @@ function NP.QuestParts(p, preview)
     local shared = SharedSettings(preview or (p and p.sample))
     local master = (shared and shared.questMarks) and true or false
     if NP.QuestieHasIcons() then return false, false end
-    if p then return TypeQuest(PDB(p), master) end
+    if p then
+        if p.nameOnly then return false, false end   -- (Name Only shows only its own parts)
+        return TypeQuest(PDB(p), master)
+    end
     local anyIcon, anyProgress = false, false
     for _, kind in ipairs(C.KINDS) do
         local i, pr = TypeQuest(NP.TypeDB(kind, true, preview), master)
@@ -3448,7 +3468,7 @@ local function OnCastEvent(self, event, unit, castGUID, spellID, by, barID)
         return
     end
     local db = PDB(p)
-    if not p.cast or not db.castbar or NP.testing then return end
+    if not p.cast or not db.castbar or NP.testing or p.nameOnly then return end
     local pending = p.pendingCast
     local captureTarget
     if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then

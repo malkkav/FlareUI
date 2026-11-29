@@ -249,6 +249,8 @@ loader:SetScript("OnEvent", function(self)
         elseif msg == "padlog" then
             -- a developer's probe: the controller radial's stick events (RadialMenu.lua)
             if ns.RadialMenu and ns.RadialMenu.PadLogCommand then ns.RadialMenu.PadLogCommand() end
+        elseif msg == "barlog" then
+            ns.BarLog.Command()   -- Blizzard's bottom bars as Edit Mode opens and closes (PerfTrace.lua)
         elseif msg == "cvarlog" or msg == "settingslog" then
             ns.SettingsLog.Command()   -- Blizzard settings written at login, and by whom (PerfTrace.lua)
         elseif msg == "saylog" or msg:find("^saylog%s") then

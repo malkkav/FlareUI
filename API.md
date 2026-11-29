@@ -52,3 +52,32 @@ When it runs:
 - Only rows fully in view are listed. Quests scrolled out of sight are left out.
 
 Don't change the `rows` table, or what is in it. It is reused for the next call.
+
+## Unit frame portraits: `FlareUI_UnitFramesAPI` (version 1)
+
+FlareUI hides Blizzard's player, target and focus frames, so an addon that draws on Blizzard's
+portraits (crowd control or defensive icons, for example) shows nothing on FlareUI's. These lookups
+tell you where FlareUI's portraits are. They only read; FlareUI never changes what you draw.
+
+```lua
+local api = FlareUI_UnitFramesAPI
+if api and api.version >= 1 then
+    local portrait, mask = api:GetPortrait("target")   -- "player", "target" or "focus"
+    if portrait then
+        icon:SetParent(portrait)
+        icon:SetAllPoints(portrait)
+        if mask then icon.Texture:AddMaskTexture(mask) end   -- round in the ring styles
+    end
+end
+```
+
+- `api:GetFrame(unit)`: FlareUI's unit frame for `"player"`, `"target"` or `"focus"`, or nil when
+  FlareUI's unit frames (or that frame) are off. The frames are also named `FlareUI_UF_Player`,
+  `FlareUI_UF_Target` and `FlareUI_UF_Focus`.
+- `api:GetPortrait(unit)`: the portrait frame while that frame shows a portrait, else nil (the player
+  can set Portrait to None). The second value is the round mask
+  texture the portrait uses in the ring styles (FlareUI Style and Forever Style), or nil when the
+  portrait is square.
+- Ask again after a style change: the portrait moves with the frame's style and size. In the ring styles
+  the ring's rim and FlareUI's combat text are drawn over the portrait; keep your icon's frame level
+  close to the portrait's if you want them to stay on top.

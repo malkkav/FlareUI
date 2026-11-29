@@ -387,3 +387,71 @@ do
         else print(head) end
     end
 end
+
+--------------------------------------------------
+-- BAR LOG (/fui barlog), for "my action bars jump after I press Save in Edit Mode" (Darbii, 11-29)
+-- Each time Edit Mode opens and closes, notes every Blizzard bar along the bottom and the frames bar 1 is
+-- laid out with (on Forever bar 1's default spot hangs from the micro menu's container): shown, in its
+-- default spot, scale, first anchor (and to what), screen spot; plus FlareUI's settings that touch them.
+-- Only reads. The last snapshots are kept in FlareUI2_DB.global.barLog.
+--------------------------------------------------
+do
+    local BarLog = {}
+    ns.BarLog = BarLog
+    local NAMES = { "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft",
+        "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "PetActionBar", "PossessActionBar",
+        "MicroMenuContainer", "MicroMenu", "BagsBar", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }
+    local MAX_SNAPS = 6
+    local function Num(v) return type(v) == "number" and ("%.0f"):format(v) or "?" end
+    local function Describe(name, frame)
+        if not frame then return name .. ": missing" end
+        local ok, isDefault = pcall(function() return frame.IsInDefaultPosition and frame:IsInDefaultPosition() end)
+        local point, rel, relPoint, x, y = frame:GetPoint(1)
+        local relName = rel and (rel.GetName and rel:GetName() or "?") or "none"
+        return ("%s: %s%s scale %.2f  %s to %s %s %s,%s  at %s,%s"):format(name, frame:IsShown() and "shown" or "HIDDEN",
+            ok and (isDefault and " default" or " moved") or "", frame:GetScale() or 0, tostring(point), relName,
+            tostring(relPoint), Num(x), Num(y), Num(frame:GetLeft()), Num(frame:GetBottom()))
+    end
+    function BarLog.Snapshot(label)
+        local lines = { ("%s  (%.0fs into the session)"):format(label, GetTime()) }
+        for _, name in ipairs(NAMES) do lines[#lines + 1] = "  " .. Describe(name, _G[name]) end
+        local caps = _G.MainActionBar and _G.MainActionBar.EndCaps
+        if caps then
+            lines[#lines + 1] = "  " .. Describe("EndCaps", caps)
+            lines[#lines + 1] = "  " .. Describe("LeftEndCap", caps.LeftEndCap)
+            lines[#lines + 1] = "  " .. Describe("RightEndCap", caps.RightEndCap)
+        end
+        local p = ns.db and ns.db.profile
+        local ab, tw, vis = p and p.actionbars or {}, p and p.tweaks or {}, p and p.visibility or {}
+        lines[#lines + 1] = ("  FlareUI: Action Bars %s, Quality of Life %s, Button Scale %s, Hide Micro Menu %s, Hide Bag Bar %s, Bag Smaller Size %s"):format(
+            tostring(ab.enabled), tostring(tw.enabled), tostring(ab.buttonScale), tostring(vis.hideMicroMenu or ab.hideMicroMenu),
+            tostring(vis.hideBagBar or ab.hideBagBar), tostring(ab.bagBarSmall))
+        local global = ns.db and ns.db.global
+        if global then
+            global.barLog = global.barLog or {}
+            local log = global.barLog
+            log[#log + 1] = table.concat(lines, "\n")
+            while #log > MAX_SNAPS do table.remove(log, 1) end
+        end
+        return lines
+    end
+    local function Hook()
+        local manager = _G.EditModeManagerFrame
+        if not manager or BarLog.hooked then return end
+        BarLog.hooked = true
+        manager:HookScript("OnShow", function() BarLog.Snapshot("Edit Mode opened") end)
+        -- (a moment after: Blizzard lays the bars out as Edit Mode closes)
+        manager:HookScript("OnHide", function() C_Timer.After(0.5, function() BarLog.Snapshot("Edit Mode closed") end) end)
+    end
+    local events = CreateFrame("Frame")
+    events:RegisterEvent("PLAYER_LOGIN")
+    events:SetScript("OnEvent", Hook)
+    function BarLog.Command()
+        local now = BarLog.Snapshot("Now")
+        local log = ns.db and ns.db.global and ns.db.global.barLog or {}
+        local head = "FlareUI bar log: Blizzard's bottom bars each time Edit Mode opened and closed, then now.\n"
+        local show = ns.Perf and ns.Perf.ShowText
+        local text = head .. "\n" .. table.concat(log, "\n\n")
+        if show then show("FlareUI bar log", text) else print(table.concat(now, "\n")) end
+    end
+end

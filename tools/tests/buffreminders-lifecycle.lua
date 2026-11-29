@@ -454,6 +454,15 @@ db.blessingPlayer = { ["Unit-party1"] = { key = "wisdom" } }
 br.Update()
 assert(blessing:GetAttribute("spell") == "Blessing of Wisdom")
 db.blessingPlayer = nil
+-- (donnidarko82, 11-29) Automatic gives a hunter Wisdom: Might doesn't raise ranged attacks
+do
+    local was = env.UnitClass
+    env.UnitClass = function(unit) if unit == "party1" then return "Hunter", "HUNTER" end return was(unit) end
+    br.Update()
+    assert(blessing:GetAttribute("spell") == "Blessing of Wisdom", "a hunter gets Wisdom")
+    env.UnitClass = was
+    br.Update()
+end
 db.blessingClass = { WARRIOR = "wisdom" }
 br.Update()
 assert(blessing:GetAttribute("spell") == "Blessing of Wisdom")

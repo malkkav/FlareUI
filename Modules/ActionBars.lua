@@ -2091,7 +2091,6 @@ end
 --------------------------------------------------
 -- 13. PUBLIC API
 --------------------------------------------------
--- (the gryphons, their layer, Scale and Alt+Z fix: Gryphons.lua, a Quality of Life feature)
 
 -- switching the option off restores Blizzard's default once, then leaves the CVar to the player. The
 -- mark is saved: the option or the whole module can go off across a reload (profile switch, module
@@ -2139,8 +2138,6 @@ function ActionBars:Refresh(event)
     ApplyClassPaging()
     if ActionBars.PaintEquippedAll then ActionBars.PaintEquippedAll() end
 
-    -- (the gryphons sit at level 501, over this text, while not Behind Bars)
-    if ns.Gryphons then ns.Gryphons.UpdateLayer() end
     if ActionBars.ApplyTotemScale then ActionBars.ApplyTotemScale() end   -- a profile's totem bar Size
     ActionBars.ApplyMenuBags()
     UpdateButtonArtAll()

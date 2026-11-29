@@ -538,8 +538,7 @@ local function ElementOn(e)
         local db = ns.db and ns.db.profile and ns.db.profile[e.module]
         return db and db.enabled or false
     end
-    -- the gryphons are Quality of Life's (Gryphons.lua), not the action bars'
-    if e.cap then return ns.Gryphons and ns.Gryphons.On() or false end
+    -- (the gryphons fade with the action bars, like bar 1: FlareUI doesn't otherwise touch them, 7.1.8)
     return ActionBarsOn()
 end
 
@@ -1604,10 +1603,6 @@ local function AddEditModeSettings()
                 if e.key == "totem" and ns.ActionBars and ns.ActionBars.TotemSizeSetting then
                     table_insert(rows, 1, ns.ActionBars.TotemSizeSetting())
                 end
-                -- the gryphons: a Size each (Blizzard gives them none)
-                if e.cap and ns.Gryphons then
-                    table_insert(rows, 1, ns.Gryphons.SizeSetting(e.key))
-                end
                 -- the bag buttons: sizes below Blizzard's 75%
                 if e.key == "bags" and ns.ActionBars and ns.ActionBars.BagBarSizeSetting then
                     table_insert(rows, 1, ns.ActionBars.BagBarSizeSetting())
@@ -1642,20 +1637,20 @@ function Visibility:ShouldLoad()
         if ElementOn(e) then return true end
     end
     local db = GetDb()
-    return db and (db.hideRaidManager or (db.hideEndCaps and ns.Gryphons and ns.Gryphons.On())) or false
+    return db and db.hideRaidManager or false
 end
 
 local HIDE_KEYS = {
     { "menu", "hideMicroMenu" }, { "bags", "hideBagBar" }, { "pet", "hidePetBar" },
     { "stance", "hideStanceBar" }, { "possess", "hidePossessBar" }, { "totem", "hideTotemBar" },
-    { "raid", "hideRaidManager" }, { "endcaps", "hideEndCaps" },
+    { "raid", "hideRaidManager" },
 }
 
 -- Whether FlareUI may hide what this setting is for: Blizzard's bars go with Action Bars; the raid manager is a
--- Quality of Life switch and needs no module; the gryphons go with Quality of Life (Gryphons.lua)
+-- Quality of Life switch and needs no module. (The gryphons are hidden with Blizzard's own Edit Mode
+-- option since 7.1.8: FlareUI no longer hides, sizes or layers them.)
 function Visibility.HidesOn(settingKey)
     if settingKey == "hideRaidManager" then return true end
-    if settingKey == "hideEndCaps" then return ns.Gryphons and ns.Gryphons.On() or false end
     return ActionBarsOn() and Visibility:ShouldLoad()
 end
 

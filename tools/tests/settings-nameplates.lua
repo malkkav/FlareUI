@@ -25,7 +25,7 @@ ns.CastGlowDefault = function() return true end
 ns.UnitFrames = { Kit = { BuildTextureValues = function()
     return function() return { { value = "FlareUI Flat", text = "Flat" }, { isDivider = true }, { value = "Custom", text = "Custom" } } end
 end } }
-local defaults = { width = 100, height = 20, plate = "bar", level = "box", levelSide = "left", castbar = true,
+local defaults = { width = 100, height = 20, typeScale = 100, plate = "bar", level = "box", levelSide = "left", castbar = true,
     castImportant = true, castTargetedFlash = true, kickReady = true, threat = "off", execute = "off", buffs = "all", debuffs = "all",
     groupColor = true, combo = true, auraTimer = "below", targetArrows = "off", nameOnlySize = 100, nameOnlyFull = true }
 local types = {}
@@ -148,7 +148,12 @@ assert(side.reset:IsEnabled() and side.undo:IsEnabled() and NP.PresetOf("enemyNp
 side.reset:Click()
 assert(row("level"):Get() == "boxLeft" and not side.reset:IsEnabled())
 
-local presets = side.presetDrop:OpenMenu().entries
+-- (Malkkav 11-29, Ballsy) the tabs' strip: the type being edited, with its Preset and Copy From
+local strip = assert(ui:find(function(w) return w.presetDrop ~= nil end))
+assert(strip:IsShown() and strip.name:GetText() == "Enemy NPC" and strip.presetDrop:IsShown())
+assert(strip.presetTag:GetText() == "Preset" and strip.copyTag:GetText() == "Copy From" and strip.presetTag:IsShown(), "each box says what it does")
+assert(side.unitGroup.cells[2].on and side.unitGroup.cells[2].preset:GetText() == "Full", "Plate Types: the picked row and its preset")
+local presets = strip.presetDrop:OpenMenu().entries
 assert(presets[1].selected() and presets[4].text == "Name Only")
 presets[4].pick()
 assert(row("nameOnlyMode"):Get() and side.undo:IsEnabled())
@@ -156,11 +161,11 @@ side.undo:Click()
 assert(NP.PresetOf("enemyNpc") == "full" and not side.undo:IsEnabled())
 
 -- Copy From: the other units only; the copy applies at once and Undo Changes takes it back
-local copies = side.copyDrop:OpenMenu().entries
+local copies = strip.copyDrop:OpenMenu().entries
 assert(#copies == 4)
 for _, entry in ipairs(copies) do assert(entry.text ~= "Enemy NPC") end
 NP.TypeSet("minor", "width", 170)
-for _, entry in ipairs(side.copyDrop:OpenMenu().entries) do if entry.text == "Minor" then entry.pick() end end
+for _, entry in ipairs(strip.copyDrop:OpenMenu().entries) do if entry.text == "Minor" then entry.pick() end end
 assert(NP.TypeDB("enemyNpc").width == 170 and NP.PresetOf("enemyNpc") == "custom" and side.undo:IsEnabled())
 side.undo:Click()
 assert(NP.PresetOf("enemyNpc") == "full" and NP.TypeDB("enemyNpc").width ~= 170)
@@ -254,19 +259,21 @@ set("underName", "guild")
 assert(row("underName"):Get() == "guild", "players: Under the Name has Guild")
 set("underName", "none")
 side.unitGroup.cells[2]:Click()
--- (Malkkav 11-29) the red instance warning shows on every type tab for the friendly types only
-for _, key in ipairs({ "friendlyWarn", "friendlyWarnExtras", "friendlyWarnCast", "friendlyWarnAuras" }) do
-    assert(row(key).alert and row(key):IsHidden(), key .. " stays hidden on an enemy type")
-end
+-- (Malkkav 11-29) the red instance warning: the strip's line while a friendly type is picked
+assert(not strip.line:GetText():find("INSTANCES", 1, true), "no warning on an enemy type")
 side.unitGroup.cells[3]:Click()
-assert(not row("friendlyWarn"):IsHidden() and not row("friendlyWarnAuras"):IsHidden(), "friendly players show the warning")
-assert(row("friendlyWarn").textFn():find("FRIENDLY PLATES IN INSTANCES", 1, true))
+assert(strip.name:GetText() == "Friendly Player" and strip.line:GetText():find("RESTRICTED BY BLIZZARD IN INSTANCES", 1, true))
 side.unitGroup.cells[4]:Click()
-assert(not row("friendlyWarnCast"):IsHidden(), "friendly NPCs show it too")
+assert(strip.line:GetText():find("RESTRICTED BY BLIZZARD IN INSTANCES", 1, true), "friendly NPCs show it too")
 side.unitGroup.cells[2]:Click()
+-- (Ballsy) the type's own Scale, 100% by default
+assert(row("typeScale"):Get() == 100)
+set("typeScale", 80)
+assert(NP.TypeDB("enemyNpc").typeScale == 80)
+set("typeScale", 100)
 
 P:Open("np", "targeting")
-assert(S.modules.np.subtitle("targeting") == "Overall options for all plates")
+assert(strip.name:GetText() == "All Nameplates" and not strip.presetDrop:IsShown(), "the shared tabs: every type")
 set("plateState", "target")
 set("stateScale", 1.35)
 set("stateAlpha", 0.6)
@@ -294,10 +301,19 @@ set("enemyShow", "combat")
 assert(row("enemyShow"):Get() == "combat" and db.enabled and db.enemyInCombat and combatApplied == 1)
 set("enemyShow", "off")
 assert(row("enemyShow"):Get() == "off" and game.nameplateShowEnemies == "0")
+-- (Ballsy 11-29) Always means out of combat too: Always Show Plates left the page, Always turns it on
+assert(not S.rows["np.showAll"])
+game.nameplateShowAll = "0"
+set("enemyShow", "always")
+assert(game.nameplateShowEnemies == "1" and game.nameplateShowAll == "1")
+game.nameplateShowAll = "0"
+set("enemyShow", "off")
+assert(game.nameplateShowAll == "0", "Off leaves Blizzard's own switch alone")
 set("enemyTypes", "players,minions")
 assert(row("enemyTypes"):Get() == "players,minions" and db.enemyNpcs == false)
+game.nameplateShowAll = "0"
 set("friendlyShow", "always")
-assert(friendly == "100" and row("friendlyShow"):Get() == "always")
+assert(friendly == "100" and row("friendlyShow"):Get() == "always" and game.nameplateShowAll == "1")
 set("friendlyTypes", "players,minions")
 assert(friendly == "101" and row("friendlyTypes"):Get() == "players,minions")
 held.combatFriendly = friendly

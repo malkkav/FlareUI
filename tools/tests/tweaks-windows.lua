@@ -6,7 +6,8 @@ db.bagModule, db.bagModuleSeeded, db.bulkBuy, db.merchantKnown = true, true, tru
 local notes, buys = {}, {}
 env.print = function(text) notes[#notes + 1] = text end
 env.C_AddOns.IsAddOnLoaded = function(name) return name == "Blizzard_WorldMap" end
-env.EventUtil = { ContinueOnAddOnLoaded = function() end }
+local onLoaded = {}
+env.EventUtil = { ContinueOnAddOnLoaded = function(name, fn) onLoaded[name] = fn end }
 env.C_NamePlate = { GetNamePlates = function() return {} end }
 env.SlashCmdList = {}
 env.StaticPopup_Show = function() end
@@ -26,6 +27,10 @@ function Widget:StopMovingOrSizing() self.moving = false end
 function Widget:EnableMouseWheel(value) self.wheel = value end
 function Widget:IsMouseWheelEnabled() return self.wheel end
 function Widget:IsProtected() return self.protected == true end
+function Widget:SetMovable(value) self.movable = value end
+function Widget:IsMovable() return self.movable == true end
+function Widget:SetUserPlaced(value) assert(self.movable, "only a movable frame"); self.userPlaced = value end
+function Widget:IsUserPlaced() return self.userPlaced == true end
 
 local book = env.CreateFrame("Frame", "SpellBookFrame", env.UIParent)
 book.TitleContainer = env.CreateFrame("Frame", nil, book)
@@ -40,7 +45,13 @@ bagIcon.CloseMenu, bagIcon.IsMenuOpen = bagIcon.OpenMenu, function() return true
 local bagRouter = env.CreateFrame("Button", nil, bagWindow)
 bagRouter.routeToSibling = "PortraitButton"
 bagRouter:SetScript("OnMouseDown", bagPress)
-env.UIPanelWindows = { SpellBookFrame = {} }
+-- (11-29, #229) full-screen panels: never movable, a saved spot is forgotten, a broken one is pinned again
+local barber = env.CreateFrame("Frame", "BarberShopFrame")
+barber:SetPoint("TOPLEFT", env.UIParent, "BOTTOMLEFT", 10, 900)
+barber.userPlaced = true
+local perks = env.CreateFrame("Frame", "NewFullScreenFrame")
+env.UIPanelWindows = { SpellBookFrame = {}, BarberShopFrame = { area = "full" }, NewFullScreenFrame = { area = "full" } }
+db.frames = { BarberShopFrame = { point = "TOPLEFT", relativePoint = "BOTTOMLEFT", x = 10, y = 900, scale = 1.3 } }
 env.UpdateUIPanelPositions = function()
     book:ClearAllPoints()
     book:SetPoint("CENTER", env.UIParent, "CENTER")
@@ -119,6 +130,17 @@ assert(not book.moveName, "A protected window loaded in combat waits for lockdow
 ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(book.moveName == "SpellBookFrame" and book.TitleContainer.moveTarget == book)
+assert(not barber.moveName and not perks.moveName and not barber.moveStrip, "Full-screen panels are never set up to move")
+assert(db.frames.BarberShopFrame == nil, "A saved barber spot is forgotten")
+assert(onLoaded.Blizzard_BarbershopUI)
+onLoaded.Blizzard_BarbershopUI()
+assert(barber:GetNumPoints() == 2 and not barber:IsUserPlaced() and not barber:IsMovable())
+assert(barber:GetPoint(1) == "TOPLEFT" and barber:GetPoint(2) == "BOTTOMRIGHT")
+barber:ClearAllPoints()
+barber:SetPoint("CENTER")
+barber:Hide()
+barber:Show()
+assert(barber:GetNumPoints() == 2, "Each show pins a broken barber window again")
 -- (11-25) TradeSkillMaster parks Blizzard's window off the screen: that one isn't kept on it
 do
     local loaded, Frame = env.C_AddOns.IsAddOnLoaded, getmetatable(env.UIParent)

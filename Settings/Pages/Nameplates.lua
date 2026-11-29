@@ -28,11 +28,6 @@ local KINDS = { { "enemyPlayer", L["Enemy Player"] }, { "enemyNpc", L["Enemy NPC
 local PRESETS = { { "full", L["Full"] }, { "compact", L["Simple"] }, { "tiny", L["Minimal"] }, { "name", L["Name Only"] },
                   { "custom", L["Custom"] } }
 local function Named(list, key) for _, e in ipairs(list) do if e[1] == key then return e[2] end end return key end
--- a preset's name; each type's own Custom says whose it is: "Custom Enemy NPC"
-local function PresetName(key, kind)
-    if key == "custom" then return L["Custom %s"]:format(Named(KINDS, kind or PIN.kind)) end
-    return Named(PRESETS, key)
-end
 -- the tabs whose rows every unit type shares (the others are each type's own)
 local SHARED_TABS = { targeting = true, visibility = true, fonts = true }
 -- a setting of the type being edited
@@ -117,15 +112,13 @@ local function Undo(kind)
     own.preset, own.custom = snap.preset, CopyOf(snap.custom)
 end
 
--- a text link: picked in WoW yellow, the rest grey (the Radial Catalog's)
-local function PaintLink(b)
-    local fs = b:GetFontString()
-    if b.on then fs:SetTextColor(1, 0.82, 0)
-    elseif b.hover then fs:SetTextColor(0.9, 0.9, 0.9)
-    else fs:SetTextColor(0.5, 0.5, 0.5) end
+-- a Plate Types row: its name in WoW yellow when picked (on the soft bronze box), white under the mouse
+local function PaintType(b)
+    if b.on then b.name:SetTextColor(1, 0.82, 0)
+    elseif b.hover then b.name:SetTextColor(1, 1, 1)
+    else b.name:SetTextColor(0.85, 0.85, 0.85) end
+    b.box:SetShown(b.on and true or false)
 end
-local function LinkEnter(self) self.hover = true PaintLink(self) end
-local function LinkLeave(self) self.hover = nil PaintLink(self) end
 
 local function Build(host, np)
     local Panel = ns.SettingsPanel
@@ -162,7 +155,7 @@ local function Build(host, np)
     host.previewBox:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT")
 
     -- PLATE SETUP: Undo Changes beside the title; Unit and Preset as link lists
-    host.editTitle = Label(host.editBox, L["Plate Setup"])
+    host.editTitle = Label(host.editBox, L["Plate Types"])
     host.editTitle:SetPoint("TOPLEFT", host.editBox, "TOPLEFT", SIDE_PAD, -12)
     host.undo = Action(host.editBox, L["Undo Changes"], nil, function()
         Undo(PIN.kind)
@@ -180,102 +173,31 @@ local function Build(host, np)
     host.reset:SetPoint("BOTTOM", host.editTitle, "BOTTOM", 0, -2)
     host.undo:SetPoint("RIGHT", host.reset, "LEFT", -6, 0)
     host.undo:SetPoint("BOTTOM", host.editTitle, "BOTTOM", 0, -2)
-    -- a list of choices: in aligned columns (the picked one in yellow on a rounded box), or with
-    -- cols 0 in one line split by yellow slashes, as the Radial Catalog (the picked one in yellow)
-    local function Group(text, list, cols, picked, pick)
-        local g = { label = Label(host.editBox, text), cells = {}, cols = cols, picked = picked }
-        for i, e in ipairs(list) do
-            local b = CreateFrame("Button", nil, host.editBox)
-            b:SetNormalFontObject("GameFontNormalSmall")
-            b:SetText(e[2])
-            local fs = b:GetFontString()
-            fs:ClearAllPoints()
-            fs:SetPoint("LEFT", cols == 0 and 1 or 6, 0)
-            fs:SetPoint("RIGHT", cols == 0 and -1 or -2, 0)
-            if cols == 0 then
-                b.textW = (fs:GetStringWidth() or 40) + 2
-                g.slashes = g.slashes or {}
-                local slash = host.editBox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-                slash:SetText("/")
-                slash:SetTextColor(1, 0.82, 0)
-                g.slashes[i] = slash
-            end
-            fs:SetJustifyH("LEFT")
-            fs:SetWordWrap(false)
-            b.box = b:CreateTexture(nil, "BACKGROUND")
-            b.box:SetAllPoints()
-            ns.SettingsPanel.Rounded(b.box, PICK_COLOR[1], PICK_COLOR[2], PICK_COLOR[3], PICK_COLOR[4])
-            b.key = e[1]
-            b:SetScript("OnClick", function(self)
-                if ns.ButtonSound then ns.ButtonSound() end
-                pick(self.key)
-            end)
-            b:SetScript("OnEnter", LinkEnter)
-            b:SetScript("OnLeave", LinkLeave)
-            g.cells[i] = b
-        end
-        return g
-    end
-    -- (two columns: the five names don't fit one line)
-    host.unitGroup = Group(L["Unit"], KINDS, 2, function() return PIN.kind end, function(key)
-        PIN.kind = key
-        if np.testing then np.TestMode(true, PIN.kind) end
-        RefreshAll(DrawSide)
-    end)
-    -- Preset: a dropdown as the rows' (only the one in use shows)
-    host.presetLabel = Label(host.editBox, L["Preset"])
-    host.presetDrop = CreateFrame("DropdownButton", nil, host.editBox, "WowStyle2DropdownTemplate")
-    if ns.SettingsPanel.BoxArrow then ns.SettingsPanel.BoxArrow(host.presetDrop) end
-    host.presetDrop:SetupMenu(function(_, root)
-        for _, pr in ipairs(PRESETS) do
-            root:CreateRadio(PresetName(pr[1]), function() return np.PresetOf(PIN.kind) == pr[1] end, function()
-                np.SetPreset(PIN.kind, pr[1])
-                if np.Refresh then np:Refresh() end
-                RefreshAll(DrawSide)
-            end)
-        end
-    end)
-
-    -- Copy From: another unit's whole setup onto this one (Undo Changes brings its own back). The box never
-    -- holds a choice, it only does the copy.
-    host.copyLabel = Label(host.editBox, L["Copy From"])
-    host.copyDrop = CreateFrame("DropdownButton", nil, host.editBox, "WowStyle2DropdownTemplate")
-    if ns.SettingsPanel.BoxArrow then ns.SettingsPanel.BoxArrow(host.copyDrop) end
-    if host.copyDrop.SetDefaultText then host.copyDrop:SetDefaultText(L["Pick a Unit"]) end
-    local function CopyFrom(from)
-        np.CopyType(PIN.kind, from)
-        if np.Refresh then np:Refresh() end
-        RefreshAll(DrawSide)
-    end
-    host.copyDrop:SetupMenu(function(_, root)
-        for _, k in ipairs(KINDS) do
-            if k[1] ~= PIN.kind then root:CreateButton(k[2], function() CopyFrom(k[1]) end) end
-        end
-    end)
-
-    -- the Gamepad UI: FlareUI's plain list in place of Blizzard's menu
-    if ns.PadNav and ns.PadNav.GuardDropdown then
-        ns.PadNav.GuardDropdown(host.copyDrop, function()
-            local list = {}
-            for _, k in ipairs(KINDS) do
-                if k[1] ~= PIN.kind then
-                    list[#list + 1] = { text = k[2], checked = function() return false end, pick = function() CopyFrom(k[1]) end }
-                end
-            end
-            return list
+    -- PLATE TYPES (Malkkav 11-29, as the Radials tab's list): one row per type, its preset on the right;
+    -- the picked one on the soft bronze box. The tabs' strip says which type they edit (NP.Strip).
+    host.unitGroup = { cells = {} }
+    for i, e in ipairs(KINDS) do
+        local b = CreateFrame("Button", nil, host.editBox)
+        b:SetHeight(CELL_H + 4)
+        b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        b.name:SetPoint("LEFT", 6, 0)
+        b.name:SetText(e[2])
+        b.preset = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        b.preset:SetPoint("RIGHT", -6, 0)
+        b.preset:SetJustifyH("RIGHT")
+        b.box = b:CreateTexture(nil, "BACKGROUND")
+        b.box:SetAllPoints()
+        ns.SettingsPanel.Rounded(b.box, PICK_COLOR[1], PICK_COLOR[2], PICK_COLOR[3], PICK_COLOR[4])
+        b.key = e[1]
+        b:SetScript("OnClick", function(self)
+            if ns.ButtonSound then ns.ButtonSound() end
+            PIN.kind = self.key
+            if np.testing then np.TestMode(true, PIN.kind) end
+            RefreshAll(DrawSide)
         end)
-        ns.PadNav.GuardDropdown(host.presetDrop, function()
-            local list = {}
-            for _, pr in ipairs(PRESETS) do
-                list[#list + 1] = { text = PresetName(pr[1]), checked = function() return np.PresetOf(PIN.kind) == pr[1] end,
-                    pick = function()
-                        np.SetPreset(PIN.kind, pr[1])
-                        if np.Refresh then np:Refresh() end
-                        RefreshAll(DrawSide)
-                    end }
-            end
-            return list
-        end)
+        b:SetScript("OnEnter", function(self) self.hover = true; PaintType(self) end)
+        b:SetScript("OnLeave", function(self) self.hover = nil; PaintType(self) end)
+        host.unitGroup.cells[i] = b
     end
 
     -- LIVE PREVIEW: Test in Game beside the title, the plate below
@@ -297,47 +219,18 @@ local function Build(host, np)
     if column then column:HookScript("OnShow", function() if not PIN.fromTest then PIN.snap = {} end end) end
 end
 
--- a group's choices in its columns, after its label; returns the y under its last row
-local function PlaceGroup(host, g, y, startX)
-    local box = host.editBox
-    local bw = box:GetWidth()
-    if not bw or bw <= 0 then bw = ns.SettingsPanel.RIGHT_W or 280 end   -- (not laid out yet)
-    local picked = g.picked()
-    g.label:ClearAllPoints()
-    g.label:SetPoint("LEFT", box, "TOPLEFT", SIDE_PAD, y - CELL_H / 2)
-    if g.cols == 0 then
-        -- one line: each choice as wide as its name, a slash between two
-        local SLASH_W = 14
-        local x = startX
-        for i, b in ipairs(g.cells) do
-            if i > 1 then x = x + SLASH_W end
-            b:ClearAllPoints()
-            b:SetSize(b.textW, CELL_H)
-            b:SetPoint("TOPLEFT", box, "TOPLEFT", x, y)
-            local slash = g.slashes[i]
-            slash:ClearAllPoints()
-            slash:SetPoint("CENTER", b, "LEFT", -SLASH_W / 2, 0)
-            slash:SetShown(i > 1)
-            x = x + b.textW
-            b.on = b.key == picked
-            b.box:Hide()
-            PaintLink(b)
-        end
-        return y - CELL_H
-    end
-    local cellW = math.floor((bw - SIDE_PAD - startX - (g.cols - 1) * CELL_GAP) / g.cols)
-    local rows = 0
-    for i, b in ipairs(g.cells) do
-        local row, col = math.floor((i - 1) / g.cols), (i - 1) % g.cols
-        rows = row + 1
+-- the Plate Types rows, full width under the box's title; returns the y under the last one
+local function PlaceTypes(host, y)
+    local box, np = host.editBox, NP()
+    for i, b in ipairs(host.unitGroup.cells) do
         b:ClearAllPoints()
-        b:SetSize(cellW, CELL_H)
-        b:SetPoint("TOPLEFT", box, "TOPLEFT", startX + col * (cellW + CELL_GAP), y - row * (CELL_H + CELL_GAP))
-        b.on = b.key == picked
-        b.box:SetShown(b.on)
-        PaintLink(b)
+        b:SetPoint("TOPLEFT", box, "TOPLEFT", SIDE_PAD - 6, y - (i - 1) * (CELL_H + 4 + CELL_GAP))
+        b:SetPoint("RIGHT", box, "RIGHT", -SIDE_PAD + 6, 0)
+        b.on = b.key == PIN.kind
+        b.preset:SetText(np and np.PresetOf and Named(PRESETS, np.PresetOf(b.key)) or "")
+        PaintType(b)
     end
-    return y - rows * (CELL_H + CELL_GAP) + CELL_GAP
+    return y - #host.unitGroup.cells * (CELL_H + 4 + CELL_GAP) + CELL_GAP
 end
 
 DrawSide = function()
@@ -345,25 +238,8 @@ DrawSide = function()
     local np = NP()
     if not (host and host:IsVisible() and np and np.CreateSample) then return end
     if not host.editBox then Build(host, np) end
-    -- Plate Setup: the two lists, as tall as they need (the labels share one column)
-    local labelW = math.max(host.unitGroup.label:GetStringWidth() or 30, host.presetLabel:GetStringWidth() or 40,
-        host.copyLabel:GetStringWidth() or 60)
-    local startX = SIDE_PAD + labelW + 6
-    local y = PlaceGroup(host, host.unitGroup, -38, startX)
-    -- Preset and Copy From: their dropdowns from the links' column to the box's right
-    for _, pair in ipairs({ { host.presetDrop, host.presetLabel, 8 }, { host.copyDrop, host.copyLabel, 6 } }) do
-        local dd, label = pair[1], pair[2]
-        y = y - pair[3]
-        dd:ClearAllPoints()
-        dd:SetPoint("TOPLEFT", host.editBox, "TOPLEFT", startX, y)
-        dd:SetPoint("RIGHT", host.editBox, "RIGHT", -SIDE_PAD, 0)
-        label:ClearAllPoints()
-        label:SetPoint("LEFT", host.editBox, "LEFT", SIDE_PAD, 0)
-        label:SetPoint("TOP", dd, "TOP")
-        label:SetPoint("BOTTOM", dd, "BOTTOM")
-        dd:GenerateMenu()
-        y = y - (dd:GetHeight() > 0 and dd:GetHeight() or 26)
-    end
+    -- Plate Types: the five rows under the title (Preset and Copy From are on the tabs' strip)
+    local y = PlaceTypes(host, -36)
     host.editBox:SetHeight(-y + SIDE_PAD)
     -- Undo Changes: from the setup this type had when the window opened
     PIN.snap = PIN.snap or {}
@@ -397,6 +273,119 @@ DrawSide = function()
     f:SetPoint("CENTER", host.area, "CENTER", 0, 0)
 end
 ns.NameplatesPinned = { Draw = DrawSide }
+
+-- THE TABS' STRIP (Malkkav 11-29, Ballsy: the type picker sat unseen at the bottom right): under the
+-- tabs, the plate type the four type tabs change, in large text, with its Preset and Copy From; the
+-- shared tabs say they change every type. While a friendly type is picked, its line is the red
+-- instances warning (no addon can touch friendly plates in instances).
+local Strip = {}
+function Strip.Build(host, np)
+    local name = host:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    name:SetPoint("TOPLEFT", host, "TOPLEFT", 10, -6)
+    name:SetJustifyH("LEFT")
+    host.name = name
+    local line = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    line:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
+    line:SetJustifyH("LEFT")
+    host.line = line
+    local function Drop()
+        local dd = CreateFrame("DropdownButton", nil, host, "WowStyle2DropdownTemplate")
+        if ns.SettingsPanel.BoxArrow then ns.SettingsPanel.BoxArrow(dd) end
+        dd:SetWidth(130)
+        return dd
+    end
+    local function Changed()
+        if np.Refresh then np:Refresh() end
+        RefreshAll(DrawSide)
+    end
+    host.presetDrop = Drop()
+    host.presetDrop:SetupMenu(function(_, root)
+        for _, pr in ipairs(PRESETS) do
+            -- (the short name: the type's own name stands beside it)
+            root:CreateRadio(Named(PRESETS, pr[1]), function() return np.PresetOf(PIN.kind) == pr[1] end, function()
+                np.SetPreset(PIN.kind, pr[1])
+                Changed()
+            end)
+        end
+    end)
+    -- Copy From: another type's whole setup onto this one (Undo Changes brings its own back); the box
+    -- never holds a choice, it only does the copy
+    host.copyDrop = Drop()
+    if host.copyDrop.SetDefaultText then host.copyDrop:SetDefaultText(L["Pick a Type"]) end
+    local function CopyFrom(from)
+        np.CopyType(PIN.kind, from)
+        Changed()
+    end
+    host.copyDrop:SetupMenu(function(_, root)
+        for _, k in ipairs(KINDS) do
+            if k[1] ~= PIN.kind then root:CreateButton(k[2], function() CopyFrom(k[1]) end) end
+        end
+    end)
+    -- each with its name in front (Malkkav: the boxes alone didn't say what they do)
+    local function Tag(text, dd)
+        local tag = host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        tag:SetText(text)
+        tag:SetPoint("RIGHT", dd, "LEFT", -6, 0)
+        return tag
+    end
+    host.copyDrop:SetPoint("RIGHT", host, "RIGHT", -8, 0)
+    host.copyTag = Tag(L["Copy From"], host.copyDrop)
+    host.presetDrop:SetPoint("RIGHT", host.copyTag, "LEFT", -16, 0)
+    host.presetTag = Tag(L["Preset"], host.presetDrop)
+    -- the name and its line end before the Preset label (a long one is cut, never under the boxes)
+    host.name:SetPoint("RIGHT", host.presetTag, "LEFT", -12, 0)
+    host.line:SetPoint("RIGHT", host.presetTag, "LEFT", -12, 0)
+    host.name:SetWordWrap(false)
+    host.line:SetWordWrap(false)
+    -- the Gamepad UI: FlareUI's plain list in place of Blizzard's menu
+    if ns.PadNav and ns.PadNav.GuardDropdown then
+        ns.PadNav.GuardDropdown(host.copyDrop, function()
+            local list = {}
+            for _, k in ipairs(KINDS) do
+                if k[1] ~= PIN.kind then
+                    list[#list + 1] = { text = k[2], checked = function() return false end, pick = function() CopyFrom(k[1]) end }
+                end
+            end
+            return list
+        end)
+        ns.PadNav.GuardDropdown(host.presetDrop, function()
+            local list = {}
+            for _, pr in ipairs(PRESETS) do
+                list[#list + 1] = { text = Named(PRESETS, pr[1]), checked = function() return np.PresetOf(PIN.kind) == pr[1] end,
+                    pick = function() np.SetPreset(PIN.kind, pr[1]); Changed() end }
+            end
+            return list
+        end)
+    end
+end
+function Strip.Show(host, _, tabKey)
+    local np = NP()
+    if not np then return end
+    if not host.name then Strip.Build(host, np) end
+    PIN.strip = host
+    local shared = SHARED_TABS[tabKey] and true or false
+    local friendly = PIN.kind == "friendlyPlayer" or PIN.kind == "friendlyNpc"
+    host.name:SetText(shared and L["All Nameplates"] or Named(KINDS, PIN.kind))
+    if shared then
+        host.line:SetText(L["These tabs change every plate type."])
+        host.line:SetTextColor(0.72, 0.70, 0.66)
+    elseif friendly then
+        host.line:SetText(L["RESTRICTED BY BLIZZARD IN INSTANCES"])
+        host.line:SetTextColor(1, 0.25, 0.25)
+    else
+        host.line:SetText(L["You're editing this plate type."])
+        host.line:SetTextColor(0.72, 0.70, 0.66)
+    end
+    host.presetDrop:SetShown(not shared)
+    host.copyDrop:SetShown(not shared)
+    host.presetTag:SetShown(not shared)
+    host.copyTag:SetShown(not shared)
+    if not shared then
+        host.presetDrop:GenerateMenu()
+        host.copyDrop:GenerateMenu()
+    end
+end
+ns.NameplatesPinned.Strip = Strip
 
 -- Test in Game: the settings window steps aside for a single Stop Testing button in the middle of the
 -- screen; the test runs until it is pressed, then the window comes back on this page
@@ -444,17 +433,11 @@ S:Module{ key = "np", group = "combat", order = 5,   -- (first in Combat)
     tabs = { { key = "style", groupLabel = L["This Unit Type"], label = TabLabel("Plate") }, { key = "extras", label = TabLabel("Extras") },
              { key = "cast", label = TabLabel("Cast Bar") }, { key = "auras" },
              { key = "targeting", groupLabel = L["All Nameplates"], label = TabLabel("Targeting") }, { key = "visibility" }, { key = "fonts" } },
-    -- the page's subtitle names what the rows change
-    subtitle = function(tab)
-        local np = NP()
-        if not np then return nil end
-        -- the shared tabs say so, instead of the unit being edited
-        if SHARED_TABS[tab] then return L["Overall options for all plates"] end
-        return L["Editing: %s (%s)"]:format(Named(KINDS, PIN.kind), PresetName(np.PresetOf(PIN.kind)))
-    end,
+    -- the strip under the tabs names what the rows change: the picked type, or every type
+    tabStrip = { height = 44, show = function(host, module, tab) Strip.Show(host, module, tab) end },
     sidePanel = {
         -- Plate Setup and Live Preview at the bottom; the text box gets the rest
-        height = 392,   -- (+30 for the Unit list's three rows, +32 for Copy From)
+        height = 360,   -- (Plate Types' five rows and the Live Preview)
         show = function(host)
             PIN.host = host
             DrawSide()
@@ -462,7 +445,7 @@ S:Module{ key = "np", group = "combat", order = 5,   -- (first in Combat)
         end,
         hover = function(key) ns.NameplatesPinned.Hover(key) end,
         -- shown while no setting is under the mouse
-        idle = { L["How It Works"], L["* Pick the Unit to change: enemy or friendly players, enemy or friendly NPCs, or Minor (minor mobs, pets, totems and guardians).\n* Pick a Preset. Change any setting and it becomes Custom, saved for that unit.\n* Live Preview shows everything the plate can show. Test in Game puts it on the plates around you."] },
+        idle = { L["How It Works"], L["* Pick the plate type to change in Plate Types: enemy or friendly players, enemy or friendly NPCs, or Minor (minor mobs, pets, totems and guardians).\n* The first four tabs change that type. Pick its Preset at their top; change any setting and it becomes Custom.\n* Live Preview shows everything the plate can show. Test in Game puts it on the plates around you."] },
     } }
 
 -- the default preset's value of a per-type setting (what Reset brings back)
@@ -517,16 +500,10 @@ local function Textures()
     end
     return list
 end
--- FRIENDLY PLATES IN INSTANCES (Malkkav 11-29): a red warning on top of each of the type's own tabs
--- while a friendly type is picked. Blizzard keeps friendly plates in instances to itself.
-local function NotFriendly() return PIN.kind ~= "friendlyPlayer" and PIN.kind ~= "friendlyNpc" end
-local function FriendlyWarnText() return S:Text("np.friendlyWarn", "text", true) end
-for _, at in ipairs({ { "np.friendlyWarn", "style", "np.frameSection" }, { "np.friendlyWarnExtras", "extras", "np.marks" },
-                      { "np.friendlyWarnCast", "cast", "np.castFrame" }, { "np.friendlyWarnAuras", "auras", "np.auraLook" } }) do
-    S:Row{ key = at[1], kind = "text", noTitle = true, alert = true, tab = at[2], section = at[3],
-        textFn = FriendlyWarnText, hidden = NotFriendly }
-end
 -- FRAME: size and background first, then texture, border and level
+-- Scale (per type, 100%): the whole plate, its text and auras too, under the target scale
+Row{ key = "np.typeScale", kind = "range", path = "typeScale", choices = Steps(50, 150, 5, function(v) return v .. "%" end),
+    tab = "style", section = "np.frameSection" }
 Row{ key = "np.width", kind = "range", path = "width", choices = Steps(50, 240, 10), tab = "style", section = "np.frameSection" }
 -- (down to 5, vyf) a slim bar with no text in it; up to 50, big screens
 Row{ key = "np.height", kind = "range", path = "height", choices = Steps(5, 50, 1), tab = "style", section = "np.frameSection" }
@@ -1115,6 +1092,8 @@ local function ShowRow(key, cvar, path)
             S:SetPath(path, v == "combat")
             CombatRefresh()   -- (turning combat-only off puts the player's own value back first)
             if v ~= "combat" then SetGameCVar(cvar, v == "always") end
+            -- (Ballsy) Always means out of combat too: Blizzard's Always Show Nameplates goes on with it
+            if v == "always" then SetGameCVar("nameplateShowAll", true) end
         end,
         resetValue = function() return "always" end,
         disabled = Locked, apply = function() end }
@@ -1192,6 +1171,7 @@ do
             CombatRefresh()   -- (turning combat-only off puts the player's picks back first)
             if v == "off" then T.SetFriendlyPicks("000")
             elseif v == "always" and T.FriendlyPicks() == "000" then T.SetFriendlyPicks("100") end
+            if v == "always" then SetGameCVar("nameplateShowAll", true) end   -- (as Show Enemy Plates)
         end,
         resetValue = function() return "always" end,
         disabled = Locked, apply = function() end }
@@ -1213,10 +1193,8 @@ do
         end,
         disabled = Locked, apply = function() end }
 end
-Row{ key = "np.showAll", tab = "visibility", section = "np.which",
-    get = function() return GetCVarBool("nameplateShowAll") end,
-    set = function(on) SetGameCVar("nameplateShowAll", on) end,
-    disabled = Locked, apply = function() end }
+-- (Always Show Plates, Blizzard's nameplateShowAll, was a switch here; Ballsy 11-29: with it off, Always
+-- showed plates only in a fight. Always in either Show row now turns it on.)
 
 -- BEHAVIOUR: Stacking, then the switches in pairs
 local STACK = { enemy = 1, friendly = 2 }

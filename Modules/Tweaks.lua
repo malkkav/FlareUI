@@ -47,6 +47,17 @@ local MOVE_EXCLUDED = {
     ChatConfigFrame = true, StaticPopup1 = true,
     LootFrame = true,   -- an Edit Mode system: Edit Mode moves it
 }
+-- Full-screen panels (the barber shop, cinematics, the Trading Post) are pinned to all four screen corners
+-- and their buttons hang off those edges: one saved point took their size away and the buttons went off
+-- the screen (#229). Panels with area "full" are skipped too, so a new one never gets moved.
+local FULL_SCREEN = { BarberShopFrame = true, CinematicFrame = true, PerksProgramFrame = true }
+Tweaks.MOVE_FULL_SCREEN = FULL_SCREEN
+local function IsFullScreenPanel(name)
+    if FULL_SCREEN[name] then return true end
+    local windows = _G.UIPanelWindows
+    local info = type(windows) == "table" and windows[name]
+    return type(info) == "table" and info.area == "full"
+end
 local moveFrames = {}          -- name -> frame (already set up)
 local moveApplyQueued = false
 local moveDragWatch            -- watches the cursor between a press on a title bar and the first movement
@@ -269,7 +280,7 @@ end
 
 local TSM_WINDOWS = { ProfessionsFrame = true, MerchantFrame = true, AuctionHouseFrame = true }
 local function SetupMovableFrame(name)
-    if moveSuspended or moveFrames[name] or MOVE_EXCLUDED[name] then return end
+    if moveSuspended or moveFrames[name] or MOVE_EXCLUDED[name] or IsFullScreenPanel(name) then return end
     -- OpenMap and Leatrix Maps place and scale the map themselves, and put it back whenever anything
     -- else changes it
     if name == "WorldMapFrame" and (C_AddOns.IsAddOnLoaded("OpenMap") or C_AddOns.IsAddOnLoaded("Leatrix_Maps")) then return end
@@ -339,6 +350,35 @@ local function ForgetLFGPagePositions()
     if not (db and db.frames) then return end
     for _, name in ipairs(LFG_PAGES) do db.frames[name] = nil end
     db.frames.LootFrame = nil
+    for name in pairs(FULL_SCREEN) do db.frames[name] = nil end
+end
+
+-- A full-screen panel moved before #229 lost its corner anchors, and the client may also have remembered
+-- the drag (layout-local.txt). Each time it shows broken, it is pinned to the screen again. A healthy one
+-- (two anchors, not user placed) is never touched.
+function Tweaks.RepinFullScreen(frame)
+    if not (frame and frame.GetNumPoints) or (frame.IsForbidden and frame:IsForbidden()) then return end
+    local placed = frame.IsUserPlaced and frame:IsUserPlaced()
+    if frame:GetNumPoints() >= 2 and not placed then return end
+    if InCombatLockdown() and frame:IsProtected() then return end
+    if placed then
+        local movable = frame:IsMovable()
+        frame:SetMovable(true)   -- the client only takes this from a movable frame
+        frame:SetUserPlaced(false)
+        frame:SetMovable(movable)
+    end
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+    frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
+end
+
+local function KeepFullScreenPinned()
+    EventUtil.ContinueOnAddOnLoaded("Blizzard_BarbershopUI", function()
+        local frame = _G.BarberShopFrame
+        if type(frame) ~= "table" or not frame.HookScript then return end
+        frame:HookScript("OnShow", Tweaks.RepinFullScreen)
+        Tweaks.RepinFullScreen(frame)
+    end)
 end
 
 -- The client also remembers a dragged frame by name (layout-local.txt, per character) and puts it back
@@ -2819,6 +2859,7 @@ function Tweaks:Init()
     self.initialized = true
 
     KeepLFGPagesAttached()
+    KeepFullScreenPinned()
     if db.moveAnyFrame then StartMoveAnyFrame() end
     if db.syncUI then InitSyncUI() end
     InitVendor()

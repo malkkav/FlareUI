@@ -548,7 +548,6 @@ local defaults = {
             procGlow = true,            -- Blizzard's proc glow on reaction abilities and flagged procs
             buttonArt = true,
             stopAutoAddSpells = true,
-            gryphonsBehind = false,     -- Gryphons Behind Bars: the end caps draw under the bars
             borderlessMenu = false,     -- Borderless Micro Menu: no frame art round the micro menu
             -- Collapsible Bag Bar: no frame art or dividers on the bag bar, and an arrow folds the bag slots
             -- away
@@ -840,7 +839,6 @@ local defaults = {
             hidePossessBar = false,
             hideRaidManager = false,
             hideTotemBar = false,
-            hideEndCaps = false,
             petFollowsPlayer = false,   -- Link Pet Frame: the pet frame fades with the player frame
         },
 
@@ -1093,6 +1091,8 @@ local defaults = {
             -- icon | border | both, Aura Timer none | below | bottom | middle, Timer Colour
             auraStyle = "square", auraSwipe = "both", auraTimer = "none", auraTimerColor = true,
             auraRows = "one",           -- Aura Positions (per type, both rows on): one | buffsTop | debuffsTop
+            auraAlign = "center",       -- Aura Alignment (per type): left | center | right, a row with the full width
+            typeScale = 100,            -- Scale (per type, %): the whole plate, under the target scale
             -- nameAbove = "<left|middle|right>:<firstname|fullname|lastname>" once picked: Names Above Plate (per type)
             nameOnlyFull = true,        -- Show Name (per type): a Name Only plate's player names: true full | false first | "lastname"
             nameFont = { face = "__global", size = 11, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
@@ -3236,6 +3236,19 @@ end
 
 -- ReloadUI is protected on Forever: a /reload hint is scheduled first and never fires if it works
 function ns.Reload()
+    -- (howardapplebaum) the game refuses a reload in a fight: it waits for the fight's end instead
+    if InCombatLockdown() then
+        print("|cffff9900FlareUI:|r " .. L["Your interface reloads when this fight ends."])
+        if not ns.reloadAfterFight then
+            ns.reloadAfterFight = CreateFrame("Frame")
+            ns.reloadAfterFight:SetScript("OnEvent", function(self)
+                self:UnregisterAllEvents()
+                ns.Reload()
+            end)
+        end
+        ns.reloadAfterFight:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
     C_Timer.After(0.5, function()
         -- still here: the reload was blocked, and later changes must ask again
         ns.reloading = nil

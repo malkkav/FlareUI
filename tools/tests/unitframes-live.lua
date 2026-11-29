@@ -169,6 +169,14 @@ ui:load("Modules/Auras.lua", ns)
 UF:Init()
 local player, target = UF:GetUnitButton("player"), UF:GetUnitButton("target")
 assert(UF.initialized and moduleEvents.PLAYER_REGEN_ENABLED and not UF:GetUnitButton("focus"))
+-- (11-29, MiniAuras compatibility) FlareUI_UnitFramesAPI: the frames and their portraits (API.md)
+do
+    local api = env.FlareUI_UnitFramesAPI
+    assert(api and api.version == 1 and api:GetFrame("player") == player and api:GetFrame("focus") == nil)
+    local portrait = api:GetPortrait("player")
+    assert(portrait == (player.Portrait:IsShown() and player.Portrait or nil), "the portrait while one shows")
+    assert(api:GetPortrait("focus") == nil and api:GetFrame(5) == nil)
+end
 assert(not env.PlayerFrame:IsShown() and not env.TargetFrame:IsShown())
 assert(player:GetParent() == UF:GetFadeFrame("player") and env.ClickCastFrames[target])
 assert(player:GetAttribute("visibility"):find("group:party", 1, true) and target:GetAttribute("visibility"):find("@target", 1, true))
@@ -413,6 +421,18 @@ do
     assert(above:GetText() == "Juniper Vale")
     ns.UFRing = ring
     UF.SetNameAbove(player)
+end
+
+-- (Hansomnia, 11-29) the crown on any group's leader, not only your own group's (Blizzard's UnitLeadsAnyGroup)
+do
+    local was = env.UnitLeadsAnyGroup
+    env.UnitLeadsAnyGroup = function(unit) return unit == "target" end
+    target:RunScript("OnEvent", "UNIT_FACTION", "target")
+    assert(target.LeaderIcon and target.LeaderIcon:IsShown(), "another group's leader shows the crown")
+    env.UnitLeadsAnyGroup = function() return false end
+    target:RunScript("OnEvent", "UNIT_FACTION", "target")
+    assert(not target.LeaderIcon:IsShown())
+    env.UnitLeadsAnyGroup = was
 end
 
 -- (11-25) the PvP crest where the game hides the flag (battlegrounds): drawn by faction, the secret flag
@@ -706,6 +726,17 @@ do
     local core = assert(io.open("Core.lua")):read("*a")
     assert(select(2, core:gsub("craftBatch = false", "")) == 2 and not core:find("craftBatch = true"), "Show Craft Batch is off by default")
     assert(UF.PlayerCastSettings(bar) == ns.db.profile.unitframes.playerCastbar, "the standalone bar reads its own settings")
+    -- (lusupls, 11-29) Craft Batch off: each craft its own bar, the batch's time left after the timer
+    ui.time = 10
+    left = 4
+    UF.ShowCraftTimeLeft(bar, true, 10000, 12000)
+    assert(bar.CraftTotal:IsShown() and bar.CraftTotal:GetText() == "(0:10)", "this craft's 2 s and four more of 2 s")
+    left = 0
+    UF.ShowCraftTimeLeft(bar, true, 18000, 20000)
+    assert(not bar.CraftTotal:IsShown(), "the last craft: no batch time")
+    left = 4
+    UF.ShowCraftTimeLeft(bar, false, 1000, 3000)
+    assert(not bar.CraftTotal:IsShown(), "not a craft: nothing")
     env.C_TradeSkillUI = nil
 end
 -- (11-27, Nelfie) Range Check on the pet frame: solo, the group range check has no answer for the pet,

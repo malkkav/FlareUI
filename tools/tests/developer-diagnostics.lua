@@ -182,4 +182,19 @@ assert(not sayStore.on and #sayStore.notes == 3)
 say.Command("clear")
 assert(#sayStore.notes == 0)
 
+-- (Darbii, 11-29) /fui barlog: Blizzard's bottom bars as Edit Mode opens and closes, kept for the report
+do
+    local bar = env.CreateFrame("Frame", "MainActionBar", env.UIParent)
+    bar:SetPoint("BOTTOM", env.UIParent, "BOTTOM", 0, 40)
+    function bar:IsInDefaultPosition() return false end
+    env.MainActionBar = bar
+    ns.db.global = ns.db.global or {}
+    local lines = ns.BarLog.Snapshot("Edit Mode closed")
+    local all = table.concat(lines, " | ")
+    assert(all:find("MainActionBar: shown moved", 1, true) and all:find("MultiBarBottomLeft: missing", 1, true), all)
+    assert(#ns.db.global.barLog == 1)
+    for _ = 1, 8 do ns.BarLog.Snapshot("again") end
+    assert(#ns.db.global.barLog == 6, "the last six snapshots are kept")
+end
+
 print("PASS: performance recording, trace reports, taint observations and missing chat diagnostics")

@@ -1,6 +1,68 @@
 # FlareUI changelog history
 
-Versions 7.1.2 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.1.3 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.1.3
+
+Raid frames you can set up per raid size, nameplates that show the whole plate when the unit itself starts a fight, and borders on the meter's bars. New players now start with a ready-made setup, and yours stays as it is.
+
+**We need your help testing:**
+- **Raid frames:** in Edit Mode, pick a **Raid Size** and change something. Join a raid of that size and check your change is there, and only there.
+- **Nameplates, Show Whole Plate > When It Fights:** a Name Only plate should show in full while that unit is fighting, even when you aren't.
+- **Meters:** each bar has a FlareUI Thin border. Try every bar style, with class icons on and off.
+
+## Heads up
+Some things change even if you change nothing:
+- **New players only:** FlareUI's defaults changed for new installs. Your setup stays exactly as it is, with one exception:
+  - **FlareUI Style, frames you never moved:** focus, pet, target of target, target of focus, totems and flag carriers sit up to 20 pixels from where they were. Move them back in Edit Mode if you like.
+- **Nameplates, Show Plates in Combat:** moved. It's now **Name Only Mode > Show Whole Plate > When You Fight**, set for each plate type. What you picked before is kept.
+- **Delete Junk When Full:** moved from Quality of Life to **Bags & Looting > Bags > Tweaks**. Your setting is kept.
+- **Meters:** each bar now has a FlareUI Thin border in place of Blizzard's bright edge.
+- **Totem bar:** its timers read like the unit frames': bare seconds, then "m" and "h".
+- **Gryphons on Always:** they now dim with the main action bar when something dims it, like OLEDGuard.
+- **Party and raid frames, Tooltips module off:** aura icons now show their tooltips, as on Blizzard's frames.
+
+## Highlights
+- **Raid frames, every setting per Raid Size:** up to 10, 25 and 40 players each keep their own Edit Mode settings. A size you never change uses your shared settings.
+- **Nameplates, Show Whole Plate:** in Name Only Mode, show the whole plate **When You Fight**, **When It Fights**, or both.
+
+## New
+
+### Nameplates
+- **Show Whole Plate** (None): in the Name Only Mode section, for each plate type. **When It Fights** shows the whole plate while that unit is in a fight.
+- **Crowd Control, Aura Icon Shape, Aura Swipe and Aura Timer:** back, for the Crowd Control and Defensives icons. Until you pick one, each follows the Auras section.
+- **Test in Game:** plates also show sample buffs, debuffs, crowd control and defensives, and the elite and rare dragons.
+
+### Unit Frames
+- **Raid frames:** every Edit Mode setting is saved per **Raid Size**, except positions, main tank frames, icons and Fading.
+
+### Meters
+- **Bar borders:** each bar in a FlareUI Thin border over a dark fill.
+
+## Changed
+- **Unit frames, auras Above the Frame and Below the Frame:** centred on the frame.
+- **Auras on two rows:** the icons line up in columns on every frame. Before, the ones after purgeable buffs or weapon enchants sat 2 pixels over.
+- **Chat, Modern edit box:** shorter, to fit one line of text.
+- **Edit Mode:**
+  - A dropdown with several picks reads **None** when nothing is ticked.
+  - The Fading box under Blizzard's frames, like the chat, puts its switches two to a line.
+  - **Centred Spell Name** is the last choice in the cast bar's **Show** list.
+  - **PvP Flag** and **PvP Timer** are the last choices in the unit frames' **Icons** list.
+- **Nameplates, Crowd Control and Defensives:** a little further from the plate.
+- **Minimap, Info Bar:** **Below the Map** is now a **Position** dropdown (On the Map, Below the Map).
+- **Minimap, Addon Buttons:** **Open on Mouseover** is now **Open Drawer on Mouseover**, and **Only on Mouseover** is **Addon Buttons Only on Mouseover**.
+- **Meters, Threat Window:** **Off** is now **Meters Tab**, and **In the Meter in Combat** is **Auto-Switch in Combat**.
+- **Settings:** many pages reordered so related options sit together, among them Action Bars, XP Bar, Minimap, Quest Tracker, Tooltips, Quality of Life, Meters and Nameplates' Cast Bars.
+- **Tooltips:** **Show PvP** shows its line in the preview. **Healing and Damage** takes a full row.
+
+## Fixed
+- **Pet frame, Range Check:** stayed faded with your pet right next to you when you weren't in a group.
+- **Chat:** a new size in **Settings > Chat > Fonts** didn't reach a window whose size you had picked from its tab.
+- **Meters, Bar Texture:** going back to **Blizzard** kept the texture you had picked.
+- **Nameplates:** Blizzard's sample auras showed on real plates in Edit Mode.
+
+### Translations
+- French updated for 7.1.2. By Brainc3ll.
 
 # FlareUI 7.1.2
 

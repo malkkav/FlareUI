@@ -478,8 +478,8 @@ assert(not manager.FlareUI_Hidden and not vis:ShouldLoad())
 -- (GitHub #220, OLEDGuard) a gryphon on Always, in no group, follows bar 1's opacity, so whatever dims the bar
 -- dims it; with a rule of its own (or a group) it ignores the bar's and fades on that
 do
-    local wasOn = GRYPHONS_ON
-    GRYPHONS_ON = true   -- (Quality of Life on: the gryphons are FlareUI's)
+    local wasOn = profile.actionbars.enabled
+    profile.actionbars.enabled = true   -- (7.1.8: the gryphons fade with the action bars, like bar 1)
     local group, show = vis:GetGroup("capLeft"), vis:GetShow("capLeft")
     vis:SetGroup("capLeft", 0)
     vis:SetShow("capLeft", "always")
@@ -490,7 +490,7 @@ do
     assert(cap.ignoreParentAlpha, "a rule of its own: its own fading")
     vis:SetShow("capLeft", show)
     vis:SetGroup("capLeft", group)
-    GRYPHONS_ON = wasOn
+    profile.actionbars.enabled = wasOn
     vis:Refresh()
 end
 print("PASS: visibility migrates fades, groups bars, handles mouse and combat, and restores native opacity")

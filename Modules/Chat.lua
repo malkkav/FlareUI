@@ -4285,6 +4285,10 @@ end
 -- its Show Speed. With the chat shown for a reason outside it (a fade group), every window follows.
 local function WindowTarget(cf, now, alpha, minAlpha)
     if not Chat.lastHeld then return alpha end          -- shown by a fade group, or fading out together
+    -- Edit Mode shows every window, whatever its Visibility: the fader skips FadeHold there, so lastHeld
+    -- is left from before and a window whose own hold ran out faded away under its mover (11-29)
+    local editMode = _G.EditModeManagerFrame
+    if editMode and editMode:IsShown() then return alpha end
     if WindowHeld(cf, now) then return alpha end
     return math_min(alpha, minAlpha)
 end

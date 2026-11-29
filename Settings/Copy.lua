@@ -1847,7 +1847,7 @@ ns.Copy = {
             desc = L["Whether enemies get a plate:\n* Always: whenever they're in view\n* In Combat: only during fights"],
             label = L["Show Enemy Plates"],
             section = "np.which",
-            tags = { "enemy nameplates", "combat only", "combat enemy plates" },
+            tags = { "enemy nameplates", "combat only", "combat enemy plates", "always show nameplates", "out of combat" },
             tip = L["In Combat keeps your own setting and gives it back when you pick another choice."],
         },
         ["np.enemyTypes"] = {
@@ -1907,12 +1907,6 @@ ns.Copy = {
             label = L["Friendly Types"],
             section = "np.which",
             tags = { "friendly players", "friendly npcs", "friendly minions" },
-        },
-        ["np.friendlyWarn"] = {
-            kind = "text",
-            label = L["Friendly Plates in Instances"],
-            section = "np.frameSection",
-            text = L["NO ADDON CAN TOUCH FRIENDLY PLATES IN INSTANCES"],
         },
         ["np.groupColors"] = {
             choices = { L["None"], L["Party"], L["Raid"] },
@@ -2107,11 +2101,6 @@ ns.Copy = {
             section = "np.threatSection",
             tip = L["One choice for all plates."],
         },
-        ["np.showAll"] = {
-            desc = L["Plates stay up out of combat too."],
-            label = L["Always Show Plates"],
-            section = "np.which",
-        },
         ["np.showOffscreen"] = {
             desc = L["Plates of units just off the screen stay at its edge."],
             label = L["Offscreen Plates"],
@@ -2185,6 +2174,13 @@ ns.Copy = {
             section = "np.threatSection",
             tags = { "threat percent", "threat number", "aggro percent" },
             tip = L["Holding the mob, 200% is twice the next player's threat, and near 100% you're about to lose it. Not holding it, you pull at 100%. Green is safe, red is danger (tanks also get orange)."],
+        },
+        ["np.typeScale"] = {
+            desc = L["The size of this type's whole plate: bar, text and auras."],
+            label = L["Scale"],
+            section = "np.frameSection",
+            tags = { "plate scale", "plate size", "smaller plates", "minor plates", "nameplate size" },
+            tip = L["Minor plates start at 80%. Your target's Scale applies on top."],
         },
         ["np.underName"] = {
             choices = { L["None"], L["Title"], L["Guild"] },
@@ -2295,14 +2291,6 @@ ns.Copy = {
             label = L["Gamepad Mode Prompt"],
             section = "qol.controller",
             tip = L["/fui pad still switches. It never asks while ConsolePort or another controller addon is loaded."],
-        },
-        ["qol.gryphons"] = {
-            choices = { L["Shown"], L["Behind Bars"], L["Hidden"] },
-            desc = L["The art at each end of the main action bar:\n* Shown: as the game draws them\n* Behind Bars: under your action buttons, not over them\n* Hidden: gone"],
-            label = L["Gryphons"],
-            section = "qol.hideClutter",
-            tags = { "gryphons", "end caps", "hide gryphons", "gryphons behind bars" },
-            tip = L["Behind Bars needs FlareUI's action bars on."],
         },
         ["qol.hideErrors"] = {
             desc = L["Hides the red error text, like \"Not enough rage\"."],

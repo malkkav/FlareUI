@@ -150,8 +150,6 @@ function bag:UpdateSystemSettingSize() self:SetScale(0.75) end
 local totem = env.CreateFrame("Frame", "MultiCastActionBarFrame", env.UIParent)
 
 ui:load("Modules/ActionBars.lua", ns)
--- the gryphons are Quality of Life's own (Gryphons.lua), loaded after the bars as in the TOC
-ui:load("Modules/Gryphons.lua", ns)
 local bars = ns.ActionBars
 function bars:RegisterEvent(event, callback) moduleEvents[event] = callback end
 function bars:SecureHook(...) return env.hooksecurefunc(...) end
@@ -169,11 +167,13 @@ assert(a:GetScale() == 1.2 and a.FlareUI_Border:IsShown() and a.FlareUI_Countdow
 assert(a.HotKey:GetText() == "SN+" and b.HotKey:GetText() == "M5")
 assert(a.FlareUI_Active:IsShown() and a.FlareUI_Active.pulse:IsPlaying() and not a:IsMouseEnabled())
 assert(b.FlareUI_EquipGlow:IsShown() and not a.FlareUI_EquipGlow)
-assert(db.noStancePaging and db.autoPagingBar == nil and caps:GetFrameLevel() == 501)
+-- (7.1.8) the gryphons' layer is Blizzard's: FlareUI leaves it alone
+assert(db.noStancePaging and db.autoPagingBar == nil)
 local pager = ui:find(function(frame) return frame.template == "SecureHandlerStateTemplate" end)
 assert(pager and pager:GetAttribute("page"):find("bonusbar", 1, true) and pager.refs.b2 == b)
+-- (7.1.8) Blizzard's own end cap handling: FlareUI no longer shows them again after it
 main:UpdateEndCaps()
-assert(caps:IsShown())
+assert(not caps:IsShown())
 
 -- Status precedence and both kinds of cooldown.
 env.ActionButton_UpdateRangeIndicator(a, true, false)
@@ -242,15 +242,15 @@ assert(not a:IsMouseEnabled() and refresh == 2)
 -- Settings can be saved in combat and applied when the secure widgets can change again.
 ui.combat = true
 bars.TotemSizeSetting().set(nil, 125)
-ns.Gryphons.SizeSetting("capLeft").set(nil, 150)
 bars.BagBarSizeSetting().set(nil, 55)
-assert(totem:GetScale() == 1 and caps.LeftEndCap:GetScale() == 1 and bag:GetScale() == 1)
+assert(totem:GetScale() == 1 and bag:GetScale() == 1)
 assert(not bars:SetFCM_UnlockMode(true))
 ui.combat = false
 send("PLAYER_REGEN_ENABLED")
 ui:emit("PLAYER_REGEN_ENABLED")
-assert(totem:GetScale() == 1.25 and caps.LeftEndCap:GetScale() == 1.5 and bag:GetScale() == 0.55)
-assert(caps.LeftEndCap.keptPlace, "the gryphon keeps its place on screen")
+assert(totem:GetScale() == 1.25 and bag:GetScale() == 0.55)
+-- (Malkkav 11-29, 7.1.8) the gryphons are Blizzard's again: FlareUI never sizes them
+assert(caps.LeftEndCap:GetScale() == 1 and not ns.Gryphons)
 bag:UpdateSystemSettingSize()
 assert(bag:GetScale() == 0.55, "the custom bag scale follows Blizzard's layout")
 bars.BagBarSizeSetting().set(nil, 45)

@@ -101,10 +101,12 @@ ui:emit("PLAYER_REGEN_DISABLED")
 assert(dialog.Button1:IsShown())
 dialog.Button1:Click()
 assert(actions[6][1] == "reload" and ns.reloading and secure:GetAlpha() == 0)
-ui:flushTimers()
-assert(not ns.reloading and messages[#messages]:find("/reload", 1, true))
+-- (11-29) in a fight the reload waits for its end; then the client here refuses it and says so
+assert(messages[#messages]:find("when this fight ends", 1, true))
 ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
+ui:flushTimers()
+assert(not ns.reloading and messages[#messages]:find("/reload", 1, true))
 assert(not secure:IsShown() and not next(bindings))
 
 -- The Gamepad UI (11-23): a reload answered with A must be a secure press, the third answer is X, and a
@@ -202,4 +204,19 @@ local pulseTicker = ui.timers[#ui.timers]
 pulseTicker.callback(pulseTicker)
 pulseTicker.callback(pulseTicker)
 assert(pulseTicker.cancelled and vibration[#vibration] == "stop")
+-- (howardapplebaum, 11-29) a reload asked for in a fight waits for its end: the game refuses it then
+do
+    local wasCombat = env.InCombatLockdown
+    env.InCombatLockdown = function() return true end
+    local before = #messages
+    ns.Reload()
+    ui:flushTimers()
+    assert(#messages == before + 1 and messages[#messages]:find("when this fight ends", 1, true), "not in the fight")
+    env.InCombatLockdown = function() return false end
+    ui:emit("PLAYER_REGEN_ENABLED")
+    ui:flushTimers()
+    -- (the reload is tried at the fight's end; this test client refuses it and says so)
+    assert(messages[#messages]:find("/reload", 1, true), "tried at the fight's end")
+    env.InCombatLockdown = wasCombat
+end
 print("PASS: dialogs, secure bindings, controller mode prompts and rumble")

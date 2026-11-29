@@ -2225,6 +2225,15 @@ local function UpdateHeader(module)
         end
         for _, i in ipairs(shown) do textW[i] = math.max(8, math.min(textW[i], cut)) end
     end
+    -- a module's strip under the tabs: the tabs stand that much higher, the strip at the header's foot
+    local stripH = 0
+    if module.tabStrip and page.tabStrip and page.tabStrip:IsShown() and module:IsOn() then
+        stripH = (page.tabStrip:GetHeight() or 48) + 8
+        page.tabStrip:ClearAllPoints()
+        page.tabStrip:SetPoint("BOTTOMLEFT", page.header, "BOTTOMLEFT", 0, 0)
+        page.tabStrip:SetPoint("RIGHT", page.header, "RIGHT")
+        page.tabStrip:SetFrameLevel(page.header:GetFrameLevel() + 2)
+    end
     for _, i in ipairs(shown) do
         local b = page.tabButtons[i]
         local new = isNew[i]
@@ -2247,7 +2256,7 @@ local function UpdateHeader(module)
     for n, i in ipairs(shown) do
         local b, tab = page.tabButtons[i], module.tabs[i]
         b:ClearAllPoints()
-        if n == 1 then b:SetPoint("BOTTOMLEFT", TAB_LEFT, 0)
+        if n == 1 then b:SetPoint("BOTTOMLEFT", TAB_LEFT, stripH)
         else b:SetPoint("BOTTOMLEFT", page.tabButtons[shown[n - 1]], "BOTTOMRIGHT", (tab.groupLabel and TAB_GAP + GROUP_GAP) or TAB_GAP, 0) end
         if tab.groupLabel then
             used = used + 1
@@ -2265,7 +2274,7 @@ local function UpdateHeader(module)
     for k = used + 1, #page.tabGroupLabels do page.tabGroupLabels[k]:Hide() end
     local tabbed = module.tabs and module:IsOn()
     page.tabLine:SetShown(false)   -- (no line between the tabs and the boxes)
-    if tabbed then height = height + 32 + (used > 0 and GROUP_LABEL_H or 0) end
+    if tabbed then height = height + 32 + (used > 0 and GROUP_LABEL_H or 0) + stripH end
     page.header:SetHeight(height)
 end
 
@@ -2392,6 +2401,7 @@ function Panel:Refresh()
         page.scroll:SetPoint("TOPLEFT", page.header, "BOTTOMLEFT", 0, -10)
         local module = S.modules[current]
         if page.pinned then page.pinned:Hide() end
+        if page.tabStrip then page.tabStrip:Hide() end
         if not module then return end
         -- the module's own lower Info panel (SidePanel above), drawn again on every refresh
         local side = SidePanel()
@@ -2424,6 +2434,18 @@ function Panel:Refresh()
             host:SetHeight(pin.height or 160)
             host:Show()
             local ok, err = pcall(pin.show, host, module)
+            if not ok and geterrorhandler then geterrorhandler()(err) end
+        end
+        -- a module's strip under its tabs (Nameplates: module.tabStrip = { height, show(host, module, tabKey) },
+        -- which plate type the tab edits); placed by UpdateHeader. Drawn again on every refresh.
+        local strip = module.tabStrip
+        if strip and module.tabs and module:IsOn() then
+            if not page.tabStrip then page.tabStrip = CreateFrame("Frame", nil, page.header) end
+            local host = page.tabStrip
+            host:SetHeight(strip.height or 48)
+            host:Show()
+            local tab = self:ActiveTab(module)
+            local ok, err = pcall(strip.show, host, module, tab and tab.key)
             if not ok and geterrorhandler then geterrorhandler()(err) end
         end
         -- leaving a page or tab takes its seen badges away

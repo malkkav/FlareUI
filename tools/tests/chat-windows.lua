@@ -614,6 +614,23 @@ chat:ShowChatFrame(popup, db)
 assert(chat.FadeHold(false, false) and wakes > 0)
 chat.ApplyWindowFades(1)
 assert(popup:GetAlpha() == 1 and math.abs(trade:GetAlpha() - 0.2) < 0.001)
+-- (11-29) Edit Mode shows every window for as long as it is open: opening it holds the dock only Fade
+-- Delay seconds, and a window whose hold ran out faded away under its mover while another held the chat
+do
+    local holds, holdUntil = {}, chat.holdUntil
+    for key, untilTime in pairs(chat.windowHolds) do holds[key] = untilTime end
+    chat.windowHolds.dock = nil
+    for _ = 1, 10 do chat.ApplyWindowFades(1) end
+    assert(chat.lastHeld and math.abs(trade:GetAlpha() - 0.2) < 0.001)
+    editMode:Show()
+    ui.time = 210
+    for _ = 1, 10 do chat.ApplyWindowFades(1) end
+    assert(trade:GetAlpha() == 1, "Edit Mode shows every chat window while it's open")
+    editMode:Hide()
+    ui.time, chat.holdUntil = 200, holdUntil
+    for key in pairs(chat.windowHolds) do chat.windowHolds[key] = nil end
+    for key, untilTime in pairs(holds) do chat.windowHolds[key] = untilTime end
+end
 ui.time = 203
 assert(not chat.FadeHold(false, false))
 chat:FadeApply(0.4)

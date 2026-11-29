@@ -58,6 +58,7 @@ Settings.NEW = {
     ["mm.buttonsHover"] = "7.1",
     ["np.auraAlign"] = "7.1",
     ["np.nameOnlyLevel"] = "7.1",
+    ["np.typeScale"] = "7.1",
     ["qol.copyNow"] = "7.1",
 }
 

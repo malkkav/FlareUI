@@ -7,7 +7,7 @@ local L = ns.L
 -- running out) on you or your group, in FlareUI's buff look. Click an icon to cast it. Out of a fight
 -- only: the row hides itself as a fight starts (a state driver), and it reads auras only while the
 -- game lets addons read them. Known spells only, at your highest rank. Also: paladin blessings, picked per member (Blessing: Automatic gives warriors,
--- rogues and hunters Might and everyone else Wisdom, or one for all); a hunter's or warlock's pet
+-- rogues Might and everyone else Wisdom, or one for all); a hunter's or warlock's pet
 -- missing or dead (Pet Reminders, on); a mage's mana gem missing from the bags; food, flask and elixir buffs (Consumables: off, in dungeons
 -- and raids, or always; Food and Flask each with a box; the elixirs ticked or those in your bags, each
 -- or any one of them; a click drinks what you carry). When It Shows: Solo / Party / Raid, Hide in Rested
@@ -226,8 +226,9 @@ local BLESSINGS = {
     sanctuary = { cast = { 20914, 20913, 20912, 20911 }, greater = { 25899 } },
 }
 local BLESSING_ORDER = { "might", "wisdom", "kings", "salvation", "light", "sanctuary" }
--- Automatic: the fighters without much use for mana get Might
-local MIGHT_CLASSES = { WARRIOR = true, ROGUE = true, HUNTER = true }
+-- Automatic: the fighters without mana get Might (donnidarko82: not hunters, whose ranged attacks Might
+-- doesn't raise and who spend mana; they get Wisdom)
+local MIGHT_CLASSES = { WARRIOR = true, ROGUE = true }
 -- pets: hunters call, revive and mend; warlocks summon (the last one they summoned, else the first known)
 local CALL_PET, REVIVE_PET = 883, 982
 local WARLOCK_SUMMONS = { 691, 697, 712, 688 }   -- Felhunter, Voidwalker, Succubus, Imp

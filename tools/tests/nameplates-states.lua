@@ -873,6 +873,20 @@ do
     plates.ApplyScale(live)
 end
 assert(live.targetTint:IsShown() and live.root:GetScale() == 1.25)
+-- (Ballsy 11-29) the type's own Scale goes under the target scale
+do
+    local was = live.tdb
+    live.tdb = setmetatable({ typeScale = 80 }, { __index = was })
+    live.scaleFresh = true
+    plates.ApplyScale(live)
+    assert(math.abs(live.root:GetScale() - 1.25 * 0.8) < 1e-6, live.root:GetScale())
+    live.tdb, live.scaleFresh = was, true
+    plates.ApplyScale(live)
+    assert(live.root:GetScale() == 1.25)
+    -- (Malkkav 11-29) Minor starts at 80% for every account, new or old; the rest at 100%
+    assert(plates.C.TYPE_BASE.minor.typeScale == 80 and plates.C.OLD_TYPE_BASE.minor.typeScale == 80)
+    assert(plates.C.TYPE_BASE.enemyNpc.typeScale == 100)
+end
 aliases.target = env.CreateFrame("Frame", nil, env.UIParent)
 send("PLAYER_TARGET_CHANGED")
 nextFrame()
@@ -1589,6 +1603,18 @@ profileEvent("OnProfileChanged")
 live = assert(plates.PartsFor(gamePlate))
 nextFrame()
 assert(live.nameOnly and not live.health:IsShown() and not live.cast:IsShown())
+-- (Malkkav 11-29) Name Only shows only its own parts: no cast bar even with Cast Bar on, no quest mark,
+-- no auras, crowd control or defensives (the raid marker stays)
+do
+    local tdb = live.tdb
+    live.tdb = setmetatable({ castbar = true }, { __index = tdb })
+    plates.UpdateCast(live)
+    assert(not live.cast:IsShown(), "a Name Only plate never shows a cast bar")
+    local icon, progress = plates.QuestParts(live)
+    assert(not icon and not progress, "nor a quest mark")
+    for place, entry in pairs(live.auras or {}) do assert(not entry.container:IsShown(), place) end
+    live.tdb = tdb
+end
 -- its own font, with the Names font left to the other plates
 do
     local kit, seen = ns.UnitFrames.Kit, {}
