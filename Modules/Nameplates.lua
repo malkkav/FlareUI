@@ -2596,18 +2596,19 @@ end
 
 C.NAME_LIFT = 0.6   -- Colour Names by Class: how far towards white on a class-coloured bar
 
--- NPC TITLES (always on, no option): an NPC's title ("General Goods", "Blacksmithing
--- Trainer") under its name on a Name Only plate, as players asked. The game has no call for it: it is
--- the second line of the NPC's tooltip (one line lower in Colourblind Mode), unless that line is its
--- level. Read once per NPC name (C.TITLES), never in instances (tooltip data can be secret there),
--- never a secret line. Friendly and enemy NPCs only (a pet's second line is its owner).
+-- The NPC title is the second tooltip line (one lower in Colourblind Mode), unless
+-- that line is its level. A pet's line names its owner, so only cache unowned NPCs by name.
 C.TITLE_SIZE = 0.8
 C.SAMPLE_SECONDS = { 24, 8, 75, 3, 42, 130, 15, 6 }   -- the settings preview's aura times
 C.TITLES = {}   -- NPC name -> its title, or false for none
 function NP.NPCTitle(unit)
     if IsInInstance() then return nil end
-    local name = UnitName(unit)
-    local key = (canaccessvalue(name) and type(name) == "string") and name or nil
+    local owner = UnitOwnerGUID(unit)
+    local key
+    if canaccessvalue(owner) and not owner then
+        local name = UnitName(unit)
+        if canaccessvalue(name) and type(name) == "string" then key = name end
+    end
     if key and C.TITLES[key] ~= nil then return C.TITLES[key] or nil end
     if not (C_TooltipInfo and C_TooltipInfo.GetUnit) then return nil end
     local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
@@ -2616,7 +2617,7 @@ function NP.NPCTitle(unit)
     local line = data.lines[2 + colourblind]
     local text = type(line) == "table" and line.leftText
     local title = false
-    if text and canaccessvalue(text) and type(text) == "string" and text ~= "" then
+    if canaccessvalue(text) and type(text) == "string" and text ~= "" then
         -- a level line ("Level 30 Humanoid", "Level ?? Elite") is no title
         local levelWord = _G.LEVEL or "Level"
         if not text:find(levelWord, 1, true) then title = text end
