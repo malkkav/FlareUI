@@ -125,6 +125,8 @@ env.C_AddOns.GetAddOnMetadata = function(name) return name end
     local lib = {
         ["FlareEditMode"] = {
             AddSystemSettings = function(_, id, rows) assert(id == 1); case.editRows = rows end,
+            SettingType = { Dropdown = 1, Slider = 2, Checkbox = 3 },
+            GetActiveLayoutName = function() return case.layoutName or "Modern" end,
             RegisterCallback = function(_, event, callback) case.editCallbacks[event] = callback end,
         },
         ["AceEvent-3.0"] = { Embed = function(_, mod)
@@ -157,6 +159,13 @@ env.C_AddOns.GetAddOnMetadata = function(name) return name end
             flareui = { label = "FlareUI", macrotext = "/flareui" },
         } },
         BORDER_COLOR = env.CreateColor(0.6, 0.5, 0.4, 1),
+        -- (Edit Mode rows in sections, saved per layout: as Core.lua's)
+        EditSection = function(key, items)
+            local rows = { { section = key } }
+            for _, item in ipairs(items) do rows[#rows + 1] = item end
+            return rows
+        end,
+        LayoutHome = function(layouts, name) layouts[name] = layouts[name] or {}; return layouts[name] end,
         BorderEdgeSize = function(_, size) return size end,
         SetFont = function(widget, ...) widget:SetFont(...) end,
         GetFontPath = function(face) return "Fonts/" .. face end,
@@ -264,6 +273,21 @@ assert(cluster:GetScale() == 1.25 and cluster:GetWidth() == 260)
 assert(square.libButton:GetParent() == minimap.ButtonHolder and square.pin:GetFrameStrata() == "BACKGROUND")
 assert(square.fitEditMode() == minimap.Frame and minimap.SquareBorder().edge == 16)
 assert(env.ObjectiveTrackerFrame:GetScale() == (248 - 3) * 1.25 / 288)
+-- (11-29) Scale: FlareUI's own slider in 5% steps, per Edit Mode layout; Blizzard's Size until it moves
+do
+    local scaleRow
+    for _, row in ipairs(square.editRows) do if row.name == "Scale" then scaleRow = row end end
+    assert(scaleRow and scaleRow.valueStep == 5 and scaleRow.minValue == 50 and scaleRow.maxValue == 200)
+    assert(scaleRow.get() == 125, "no FlareUI Scale yet: Blizzard's Size")
+    scaleRow.set(nil, 75)
+    assert(scaleRow.get() == 75 and math.abs(cluster:GetScale() - 0.75) < 1e-6, "75% now possible")
+    square.layoutName = "Other"
+    assert(scaleRow.get() == 125, "another layout keeps its own")
+    square.layoutName = nil
+    db.scaleLayouts = nil
+    minimap:UpdateLayout()
+    assert(cluster:GetScale() == 1.25)
+end
 assert(not db.coords and not db.coordsOnHover and not db.fps and not db.latency)
 assert(square.dialogs[1][1] == "FLAREUI_NODE_SCAN" and square.dialogs[1][2] == "NodeSight")
 minimap.NoticeScanners()

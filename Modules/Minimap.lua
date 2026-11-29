@@ -1713,6 +1713,28 @@ local function EditModeSize()
     return value / 100
 end
 
+-- SCALE (11-29, Malkkav: 5% steps, "some people would like 75%"): FlareUI's own slider in the minimap's
+-- Edit Mode window, per Edit Mode layout (minimap.scaleLayouts). Blizzard's Size row is hidden: it
+-- saves 10% steps only. A layout with no FlareUI Scale yet keeps Blizzard's Size, so nothing changes
+-- until the slider moves.
+MM.SCALE_MIN, MM.SCALE_MAX, MM.SCALE_STEP = 50, 200, 5
+function MM.ScaleStore(create)
+    local db = GetDb()
+    if not db then return nil end
+    local layout = LEM:GetActiveLayoutName() or "Modern"
+    if not create and not (db.scaleLayouts and db.scaleLayouts[layout]) then return nil end
+    db.scaleLayouts = db.scaleLayouts or {}
+    return ns.LayoutHome(db.scaleLayouts, layout)
+end
+-- in percent: this layout's FlareUI Scale, else Blizzard's Size
+function MM.ScalePercent()
+    local store = MM.ScaleStore(false)
+    local value = store and tonumber(store.scale)
+    if value then return math.max(MM.SCALE_MIN, math.min(MM.SCALE_MAX, value)) end
+    return math.floor(EditModeSize() * 100 + 0.5)
+end
+function MM.MapScale() return MM.ScalePercent() / 100 end
+
 -- Edit Mode's Icon Size as a scale, the same way
 function MM.EditModeIconSize()
     local setting = Enum.EditModeMinimapSetting.IconScale
@@ -1747,7 +1769,7 @@ function MM:UpdateLayout()
     Cluster.MinimapContainer:SetScale(1)
     Cluster.ZoneTextButton:SetScale(1)
     SizeCluster()
-    local scale = EditModeSize()
+    local scale = MM.MapScale()
     if math.abs(Cluster:GetScale() - scale) > 0.001 then ns.SetSystemScale(Cluster, scale) end
 
     -- the map frame, terrain and backing in the border in use (a FlareUI border grows them); a node
@@ -1796,17 +1818,15 @@ local function TrimMinimapDialog(dialog)
     local hidden = {
         [Enum.EditModeMinimapSetting.RotateMinimap] = true,
         [Enum.EditModeMinimapSetting.HeaderUnderneath] = true,
+        -- (FlareUI's Scale below, in 5% steps: MM.ScalePercent; the square map only, the round one is
+        -- Blizzard's and keeps its Size)
+        [Enum.EditModeMinimapSetting.Size] = squareStyle or nil,
     }
     local changed = false
     for _, row in ipairs({ dialog.Settings:GetChildren() }) do
-        if row:IsShown() and row.setting then
-            if hidden[row.setting] then
-                row:Hide()
-                changed = true
-            elseif row.setting == Enum.EditModeMinimapSetting.Size and row.Label then
-                -- Blizzard's Size scales the whole minimap
-                row.Label:SetText(L["Scale"])
-            end
+        if row:IsShown() and row.setting and hidden[row.setting] then
+            row:Hide()
+            changed = true
         end
     end
     if changed then
@@ -2113,7 +2133,23 @@ local function SetupMapMouse()
 end
 
 local function AddEditModeSettings()
-    local rows = ns.Visibility and ns.Visibility:MinimapSettings() or {}
+    -- Scale (MM.ScalePercent) in its Size section, then the Fading section
+    local rows = ns.EditSection("Size", {
+        { name = L["Scale"], kind = LEM.SettingType.Slider, default = 100,
+          minValue = MM.SCALE_MIN, maxValue = MM.SCALE_MAX, valueStep = MM.SCALE_STEP,
+          formatter = function(value) return value end,   -- plain: "100%" clips the value box
+          get = function() return MM.ScalePercent() end,
+          set = function(_, value)
+              local store = MM.ScaleStore(true)
+              if not store then return end
+              store.scale = value
+              MM:UpdateLayout()
+          end,
+          desc = L["How big the minimap is, in 5% steps."],
+          -- (the round map: Blizzard's own Size row)
+          hidden = function() return not squareStyle end },
+    })
+    for _, row in ipairs(ns.Visibility and ns.Visibility:MinimapSettings() or {}) do rows[#rows + 1] = row end
     LEM:AddSystemSettings(Enum.EditModeSystem.Minimap, rows)
 end
 

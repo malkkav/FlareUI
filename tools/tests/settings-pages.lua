@@ -209,8 +209,7 @@ assert(calls["threat placement"] == 1 and row("dm.threatMode"):Get() == "window"
 -- (11-28) Beside the Meter: the separate window, glued; its width starts again as the meter's
 S:SetPath("damagemeter.threatWindowWidth", 222)
 set("dm.threatMode", "beside")
-assert(row("dm.threatMode"):Get() == "beside" and setting("damagemeter.threatWindow") and setting("damagemeter.threatBeside"))
-assert(setting("damagemeter.threatWindowWidth") == nil)
+assert(row("dm.threatMode"):Get() == "beside" and not setting("damagemeter.threatWindow") and setting("damagemeter.threatBeside"), "Beside the Meter splits the meter: no separate window")
 set("dm.threatMode", "window")
 assert(row("dm.threatMode"):Get() == "window" and not setting("damagemeter.threatBeside"))
 set("dm.threatMode", "combat")

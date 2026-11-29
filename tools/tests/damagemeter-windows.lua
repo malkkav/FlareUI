@@ -302,35 +302,34 @@ do
     meter:OnWindowAlphaChanged(was or 1)
     meter.windowAlpha = was
 end
--- (11-28, zephryl) Beside the Meter: glued to the right of the meter's first window, top to bottom;
--- only the width is its own, the Height row hides, a drag snaps back and the free spot is kept
+-- (11-29, Malkkav) Beside the Meter: the meter itself splits, damage bars in the left half, the threat
+-- list in the right half, both shown; 7.1.5's glued window (threatWindow + threatBeside) becomes it once
 do
-    local threat, src = env.FlareUI_ThreatMeter, env.DamageMeterSessionWindow1
-    local p1, _, _, x1, y1 = threat:GetPoint()
-    db.threatBeside = true
-    meterUI.ApplyThreatWindow()
-    local point, rel, relPoint = threat:GetPoint(1)
-    local point2, rel2, relPoint2 = threat:GetPoint(2)
-    assert(point == "TOPLEFT" and rel == src and relPoint == "TOPRIGHT")
-    assert(point2 == "BOTTOMLEFT" and rel2 == src and relPoint2 == "BOTTOMRIGHT")
-    local height
-    for _, s in ipairs(threat.testSettings) do if s.name == "Height" then height = s end end
-    assert(height and height.hidden() == true)
-    threat.testMoved(threat, "Modern", "CENTER", 5, 5)
-    assert(threat:GetPoint(1) == "TOPLEFT", "a drag snaps back")
-    -- the meter in the chat: the free window again
+    local src = env.DamageMeterSessionWindow1
+    local sb = src.ScrollBox
+    local wasWindow = db.threatWindow
+    db.threatWindow, db.threatBeside = true, true
+    ui.time = (ui.time or 100) + 0.5
+    meterUI:Refresh()
+    assert(db.threatWindow == false and meterUI.Split(src), "the glued pair turns into the split, once")
+    local _, rel, relPoint = sb:GetPoint(2)
+    assert(relPoint == "BOTTOM" and rel == (src.FlareUI_DMSkin or src), "damage bars end in the middle")
+    assert(sb:IsShown(), "both lists show")
+    -- the meter in the chat: no split
     meterUI.chatTabApplied = true
-    meterUI.ApplyThreatWindow()
-    assert(threat:GetPoint() == p1 and select(4, threat:GetPoint()) == x1 and select(5, threat:GetPoint()) == y1)
-    assert(height.hidden() == false)
+    assert(not meterUI.Split(src))
     meterUI.chatTabApplied = nil
-    -- Move to Own Window / Dock as a Tab end it
-    db.threatBeside = true
+    -- Move to Own Window ends it
     meterUI.SetThreatWindow(true)
-    assert(db.threatBeside == false)
+    assert(db.threatBeside == false and not meterUI.Split(src))
     ui:flushTimers()
-    meterUI.ApplyThreatWindow()
-    assert(threat:GetPoint() == "BOTTOMLEFT")
+    ui.time = (ui.time or 100) + 0.5
+    meterUI:Refresh()
+    local _, _, relPoint2 = sb:GetPoint(2)
+    assert(relPoint2 == "BOTTOMRIGHT", "the damage bars take the whole width again")
+    db.threatWindow = wasWindow
+    ui.time = (ui.time or 100) + 0.5
+    meterUI:Refresh()
 end
 -- a row whose fill is Blizzard's atlas again gets the chosen Bar Texture back
 do

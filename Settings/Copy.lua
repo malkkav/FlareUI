@@ -1371,7 +1371,7 @@ ns.Copy = {
         },
         ["dm.threatMode"] = {
             choices = { L["Meters Tab"], L["Separate Window"], L["Beside the Meter"], L["Auto-Switch in Combat"] },
-            desc = L["Where threat shows:\n* Meters Tab: only on the meter's Threat tab\n* Separate Window: in its own window too. Move and size it in Edit Mode\n* Beside the Meter: a second column on the meter's right, damage left and threat right\n* Auto-Switch in Combat: the meter shows threat during fights, damage after"],
+            desc = L["Where threat shows:\n* Meters Tab: only on the meter's Threat tab\n* Separate Window: in its own window too. Move and size it in Edit Mode\n* Beside the Meter: the meter splits in two, damage on the left and threat on the right\n* Auto-Switch in Combat: the meter shows threat during fights, damage after"],
             label = L["Threat Window"],
             section = "dm.threat",
             tags = { "threat window", "threat meter", "separate threat", "threat view in combat", "in the meter in combat", "split", "side by side", "beside" },

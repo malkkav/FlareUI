@@ -138,18 +138,14 @@ end
 -- the meter (DamageMeter.PlaceThreatWindow)
 S:Row{ key = "dm.threatMode", kind = "choice", tab = "threat", section = "dm.threat", choices = { "off", "window", "beside", "combat" },
     get = function()
-        if S:GetPath("damagemeter.threatWindow") then
-            return S:GetPath("damagemeter.threatBeside") and "beside" or "window"
-        end
+        if S:GetPath("damagemeter.threatWindow") then return "window" end
+        if S:GetPath("damagemeter.threatBeside") then return "beside" end
         return S:GetPath("damagemeter.autoThreat") and "combat" or "off"
     end,
     set = function(value)
-        -- Beside the Meter is the separate window, glued to the meter's right (DamageMeter.lua 16b)
-        S:SetPath("damagemeter.threatWindow", value == "window" or value == "beside")
-        -- picked: its width starts again as the meter's, so the two columns match
-        if value == "beside" and not S:GetPath("damagemeter.threatBeside") then
-            S:SetPath("damagemeter.threatWindowWidth", nil)
-        end
+        -- Beside the Meter (11-29 rework): the meter itself splits, damage left and threat right
+        -- (DamageMeter.Split); no separate window
+        S:SetPath("damagemeter.threatWindow", value == "window")
         S:SetPath("damagemeter.threatBeside", value == "beside")
         S:SetPath("damagemeter.autoThreat", value == "combat")
     end,

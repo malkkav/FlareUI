@@ -573,7 +573,12 @@ local function ApplyHeader(window, db)
         local skinRef = window.FlareUI_DMSkin or window
         sb:ClearAllPoints()
         sb:SetPoint("TOPLEFT", skinRef, "TOPLEFT", 6, -CONTENT_TOP)
-        sb:SetPoint("BOTTOMRIGHT", skinRef, "BOTTOMRIGHT", -6, 6)
+        -- Beside the Meter (DamageMeter.Split): the damage bars end in the middle, threat takes the right half
+        if DamageMeter.Split and DamageMeter.Split(window) then
+            sb:SetPoint("BOTTOMRIGHT", skinRef, "BOTTOM", -DamageMeter.SPLIT_GAP, 6)
+        else
+            sb:SetPoint("BOTTOMRIGHT", skinRef, "BOTTOMRIGHT", -6, 6)
+        end
     end
     local function ApplyScrollBoxAnchors()
         local sb = GetWindowScrollBox(window)
@@ -584,6 +589,8 @@ local function ApplyHeader(window, db)
         sb.FlareUI_Anchoring = nil
     end
     ApplyScrollBoxAnchors()
+    -- (the split view switched on or off: the list placed again)
+    window.FlareUI_AnchorList = ApplyScrollBoxAnchors
     -- Blizzard re-anchors the list after its scroll bar shows or hides: put back right after it
     local scrollBox = GetWindowScrollBox(window)
     if scrollBox and not scrollBox.FlareUI_ScrollBoxAnchorHooked then
@@ -1609,6 +1616,29 @@ function UpdateThreatViews(staleOnly)
     if Solo.view then UpdateOne(Solo.proxy, Solo.view, staleOnly) end
 end
 
+-- BESIDE THE METER (Malkkav 11-29: "one window, damage left, threat right"): the first window splits in
+-- two, Blizzard's damage bars in the left half (AnchorScrollBox) and the Threat tab's list in the right
+-- half, both titles in the header. Not with Separate Window, nor on the Meter tab in the chat.
+DamageMeter.SPLIT_GAP = 3   -- each half this far from the middle
+function DamageMeter.Split(window)
+    local db = GetDb()
+    if not (db and db.enabled and db.threatBeside and not db.threatWindow) then return false end
+    if DamageMeter.chatTabApplied then return false end
+    return window == _G.DamageMeterSessionWindow1
+end
+
+-- where the threat list sits: the whole content, or the right half when split
+local function AnchorThreatList(window, view)
+    local skin = window.FlareUI_DMSkin or window
+    view.frame:ClearAllPoints()
+    if DamageMeter.Split(window) then
+        view.frame:SetPoint("TOPLEFT", skin, "TOP", DamageMeter.SPLIT_GAP, -CONTENT_TOP)
+    else
+        view.frame:SetPoint("TOPLEFT", skin, "TOPLEFT", 6, -CONTENT_TOP)
+    end
+    view.frame:SetPoint("BOTTOMRIGHT", skin, "BOTTOMRIGHT", -6, 6)
+end
+
 local function SetView(window, showThreat)
     local view = views[window]
     if not view then return end
@@ -1617,9 +1647,17 @@ local function SetView(window, showThreat)
     -- a docked window shows no threat list: the first window has it, on top (23b); nor does a window
     -- on its own (23c)
     if window ~= _G.DamageMeterSessionWindow1 then showThreat = false end
+    -- split: both lists, always
+    local split = DamageMeter.Split(window)
+    if split then showThreat = true end
     view.showing = showThreat and true or false
+    if view.split ~= split then
+        view.split = split
+        AnchorThreatList(window, view)
+        if window.FlareUI_AnchorList then window.FlareUI_AnchorList() end
+    end
     view.frame:SetShown(view.showing)
-    SetBlizzardListShown(window, not view.showing)
+    SetBlizzardListShown(window, split or not view.showing)
     if Dock.Row(window) or window.FlareUI_DockLabels then Dock.Stack() else LayoutTabs(window, view) end
     if view.showing then
         view.stale = nil
@@ -1952,10 +1990,10 @@ local function ApplyThreatTab(window)
     local view = views[window] or CreateThreatView(window)
     if not view then return end
     dd:RegisterForMouse("LeftButtonDown", "LeftButtonUp", "RightButtonDown", "RightButtonUp")
-    local skin = window.FlareUI_DMSkin or window
-    view.frame:ClearAllPoints()
-    view.frame:SetPoint("TOPLEFT", skin, "TOPLEFT", 6, -CONTENT_TOP)
-    view.frame:SetPoint("BOTTOMRIGHT", skin, "BOTTOMRIGHT", -6, 6)
+    AnchorThreatList(window, view)
+    -- (the damage list too: Beside the Meter may have just been picked or dropped)
+    if window.FlareUI_AnchorList then window.FlareUI_AnchorList() end
+    view.split = DamageMeter.Split(window)
     -- a changed bar font: FillRow only restyles a row when the text scale changes
     local db = GetDb()
     if db then
@@ -2006,33 +2044,16 @@ do
         db.threatWindowLayouts = db.threatWindowLayouts or {}
         return ns.LayoutHome(db.threatWindowLayouts, layoutName)
     end
-    -- Beside the Meter: the window glued to the right of the meter's first window, top to bottom, so the
-    -- two read as one window with a damage and a threat column. Blizzard's window is only anchored to,
-    -- never changed (its list is secure). Not while the meter sits in the chat: the free window then.
-    local function Beside()
-        local db = GetDb()
-        return db and db.threatWindow and db.threatBeside and not DamageMeter.chatTabApplied and Source() and true or false
-    end
-    Solo.Beside = Beside
+    -- (Beside the Meter is no longer this window glued to the meter: the meter splits in two, DamageMeter.Split)
     local function Place(layoutName)
         local f = Solo.frame
         if not f then return end
-        if Beside() then
-            -- the two borders meet and make the line between the columns
-            local src = Source()
-            f:ClearAllPoints()
-            f:SetPoint("TOPLEFT", src, "TOPRIGHT", 0, 0)
-            f:SetPoint("BOTTOMLEFT", src, "BOTTOMRIGHT", 0, 0)
-            return
-        end
         local store = Store(layoutName)
         local pos = (store and store.point) and store or DEFAULTS
         f:ClearAllPoints()
         f:SetPoint(pos.point, f:GetParent(), pos.point, pos.x or 0, pos.y or 0)
     end
     local function OnMoved(_, layoutName, point, x, y)
-        -- glued: a drag snaps back, and the free window's saved spot stays as it was
-        if Beside() then Place(layoutName) return end
         local store = Store(layoutName)
         if not store then return end
         store.point, store.x, store.y = point, math.floor(x + 0.5), math.floor(y + 0.5)
@@ -2051,8 +2072,6 @@ do
             db.threatWindowHeight = (height and height > 0) and math.floor(height + 0.5) or 150
         end
         local width = math.max(MIN_W, math.min(MAX_W, db.threatWindowWidth))
-        -- glued: the meter's height comes from the anchors, only the width is its own
-        if Beside() then f:SetWidth(width) return end
         f:SetSize(width, math.max(MIN_H, math.min(MAX_H, db.threatWindowHeight or 150)))
     end
 
@@ -2093,9 +2112,7 @@ do
             { name = L["Width"], kind = LEM.SettingType.Slider, default = 300, minValue = MIN_W, maxValue = MAX_W, valueStep = 1,
               get = get("threatWindowWidth", 300), set = set("threatWindowWidth") },
             { name = L["Height"], kind = LEM.SettingType.Slider, default = 150, minValue = MIN_H, maxValue = MAX_H, valueStep = 1,
-              get = get("threatWindowHeight", 150), set = set("threatWindowHeight"),
-              -- (Beside the Meter: as tall as the meter)
-              hidden = function() return Beside() end },
+              get = get("threatWindowHeight", 150), set = set("threatWindowHeight") },
         })
         return settings
     end
@@ -2416,6 +2433,9 @@ function DamageMeter:Refresh()
 
     local db = GetDb()
     if not db or not db.enabled then return end
+    -- 7.1.5's Beside the Meter was a separate window glued to the meter (threatWindow and threatBeside
+    -- both on); since 11-29 it splits the meter itself: the window part goes, once
+    if db.threatWindow and db.threatBeside then db.threatWindow = false end
     -- several events can ask in the same frame: one pass now, and one more a frame later for what
     -- the rest brought (at login the loading screen holds every timer, then lands them all in one
     -- frame: the chat's skin arrives there after the first pass)

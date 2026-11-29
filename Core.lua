@@ -617,7 +617,7 @@ local defaults = {
             threatTankLead = true,      -- Threat tab: the tank's percent is its threat against second place (125%), not 100%
             threatValueDisplay = "percent", -- Threat tab: "both" / "percent" / "value"
             threatWindow = false,       -- Separate Window: threat in its own window, no Threat tab
-            threatBeside = false,       -- Beside the Meter (with threatWindow): that window glued to the meter's right, as a second column
+            threatBeside = false,       -- Beside the Meter: the meter splits, damage left and threat right (DamageMeter.Split; never with threatWindow)
             threatVisibility = "meter", -- its Visibility: meter (as the meter) / instance / group / combat
             reportLines = 5,            -- Report to Chat (meter menu): how many names it sends, 3 / 5 / 10
         },
