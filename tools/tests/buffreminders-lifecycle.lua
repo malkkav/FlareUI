@@ -158,8 +158,9 @@ local fire = assert(iconFor("innerFire"))
 assert(fire.time:GetText() == "40s" and fire.glow:IsShown())
 ui.time = 110
 fire.expires = 140
-local watch = ui:find(function(frame) return frame:GetScript("OnUpdate") == br.TimeTick end)
-watch:RunScript("OnUpdate", 0.5)
+-- (11-29) a ticker while a time shows, not an OnUpdate every frame
+assert(br.timeTicker, "the running-out time ticks")
+br.TimeTick()
 assert(fire.time:GetText() == "30s")
 cooldowns[10952] = { startTime = 100, duration = 20 }
 br.Update()

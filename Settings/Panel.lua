@@ -25,7 +25,7 @@ local rowInset = 0   -- where rows start: SEC_X inside section boxes, 0 for sear
 local PLATED = { toggle = true, choice = true, dropdown = true, range = true, frame = true, button = true,
     keybind = true, buttons = true, editmode = true }
 local INDENT = 0   -- dependent rows sit flush with the rest (no indented child rows; they grey instead)
--- a choice or dropdown box (the choices lost their arrows; one width for both kinds)
+-- a choice or dropdown box (one width for both kinds)
 local BOX_W, BOX_HALF_W = 200, 150
 -- the header row's middle: halfway down the band above the boxes, past the border's 4 px line
 local HEADER_ROW_Y = math.floor((4 + HEADER_H + EDGE) / 2) + 1
@@ -695,14 +695,14 @@ end
 
 local function ShowPreview(title, desc, tip, meta)
     preview.title:SetText(title or "")
-    -- (11-26, I2) the meta line under the title; the description moves up when there is none
+    -- the meta line under the title; the description moves up when there is none
     preview.meta:SetText(meta or "")
     preview.desc:ClearAllPoints()
     preview.desc:SetPoint("TOPLEFT", meta and preview.meta or preview.title, "BOTTOMLEFT", 0, meta and -6 or -8)
     preview.desc:SetPoint("RIGHT", -PAD, 0)
     preview.desc:SetText(S:Format(desc) or "")
     preview.tip:SetText(tip and (L["Tip:"] .. " " .. S:Format(tip)) or "")
-    -- (I3) a thin bronze line before the tip
+    -- a thin bronze line before the tip
     preview.tipLine:SetShown(tip ~= nil and tip ~= "")
 end
 
@@ -1019,7 +1019,6 @@ local function BoxArrow(dd)
     arrow:SetTexture("Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\Panel\\Chevron.tga")
     arrow:SetSize(12, 12)
     arrow:SetPoint("RIGHT", -10, 0)
-    dd.fBoxArrow = arrow
     if dd.Text then
         dd.Text:ClearAllPoints()
         dd.Text:SetPoint("LEFT", 26, 0)
@@ -1675,6 +1674,14 @@ Fill.text = function(f, row)
     -- (textFn: a note that names something only known in game, as the bag addon in charge)
     local body = (row.textFn and row.textFn()) or S:Text(row.key, "text", true) or ""
     body = ("\n" .. body):gsub("\n%* ", "\n• "):sub(2)
+    -- alert: a warning players must not miss, large and red (rows are reused: both ways set)
+    if row.alert then
+        f.body:SetFontObject(_G[PANEL_FONT.GameFontNormalLarge] or GameFontNormalLarge)
+        f.body:SetTextColor(1, 0.25, 0.2)
+    else
+        f.body:SetFontObject(_G[PANEL_FONT.GameFontHighlightSmall] or GameFontHighlightSmall)
+        f.body:SetTextColor(0.72, 0.70, 0.66)
+    end
     f.body:SetText(S:Format(body))
     f:SetHeight(top + 26 + math.ceil(f.body:GetStringHeight() or 0))
 end
@@ -1997,7 +2004,6 @@ local function PlaceRows(parent, rows, y, crumbOf)
             local indent = row.parent and INDENT or 0
             if #group > 0 and (groupIndent ~= indent or groupCols ~= cols) then CloseGroup() end
             groupIndent, groupCols = indent, cols
-            f.halfIndent = indent
             local col = #group
             local w = math.floor((width - indent - (cols - 1) * HALF_GAP) / cols)
             f:SetPoint("TOPLEFT", rowInset + indent + col * (w + HALF_GAP), y)
@@ -2462,7 +2468,7 @@ function Panel:Refresh()
                         if section.title then y = y - SectionHeader(content, section.title, y, section.key) - 4 end
                         if pad and not wholePage and S:SectionGamepadOff(section) then y = y - GamepadNote(content, y) end
                         if not (section.title and closedSections[section.key]) then
-                            y = PlaceRows(content, section.rows, y)
+                            y = PlaceRows(content, S.SectionRows(section), y)
                         end
                         y = y - SEC_BOTTOM + ROW_GAP
                         SectionBox(content, top, y)
@@ -2912,7 +2918,6 @@ local function TryFrame(n)
                 t:SetAtlas("heavybronze-horz-cornerbracket-" .. c[1], true)
                 t:SetPoint(c[2], b.edge, c[2])
             end
-            b.edge.ftCorner = true
             frame.ftBronze = b
         end
         b:Show()
@@ -3388,7 +3393,7 @@ local function BuildWindow()
     preview.title:SetTextColor(TITLE_YELLOW[1], TITLE_YELLOW[2], TITLE_YELLOW[3])
     preview.title:SetPoint("TOPLEFT", preview.picture, "BOTTOMLEFT", 0, -12)
     preview.title:SetPoint("RIGHT", -PAD, 0)
-    -- (11-26, I2) the meta line: default, reload, what it needs, small and grey (S:RowMeta)
+    -- the meta line: default, reload, what it needs, small and grey (S:RowMeta)
     preview.meta = Text(right, "GameFontHighlightSmall")
     preview.meta:SetPoint("TOPLEFT", preview.title, "BOTTOMLEFT", 0, -3)
     preview.meta:SetPoint("RIGHT", -PAD, 0)
@@ -3398,7 +3403,7 @@ local function BuildWindow()
     preview.desc:SetPoint("RIGHT", -PAD, 0)
     preview.desc:SetSpacing(3)
     preview.desc:SetTextColor(0.85, 0.85, 0.85)
-    -- (I3) the tip: a thin bronze line over it, in a soft beige (gold competed with the title)
+    -- the tip: a thin bronze line over it, in a soft beige (gold would compete with the title)
     preview.tipLine = right:CreateTexture(nil, "ARTWORK")
     preview.tipLine:SetHeight(1)
     preview.tipLine:SetColorTexture(0.65, 0.49, 0.27, 0.45)

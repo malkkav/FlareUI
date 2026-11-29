@@ -95,7 +95,7 @@ local function NewLine(parent)
     return line
 end
 
--- (arpeks 11-28, on by default) an item line's owned count, read from your bags: again on BAG_UPDATE_DELAYED,
+-- (arpeks, on by default) an item line's owned count, read from your bags: again on BAG_UPDATE_DELAYED,
 -- so the item just looted counts too
 function LF.UpdateOwned(line)
     local db = GetDb()
@@ -184,7 +184,7 @@ function LF.Shape(icon, mask, border, round, size)
         mask:SetTexture("Interface\\AddOns\\FlareUI\\Media\\Auras\\IconMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
         border:SetTexture("Interface\\AddOns\\FlareUI\\Media\\Auras\\IconBorder")
         -- the bevel's opening: the icon fills it (out = how far the border reaches past the icon)
-        local inset = 6 / 128 * 6 / 7   -- (Auras.lua SQUARE_INSET: the thinner bevel, 11-26)
+        local inset = 6 / 128 * 6 / 7   -- (Auras.lua SQUARE_INSET: the thinner bevel)
         local out = size * inset / (1 - 2 * inset)
         border:SetPoint("TOPLEFT", icon, "TOPLEFT", -out, out)
         border:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", out, -out)
@@ -324,7 +324,7 @@ end
 -- for a client whose loot sentence the patterns miss. The count is the number after the link's "x",
 -- or 1.
 local function OwnLine(text, guid)
-    if not (guid and canaccessvalue(guid) and guid == UnitGUID("player")) then return nil end
+    if not (canaccessvalue(guid) and guid and guid == UnitGUID("player")) then return nil end
     local link = text:match("|c%x+|Hitem:.-|h.-|h|r") or text:match("|Hitem:.-|h.-|h")
     if not link then return nil end
     local after = text:sub((text:find(link, 1, true) or 1) + #link)
@@ -531,7 +531,7 @@ function LF:Init()
     }))
     LEM:RegisterCallback("layout", function(layoutName) ApplyPosition(layoutName) end)
     -- At the Cursor: nothing to place, so Edit Mode leaves the frame out
-    -- (Malkkav 11-27) in Edit Mode one layer down, behind Blizzard's Edit Mode dialog (DIALOG), as Loot Rolls;
+    -- in Edit Mode one layer down, behind Blizzard's Edit Mode dialog (DIALOG), as Loot Rolls;
     -- out of it, above every window again
     LEM:RegisterCallback("enter", function()
         holder:SetFrameStrata("HIGH")

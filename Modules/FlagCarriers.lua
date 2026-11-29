@@ -36,7 +36,7 @@ local CARRIERS = 2   -- a battleground's flag carriers: one per side
 local TILE_TEMPLATE = "SecureUnitButtonTemplate,PingableUnitFrameTemplate,BackdropTemplate"
 -- Edit Mode keeps a reference to this table: ApplyPosition refills it for the style in use
 -- (Addon Style's spot here, the ring styles' in UnitFramesRing.lua TILE_POSITIONS.flag)
-local BASE_POSITION = { point = "RIGHT", x = -32, y = 173 }   -- Malkkav's spot (11-26)
+local BASE_POSITION = { point = "RIGHT", x = -32, y = 173 }
 local DEFAULT_POSITION = { point = "RIGHT", x = -32, y = 173 }
 
 -- Edit Mode samples: two carriers, one per side
@@ -64,10 +64,10 @@ end
 -- the tile settings: the flag carriers' db plus fixed values (no auras, no party icons; the role
 -- icon's place holds the faction crest, ctx.factionIcon)
 -- No raid markers, to stay on the safe side: Blizzard's own flag carrier frames show none. Range Check
--- (11-26, off): fades a carrier out of range, as Blizzard's arena frames do
+-- (off): fades a carrier out of range, as Blizzard's arena frames do
 local ICONS = { role = { shown = true }, leader = { shown = false }, readyCheck = { shown = false },
                 status = { shown = false }, raidIcon = { shown = false } }
--- (Portrait, 11-26: None or Class Icon in Modern Style, the class icon until picked; the ring styles
+-- (Portrait: None or Class Icon in Modern Style, the class icon until picked; the ring styles
 -- keep the class icon)
 local FIXED = { buffs = "OFF", debuffs = "OFF", dispels = "OFF", dispelHighlight = "off",
                 auraMax = 5, auraPerRow = 5, raidIcon = false }
@@ -351,7 +351,7 @@ local function BuildSettings()
             mirrored = function() return ctx.mirror and not onPlate() or false end }),
         -- Name Above Frames (BarText.lua): not on Forever Style's plate (its name box)
         ns.NameAbove.Setting({ db = GetDb, changed = Refresh, hidden = onPlate }),
-        -- (no Show Name: Forever Style's name box always shows the name, as Blizzard's, 11-26)
+        -- (no Show Name: Forever Style's name box always shows the name, as Blizzard's)
         { name = L["Show Level"], kind = LEM.SettingType.Checkbox, default = D.showLevel == true, get = function() return get("showLevel")() == true end, set = set("showLevel") },
         K.ValuesOnHoverSetting(get("valuesOnHover"), set("valuesOnHover")),
         -- Level Disc Scale (per frame): the ring styles' level disc, with Show Level on

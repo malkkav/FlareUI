@@ -278,6 +278,21 @@ local function stormstrike()
     assert(t.shown(1))
     t.advance(8.1)
     assert(not t.shown(1), "an unused reset fades after the cooldown length")
+    -- (cellander 11-29) no event when a cooldown ends: the poll sees it. A cast after an unseen end
+    -- starts a new cooldown, and a reset early in it lights once the global cooldown ends, also unseen
+    cd[17364] = { isActive = true, isOnGCD = false }          -- cast
+    t.send("SPELL_UPDATE_COOLDOWN"); t.advance(8)
+    cd[17364] = { isActive = false }                          -- runs out at 8 s, no event
+    t.advance(0.5)
+    assert(not t.shown(1), "running out, seen by the poll, is no reset")
+    cd[17364] = { isActive = true, isOnGCD = false }          -- cast again: one event
+    t.send("SPELL_UPDATE_COOLDOWN"); t.advance(2)
+    cd[17364] = { isActive = true, isOnGCD = true }           -- reset 2 s in, inside a global cooldown
+    t.send("SPELL_UPDATE_COOLDOWN"); t.advance(0.5)
+    assert(not t.shown(1))
+    cd[17364] = { isActive = false }                          -- the global cooldown ends: no event
+    t.advance(0.2)
+    assert(t.shown(1), "a reset early in the next cooldown lights, seen by the poll")
     t.enable(false)
     assert(not t.shown(1))
 end

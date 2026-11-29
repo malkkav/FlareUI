@@ -383,8 +383,8 @@ end
 -- centred in it went with it. The line centres on the middle of the box as the player last left it in
 -- Edit Mode (placed: its size when Edit Mode closed, CM.NotePlaced): shifted by half the difference,
 -- away from the pinned edge (back toward it when the viewer grew). A viewer pinned by its centre needs
--- nothing. (7.1.1 centred on a full line of Columns instead: with Columns above the spells tracked, the
--- icons stood far from the box the player had placed.)
+-- nothing. (Not centred on a full line of Columns: with Columns above the spells tracked, the
+-- icons would stand far from the box the player had placed.)
 function CM.LineShift(point, size, placed, horizontal)
     if type(point) ~= "string" or type(size) ~= "number" or type(placed) ~= "number" then return 0, 0 end
     local extra = (placed - size) / 2

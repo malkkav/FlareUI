@@ -561,6 +561,19 @@ do
     view.buffs, view.auraRows = "all", "one"
     assert(plates.AuraPerLine({ plateW = 156 }, view, 18) == 4, "half each")
 end
+-- (11-29, _battlefrog) Aura Alignment: a row with the whole width starts left, in the centre or right;
+-- One Line keeps buffs left and debuffs right
+do
+    local view = { debuffs = "mine", buffs = "off" }
+    assert(plates.AuraRowSide(view, "debuffs") == "center", "centre by default")
+    view.auraAlign = "left"
+    assert(plates.AuraRowSide(view, "debuffs") == "left")
+    view.buffs, view.auraRows, view.auraAlign = "all", "buffsTop", "right"
+    assert(plates.AuraRowSide(view, "buffs") == "right" and plates.AuraRowSide(view, "debuffs") == "right", "stacked rows follow it")
+    view.auraRows = "one"
+    assert(plates.AuraRowSide(view, "buffs") == "left" and plates.AuraRowSide(view, "debuffs") == "right", "One Line: halves")
+    assert(plates.AuraRowSide(view, "cc") == nil)
+end
 -- (11-25) the dispel type icons: only on friendly plates you can help, a plate reused in a fight included
 do
     local AP, look, seen = ns.AuraPolicy, ns.AuraLook, nil
@@ -623,6 +636,20 @@ do
     live.targetShown, live.scaleNow, live.scaleTarget = nil, nil, nil
     live.root:SetScale(scale)
     if not wasShown then live.root:Hide() end
+end
+-- (11-29 perf audit) the Important Casts glow pulses only while the cast bar shows: no cast, no pulse clock
+do
+    local glow = live.cast.important
+    local wasShown = live.cast:IsShown()
+    live.cast:Hide()
+    assert(not plates.Pulse.set[glow.edge] and not glow.pulse:IsPlaying(), "no cast: not on the pulse clock")
+    if glow.pulseWanted then
+        live.cast:Show()
+        assert(plates.Pulse.set[glow.edge] and glow.pulse:IsPlaying(), "a cast shows: it pulses")
+        live.cast:Hide()
+        assert(not plates.Pulse.set[glow.edge], "the cast ends: off the clock")
+    end
+    if wasShown then live.cast:Show() end
 end
 for _ = 1, 4 do plates.Router:RunScript("OnEvent", "UNIT_HEALTH", token) end
 for _ = 1, 4 do live.events:RunScript("OnEvent", "UNIT_HEALTH", token) end

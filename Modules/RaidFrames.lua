@@ -165,7 +165,7 @@ local function RawDb()
     return db and db.raid
 end
 
--- EVERY SETTING PER RAID SIZE (e_kul, Malkkav 11-27): a raid size keeps only what was changed while it was
+-- EVERY SETTING PER RAID SIZE (e_kul): a raid size keeps only what was changed while it was
 -- picked as Edit Mode's Raid Size (db.sizes[tier][key]); the rest is the shared value, so nobody's frames
 -- change. GetDb() is that view: reads take the size in use (in a raid: the group's; in Edit Mode: the one
 -- picked), writes from Edit Mode go to the picked size. These stay one for all sizes: the positions, the
@@ -204,7 +204,7 @@ function RF.EditingSize()
     return IsEditing() or (LEM and LEM.IsInEditMode and LEM:IsInEditMode()) and true or false
 end
 
--- (e_kul and others, Malkkav 11-27) Width, Height and Power Height per raid size: Raid Size (Edit Mode's
+-- (e_kul and others) Width, Height and Power Height per raid size: Raid Size (Edit Mode's
 -- sample) picks which size the Size section sets. A size takes its own copy (db.sizes[tier]) only once
 -- changed; until then it uses the shared values, so nobody's frames change. In a raid the size in use comes
 -- from the group (up to 10, up to 25, more); a change of size lays the frames out again, after a fight.
@@ -369,7 +369,7 @@ function TT.Create(f)
     t.Name:SetPoint("RIGHT", -4, 0)
     t.Name:SetJustifyH("LEFT")
     t.Name:SetWordWrap(false)
-    -- (11-26, as Party Targets) Target Border and Show Target Markers
+    -- (as Party Targets) Target Border and Show Target Markers
     t.Border = CreateFrame("Frame", nil, t, "BackdropTemplate")
     t.Border:SetAllPoints()
     t.Border:SetFrameLevel(t:GetFrameLevel() + 2)
@@ -1037,11 +1037,11 @@ local function BuildSettings()
             Refresh()
         end
     end
-    -- (the Size section's were the first per raid size, 11-27)
+    -- (the Size section's settings per raid size)
     local sizeGet, sizeSet = get, set
     local Section, settings = K.EditSections()
     Section("Raid", {
-        -- (11-27: was Sample Raid; it also picks which raid size the Size section sets)
+        -- (it also picks which raid size the Size section sets; searchable as Sample Raid)
         { name = L["Raid Size"], search = L["Sample Raid"], kind = LEM.SettingType.Dropdown, default = "medium",
           values = { { text = L["Up to 10 Players"], value = "small", isRadio = true }, { text = L["Up to 25 Players"], value = "medium", isRadio = true },
                      { text = L["Up to 40 Players"], value = "large", isRadio = true } },
@@ -1050,7 +1050,7 @@ local function BuildSettings()
           set = function(_, value)
               sampleRaid = value
               Refresh()
-              -- (e_kul 11-27) the Size sliders show the picked size's own values, not the last size's
+              -- (e_kul) the Size sliders show the picked size's own values, not the last size's
               if holder then LEM:RefreshFrameSettings(holder) end
           end },
         -- (for columns Down / Up read as Right / Left, as on the party frames in a row)
@@ -1238,7 +1238,7 @@ local function BuildTankSettings()
           get = function() return get("targetHeight", 0)() or 0 end,
           set = function(layoutName, value) set("targetHeight")(layoutName, value ~= 0 and value or nil) end,
           hidden = function() return TT.Place() == "OFF" end },
-        -- (11-26, as Party Targets) Target Border (None until picked) and Show Target Markers (off)
+        -- (as Party Targets) Target Border (None until picked) and Show Target Markers (off)
         { name = L["Target Border"], kind = LEM.SettingType.Dropdown, default = "None", values = K.BuildBorderValues(false),
           get = get("targetBorder", "None"), set = set("targetBorder"),
           hidden = function() return TT.Place() == "OFF" end },

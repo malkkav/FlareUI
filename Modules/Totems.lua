@@ -143,7 +143,7 @@ local SWIPE_DISC = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
 -- (Auras.lua), a little smaller than the ring so the row keeps its gaps
 local SQUARE = { SIZE = 28, INSET = 28 * 6 / 128 * 6 / 7, BORDER = MEDIA .. "IconBorder", MASK = MEDIA .. "IconMask",
                  SWIPE = MEDIA .. "BorderThick", CROP = 0.08,
-                 TINT = { ns.BORDER_COLOR.r, ns.BORDER_COLOR.g, ns.BORDER_COLOR.b } }   -- (the action bars' border colour, 11-27)
+                 TINT = { ns.BORDER_COLOR.r, ns.BORDER_COLOR.g, ns.BORDER_COLOR.b } }   -- (the action bars' border colour)
 SQUARE.OPENING = SQUARE.SIZE - 2 * SQUARE.INSET
 local function TotemLook()
     local db = GetDb()
@@ -289,7 +289,7 @@ local function ApplyMouse()
     end
 end
 
--- The timer as the unit frames' and nameplates' (Malkkav 11-27, johnivve): bare seconds, then m and h.
+-- The timer as the unit frames' and nameplates' (johnivve): bare seconds, then m and h.
 -- Blizzard writes its buff frame style ("30 s") on every frame (TotemButtonMixin:OnUpdate); this runs right
 -- after it. The time left isn't secret (Blizzard rounds it itself).
 function TOT.UnitTimer(button)

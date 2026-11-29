@@ -84,7 +84,7 @@ local ELEMENTS = {
     -- mana: Missing Mana too (the player frame only)
     { key = "uf_player", delay = 0, unit = "player", module = "unitframes", own = true, instant = true, health = "player", mana = true },
     { key = "uf_pet", delay = 0, unit = "pet", module = "unitframes", own = true, instant = true, health = "pet" },
-    -- (noTarget: Has a Target is always true on these two, so it isn't offered, 11-26)
+    -- (noTarget: Has a Target is always true on these two, so it isn't offered)
     { key = "uf_target", unit = "target", module = "unitframes", own = true, noGroup = true, instant = true, noOpacity = true, noTarget = true },
     { key = "uf_targettarget", unit = "targettarget", module = "unitframes", own = true, noGroup = true, instant = true, noOpacity = true, noTarget = true },
     { key = "uf_focus", unit = "focus", module = "unitframes", own = true, noGroup = true, instant = true, noOpacity = true },
@@ -421,7 +421,7 @@ local function MigrateMovedFades(db)
     local function Percent(v) return math.floor(math_max(0, math_min(0.9, tonumber(v) or 0)) * 100 + 0.5) end
     local function Speed(old, field) return old[field] or old.fadeSpeed or "instant" end
     -- the chat: Chat Interactions (new messages, typing, pointing at it) and + In Combat; a test build
-    -- saved toggles ("messages,incombat"), read as the nearest of the two (as Chat.VisibilityHas did)
+    -- saved toggles ("messages,incombat"), read as the nearest of the two
     local chat = profile.chat
     if chat and elements.chat == nil then
         local v = chat.visibility or "always"
@@ -886,9 +886,15 @@ end
 -- In a Capital City: the six capitals' maps (the uiMapIDs Forever's addons use: Stormwind 1453 to
 -- Undercity 1458). The map can't be asked in some places: then not in a city.
 Visibility.CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
+-- (asked once a second at most: the fader checks conditions up to 20 times a second, and In a Capital
+-- City and Not in a Capital City each ask the map)
+Visibility.capitalCache = { at = -1, value = false }
 function Visibility.InCapital()
+    local cache, now = Visibility.capitalCache, GetTime()
+    if now - cache.at < 1 then return cache.value end
     local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
-    return ok and map ~= nil and Visibility.CAPITALS[map] == true or false
+    cache.at, cache.value = now, ok and map ~= nil and Visibility.CAPITALS[map] == true or false
+    return cache.value
 end
 
 -- a spell flyout opened from one of this bar's buttons, with the mouse on it: Blizzard parents the
@@ -921,7 +927,7 @@ MANA_TOKENS[#MANA_TOKENS + 1] = "mana"
 -- hidden out of combat, so the frame stayed shown). Ticking one unticks the other.
 local MANA_SPEC = { exclusive = SHOW_SPEC.exclusive, tokens = MANA_TOKENS, legacy = SHOW_SPEC.legacy, empty = "always",
                     rivals = { health = "mana", mana = "health" } }
--- the Power bar (11-28, Malkkav): Missing Power (mana or energy under full) or Not Empty (rage above 0),
+-- the Power bar: Missing Power (mana or energy under full) or Not Empty (rage above 0),
 -- read from your current power, which a druid form changes. One of the two: the same hidden value.
 local POWER_TOKENS = { unpack(Conditions.MOUSE_TOKENS) }
 POWER_TOKENS[#POWER_TOKENS + 1] = "power"
@@ -1313,7 +1319,7 @@ local function BuildElementSettings(key)
             set = function(_, value) Visibility:SetElementFade(key, "maxAlpha", value ~= 100 and value or nil) end,
             hidden = function(...)
                 local el = ELEMENT_BY_KEY[key]
-                -- (the meter fades itself and reads it too, DamageMeter.UpAlpha, since 11-29)
+                -- (the meter fades itself and reads it too, DamageMeter.UpAlpha)
                 if el and el.noOpacity then return true end
                 return AlwaysShown(...)
             end,
@@ -1914,7 +1920,7 @@ function Visibility:Refresh()
         end
         -- the gryphons are children of bar 1 (MainActionBar.EndCaps) and took its alpha on every choice: with a
         -- rule of their own (or a fade group) they ignore it and fade on that; on Always they follow bar 1, as
-        -- Blizzard's do, so whatever dims the bar dims them too (GitHub #220: OLEDGuard's idle fade, 11-27)
+        -- Blizzard's do, so whatever dims the bar dims them too (GitHub #220: OLEDGuard's idle fade)
         if e.cap and frame and frame.SetIgnoreParentAlpha and not frame:IsForbidden() then
             local own = ElementOn(e) and (self:GetShow(key) ~= "always" or self:GetGroup(key) > 0)
             pcall(frame.SetIgnoreParentAlpha, frame, own and true or false)

@@ -354,6 +354,13 @@ ns.Copy = {
             section = "ab.experience",
             tags = { "xp bar color colour experience rested reputation honor purple" },
         },
+        ["ab.xpPet"] = {
+            desc = L["Shows your pet's XP in the bar's second part, in place of reputation or honor."],
+            label = L["Show Pet XP"],
+            section = "ab.experience",
+            tags = { "pet xp", "pet experience", "hunter pet level", "pet bar" },
+            tip = L["With no pet out, the bar shows reputation or honor as before. Single has no second part, so it has no pet XP."],
+        },
         ["ab.xpQuest"] = {
             choices = { L["Off"], L["All Quests"], L["Completed Quests"], L["Quests in This Zone"] },
             desc = L["Shows the XP your quests will give as a gold part of the XP bar. Quests still in progress are paler."],
@@ -376,11 +383,10 @@ ns.Copy = {
             tags = { "xp bar texture", "experience bar look" },
         },
         ["ab.xpTooltip"] = {
-            desc = L["Turns this bar into a Fake CM bar. It can't be clicked and shows only when Fake CM's `Visibility` allows."],
+            desc = L["Shows details when you point at the bar: XP per hour, time to level and the quests ready to hand in."],
             label = L["Show Tooltip"],
             section = "ab.experience",
             tags = { "xp bar tooltip", "details", "xp per hour", "time to level" },
-            tip = L["Untick every bar to turn Fake CM off."],
         },
         ["about.commands"] = {
             kind = "text",
@@ -422,7 +428,7 @@ ns.Copy = {
             kind = "text",
             label = L["What a Profile Saves"],
             section = "adv.saves",
-            text = L["A profile saves every FlareUI setting and where FlareUI's frames sit on each Edit Mode layout. Blizzard's bars and frames come with your Edit Mode layout instead.\n\nSwitching profiles offers the layout the profile was set up on. To bring a layout from another character, use `Copy Layout Code` (About) or `Sync Blizzard UI` (General)."],
+            text = L["A profile saves every FlareUI setting and where FlareUI's frames sit on each Edit Mode layout.\n\nA copied profile uses the same Edit Mode layout as the original, so Blizzard's frames move in both. To keep them apart, copy the layout in Edit Mode too and set up each profile on its own layout.\n\nSwitching profiles offers the layout the profile was set up on. To bring a layout from another character, use `Copy Layout Code` (About) or `Sync Blizzard UI` (General)."],
         },
         ["adv.manage"] = {
             desc = L["* New: a copy of the profile in use, or FlareUI's defaults\n* Rename: a new name for the profile in use\n* Delete: removes a profile you aren't using"],
@@ -456,6 +462,12 @@ ns.Copy = {
             label = L["Share Profile"],
             section = "adv.profile",
             tip = L["Import shows the string's version, UI scale and any fonts or textures you're missing, then reloads. To share Edit Mode layouts, use Edit Mode."],
+        },
+        ["adv.warning"] = {
+            kind = "text",
+            label = L["Profiles Save Only FlareUI's Frames"],
+            section = "adv.saves",
+            text = L["FLAREUI PROFILES SAVE ONLY FLAREUI'S FRAMES.\nEVERYTHING ELSE IS SAVED IN BLIZZARD'S EDIT MODE."],
         },
         ["au.*.filterOn"] = {
             choices = { L["Buffs & Debuffs"], L["Player"], L["Pet"], L["Target"], L["Focus"], L["Party"], L["Raid"], L["Boss"], L["Nameplates"] },
@@ -1491,11 +1503,11 @@ ns.Copy = {
             tags = { "info bar border", "info bar background", "data panel box" },
         },
         ["mm.barCenter"] = {
-            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
+            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
             desc = L["What the middle of the Info Bar shows."],
             label = L["Centre"],
             section = "mm.infoBar",
-            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
+            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Soul Shards counts the shards in your bags. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
         },
         ["mm.barHover"] = {
             desc = L["The Info Bar shows only while you point at the minimap."],
@@ -1504,19 +1516,19 @@ ns.Copy = {
             tags = { "info bar on hover", "hide info bar", "data panel mouseover" },
         },
         ["mm.barLeft"] = {
-            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
+            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
             desc = L["What the left side of the Info Bar shows."],
             label = L["Left"],
             section = "mm.infoBar",
-            tags = { "info bar data panel gold bags durability ammo arrows bullets coordinates whole numbers decimals" },
-            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
+            tags = { "info bar data panel gold bags durability ammo arrows bullets soul shards warlock coordinates whole numbers decimals" },
+            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Soul Shards counts the shards in your bags. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
         },
         ["mm.barRight"] = {
-            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
+            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
             desc = L["What the right side of the Info Bar shows."],
             label = L["Right"],
             section = "mm.infoBar",
-            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
+            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Soul Shards counts the shards in your bags. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
         },
         ["mm.buttonsHover"] = {
             desc = L["Hides the addon buttons on the minimap's edge until you point at the minimap or at one of them."],
@@ -1617,6 +1629,14 @@ ns.Copy = {
             desc = L["Zooms the minimap back out a while after you zoom in."],
             label = L["Auto Zoom Out"],
             section = "mm.mapTools",
+        },
+        ["np.auraAlign"] = {
+            choices = { L["Left"], L["Centre"], L["Right"] },
+            desc = L["Where the Buffs and Debuffs rows start above the plate."],
+            label = L["Aura Alignment"],
+            section = "np.auraLook",
+            tags = { "aura alignment", "align auras", "buffs left", "debuffs right", "centered auras", "anchor" },
+            tip = L["On One Line each row keeps its own half, so this only works when a row has the plate's full width."],
         },
         ["np.auraRows"] = {
             choices = { L["One Line"], L["Buffs on Top"], L["Debuffs on Top"] },
@@ -1887,6 +1907,12 @@ ns.Copy = {
             label = L["Friendly Types"],
             section = "np.which",
             tags = { "friendly players", "friendly npcs", "friendly minions" },
+        },
+        ["np.friendlyWarn"] = {
+            kind = "text",
+            label = L["Friendly Plates in Instances"],
+            section = "np.frameSection",
+            text = L["NO ADDON CAN TOUCH FRIENDLY PLATES IN INSTANCES"],
         },
         ["np.groupColors"] = {
             choices = { L["None"], L["Party"], L["Raid"] },
@@ -2670,7 +2696,7 @@ ns.Copy = {
             desc = L["Your mana while in cat or bear form."],
             label = L["Druid Mana"],
             section = "rb.bars",
-            tip = L["In caster form, Power shows your mana. For a mana bar on your player frame, tick Mana on Shapeshift in its Edit Mode settings."],
+            tip = L["In caster form, Power shows your mana. For mana on your player frame instead: Edit Mode, click your player frame, Behaviour > Mana on Shapeshift."],
         },
         ["rb.pickColors"] = {
             desc = L["Every resource bar colour in one window, next to the bars. Palettes:\n* FlareUI (default)\n* Blizzard"],

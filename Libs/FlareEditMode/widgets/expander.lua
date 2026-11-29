@@ -16,7 +16,7 @@ local ARROW_UP = ' |A:editmode-up-arrow:16:11:0:3|a'
 local ARROW_DOWN = ' |A:editmode-down-arrow:16:11:0:-4|a'
 
 -- FlareUI: the dialog decides which section is open before the widgets are set up
--- (one at a time, dialog.lua / extension.lua OpenSections). A section that is the only one in its box
+-- (one at a time, dialog.lua PlanSections). A section that is the only one in its box
 -- (self.single) is a plain title, always open. A line runs above every title but the first.
 local function Value(data)
 	local value = data.get(lib:GetActiveLayoutName())

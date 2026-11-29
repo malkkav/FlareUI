@@ -22,16 +22,16 @@ Dragon.ART = {
     Boss = { w = 211, outer = 117, top = { 1, 61 }, seg = { 61, 116 }, bot = { 118, 179 }, run = { 181, 208 }, frameTop = 40.8, frameBottom = 19 },
 }
 -- UI px the body sits over the frame's edge: the border's bronze line is drawn 1.5 px inside it
--- (FlareUI Thick: 1 px inset, half a px clear), so this closes the gap (Malkkav 11-26)
+-- (FlareUI Thick: 1 px inset, half a px clear), so this closes the gap
 Dragon.PULL = 2
 -- the art's scale (1 = Blizzard's size) by frame height: HEIGHT px tall frames get MAX, small ones
 -- no less than MIN (a frame too short for the pieces shrinks it further)
 Dragon.SCALE = { HEIGHT = 90, MIN = 0.45, MAX = 0.75 }
 -- squished flatter (its height times SQUISH) and the head and tail TUCK px further in over the frame's
--- top and bottom borders, so less of it sticks out over auras and the cast bar (Malkkav 11-26)
+-- top and bottom borders, so less of it sticks out over auras and the cast bar
 Dragon.SQUISH = 0.8
 Dragon.TUCK = 3
--- the tail further still, so its feet sit over the whole bottom border (Malkkav 11-26)
+-- the tail further still, so its feet sit over the whole bottom border
 Dragon.TUCK_BOTTOM = 7
 
 -- Which dragon a unit gets, as Forever picks it (TargetFrameUtils.lua GetBossPortraitFrameData): winged

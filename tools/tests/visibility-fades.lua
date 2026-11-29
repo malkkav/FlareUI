@@ -264,6 +264,16 @@ state.form = 3
 assert(not vis.ShowRule("unmounted"))
 state.form, state.map = nil, 1453
 assert(vis.ShowRule("unmounted") and vis.ShowRule("city") and not vis.ShowRule("notcity"))
+-- (11-29 perf audit) the city answer is kept a second, then asked again
+do
+    local wasMap, wasTime = state.map, ui.time
+    state.map = nil
+    assert(vis.ShowRule("city"), "within a second: the kept answer")
+    ui.time = (ui.time or 100) + 1.5
+    assert(not vis.ShowRule("city") and vis.ShowRule("notcity"), "a second later: asked again")
+    state.map, ui.time = wasMap, wasTime
+    vis.capitalCache.at = -1
+end
 -- Slower Hide Speed through the shared fader: 55% after 2 s, a rest, then gone; showing again mid-fade
 -- cancels it, and the next fade starts its stages afresh
 vis:SetElementFade("bar2", "fadeIn", "instant")

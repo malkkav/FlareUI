@@ -3,7 +3,7 @@ local _, ns = ...
 --------------------------------------------------
 -- GRYPHONS (Quality of Life > Hide Clutter > Gryphons, and each gryphon's Edit Mode Scale)
 -- The main bar's two end caps (MainActionBar.EndCaps) are Blizzard's, not FlareUI's action bars, so
--- everything about them lives here, in Quality of Life, and works with Action Bars off (Malkkav 11-26):
+-- everything about them lives here, in Quality of Life, and works with Action Bars off:
 -- * Behind Bars: the caps' container under every bar instead of over the button text
 -- * Hidden: Visibility.lua hides them (Visibility.HidesOn asks this module)
 -- * Scale: a 50-200% slider in each gryphon's Edit Mode dialog (Blizzard gives them none)
@@ -73,7 +73,7 @@ end
 
 -- SCALE: 50-200% on top of bar 1's scale (they sit inside it). 100% never touches a gryphon; out of a
 -- fight only.
--- (Malkkav 11-27) Bar 1's Icon Size under 100% shrinks the gryphons' container (Blizzard's
+-- Bar 1's Icon Size under 100% shrinks the gryphons' container (Blizzard's
 -- MainActionBar:EditModeSetScale), but each gryphon's own Edit Mode maths (nudging, snapping, a drag's saved
 -- spot: EditModeSystemMixin:BreakFrameSnap) count only the gryphon's own scale: every arrow press moved it
 -- up a fixed step and snapping threw it about. So the container stays at 100% and the shrink goes on each

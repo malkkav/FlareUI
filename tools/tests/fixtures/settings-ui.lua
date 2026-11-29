@@ -293,7 +293,18 @@ function Widget:IsMenuOpen() return self.menuOpen == true end
 
 local UI = {}
 UI.__index = UI
-function UI:load(path, ns) return setfenv(assert(loadfile(path)), self.env)("FlareUI", ns) end
+function UI:load(path, ns)
+    -- (Core.lua holds Blizzard setting writes until the game has loaded its own; a test without
+    -- Core runs after that point, unless it sets its own)
+    if ns and ns.AfterSettingsLoaded == nil then
+        ns.AfterSettingsLoaded = function(fn) fn() end
+        ns.SettingsReady = function() return true end
+    end
+    local results = { setfenv(assert(loadfile(path)), self.env)("FlareUI", ns) }
+    -- Core.lua's gate closed as at a real login: open, unless the test checks the gate itself
+    if path == "Core.lua" and ns and ns.SettingsLoadedNow and not ns.keepSettingsHeld then ns.SettingsLoadedNow() end
+    return unpack(results)
+end
 function UI:find(predicate)
     for _, frame in ipairs(self.widgets) do if predicate(frame) then return frame end end
 end

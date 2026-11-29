@@ -81,7 +81,7 @@ S:Row{ key = "bl.bagView", kind = "choice", tab = "bags", path = "tweaks.bagView
 -- Skin Item Slots (one choice): Off (Blizzard's slots), Thin Borders or Thick
 -- Borders. A skinned slot always takes its item's quality colour.
 -- Skin Item Slots: Off, Thin or Thick Borders, and under a line Colour by Rarity (tweaks.bagRarity,
--- on) and Plain Empty Slots (tweaks.bagPlainEmpty, on: works with the skin off too). Saved as before:
+-- on) and Plain Empty Slots (tweaks.bagPlainEmpty, on: works with the skin off too). Saved in
 -- tweaks.bagSkinSlots and tweaks.bagThickBorders.
 local SKIN_SPEC = { exclusive = { "off" }, tokens = { "thin", "thick", "rarity", "plain" }, rivals = { thin = "thick", thick = "thin" }, empty = "off" }
 local function SkinValue(read)
@@ -108,8 +108,8 @@ S:Row{ key = "bl.bagSkinSlots", kind = "dropdown", tab = "bags", toggles = SKIN_
         S:SetPath("tweaks.bagRarity", set.rarity and true or false)
     end,
     resetValue = function() return SkinValue(function(p) return S:DefaultPath(p) end) end }
--- Item Icons (11-28, was six switches): Junk Coin, Item Level, Uncollected Appearances, Pet Food Marker,
--- BoE Text and Equipment Set Icon as toggles, saved as before. Not greyed beside a bag addon: Item Level
+-- Item Icons: Junk Coin, Item Level, Uncollected Appearances, Pet Food Marker,
+-- BoE Text and Equipment Set Icon as toggles, each its own saved switch. Not greyed beside a bag addon: Item Level
 -- (the character sheet) and Pet Food Marker (Tweaks.lua) work without FlareUI's bags.
 local ITEM_ICONS = {
     { "junk", "tweaks.bagJunkIcon" }, { "itemLevel", "tweaks.bagItemLevel" }, { "uncollected", "tweaks.bagUncollected" },
@@ -137,7 +137,7 @@ S:Row{ key = "bl.bagItemIcons", kind = "dropdown", tab = "bags", toggles = ITEM_
 
 -- BAGS: tweaks -----------------------------------
 S:Row{ key = "bl.delete", half = true, tab = "bags", path = "tweaks.autoDelete", apply = Refresh }
--- (moved from Quality of Life > Convenience, Malkkav 11-27: a bag-space tool, Auto Type "delete"'s partner; same saved switch)
+-- (a bag-space tool, Auto Type "delete"'s partner)
 S:Row{ key = "bl.deleteJunkFull", half = true, tab = "bags", path = "tweaks.deleteJunkWhenFull" }
 -- Blizzard's clean-up each time the bags open
 S:Row{ key = "bl.bagAutoSort", half = true, tab = "bags", path = "tweaks.bagAutoSort", disabled = BagAddon }
@@ -181,7 +181,7 @@ S:Row{ key = "bl.lootWindowFreeSlots", tab = "looting", path = "tweaks.lootWindo
     disabled = function() return not S:GetPath("tweaks.lootWindow") end,
     apply = function() if ns.LootWindow and ns.LootWindow.Refresh then ns.LootWindow:Refresh() end end }
 -- Loot Feed: what you loot floats up beside you (LootFeed.lua); placed in Edit Mode
--- Loot Feed: Off, Square Icons or Round Icons. Saved as before: tweaks.lootFeed,
+-- Loot Feed: Off, Square Icons or Round Icons. Saved in tweaks.lootFeed,
 -- and the shape in tweaks.lootFeedIcons (square unset). Turning it on or off asks for a reload; the shape is live.
 local startFeed
 S:Row{ key = "bl.lootFeed", kind = "choice", tab = "looting", choices = { "off", "square", "round" },
@@ -206,7 +206,7 @@ local function NoFeed() return not S:GetPath("tweaks.lootFeed") end
 S:Row{ key = "bl.lootFeedQuality", kind = "choice", tab = "looting", parent = "bl.lootFeed", path = "tweaks.lootFeedQuality",
     choices = LOOT_QUALITY, disabled = NoFeed }
 -- Show: Money, Skill-Ups and Owned Count (the count in your bags on each item icon) as toggles,
--- saved as before in tweaks.lootFeedMoney / lootFeedSkills / lootFeedOwned
+-- saved in tweaks.lootFeedMoney / lootFeedSkills / lootFeedOwned
 local FEED_SHOW = { { "money", "tweaks.lootFeedMoney" }, { "skills", "tweaks.lootFeedSkills" }, { "owned", "tweaks.lootFeedOwned" } }
 local FEED_SHOW_SPEC = { exclusive = { "none" }, tokens = { "money", "skills", "owned" }, empty = "none" }
 local function FeedShowValue(read)

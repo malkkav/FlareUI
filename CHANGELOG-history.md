@@ -1,6 +1,63 @@
 # FlareUI changelog history
 
-Versions 7.1.1 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.1.2 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.1.2
+
+One cast bar for a whole batch of crafts, aura timers that read like Blizzard's, and a safer way to reset your settings. Plus fixes for the bugs 7.1.1 brought to the Cooldown Manager and the chat.
+
+**We need your help testing:**
+- **Crafting:** turn on **Show Craft Batch** and make 5 of something. One cast bar should run over the whole batch, with the count beside the timer.
+- **Nameplate timers:** an aura longer than a minute should show no timer on a nameplate. Under 10 seconds, the timer turns yellow, then red.
+- **Shamans:** with Improved Stormstrike, Stormstrike should glow on your bars when it resets.
+
+## Heads up
+Some things change even if you change nothing:
+- **Aura timers** now read like Blizzard's:
+  - The buff and debuff icons by the minimap keep "s", "m" and "h".
+  - Unit frames show seconds as a bare number, with "m" and "h" above a minute.
+  - Nameplates show seconds as a bare number, and no timer on an aura longer than a minute.
+- **Quality of Life, Craft Batch Time:** removed. **Show Craft Batch** on the Player Cast Bar replaces it, and starts off.
+- **Chat:** every chat window follows **Settings > Chat > Fonts** again. A font size you picked for a single window on 7.1.1 is cleared once. Pick it again from the tab's right-click menu.
+- **Cooldown Manager, Growth From the Middle:** the icons centre on the box where you placed the bar in Edit Mode. This replaces 7.1.1's change, which could push them off the box.
+- **Nameplates, Show Enemy Plates / Show Friendly Plates:** if one is set to **In Combat** and you turn plates on in Blizzard's settings outside a fight, FlareUI now takes that as your choice and switches to **Always**.
+
+## Highlights
+- **Show Craft Batch:** crafting several of one item runs one Player Cast Bar over the whole batch. The timer shows the time left for all of them, then how many are made, like (2/5).
+- **Reset Profile:** resets only the profile in use, so a setup that went wrong no longer means losing every character's settings.
+
+## New
+
+### Unit Frames
+- **Player Cast Bar, Show Craft Batch** (off): in Edit Mode, under the cast bar's **Show** list as **Craft Batch**. Works on the Player Cast Bar and on the player frame's cast bar.
+- **Settings, Fonts, Player Cast Bar:** shows the cast bar itself, casting, while you change its fonts.
+
+### Action Bars
+- **Proc Glow:** lights Stormstrike when Improved Stormstrike resets it. The glow goes out when you use it, or after 8 seconds. Works on macros that cast it.
+
+### Chat
+- **Font Size** in the chat tab's right-click menu. A size picked there is that window's own.
+
+### Profiles
+- **Reset Profile:** puts the profile in use back to FlareUI's defaults. Your other profiles stay as they are.
+
+## Changed
+- **Reset FlareUI:** its warning now says it resets every profile on all your characters.
+- **Nameplates, Click-Through:** the description now says it's one setting for every plate type.
+
+## Fixed
+- **Raid frames, Raid Size:** picking a size now updates Width, Height and Power Height in the Edit Mode dialog. Your values were always saved per size.
+- **Cooldown Manager:** Tracked Buffs with 6 or more auras sat off-centre.
+- **Cooldown Manager:** Essential and Utility icons could sit far to one side of their box.
+- **Chat:** new and whisper windows stopped following your Fonts size.
+- **Nameplates:** plates turned on in Blizzard's settings were turned off again at every login while In Combat was picked.
+- **Loot Window:** Blizzard's empty Loot Window box showed beside FlareUI's in Edit Mode.
+- **Settings:** opening General with **Sync Blizzard UI** off could cause an error. By AreChen.
+- **Bags and Loot Window:** the German and Korean "BoE" marks were too long to fit on the icon.
+
+### Translations
+- French updated for 7.1.1. By Brainc3ll.
+- Hungarian updated for 7.1.1. By Xentinus.
 
 # FlareUI 7.1.1
 

@@ -34,13 +34,12 @@ S:Row{ key = "qol.way", half = true, tab = "gameplay", section = "qol.mapMail", 
 S:Row{ key = "qol.mapFade", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mapFade", apply = Refresh }
 S:Row{ key = "qol.mailBook", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mailBook", apply = Refresh }
 S:Row{ key = "qol.zoneLevels", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.zoneLevels" }
--- the flight list (PR #154, parchinskiy) took the place of Coordinates on the World
--- Map, which only switched Blizzard's own two map options (still in its Interface settings)
+-- the flight list (PR #154, parchinskiy)
 S:Row{ key = "qol.flightDestinations", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.flightDestinations",
     apply = function() if ns.FlightDestinations then ns.FlightDestinations:Refresh() end end }
--- Open Flight Map at Once last (Malkkav 11-27), beside the flight list
+-- Open Flight Map at Once last, beside the flight list
 S:Row{ key = "qol.taxiMap", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.taxiMap" }
--- Convenience, in pairs: casting and alert sounds, fishing, then accepting for you (Malkkav 11-27). Nameplate
+-- Convenience, in pairs: casting and alert sounds, fishing, then accepting for you. Nameplate
 -- Combo Points stays last: it shows alone, only with the Nameplates module off
 S:Row{ key = "qol.keyDown", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.keyDown", apply = Refresh }
 S:Row{ key = "qol.alerts", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.alertSounds" }
@@ -55,15 +54,15 @@ S:Row{ key = "qol.plateCombo", half = true, tab = "gameplay", section = "qol.oth
     hidden = function() return S:GetPath("nameplates.enabled") and true or false end,
     disabled = function() return ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon() and true or false end }
 -- (Nameplate Combo Points is gone: Blizzard's plates always show them, NameplateExtras.lua)
--- EXTRAS (tab key "interface"): Hide Clutter, then Camera and Controller (11-26: the Systems tab joined it)
--- (from Action Bars, they aren't bars) the main bar's gryphons and the raid manager. The raid manager
+-- EXTRAS (tab key "interface"): Hide Clutter, then Camera and Controller
+-- the main bar's gryphons and the raid manager. The raid manager
 -- works with Quality of Life off (ignoreModule). Gryphons: one choice over Hide Gryphons and Gryphons
 -- Behind Bars, all of it Quality of Life's own (Gryphons.lua), with no link to Action Bars.
 local function BarsRefresh()
     if ns.Gryphons then ns.Gryphons.Refresh() end
     if ns.Visibility and ns.Visibility.Refresh then ns.Visibility:Refresh() end
 end
--- Hide Clutter in pairs (Malkkav 11-27): messages (Error Messages | Contextual Tips), group frames
+-- Hide Clutter in pairs: messages (Error Messages | Contextual Tips), group frames
 -- (Raid Manager | Frame Numbers), screen announcements (Zone Text | Loot Toasts)
 S:Row{ key = "qol.hideErrors", half = true, tab = "interface", path = "tweaks.hideErrors", reload = true }
 S:Row{ key = "qol.hideTips", half = true, tab = "interface", path = "tweaks.hideTips", apply = Refresh }
@@ -85,7 +84,7 @@ S:Row{ key = "qol.gryphons", kind = "choice", tab = "interface", section = "qol.
     resetValue = function() return "shown" end }
 
 -- The camera: two sliders. Each starts at Blizzard's own value; back on it,
--- FlareUI leaves the game's setting alone (nil). Better Camera's old switch carried over as 2.6 and 50.
+-- FlareUI leaves the game's setting alone (nil). The old Better Camera switches (tweaks.maxCameraZoom, fasterCameraZoom) read as 2.6 and 50.
 local function CameraSlider(key, path, cvar, choices)
     local default = ns.Tweaks and ns.Tweaks.CameraDefault and ns.Tweaks.CameraDefault(cvar)
     S:Row{ key = key, kind = "range", tab = "interface", choices = choices,

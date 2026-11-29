@@ -384,6 +384,16 @@ do
     counts[18] = 1
     ui:emit("PLAYER_EQUIPMENT_CHANGED")
     assert(square:barText(" -"), "a bow is no ammo")
+    -- Soul Shards: the shards in the bags, red with none, redrawn as the bags change
+    local shards = 0
+    env.C_Item = setmetatable({ GetItemCount = function(id) return id == 6265 and shards or 0 end,
+        GetItemIconByID = function() return "Shard" end }, { __index = env.C_Item })
+    db.infoBar.center = "shards"
+    minimap:Refresh()
+    assert(square:barText("|TShard:0|t |cffff40400|r"), "no shards: red")
+    shards = 12
+    ui:emit("BAG_UPDATE_DELAYED")
+    assert(square:barText("|TShard:0|t |cffffffff12|r"), "shards counted")
     db.infoBar.left, db.infoBar.center, db.infoBar.right = unpack(saved)
     minimap:Refresh()
 end

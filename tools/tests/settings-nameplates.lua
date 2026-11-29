@@ -254,6 +254,16 @@ set("underName", "guild")
 assert(row("underName"):Get() == "guild", "players: Under the Name has Guild")
 set("underName", "none")
 side.unitGroup.cells[2]:Click()
+-- (Malkkav 11-29) the red instance warning shows on every type tab for the friendly types only
+for _, key in ipairs({ "friendlyWarn", "friendlyWarnExtras", "friendlyWarnCast", "friendlyWarnAuras" }) do
+    assert(row(key).alert and row(key):IsHidden(), key .. " stays hidden on an enemy type")
+end
+side.unitGroup.cells[3]:Click()
+assert(not row("friendlyWarn"):IsHidden() and not row("friendlyWarnAuras"):IsHidden(), "friendly players show the warning")
+assert(row("friendlyWarn").textFn():find("FRIENDLY PLATES IN INSTANCES", 1, true))
+side.unitGroup.cells[4]:Click()
+assert(not row("friendlyWarnCast"):IsHidden(), "friendly NPCs show it too")
+side.unitGroup.cells[2]:Click()
 
 P:Open("np", "targeting")
 assert(S.modules.np.subtitle("targeting") == "Overall options for all plates")

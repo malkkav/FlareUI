@@ -21,8 +21,8 @@ LibStub("AceHook-3.0"):Embed(Chat)
 
 -- The header's own frames (the tab bar, the header buttons, the drag marker) over the window: the
 -- chat's strata, high up in it, and the meter's strata while the Meter tab raises it (DamageMeter.lua
--- ApplyChatTabStrata calls Chat.ApplyHeaderStrata). They were DIALOG in older versions, over every quest,
--- merchant and crafting window (MEDIUM), so those windows' buttons under the chat took no clicks.
+-- ApplyChatTabStrata calls Chat.ApplyHeaderStrata). Never DIALOG: that is over every quest, merchant and
+-- crafting window (MEDIUM), so those windows' buttons under the chat would take no clicks.
 Chat.headerFrames = setmetatable({}, { __mode = "k" })   -- frame -> its level
 function Chat.HeaderStrata()
     local meter = _G.DamageMeter
@@ -1133,6 +1133,14 @@ local function RestoreBubbles(global)
 end
 
 function Chat:UpdateInstanceBubbles()
+    -- (Blizzard settings: once the game has loaded its own; a value saved before could be a default)
+    if ns.SettingsReady and not ns.SettingsReady() then
+        if not Chat.bubblesHeld then
+            Chat.bubblesHeld = true
+            ns.AfterSettingsLoaded(function() Chat.bubblesHeld = nil Chat:UpdateInstanceBubbles() end)
+        end
+        return
+    end
     local db, global = GetDb(), ns.db and ns.db.global
     if not global then return end
     local saved = global.hiddenBubbles
@@ -1787,7 +1795,7 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
             end)
         end
 
-        -- (inflowon, pkecerski 11-27) Font Size, as in Blizzard's menu: this window keeps the size picked
+        -- (inflowon, pkecerski) Font Size, as in Blizzard's menu: this window keeps the size picked
         -- (Chat.WindowFontSizePicked, through Blizzard's FCF_SetChatWindowFontSize)
         if CHAT_FONT_HEIGHTS and FCF_SetChatWindowFontSize then
             local sizes = rootDescription:CreateButton(FONT_SIZE or L["Font Size"])
@@ -2115,31 +2123,14 @@ end
 -- the order. General stays first, as in Blizzard's chat.
 local TAB_MARKER_WIDTH, TAB_MARKER_HEIGHT = 2, 16
 
--- How many windows lead the dock list and stay put: General only. (Once the Combat Log was
--- held second too; Blizzard only docks it there on a chat reset and lets it move, and players asked
--- to move it to the end. KeepCombatLogSecond is a no-op with one fixed window.)
+-- How many windows lead the dock list and stay put: General only. The Combat Log moves freely
+-- (Blizzard only docks it second on a chat reset, and players asked to move it to the end).
 local function FixedWindowCount()
     return 1
 end
 
 local function IsFixedWindow(frame)
-    if frame == GeneralDockManager.primary then return true end
-    return frame == _G.ChatFrame2 and FixedWindowCount() == 2
-end
-
--- Puts a Combat Log dragged out of second place back
-local function KeepCombatLogSecond()
-    local dock = GeneralDockManager
-    local list = dock and dock.DOCKED_CHAT_FRAMES
-    local combatLog = _G.ChatFrame2
-    if not (list and FixedWindowCount() == 2) then return end
-    local index = tIndexOf(list, combatLog)
-    if index == 2 or list[1] ~= dock.primary then return end
-    table.remove(list, index)
-    table.insert(list, 2, combatLog)
-    dock.isDirty = true
-    FCF_SaveDock()
-    FCFDock_UpdateTabs(dock)
+    return frame == GeneralDockManager.primary
 end
 
 -- The Combat Log's filter buttons: a second header inside the window, under the tab row's separator,
@@ -3162,8 +3153,8 @@ end
 --------------------------------------------------
 local EDIT_BOX_GAP = 1   -- px between the chat window's border and an edit box below / above it
 -- Modern: the backdrop's top and bottom this far inside Blizzard's 32 px box, so it hugs one line of
--- text (Malkkav 11-27: it sat 2 px outside, too tall). Blizzard art: 2 px outside, as its art.
-Chat.EDIT_BG_IN = 1   -- (30 px tall, Malkkav 11-27)
+-- text (2 px outside was too tall). Blizzard art: 2 px outside, as its art.
+Chat.EDIT_BG_IN = 1   -- (30 px tall)
 function Chat.EditBoxEdgeIn(db) return Chat.EditBoxStyle(db) == "flareui" and -2 or Chat.EDIT_BG_IN end
 local EditExtras = { SENT_MAX = 200, PUSH_GAP = 2 }
 
@@ -3560,7 +3551,7 @@ function Chat:StyleEditBox(chatFrame, db)
     ns.SetFont(eb, path, size, flags)
     ns.ApplyShadow(eb, db.editBoxFont)
     if eb.header then
-        -- (aleksandr, 7.1) "Tell Имя:" is drawn in one font, so a Russian name took the Latin-only
+        -- (aleksandr) "Tell Имя:" is drawn in one font, so a Russian name took the Latin-only
         -- font and drew boxes; the header picks again on each new text (Chat.HeaderFont)
         eb.header.FlareUI_HeaderFont = { path = path, size = size, flags = flags, fontDb = db.editBoxFont }
         eb.header.FlareUI_HeaderPath = nil
@@ -3697,7 +3688,7 @@ end
 function Chat.NoFrame(db)
     return db ~= nil and db.frameStyle ~= "flareui" and db.borderTexture == "None" and (tonumber(db.opacity) or 1) <= 0
 end
-Chat.FRAME_ART = { INSET = 8, TOP = 3.75, FOOT_Y = 2.5 }   -- the bottom line at 2.5 from the frame's bottom edge, as approved (its own number, not the tracker's)
+Chat.FRAME_ART = { INSET = 8, TOP = 3.75, FOOT_Y = 2.5 }   -- the bottom line at 2.5 from the frame's bottom edge (its own number, not the tracker's)
 -- (also the meters' skins, DamageMeter.PaintSkin; off: none whatever the style, a meter inside the chat)
 function Chat.ApplyFrameStyleArt(skin, db, off)
     local OT = ns.ObjectiveTracker
@@ -3803,7 +3794,7 @@ local function CreateOrGetSkinFrame(chatFrame)
 end
 
 -- A window's message font: FlareUI's chat font (Settings > Chat > Fonts), at the window's own size when
--- one was picked from its tab's Font Size menu (db.windowFontSize, by window ID; inflowon 11-27)
+-- one was picked from its tab's Font Size menu (db.windowFontSize, by window ID; inflowon)
 function Chat:MessageFont(chatFrame, db)
     local path, size, flags = GetFontData(db.chatFont)
     local id = chatFrame and chatFrame.GetID and chatFrame:GetID()
@@ -3823,7 +3814,7 @@ function Chat.WindowFontSizePicked(chatFrame, size)
     if not next(db.windowFontSize) then db.windowFontSize = nil end
     Chat:ApplyMessageFont(chatFrame, db)
 end
--- (sheet.ghost 11-27) A new size in Settings > Chat > Fonts reaches every window, the ones with a size of
+-- (sheet.ghost) A new size in Settings > Chat > Fonts reaches every window, the ones with a size of
 -- their own too: the change of the Fonts tab's size clears their picks (db.windowFontBase: the size last seen).
 -- A tab's Font Size picked after that still sticks for its window.
 function Chat.FollowFontsTab(db)
@@ -3834,7 +3825,7 @@ function Chat.FollowFontsTab(db)
     if base ~= nil and math_abs(base - shared) > 0.1 then db.windowFontSize = nil end
     db.windowFontBase = shared
 end
--- (pkecerski 11-27) Blizzard sets a size itself too: a new or whisper window copies another's
+-- (pkecerski) Blizzard sets a size itself too: a new or whisper window copies another's
 -- settings (FCF_CopyChatSettings), and a reset puts the default back. Those are no pick: the window
 -- takes the source's own size, or none, and follows the Fonts tab again.
 function Chat.WindowFontSizeCopied(chatFrame, fromFrame)
@@ -3904,7 +3895,7 @@ function Chat:StyleChatFrame(chatFrame, db)
 
     Chat.LineFadeOn(chatFrame, db)   -- Blizzard's line fading off, or Fade Old Lines
 
-    -- (never SetMaxLines, 7.0.12 only: it copies the lines other addons printed into a new history table,
+    -- (never SetMaxLines: it copies the lines other addons printed into a new history table,
     -- which is theirs from then on. Every line Blizzard adds ran as that addon's: errors every frame in
     -- battlegrounds, whose join and leave list holds hidden names)
 
@@ -4636,7 +4627,6 @@ function Chat:Apply(db)
         ChatFrame2:SetScript("OnEvent", nil)
     end
 
-    KeepCombatLogSecond()
     KeepCombatLogBelowBar()
     StyleCombatLogBar()
     Chat:KillGeneralDockManager()
@@ -4837,7 +4827,8 @@ function Chat:Init()
                 end
             end)
         end
-        -- 7.1.1 saved those as picks: every window follows the Fonts tab again, once
+        -- Blizzard's copied sizes saved as picks before windowFontSizeV2: every window follows the Fonts
+        -- tab again, once
         local db = GetDb()
         if db and not db.windowFontSizeV2 then
             db.windowFontSizeV2 = true

@@ -1633,11 +1633,15 @@ local function GetOverlay(button)
     ov.boe:SetPoint("TOPLEFT", 2, -2)
     ov.boe:SetText(L["BoE"])
     ov.boe:Hide()
-    -- Equipment Set Icon (squishydew 11-28): Blizzard's small padlock (a marker only: the item still sells), top left too (set items are never grey
+    -- Equipment Set Icon (squishydew): Blizzard's small padlock (a marker only: the item still sells), top left too (set items are never grey
     -- and never unbound)
     ov.set = ov:CreateTexture(nil, "OVERLAY", nil, 7)
     ov.set:SetAtlas("QuestSharing-Padlock")
-    ov.set:SetSize(12, 14)
+    -- (ezlauth, Malkkav 11-29) easy to miss on dark items: a little bigger, and red (greyed first, so the
+    -- tint is a clean red rather than orange over the gold)
+    ov.set:SetSize(14, 16)
+    ov.set:SetDesaturated(true)
+    ov.set:SetVertexColor(1, 0.25, 0.25)
     ov.set:SetPoint("TOPLEFT", 2, -2)
     ov.set:Hide()
     ov.plain = ov:CreateTexture(nil, "BACKGROUND")
@@ -1769,9 +1773,18 @@ end
 
 -- what needs the item's data: its level, its appearance, its BoE text
 local BIND_ON_EQUIP = Enum.ItemBind and Enum.ItemBind.OnEquip or 2
+-- (an item's bind type never changes: kept per link once the game has the item, as open bags redraw
+-- every slot on each update)
+Bags.boeCache = {}
 function Bags.IsBoE(link)
+    local known = Bags.boeCache[link]
+    if known ~= nil then return known end
     -- GetItemInfo's 14th value, after pcall's status (nil if it failed): no closure per item
-    return select(15, pcall(C_Item.GetItemInfo, link)) == BIND_ON_EQUIP
+    local bind = select(15, pcall(C_Item.GetItemInfo, link))
+    if bind == nil then return false end   -- not loaded yet: asked again next time
+    known = bind == BIND_ON_EQUIP
+    Bags.boeCache[link] = known
+    return known
 end
 local function ShowItemData(ov, db, bagID, slotID, link, quality, isBound)
     if db.bagItemLevel then

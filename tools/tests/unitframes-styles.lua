@@ -72,6 +72,13 @@ do
     player.PlateFrame.Strip:Show()
     ns.UFRing.UpdatePlate(player)
     assert(not player.PlateFrame.Strip:IsShown())
+    -- (Av, 11-29) Class Colour Name Box: your class colour there, off a fight
+    db.units.player.nameBoxClass = true
+    ns.UFRing.UpdatePlate(player)
+    assert(player.PlateFrame.Strip:IsShown(), "Class Colour Name Box shows your class colour")
+    db.units.player.nameBoxClass = nil
+    ns.UFRing.UpdatePlate(player)
+    assert(not player.PlateFrame.Strip:IsShown(), "off again: empty, as Blizzard's")
     ns.ClassColorsOn, player.fuiSample, player.fuiUnit = on, sample, unit
 end
 assert(not db.units.player.plateScale and not db.units.player.classColor and not ns.UFSample)

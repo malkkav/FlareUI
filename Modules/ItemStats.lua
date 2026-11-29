@@ -189,7 +189,7 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tip)
     for i = 2, tip:NumLines() do
         local line = _G[names[i]]
         local text = line and line:GetText()
-        if text and canaccessvalue(text) then
+        if canaccessvalue(text) and text then
             local short = Rewrite(text, mode)
             if short then line:SetText(short) end
         end

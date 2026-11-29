@@ -76,7 +76,7 @@ for mediaType, entries in pairs(ASSETS) do
 end
 
 -- Friz Quadrata TT (Crisp): Blizzard's Russian copy of Friz Quadrata, which draws
--- sharper. 7.0.3 used it everywhere by accident and players liked it, so it is a pick of its own.
+-- sharper; players asked for it as a pick of its own.
 -- It lacks a few symbols (the middle dot "·" shows as a box): the Font row's tip says so.
 do
     local CRISP = "Fonts\\FRIZQT___CYR.TTF"
@@ -102,7 +102,7 @@ local HIDDEN = {
 }
 
 -- The names a media dropdown lists after FlareUI's own and a divider: other addons' bars or borders, A-Z
--- (Malkkav 11-27: Blizzard's art never shows in FlareUI's lists) also an entry whose file is the game's own,
+-- (Blizzard's art never shows in FlareUI's lists) also an entry whose file is the game's own,
 -- whatever its name: a game file ID, or a path outside Interface\AddOns ("Solid" on WHITE8X8, say)
 function ns.IsBlizzardMedia(mediaType, name)
     local path = LSM:Fetch(mediaType, name, true)

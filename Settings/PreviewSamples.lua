@@ -249,7 +249,7 @@ function R.minimap(outer, spec)
         c:Box('mapHeader', x - 2, y - 2, size + 4, 29, 'FlareUI Frames', 1)
     elseif style == 'square' then
         -- the square map's Border: the bronze drawn as FlareUI Frames here, or FlareUI Thick / Thin
-        -- (a Shared Media border: its own name, 11-26)
+        -- (a Shared Media border: its own name)
         local edge = ({ thick = 'FlareUI Thick', thin = 'FlareUI Thin' })[border]
             or (border ~= 'bronze' and border ~= 'header' and border) or 'FlareUI Frames'
         c:Box('mapBorder', x - 4, y - 4, size + 8, size + 8, edge, 0)
@@ -528,7 +528,7 @@ function R.tooltip(c, spec)
         lines[#lines + 1] = L["Level 60 Mage"]
         -- in the faction's colour, as the tooltip shows it
         if Get('tooltips.showFaction') ~= false then lines[#lines + 1] = '|cffff3333' .. L["Horde"] .. '|r' end
-        -- Show PvP: Blizzard's own "PvP" line on a flagged player (11-27: the sample had none, so the switch showed nothing)
+        -- Show PvP: Blizzard's own "PvP" line on a flagged player
         if Get('tooltips.showPvP') ~= false then lines[#lines + 1] = _G.PVP or L["PvP"] end
         if Get('tooltips.showTarget') then lines[#lines + 1] = L["Target"] .. ': Aeloria' end
         if Get('tooltips.showThreat') then lines[#lines + 1] = L["Threat"] .. ': 65%' end
@@ -980,7 +980,7 @@ function R.radial(c, spec)
 end
 
 -- a font setting: one line in that font, in a FlareUI border
--- (aphoex 11-27) the Player Cast Bar's fonts: the bar itself, casting, in the fonts being set. Edit
+-- (aphoex) the Player Cast Bar's fonts: the bar itself, casting, in the fonts being set. Edit
 -- Mode's own sample closes with Edit Mode when its FlareUI Settings button opens this panel.
 function R.castbar(c)
     local UF = ns.UnitFrames
@@ -1173,7 +1173,7 @@ function R.lootFeed(c, spec)
         local maxRows = 2 + #entries - itemCount
         c.used = 65 + maxRows * 28 + 20
     end
-    -- (chiefballsy, 7.1) the icons' shape and quality border, drawn by the feed's own LF.Shape
+    -- (chiefballsy) the icons' shape and quality border, drawn by the feed's own LF.Shape
     local shape = spec.key == 'bl.lootFeed' and spec.value or (Get('tweaks.lootFeedIcons') == 'round' and 'round' or 'square')
     for i,e in ipairs(entries) do
         local line = c:Object('feedLine'..i, 'Frame')

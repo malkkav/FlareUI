@@ -11,8 +11,7 @@ local Ring = {}
 ns.UFRing = Ring
 
 -- Both ring styles: Blizzard's gold plate, ring and boss dragon toned down to the bronze of Forever's other
--- frames (the minimap's heavy bronze, the bars' border), so they no longer stand out (picked in
--- game). FlareUI Style's ring had its own darker 0.80, 0.70, 0.56 until then.
+-- frames (the minimap's heavy bronze, the bars' border), so they don't stand out (picked in game).
 Ring.PLATE_TINT = { 0.88, 0.80, 0.66 }
 function Ring.TintPlateArt(tex)
     local t = Ring.PLATE_TINT
@@ -149,9 +148,9 @@ local STATUS_COMBAT  = { 1.0, 0.22, 0.18 }
 -- seconds each way (the ring art is copied in grey, coloured, over the art)
 local STATUS_PULSE   = { 0.12, 0.55, 1.2 }
 -- in a fight (combat or threat) the pulse never fades below 0.3, so the ring stays red; as the fight
--- starts it flares first: FLARE_COUNT quick bright beats, then the steady pulse (Sorgrum 11-25)
+-- starts it flares first: FLARE_COUNT quick bright beats, then the steady pulse (Sorgrum)
 -- STRIP: Forever Style, your own name box in a fight, pulsing with the ring: a hostile unit's colour there
--- (UnitSelectionColor's red; Malkkav 11-25)
+-- (UnitSelectionColor's red)
 local FIGHT_PULSE = { 0.3, 0.6, 1.2, FLARE = { 0.3, 0.95, 0.2 }, FLARE_COUNT = 2, STRIP = { 1, 0, 0 } }
 local TINT_RIM_SHARE = 1.05   -- the tint's circle, of the ring's diameter (the rim's outer edge)
 -- Blizzard's level text (WhiteLargeNumberFont) at 1x
@@ -267,8 +266,8 @@ local FOREVER_TILES = {
               buffs = "ABOVE", debuffs = "ABOVE_RIGHT", auraSize = 18 },
 }
 
--- MALKKAV'S SETUP (11-28): what a style's frames look like when a profile starts in it, on top of its preset
--- (taken from his saved FlareUI Style and Forever Style setups; positions are in the POSITIONS tables). A new
+-- STYLE SETUP: what a style's frames look like when a profile starts in it, on top of its preset
+-- (taken from saved FlareUI Style and Forever Style setups; positions are in the POSITIONS tables). A new
 -- profile starts in Forever Style (Ring.StartStyle); a profile's first switch to a style gets that style's
 -- too. Existing setups are never touched: a preset only runs on a profile's first start or first switch.
 -- (the pet and target-of frames' sizes are left out: they follow the player frame, Ring.SyncPetSetup)
@@ -808,7 +807,7 @@ function Ring.ApplySetup(db, style)
     if db and setup then Fill(db, setup) end
 end
 -- A new profile only: Forever Style is built on FlareUI Style's setup, so what FlareUI Style's setup sets and
--- Forever Style's doesn't goes back to the default first (Malkkav's Forever setup has the default there)
+-- Forever Style's doesn't goes back to the default first (the Forever setup has the default there)
 function Ring.ClearFlareUISetupOnly(db)
     local function Clear(dst, a, b)
         for k, v in pairs(a) do
@@ -851,7 +850,7 @@ Ring.POSITIONS = {
     player        = { point = "CENTER",      x = -286, y = -270 },
     target        = { point = "CENTER",      x = 286,  y = -270 },
     targettarget  = { point = "BOTTOM",      x = 236,  y = 238 },
-    focus         = { point = "RIGHT",       x = -479, y = -256 },   -- (Malkkav's, 11-28)
+    focus         = { point = "RIGHT",       x = -479, y = -256 },
     focustarget   = { point = "BOTTOMRIGHT", x = -499, y = 264 },
     pet           = { point = "BOTTOM",      x = -236, y = 256 },
     playercastbar = { point = "CENTER",      x = 0,    y = -221 },
@@ -1297,7 +1296,7 @@ local function SetHit(hit, shown, f, g, dx, dy, w, h)
     hit:SetShown(shown and true or false)
 end
 
--- (Malkkav 11-27) Edit Mode's box round the whole frame, portrait and level disc in it (both styles): only
+-- Edit Mode's box round the whole frame, portrait and level disc in it (both styles): only
 -- the box's outline grows, from the frame to the farthest edge of the portrait's and disc's click areas,
 -- which sit where the art does. The frame keeps its size, so its saved spot and the snapping don't change.
 -- Read in Edit Mode only (out of a fight); back on the frame outside it.
@@ -2017,7 +2016,7 @@ function Ring.PlatePowerText(f)
 end
 
 -- the name box's glow in the unit's reaction colour; a player character's in their class colour while
--- the frame's Class Colours is on. None on your own frame, as Blizzard's (7.0.1 to 7.0.15 had the class colour there),
+-- the frame's Class Colours is on. None on your own frame, as Blizzard's,
 -- nor on the pet's.
 function Ring.UpdatePlate(f)
     local plate = f.PlateFrame
@@ -2042,19 +2041,31 @@ function Ring.UpdatePlate(f)
 end
 
 -- Your own name box: empty, as Blizzard's, but red and pulsing with the ring while you are in a fight
--- with Combat Glow on (ring.fightStrip, set by Ring.Update)
+-- with Combat Glow on (ring.fightStrip, set by Ring.Update). Class Colour Name Box (udb.nameBoxClass,
+-- off; Av): out of a fight it holds your class colour, as the target's and party's do.
 function Ring.FightStrip(f)
     local plate, ring = f.PlateFrame, f.RingFrame
     if not (plate and plate.StripPulse) then return end
     if ring and ring.fightStrip and plate:IsShown() then
         local c = FIGHT_PULSE.STRIP
         plate.Strip:SetVertexColor(c[1], c[2], c[3], 1)
-        if not plate.Strip:IsShown() then
+        if not plate.stripFight then
+            plate.stripFight = true
             plate.Strip:Show()
             Ring.SyncPulses(f)
         end
+        return
+    end
+    plate.stripFight = nil
+    plate.StripPulse:Stop()
+    local udb = Db(f)
+    local K = ns.UnitFrames and ns.UnitFrames.Kit
+    if plate:IsShown() and udb and udb.nameBoxClass and K and K.GetHealthColor then
+        local r, g, b = K.GetHealthColor("player", true)
+        plate.Strip:SetVertexColor(r, g, b, 1)
+        plate.Strip:SetAlpha(1)
+        plate.Strip:Show()
     else
-        plate.StripPulse:Stop()
         plate.Strip:Hide()
     end
 end
@@ -2526,8 +2537,8 @@ function Ring.PlaceCombo(combo, f)
         local y = (math.sin(a) * c.radius * c.scale + c.shift[2]) * k
         if g.side == "LEFT" then x = -x end
         point:ClearAllPoints()
-        -- round the painted ring (ring.Centre, where the art sits since the 11-25 art), not the ring
-        -- frame: on Forever Style the two are apart and the gems landed off the ring (11-26)
+        -- round the painted ring (ring.Centre, where the art sits), not the ring frame: on Forever
+        -- Style the two are apart and the gems would land off the ring
         point:SetPoint("CENTER", f.RingFrame.Centre or f.RingFrame, "CENTER", x / s, y / s)
     end
     return true
@@ -2719,9 +2730,9 @@ function Ring.StartTileStyle(db)
     if db.foreverStyle and not db.plateStyle then ApplyTilePreset(db, "untouched") end
 end
 
--- A new profile starts in Forever Style (Malkkav 11-27), built as a switch from FlareUI Style's preset, so
+-- A new profile starts in Forever Style, built as a switch from FlareUI Style's preset, so
 -- FlareUI Style keeps that preset for a later switch (once: db.styleStart). A profile of an account that
--- used FlareUI before 11-27 (legacyStyle, Import.lua 5) starts in FlareUI Style, as before.
+-- used FlareUI before Forever Style became the start (legacyStyle, Import.lua) starts in FlareUI Style.
 function Ring.StartStyle(db)
     db.styleStart = true
     db.tileStyle = true
@@ -2889,7 +2900,7 @@ end
 function Ring.ChooseStyle(style)
     local db = GetDb()
     if not db or not STYLE_SLOT[style] then return end
-    -- (no AceDB callbacks: switched at once, as before)
+    -- (no AceDB callbacks: switched at once)
     if not (ns.db and ns.db.RegisterCallback) then Ring.SetStyle(style) return end
     Ring.choice = style ~= Ring.Style() and { style = style, db = db } or nil
     if not Ring.choiceHooked then

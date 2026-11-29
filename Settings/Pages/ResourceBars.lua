@@ -63,12 +63,11 @@ S:Row{
 local BAR_NAMES = { health = L["Health"], power = L["Power"], mana = L["Druid Mana"],
     swingMain = L["Main-Hand Swing"], swingOff = L["Off-Hand Swing"], swingRanged = L["Ranged Swing"],
     seal = L["Paladin Seals"], flight = L["Flight Timer"], timer = L["Duration Bars"] }
-local BAR_HIDDEN = {}   -- no bar is hidden by class any more
 local barFonts = {}
 for _, key in ipairs(BARS) do
     -- (the combo points have no text)
     if BAR_NAMES[key] then barFonts[#barFonts + 1] = {
-        key = key .. "_text", label = function() return BAR_NAMES[key] end, hidden = BAR_HIDDEN[key],
+        key = key .. "_text", label = function() return BAR_NAMES[key] end,
         font = function() return ns.ResourceBars.BarFont(key) end,
         default = function() return S:DefaultPath("unitframes.resource.bars." .. key .. ".font") end,
     } end

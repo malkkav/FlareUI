@@ -247,11 +247,14 @@ end
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function()
-    -- volumes still held when the game closed mid-session go back first
-    local global = SavedSounds()
-    if global and global.fishingSounds then
-        for name, value in pairs(global.fishingSounds) do pcall(SetCVar, name, value) end
-        global.fishingSounds = nil
-    end
+    -- volumes still held when the game closed mid-session go back first, once the game has
+    -- loaded its own settings (before, its saved value would win)
+    ns.AfterSettingsLoaded(function()
+        local global = SavedSounds()
+        if global and global.fishingSounds then
+            for name, value in pairs(global.fishingSounds) do pcall(SetCVar, name, value) end
+            global.fishingSounds = nil
+        end
+    end)
     Fishing:Apply()
 end)

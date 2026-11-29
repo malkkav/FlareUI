@@ -288,3 +288,102 @@ function T.Toggle()
     end
     if tracing then Stop() else Start() end
 end
+
+--------------------------------------------------
+-- SETTINGS LOG (/fui cvarlog), for "my Blizzard settings reset after a reload or login" reports
+-- For the first minutes of every session it notes, in order: the login events, every Blizzard setting
+-- (CVar) any addon or the game writes, and who wrote it, every change the game reports, and every
+-- font size the chat windows are given. Loaded first of FlareUI's files, so it sees FlareUI's own
+-- writes too. Only reads; the last session's log is kept in FlareUI2_DB.global.settingsLog.
+--------------------------------------------------
+do
+    local SLog = {}
+    ns.SettingsLog = SLog
+    local RECORD_SECONDS, MAX_LINES = 180, 600
+    local start = GetTime()
+    local log = {}
+    local recording = true
+
+    local function Note(kind, text)
+        if not recording then return end
+        if GetTime() - start > RECORD_SECONDS or #log >= MAX_LINES then recording = false return end
+        log[#log + 1] = ("%6.1fs  %-8s %s"):format(GetTime() - start, kind, text)
+    end
+    function SLog.Mark(text) Note("--", text) end
+
+    -- who called: the first line of the stack outside this file, as "Addon path:line"
+    local function Who()
+        local stack = debugstack and debugstack(3, 6, 0)
+        if type(stack) ~= "string" or (canaccessvalue and not canaccessvalue(stack)) then return "?" end
+        for line in stack:gmatch("[^\n]+") do
+            if not line:find("PerfTrace.lua", 1, true) then
+                local addon, file, num = line:match("AddOns/([^/]+)/([^:%]]+)%]?:(%d+)")   -- (the game's stacks use /)
+                if addon then return addon .. " " .. file .. ":" .. num end
+            end
+        end
+        return "the game"
+    end
+    local function Value(v)
+        if v == nil then return "nil" end
+        if canaccessvalue and not canaccessvalue(v) then return "(hidden)" end
+        return tostring(v)
+    end
+    local function OnSet(name, value)
+        if recording then Note("set", Value(name) .. " = " .. Value(value) .. "   by " .. Who()) end
+    end
+    if SetCVar then hooksecurefunc("SetCVar", OnSet) end
+    if C_CVar and C_CVar.SetCVar then hooksecurefunc(C_CVar, "SetCVar", OnSet) end
+
+    -- the chat windows' font sizes (sheet.ghost: the size went back to 12 at every login)
+    local function HookFonts()
+        for i = 1, (NUM_CHAT_WINDOWS or 10) do
+            local frame = _G["ChatFrame" .. i]
+            if frame and frame.SetFont and not frame.FlareUI_FontLogged then
+                frame.FlareUI_FontLogged = true
+                hooksecurefunc(frame, "SetFont", function(_, _, size)
+                    if recording then Note("font", ("ChatFrame%d size %s   by %s"):format(i, Value(size), Who())) end
+                end)
+            end
+        end
+    end
+    HookFonts()
+
+    local events = CreateFrame("Frame")
+    for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "VARIABLES_LOADED", "PLAYER_ENTERING_WORLD",
+                             "SETTINGS_LOADED", "CVAR_UPDATE", "PLAYER_LOGOUT" }) do
+        pcall(events.RegisterEvent, events, event)
+    end
+    events:SetScript("OnEvent", function(self, event, arg1, arg2)
+        if event == "CVAR_UPDATE" then
+            if not recording then self:UnregisterEvent(event) return end
+            local now = arg2
+            if now == nil and type(arg1) == "string" then
+                local ok, v = pcall(C_CVar.GetCVar, arg1)
+                if ok then now = v end
+            end
+            Note("changed", Value(arg1) .. " = " .. Value(now))
+        elseif event == "ADDON_LOADED" then
+            if arg1 == ADDON_NAME then Note("--", "ADDON_LOADED FlareUI") end
+        elseif event == "PLAYER_LOGIN" then
+            Note("--", "PLAYER_LOGIN (FlareUI's modules start)")
+            HookFonts()
+            -- kept with the saved settings (the same table: later lines are saved too)
+            if ns.db and ns.db.global then ns.db.global.settingsLog = log end
+        elseif event == "PLAYER_LOGOUT" then
+            if ns.db and ns.db.global then ns.db.global.settingsLog = log end
+        else
+            Note("--", event)
+        end
+    end)
+
+    function SLog.Command()
+        local saved = ns.db and ns.db.global and ns.db.global.settingsLog
+        local lines = #log > 0 and log or saved or {}
+        local head = "FlareUI settings log: the first " .. RECORD_SECONDS .. " seconds of this session.\n"
+            .. "set = a Blizzard setting written (and by whom), changed = the game reporting a new value, "
+            .. "font = a chat window's font size.\n" .. (recording and "(still recording)\n" or "")
+        local show = ns.Perf and ns.Perf.ShowText
+        if show then show("FlareUI settings log", head .. "\n" .. table.concat(lines, "\n"))
+        else print(head) end
+    end
+end

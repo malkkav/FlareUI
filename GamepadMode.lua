@@ -225,7 +225,7 @@ rumble:SetScript("OnEvent", function(_, event, arg1)
     end
     if not db.rumbleAlerts then return end
     -- not for the ready check you started yourself
-    if event == "READY_CHECK" and arg1 and canaccessvalue(arg1) and UnitIsUnit("player", arg1) then return end
+    if event == "READY_CHECK" and canaccessvalue(arg1) and arg1 and UnitIsUnit("player", arg1) then return end
     Pulse("High", 0.8, 0.5)
 end)
 

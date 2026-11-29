@@ -21,7 +21,7 @@ local AceDB = LibStub("AceDB-3.0")
 -- Bronze tint of every FlareUI frame border
 ns.BORDER_COLOR = { r = 0.65, g = 0.49, b = 0.27, a = 1 }   -- #A67D45
 
--- FlareUI's palette (colour audit): one bronze hue in even lightness steps, two golds, a warm
+-- FlareUI's palette: one bronze hue in even lightness steps, two golds, a warm
 -- grey, one warm ground and one blue. New colours come from here; the older constants move onto it
 -- module by module. Not for Blizzard's font colours, bar colours or class colours (Blizzard's own).
 ns.PALETTE = {
@@ -567,7 +567,7 @@ local defaults = {
             },
 
             -- the FlareUI XP Bar (Modules/XPBar.lua), placed in Edit Mode; off leaves Blizzard's bars alone
-            xpbar = { enabled = true, width = 560, height = 14, texture = "FlareUI Dark", border = "FlareUI Thin", textMode = "ALWAYS", textFormat = "VALUES", questXP = true, questXPMode = "done", bubbles = false, tooltip = false, layouts = {} },   -- bubbles: false / 10 / 20 (true from the old switch = 20)
+            xpbar = { enabled = true, width = 560, height = 14, texture = "FlareUI Dark", border = "FlareUI Thin", textMode = "ALWAYS", textFormat = "VALUES", questXP = true, questXPMode = "done", bubbles = false, tooltip = false, petXP = false, layouts = {} },   -- bubbles: false / 10 / 20 (true from the old switch = 20)
 
             -- Typography
             hotkeyFont = { face = "Arial Narrow", size = 12, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
@@ -753,7 +753,7 @@ local defaults = {
                 layouts = {}, tankLayouts = {},
                 sort = "GROUP",            -- GROUP | ROLE | CLASS
                 orientation = "ROWS",      -- ROWS (each group a row, stacked) | COLUMNS
-                -- (11-28, new players: Malkkav's spacing; Bar Effects stay off; old accounts keep theirs, Import.lua)
+                -- (new players' spacing; Bar Effects stay off; old accounts keep theirs: Import.lua)
                 spacing = 18, groupSpacing = 18, groupNumbers = false, absorbTexture = "FlareUI Striped",
                 width = 90, height = 60,
                 -- the main tank frames: their own size, and these of their own (the rest is the raid's)
@@ -797,7 +797,7 @@ local defaults = {
                                  -- Cast Bar (off): a cast bar on the player frame, apart from the FlareUI Player Cast Bar
                                  castbar = false, castbarPosition = "BOTTOM", castHeight = 16, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
                                  pushback = false, craftBatch = false,
-                                 -- (11-27, new players: no buffs, Blizzard's buff frame shows them; debuffs above)
+                                 -- (new players: no buffs, Blizzard's buff frame shows them; debuffs above)
                                  buffs = "OFF", debuffs = "TOP", auraSize = 24,
                                  combatGlow = true },   -- Combat Glow (Look)
                 target       = { enabled = true, width = 240, height = 60, powerHeight = 15, healthText = "percent", powerText = "value", showLevel = true, mirror = true,
@@ -938,7 +938,7 @@ local defaults = {
             showGuild = true,           -- Blizzard's guild line on players
             showPvP = true,             -- Show PvP: Blizzard's "PvP" line on flagged units
             showGuildRank = false,      -- Show Guild Ranks: the rank after the guild's name
-            showFaction = true,         -- Show Faction: the Alliance or Horde line (was Hide Faction)
+            showFaction = true,         -- Show Faction: the Alliance or Horde line
             shortItemStats = false,     -- "+12 Spell Power" for the long Equip: stat lines (ItemStats.lua)
             healingDamage = "off",      -- Healing & Damage: off | damage | power, for "healing … and damage …" lines
             itemLevel = false,          -- Show Item Level: weapons' and armour's level on their tooltip
@@ -987,7 +987,7 @@ local defaults = {
         -- [[ QUEST TRACKER MODULE ]] minimized and collapsed state per character (CharDB().objectiveTracker)
         objectivetracker = {
             enabled = false,
-            width = 260,               -- (11-28, new players: Malkkav's 260 x 340 and quest gap 10)
+            width = 260,               -- (new players: 260 x 340 and quest gap 10; old accounts keep theirs: Import.lua)
             maxHeight = 340,
             borderTexture = "FlareUI Frames",
             opacity = 0.75,
@@ -1072,7 +1072,7 @@ local defaults = {
             rarityIcon = true,          -- Rarity Icon: the gold elite / silver rare dragon on the bar's end
             castTargetedFlash = false, threatGlow = false, aggroFlash = false,
             defensives = false,         -- Defensives row (big and external defensives), left of the plate
-            clickThrough = false,       -- Click-Through (all plates; per type before 7.1)
+            clickThrough = false,       -- Click-Through (all plates)
             -- Plate types (Nameplates.lua C.TYPE_KEYS): types[kind] = { preset = full | compact | tiny |
             -- name | custom, custom = { the type's own values } }; presets are C.PRESETS over the values
             -- here (Enemy Player / NPC Full, Friendly Player / NPC Name Only, Minor Full: C.DEFAULT_PRESET)
@@ -1434,7 +1434,7 @@ function ns.CastGlowOn(v)
     return v and true or false
 end
 
--- Timer styles (Malkkav 11-27, after .t0m03), as Blizzard's: kind nil = the buff frame's (s, m, h, d);
+-- Timer styles, as Blizzard's: kind nil = the buff frame's (s, m, h, d);
 -- "unit" = unit frames' (seconds as a bare number, as Blizzard's cooldown numbers; m, h, d above);
 -- "plate" = nameplates' (bare seconds, and nothing on an aura longer than a minute: Blizzard's plates
 -- hide the numbers of those)
@@ -1565,8 +1565,8 @@ end
 -- (Aleksandr Vasinskyi) Blizzard's Latin-only fonts have Cyrillic twins: the same Latin letters
 -- plus Russian. The game draws a whole string with one font, so a meter row like "1. Имя" (a Russian
 -- name on an English client) took the Latin-only font and drew boxes; the twin draws both. Only where
--- the client has the file. (7.0.3 swapped every font: the twin looks crisper and has no "·", so
--- tooltips drew boxes and every text changed. 7.0.4: only the meter's rows use it, DamageMeter.lua)
+-- the client has the file. Only the meter's rows use it (DamageMeter.lua): the twin has no "·", so
+-- tooltips would draw boxes, and it changes the look of every text.
 ns.CYRILLIC_TWINS = {
     ["fonts\\frizqt__.ttf"] = "Fonts\\FRIZQT___CYR.TTF",
     ["fonts\\morpheus.ttf"] = "Fonts\\MORPHEUS_CYR.TTF",
@@ -2480,6 +2480,59 @@ do
         end
         EachContainer(f, RebuildShown)
     end
+
+    -- LEFTOVER ICONS (BorlandC, wolfsoul: copies of Leader of the Pack with two feral druids in a group).
+    -- A container only applies each UNIT_AURA's added / updated / removed lists; if one removal fails to
+    -- match (the game swapping the same buff between two casters), the old icon stays shown for good,
+    -- with no tooltip, until a /reload. Blizzard's own buff frame reads every aura again on each change,
+    -- so it mends itself. FlareUI's containers (AP.Watch) read theirs again a moment after an aura of
+    -- their unit goes, after a group change and after a fight. Several removals in a row: one re-read.
+    local watched = setmetatable({}, { __mode = "k" })
+    local due, allDue = {}, false
+    AP.REREAD = 0.3
+    function AP.Watch(container)
+        if container then watched[container] = true end
+    end
+    local function Flush()
+        local all, units = allDue, due
+        allDue, due = false, {}
+        if ns.EditPreviewing and ns.EditPreviewing() then return end
+        for container in pairs(watched) do
+            local unit = container.GetUnit and container:GetUnit()
+            if container:IsShown() and (all or (unit and units[unit])) then
+                pcall(container.UpdateAllAuras, container)
+            end
+        end
+    end
+    local function Queue(unit)
+        local first = not allDue and next(due) == nil
+        if unit then due[unit] = true else allDue = true end
+        if first then C_Timer.After(AP.REREAD, Flush) end
+    end
+    AP.QueueReread = Queue
+    -- whether this change removed an aura (a hidden payload counts as one; a full update rebuilds anyway)
+    local function Removed(info)
+        if info == nil then return false end
+        if not canaccessvalue(info) then return true end
+        local full = info.isFullUpdate
+        if canaccessvalue(full) and full then return false end
+        local gone = info.removedAuraInstanceIDs
+        if gone == nil then return false end
+        return not canaccessvalue(gone) or next(gone) ~= nil
+    end
+    AP.Removed = Removed
+    local watcher = CreateFrame("Frame")
+    watcher:RegisterEvent("UNIT_AURA")
+    watcher:RegisterEvent("GROUP_ROSTER_UPDATE")
+    watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+    watcher:SetScript("OnEvent", function(_, event, unit, info)
+        if not next(watched) then return end
+        if event ~= "UNIT_AURA" then Queue(nil) return end
+        if Removed(info) then
+            -- (a hidden unit token: every watched container)
+            if canaccessvalue(unit) and type(unit) == "string" then Queue(unit) else Queue(nil) end
+        end
+    end)
 end
 
 -- HIDE AURAS: auras you never want to see, by spell ID, each with the frames it
@@ -2681,7 +2734,7 @@ end
 -- YOUR THREAT ON A MOB AS ONE NUMBER, for the unit frames' Threat Text and the nameplates' Threat Percentage
 -- (the meter's tank row follows: DamageMeter.lua).
 --   Not holding it: the scaled percent, 100 is where you pull it.
---   Holding it: your threat against the next in line, as Blizzard's target frame (and Plater, Platynator,
+--   Holding it: your threat against the next in line, as Blizzard's target frame (and Plater,
 --   ClassicUI): 260 is 2.6 times theirs, under 100 it goes. The game's scaled percent is 100 for whoever holds
 --   the mob, however far ahead. With nobody else on the list there is no lead: 100.
 -- Where the game hides threat values (instances) the number is secret: the state (UnitThreatSituation), which
@@ -2782,7 +2835,7 @@ do
         "Combo Points@switch", "Flip Portrait", "Mirror Bars", "Portrait@switch", "Only Mana Power Bars",
         "Five-Second Rule", "GCD Spark", "Mana on Shapeshift", "Stand-Still Zone", "Queued Attack Colour", "Waiting State",
         "Show Icon", "Show Spell Timer", "Center Spell Name", "Edge Glow", "Show Latency", "Show Spell Pushback", "Show Craft Batch",
-        "Class Colours", "Threat Glow", "Combat Glow", "Bar Animations", "Bar Edge Glow", "Damage Trail",
+        "Class Colours", "Threat Glow", "Combat Glow", "Class Colour Name Box", "Bar Animations", "Bar Edge Glow", "Damage Trail",
         -- the aura filters together, then the sort switches
         "Only My Buffs", "Only My Debuffs", "Only Dispellable Debuffs", "Weapon Enchants",
         "Reverse Order", "Your Auras First",
@@ -2830,7 +2883,7 @@ do
     end
 end
 
--- TOGGLE DROPDOWNS IN EDIT MODE (settings audit 11-26, E1-E4): switches about one thing become one
+-- TOGGLE DROPDOWNS IN EDIT MODE: switches about one thing become one
 -- dropdown of toggles, on every frame at once. Each switch keeps its own get, set, default and hidden;
 -- the dropdown ticks them (a hidden one leaves the list). Found by name, in the sections below; a
 -- section needs two or more of a group, else its switch stays as it is.
@@ -2843,7 +2896,7 @@ do
     local GROUPS = {
         { name = "Bar Effects", members = { { "Bar Animations" }, { "Bar Edge Glow" }, { "Damage Trail" } } },
         { name = "Show", sections = { ["Cast Bar"] = true, Look = true, Behaviour = true },
-          -- (Centred Spell Name last: it moves the text, the rest add parts; Malkkav 11-27)
+          -- (Centred Spell Name last: it moves the text, the rest add parts)
           members = { { "Show Icon", "Icon" }, { "Show Spell Timer", "Spell Timer" },
                       { "Edge Glow", "Edge Glow" }, { "Show Latency", "Latency" }, { "Show Spell Pushback", "Spell Pushback" },
                       { "Show Craft Batch", "Craft Batch" }, { "Center Spell Name", "Centred Spell Name" } } },
@@ -2979,7 +3032,7 @@ function ns.EditSections()
             for i = #carry, 1, -1 do table.insert(items, 1, carry[i]) end
         end
         if #items == 0 then return end
-        -- (11-26, E1) the Icons section's switches become one Icons dropdown in Look, after Look's own
+        -- the Icons section's switches become one Icons dropdown in Look, after Look's own
         -- dropdowns and sliders (its other rows, Pet Happiness, go with it); no Look: an Icons section
         if key == "Icons" and look then
             for _, item in ipairs(items) do
@@ -3003,7 +3056,7 @@ function ns.EditSections()
             end
             return
         end
-        ns.MergeEditToggles(key, items)   -- related switches as one dropdown of toggles (11-26)
+        ns.MergeEditToggles(key, items)   -- related switches as one dropdown of toggles
         ns.OrderEditSettings(items)   -- dropdowns, sliders, switches; the same order on every frame
         local own = {}
         for i, item in ipairs(items) do own[i] = item.hidden end
@@ -3149,13 +3202,10 @@ do
         return #list > 0 and table.concat(list, ",") or spec.empty
     end
 
-    -- The bars' conditions (action bars and the frames faded with them, Fake CM, resource bars). The
-    -- single choices from before the toggles each meant "in combat, or ...".
-    -- In an Instance on every Visibility list, under In a Group
-    -- In a Capital City last on every list, under Not Mounted
-    C.BAR_TOKENS = { "combat", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }
-    -- the faded elements' and Fake CM's: Mouseover is a condition ticked with the others
+    -- The conditions of the bars, the faded elements and Fake CM: Mouseover is a condition ticked with
+    -- the others; In an Instance under In a Group, In a Capital City last, under Not Mounted
     C.MOUSE_TOKENS = { "mouseover", "combat", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }
+    -- the single choices from before the toggles each meant "in combat, or ..."
     C.BAR_LEGACY = { target = "combat,hastarget", harm = "combat,attackable", nomount = "combat,unmounted", group = "combat,ingroup" }
 end
 
@@ -3310,8 +3360,8 @@ function ns.Fade(frame, inset, top, bottom)
 end
 
 -- Header icons in struck bronze: a metal gradient over a dark copy 1 px down-right and a faint light
--- copy 1 px up; hovering lightens the gradient. (darker, TOP 1.38 -> 1.12 and BOTTOM 0.80 ->
--- 0.68, to sit with the rest of the bronze; the chat, meter and loot roll icons alike)
+-- copy 1 px up; hovering lightens the gradient. Dark enough to sit with the rest of the bronze (the
+-- chat, meter and loot roll icons alike).
 ns.BronzeIcon = {
     TOP = 1.12,           -- colour multiplier at the top
     BOTTOM = 0.68,        -- and at the bottom
@@ -3901,6 +3951,48 @@ ns.Dialogs["FLAREUI_RELOAD"] = {
 }
 
 --------------------------------------------------
+-- 11b. BLIZZARD'S SETTINGS LOADED
+-- The game loads its saved settings (CVars) after FlareUI starts: VARIABLES_LOADED can come after
+-- PLAYER_LOGIN, even after PLAYER_ENTERING_WORLD. A Blizzard setting read before then can be a
+-- default, and one written before then is overwritten by the saved value, whose CVAR_UPDATE then
+-- looks like the player's own change. Blizzard's Settings and Cooldown Manager wait for both events;
+-- Plater, Platynator and Chattynator write CVars on VARIABLES_LOADED. FlareUI's every read, write
+-- and put-back of a Blizzard setting at login waits here (ns.AfterSettingsLoaded).
+-- SETTLE: a moment after both, for the CVAR_UPDATEs the loading sends; GIVE_UP: after
+-- PLAYER_ENTERING_WORLD, in case VARIABLES_LOADED came before FlareUI listened.
+--------------------------------------------------
+do
+    local seen, ready, queue = {}, false, {}
+    local SETTLE, GIVE_UP = 1, 10
+    local function Run()
+        if ready then return end
+        ready = true
+        if ns.SettingsLog then ns.SettingsLog.Mark("FlareUI: Blizzard's settings loaded, held changes run now") end
+        local list = queue
+        queue = {}
+        for _, fn in ipairs(list) do
+            local ok, err = pcall(fn)
+            if not ok and ns.LogError then ns.LogError("AfterSettingsLoaded", err) end
+        end
+    end
+    function ns.SettingsReady() return ready end
+    ns.SettingsLoadedNow = Run   -- (the tests' fixtures: a test runs after login)
+    -- fn now when the game's settings are loaded, else once they are
+    function ns.AfterSettingsLoaded(fn)
+        if ready then fn() else queue[#queue + 1] = fn end
+    end
+    local watch = CreateFrame("Frame")
+    watch:RegisterEvent("VARIABLES_LOADED")
+    watch:RegisterEvent("PLAYER_ENTERING_WORLD")
+    watch:SetScript("OnEvent", function(self, event)
+        seen[event] = true
+        self:UnregisterEvent(event)
+        if event == "PLAYER_ENTERING_WORLD" and not seen.VARIABLES_LOADED then C_Timer.After(GIVE_UP, Run) end
+        if seen.VARIABLES_LOADED and seen.PLAYER_ENTERING_WORLD then C_Timer.After(SETTLE, Run) end
+    end)
+end
+
+--------------------------------------------------
 -- 12. INITIALIZATION
 -- Settings live in FlareUI2_DB; FlareUI_DB is imported once first (Import.lua)
 --------------------------------------------------
@@ -3913,7 +4005,7 @@ f:SetScript("OnEvent", function(self, event, ...)
         if ... ~= ADDON_NAME then return end
         self:UnregisterEvent("ADDON_LOADED")
         if ns.ImportOldSettings then ns.ImportOldSettings(defaults) end
-        -- (11-27) the defaults changed for new players only: an account that used FlareUI keeps its old ones
+        -- new players get the new defaults; an account that used FlareUI keeps its old ones
         local freshInstall = ns.NewPlayerDefaults and ns.NewPlayerDefaults()
         local success, db = pcall(AceDB.New, AceDB, "FlareUI2_DB", defaults, "Default")
         if not success or not db then
@@ -3927,7 +4019,7 @@ f:SetScript("OnEvent", function(self, event, ...)
         -- in the game menu on (account-wide, Settings > General)
         db.global.defaultsV2, db.global.defaultsV3 = true, true
         if freshInstall and db.global.escMenuButton == nil then db.global.escMenuButton = true end
-        -- (Malkkav 11-28) a new install starts on Blizzard's Classic chat style: written by Chat:ShouldLoad
+        -- a new install starts on Blizzard's Classic chat style: written by Chat:ShouldLoad
         -- before the chat runs, never live (Chat.ApplyWantedChatStyle)
         if freshInstall and db.global.chatStyleWanted == nil and C_CVar and C_CVar.GetCVar("chatStyle") ~= "classic" then
             db.global.chatStyleWanted = "classic"

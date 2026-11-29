@@ -261,6 +261,20 @@ env.WorldMapFrame = field(env.UIParent, "testMap")
 tick(0.25)
 assert(meter:GetAlpha() == 0.25)
 env.WorldMapFrame:Hide()
+-- (11-29, Malkkav) shown by the pointer, it stays its Fade Delay after the pointer leaves, then fades
+visibility.delay = 2
+meter.mouseOver = true
+tick(0.25)
+assert(meter:GetAlpha() == 1)
+meter.mouseOver = false
+ui.time = (ui.time or 100) + 1
+tick(0.25)
+assert(meter:GetAlpha() == 1, "the pointer left a second ago: still up")
+ui.time = ui.time + 1.5
+tick(0.25)
+tick(0.25)
+assert(meter:GetAlpha() == 0.25, "Fade Delay over: faded")
+visibility.delay = nil
 meter.mouseOver = false
 meterUI.HideUntilGroup()
 assert(not meter:IsShown())

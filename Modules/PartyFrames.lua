@@ -1264,7 +1264,7 @@ end
 local groupAuraButtons = setmetatable({}, { __mode = "k" })
 local inFight = false
 -- With the Tooltips module off nothing of it applies: the icons show their tooltips, as on Blizzard's own
--- party and raid frames (Malkkav 11-27; before, they fell back to Never and showed none).
+-- party and raid frames.
 local function GroupAuraMouse()
     local db = ns.db and ns.db.profile and ns.db.profile.tooltips
     if not (db and db.enabled) then return true end
@@ -1574,8 +1574,8 @@ local function ConfigurePosition(f, pos, lanes, extra)
             layout = {
                 elementWidth = size, elementHeight = look and look.cellHeight or size,
                 elementSpacing = AURA_SPACING, lineSpacing = AURA_SPACING,
-                -- (groupSpacing 0: on top of the gap after each icon it put the icons after two groups'
-                -- join a gap over, 11-28)
+                -- (groupSpacing 0: on top of the gap after each icon it would put the icons after two
+                -- groups' join a gap over)
                 groupSpacing = 0, groupLineSpacing = AURA_SPACING,
                 layoutIndex = index,
                 -- each kind starts a row of its own
@@ -1598,6 +1598,7 @@ local function ConfigurePosition(f, pos, lanes, extra)
     pcall(container.SetEnabled, container, true)
     pcall(container.SetEditModePreviewEnabled, container, IsEditing())
     container:Show()
+    if ns.AuraPolicy and ns.AuraPolicy.Watch then ns.AuraPolicy.Watch(container) end   -- (re-read after a removal: Core.lua AP.Watch)
     pcall(container.UpdateAllAuras, container)
 end
 
@@ -2200,7 +2201,7 @@ function PF.LayoutSlotTexts(f)
     -- the name: the plate keeps its name box (LayoutTexts); off it, in the slot holding a name pick,
     -- stopping short of the text across the bar
     f.btFullName = true
-    -- (Forever Style's name box: always the full name, no option, 11-26)
+    -- (Forever Style's name box: always the full name, no option)
     if plate or raid then return end   -- (Raid Style: on top of the tile, as LayoutTexts placed it)
     local slots, texts = PF.TileSlots(f, "health"), PF.TileSlotTexts(f, "health")
     local nameSlot, pick
@@ -3708,7 +3709,7 @@ local function BuildSettings()
             hidden = function() return IsRaidStyle() or onPlate() end }),
         -- (Classic off the plate: the name is a Health Text pick)
         -- (Raid Style only: one dropdown, Off and which name. Forever Style's name box has no name
-        -- options: it always shows the full name, as Blizzard's, Malkkav 11-26)
+        -- options: it always shows the full name, as Blizzard's)
         ns.BarText.ShowNameSetting({ db = function() return (S()) end, changed = function() Refresh() end,
             hidden = function() return not IsRaidStyle() end,
             first = function() return IsRaidStyle() and ns.BarText.OldFirstOnly() end }),
@@ -3801,7 +3802,7 @@ local function BuildSettings()
           desc = L["The cast bar's border. Frame Border matches the frame's own border."] },
         { name = L["Height"], canon = "Cast Bar Height", search = L["Cast Bar Height"], kind = LEM.SettingType.Slider, default = D.castHeight, minValue = 8, maxValue = 40, valueStep = 1,
           get = getS("castHeight"), set = setS("castHeight"), hidden = noCast },
-        -- (11-26) Above or Below, as the boss and flag carrier frames; the auras on that side move past it
+        -- Above or Below, as the boss and flag carrier frames; the auras on that side move past it
         { name = L["Position"], canon = "Cast Bar Position", search = L["Cast Bar Position"], kind = LEM.SettingType.Dropdown, default = "BOTTOM",
           values = { { text = L["Above"], value = "TOP", isRadio = true }, { text = L["Below"], value = "BOTTOM", isRadio = true } },
           get = function() return getS("castbarPosition")() or "BOTTOM" end, set = setS("castbarPosition"), hidden = noCast },

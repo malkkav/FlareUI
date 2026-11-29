@@ -376,10 +376,11 @@ do
     local got = PageOrder("ab", "settings", "^ab%.[sa][tu][ot][po]")
     assert(got:find("ab.stopAutoAdd| ab.autoRanks|", 1, true), got)
 end
--- (Malkkav 11-27) XP Bar: Bar Style; Bar Texture | Border; Quest XP | XP Text; Separators | XP Bar Colours; Show Tooltip
+-- (Malkkav 11-27) XP Bar: Bar Style; Bar Texture | Border; Quest XP | XP Text; Separators | XP Bar Colours;
+-- (11-29) Show Pet XP | Show Tooltip
 do
     local got = PageOrder("ab", "xp", "^ab%.xp")
-    assert(got == "ab.xpBar ab.xpTexture| ab.xpBorder| ab.xpQuest| ab.xpText| ab.xpBubbles| ab.xpColors| ab.xpTooltip", got)
+    assert(got == "ab.xpBar ab.xpTexture| ab.xpBorder| ab.xpQuest| ab.xpText| ab.xpBubbles| ab.xpColors| ab.xpPet| ab.xpTooltip|", got)
 end
 -- (Malkkav 11-27) Minimap: FPS/Latency on Clock, then Middle-Click Menu
 do
@@ -444,6 +445,17 @@ end
 do
     local got = PageOrder("uf", "settings", "^uf%.%a+$")
     assert(got:find("uf.boss| uf.flagCarriers| uf.tot| uf.tof|", 1, true), got)
+end
+
+-- (11-29 perf audit) a section is sorted when first read, not after every row it gets
+do
+    local _, module = next(S.modules)
+    local section = module and module.sections and module.sections[1]
+    assert(section, "a section to look at")
+    section.dirtyOrder = true
+    local rows = S.SectionRows(section)
+    assert(rows == section.rows and not section.dirtyOrder, "read: sorted once, the same table")
+    assert(#rows == #section.added, "every row there")
 end
 
 print("PASS: settings pages preserve saved values, dependencies and live callbacks")

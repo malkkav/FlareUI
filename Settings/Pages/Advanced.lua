@@ -544,6 +544,8 @@ local MANAGE_W = (PROFILE_W - BUTTON_GAP * 2) / 3
 
 -- what a profile saves, and where the rest comes from (ProfileLayout.lua): a section of its own above
 -- Profile, its title the section's; registered first so the section comes first
+-- the warning first, big and red (Malkkav 11-29: players took Blizzard's frames for part of a profile)
+S:Row{ key = "adv.warning", kind = "text", noTitle = true, alert = true, section = "adv.saves" }
 S:Row{ key = "adv.holds", kind = "text", noTitle = true, section = "adv.saves" }
 
 S:Row{

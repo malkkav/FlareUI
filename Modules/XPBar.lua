@@ -305,6 +305,19 @@ function Read.honor()
     }
 end
 
+-- Show Pet XP (hunters; unie): the pet's XP, as Blizzard's Pet tab shows it (GetPetExperience). nil
+-- with no pet out: the second section is then picked as before
+function Read.pet()
+    if not (GetPetExperience and UnitExists("pet")) then return nil end
+    local value, maxValue = GetPetExperience()
+    if not (value and maxValue and maxValue > 0) then return nil end
+    return {
+        kind = "pet", level = UnitLevel("pet"), name = UnitName("pet"),
+        value = value, max = maxValue, rested = 0, color = XPB.Color("xp"),
+        text = Labelled(L["Pet XP"], value, maxValue),
+    }
+end
+
 -- Blizzard's bar manager tests (CanShowBar)
 local function WatchedReputation()
     local data = C_Reputation.GetWatchedFactionData()
@@ -319,9 +332,12 @@ end
 -- The two sections' contents (nil = nothing to show)
 local function PickSections()
     local rep, honor = WatchedReputation(), TracksHonor()
+    local db = GetDb()
+    local pet = db and db.petXP and Read.pet()
     if GameRulesUtil.CanShowExperienceBar() then
-        return Read.xp(), (rep and Read.rep(rep)) or (honor and Read.honor()) or nil
+        return Read.xp(), pet or (rep and Read.rep(rep)) or (honor and Read.honor()) or nil
     end
+    if pet then return pet, (rep and Read.rep(rep)) or (honor and Read.honor()) or nil end
     local left = (rep and Read.rep(rep)) or (honor and Read.honor()) or nil
     local right = (rep and honor) and Read.honor() or nil
     return left, right
@@ -398,6 +414,10 @@ local function ShowSectionTooltip(section)
         if not info.capped then
             GameTooltip:AddDoubleLine(REPUTATION, ("%s / %s (%d%%)"):format(BreakUpLargeNumbers(info.value), BreakUpLargeNumbers(info.max), Pct(info.value, info.max)), 1, 1, 1, 1, 1, 1)
         end
+    elseif info.kind == "pet" then
+        GameTooltip:AddLine(info.name or PET or L["Pet XP"], 1, 0.82, 0)
+        if info.level and LEVEL then GameTooltip:AddLine(LEVEL .. " " .. info.level, 1, 1, 1) end
+        GameTooltip:AddDoubleLine(L["Pet XP"], ("%s / %s (%d%%)"):format(BreakUpLargeNumbers(info.value), BreakUpLargeNumbers(info.max), Pct(info.value, info.max)), 1, 1, 1, 1, 1, 1)
     elseif info.kind == "honor" then
         GameTooltip:AddLine(HONOR, 1, 0.82, 0)
         if info.level and HONOR_LEVEL_LABEL then GameTooltip:AddLine(HONOR_LEVEL_LABEL:format(info.level), 1, 1, 1) end
@@ -776,7 +796,10 @@ local function BuildFlare()
     end)
     for _, event in ipairs(FLARE_EVENTS) do pcall(flare.RegisterEvent, flare, event) end
     -- the new level can land after PLAYER_LEVEL_UP's update (Blizzard re-checks on UNIT_LEVEL too)
-    pcall(flare.RegisterUnitEvent, flare, "UNIT_LEVEL", "player")
+    pcall(flare.RegisterUnitEvent, flare, "UNIT_LEVEL", "player", "pet")
+    -- Show Pet XP: the pet's XP, and a pet called or dismissed
+    pcall(flare.RegisterEvent, flare, "UNIT_PET_EXPERIENCE")
+    pcall(flare.RegisterUnitEvent, flare, "UNIT_PET", "player")
 
     KeepBlizzardBarsHidden()
     -- Blizzard's hidden bars' manager keeps handling its events (fades, layout, the bottom action bar

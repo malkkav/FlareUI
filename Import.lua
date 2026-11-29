@@ -232,7 +232,7 @@ function ns.ImportOldSettings(defaults)
 end
 
 --------------------------------------------------
--- 5. NEW DEFAULTS FOR NEW PLAYERS ONLY (Malkkav 11-27, defaults pass 2)
+-- 5. NEW DEFAULTS FOR NEW PLAYERS ONLY
 -- The defaults below changed for new installs. Runs once, before AceDB opens FlareUI2_DB (there a setting
 -- the player never touched is missing; once open, AceDB fills in every default and they look alike).
 -- An account that used FlareUI before gets each old value written where it has nothing saved, in every
@@ -276,7 +276,7 @@ ns.OLD_DEFAULTS_V2 = {
     ["nameplates.combatPlates"] = "none", ["nameplates.fightingPlates"] = "none",
     ["nameplates.legacyBase"] = true,
 }
--- (11-28, defaults pass 3: Malkkav's Edit Mode setup) the shared ones; the two styles' own setups only reach a
+-- The Edit Mode setup defaults, the shared ones; the two styles' own setups only reach a
 -- profile on its first start or switch (UnitFramesRing.lua Ring.STYLE_SETUP), so they need nothing here
 ns.OLD_DEFAULTS_V3 = {
     ["unitframes.raid.spacing"] = 10, ["unitframes.raid.groupSpacing"] = 10, ["unitframes.raid.mainTanks.spacing"] = 10,

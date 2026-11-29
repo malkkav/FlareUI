@@ -1434,7 +1434,7 @@ local function ApplyButtonState(button, info)
 
     -- a world marker already placed: the button picks it up again
     local marker = entry and entry.kind == "worldmarker" and entry.marker
-    -- (the game can hide the answer from addons: then no mark, never a test on it; Tride 11-28)
+    -- (the game can hide the answer from addons: then no mark, never a test on it; Tride)
     local placed = false
     if marker and marker > 0 and IsRaidMarkerActive then
         local active = IsRaidMarkerActive(marker)
@@ -1504,7 +1504,7 @@ end
 
 -- every radial this character gets: a macro may open any of them in combat (the others are left
 -- with a count of 0 in the secure layer, so their keys and macros open nothing)
--- (dutra_, 7.1) Sub-Radials on Remember: a rebuild (a spell, bag or form change marks it) drew each
+-- (dutra_) Sub-Radials on Remember: a rebuild (a spell, bag or form change marks it) drew each
 -- sub-radial on its first button again, while the secure layer kept the one picked, so the art showed
 -- Rockbiter and the key cast Windfury. The art's pick carries over, as the secure side's does.
 function RM.KeepChildPicks(old, new)
@@ -1734,8 +1734,8 @@ end
 -- opening a radial stopped the character; likely the dead sticks too). So two frames:
 --   Sticks.guard passes everything on and only watches. It is shown ONLY while a controller radial is
 --     open, and a hidden frame takes no input: showing a plain frame works in a fight too, where turning
---     stick input on is refused. (7.0.7 had it on a protected frame that the secure snippets turned on;
---     dutra_ still couldn't walk. ConsolePort and RL Radial Menu, where walking works, use plain frames.)
+--     stick input on is refused. (On a protected frame turned on by the secure snippets, dutra_ still
+--     couldn't walk. ConsolePort and RL Radial Menu, where walking works, use plain frames.)
 --   Sticks.block takes what it gets. It is a plain frame too, shown for the camera's event alone.
 -- Each frame the game sends the raw sticks (Left, Right), then their twins in the same order (Movement,
 -- Camera), each twin only if its raw stick moved; the game acts on the twins (ConsolePort's finding). So
@@ -2700,7 +2700,7 @@ function SyncSecure()
     -- Sub-Radials: Reset on Close starts every sub-radial on its first button at each open
     Set("flare-subreset", Option("subRadials", "reset") ~= "remember")
     -- sub-radials restart on their first child, as the art does; on Remember each keeps its pick while
-    -- it still has that many buttons (dutra_, 7.1: every sync dropped it; RM.KeepChildPicks is the art's side)
+    -- it still has that many buttons (dutra_: a sync must not drop it; RM.KeepChildPicks is the art's side)
     if Option("subRadials", "reset") == "remember" then
         SecureHandlerExecute(header, [[
             for id, list in pairs(CHILD) do

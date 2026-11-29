@@ -66,7 +66,7 @@ local function Display(key, path, invert, disabled)
     S:Row{ key = "qt." .. key, path = "objectivetracker." .. path, invert = invert, apply = Refresh, section = "qt.display", half = true,
         disabled = disabled }
 end
--- Zone Headings: a full row, never greyed (Malkkav 11-26: the headings are part of the frame; its
+-- Zone Headings: a full row, never greyed (the headings are part of the frame; its
 -- description says they show only when sorting by zone). Then in pairs: Show Quest Level | Colour by
 -- Difficulty, Quest Tags | Tracked Recipes; Quest Buttons on its own row. (Show Complete Tag is always on.)
 S:Row{ key = "qt.zoneHeaders", path = "objectivetracker.zoneHeaders", apply = Refresh, section = "qt.display" }
@@ -129,7 +129,7 @@ local function Quests(key, path, invert)
     S:Row{ key = "qt." .. key, path = "objectivetracker." .. path, invert = invert, apply = Refresh, section = "qt.quests", half = true,
         tab = "behaviour" }
 end
--- (Malkkav 11-27) in pairs by job: the order (Completed Last | Focused Quest First), what the tracker lists
+-- In pairs by job: the order (Completed Last | Focused Quest First), what the tracker lists
 -- (Show Untracked Quests | Show Completed Objectives), how quests behave (Collapse Completed | Keep Quest Focus)
 Quests("completedLast", "completedLast")
 Quests("focusedFirst", "focusedFirst")

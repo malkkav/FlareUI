@@ -32,7 +32,7 @@ function extensionMixin:Update(systemID, subSystemID)
 
 	-- show and update layout
 	self:Show()
-	-- FlareUI: switches two to a line, as in FlareUI's own frames' dialog (dialog.lua PairCheckboxes; 11-28,
+	-- FlareUI: switches two to a line, as in FlareUI's own frames' dialog (dialog.lua PairCheckboxes;
 	-- the chat's Fade Old Lines | Keep Messages Shown)
 	if internal.PairCheckboxes then internal.PairCheckboxes(self.Settings) end
 	self:Layout()
@@ -158,13 +158,10 @@ function extensionMixin:ResetSettings()
 	end
 end
 
--- (FlareUI) an Edit Mode dialog next to the frame it belongs to: to its right when there is
--- room, else to its left, else above or below it; its top level with the frame's; the whole of it on
--- screen. below: screen pixels that hang under the dialog (FlareUI's box under Blizzard's).
--- One spot for every settings dialog, FlareUI's and Blizzard's: a fixed start at the
+-- (FlareUI) One spot for every settings dialog, FlareUI's and Blizzard's: a fixed start at the
 -- top right, then wherever the player last dragged one. Kept in screen pixels (each dialog has its own
--- scale) in the table lib.GetDialogStore() hands over (FlareUI: the account-wide saved variables).
--- Dialogs used to open beside the selected frame, so a dialog dragged away came back each time.
+-- scale) in the table lib.GetDialogStore() hands over (FlareUI: the account-wide saved variables), so a
+-- dialog dragged away stays where it was left.
 local DEFAULT_RIGHT, DEFAULT_TOP = 250, 150
 local function DialogStore()
 	local get = lib.GetDialogStore
@@ -195,32 +192,6 @@ function internal.SaveDialogPos(panel)
 	local left, top = panel:GetLeft(), panel:GetTop()
 	if not (left and top) then return end
 	store.editDialogPos = { left = left * ps, top = top * ps }
-end
-
-function internal.PlaceNear(panel, target, below)
-	if not (panel and target and panel:IsShown()) then return end
-	local ts, ps = target:GetEffectiveScale(), panel:GetEffectiveScale()
-	local tl, tr, tt, tb = target:GetLeft(), target:GetRight(), target:GetTop(), target:GetBottom()
-	local pw, ph = panel:GetWidth(), panel:GetHeight()
-	if not (tl and tr and tt and tb and pw and ph and pw > 0) then return end
-	tl, tr, tt, tb = tl * ts, tr * ts, tt * ts, tb * ts
-	pw, ph = pw * ps, ph * ps + (below or 0)
-	local us = UIParent:GetEffectiveScale()
-	local sw, sh = UIParent:GetWidth() * us, UIParent:GetHeight() * us
-	local gap = 12 * us
-	local left, top
-	if tr + gap + pw <= sw then
-		left, top = tr + gap, tt
-	elseif tl - gap - pw >= 0 then
-		left, top = tl - gap - pw, tt
-	else
-		-- a frame as wide as the screen: above it when the room is there, else below it
-		left = math.max(0, math.min(tl, sw - pw))
-		top = (sh - tt >= ph + gap) and (tt + gap + ph) or (tb - gap)
-	end
-	top = math.max(ph, math.min(top, sh))
-	panel:ClearAllPoints()
-	panel:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', left / ps, top / ps)
 end
 
 function internal:CreateExtension()

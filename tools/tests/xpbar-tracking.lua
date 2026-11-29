@@ -102,6 +102,30 @@ assert(not left:IsMouseEnabled())
 frame:SetAlpha(1)
 assert(left:IsMouseEnabled())
 
+-- (11-29, unie) Show Pet XP: the pet's XP in the second section, reputation back with no pet out
+do
+    local petOut = true
+    env.GetPetExperience = function() return 250, 1000 end
+    local exists, uname, ulevel = env.UnitExists, env.UnitName, env.UnitLevel
+    env.UnitExists = function(u) if u == "pet" then return petOut end return exists(u) end
+    env.UnitName = function(u) if u == "pet" then return "Wolf" end return uname(u) end
+    env.UnitLevel = function(u) if u == "pet" then return 12 end return ulevel(u) end
+    assert(right.info.kind == "rep", "off: reputation as before")
+    db.petXP = true
+    bar:Refresh()
+    assert(right.info.kind == "pet" and right:GetValue() == 0.25, "on: the pet's XP")
+    right:RunScript("OnEnter")
+    assert(table.concat(env.GameTooltip.lines, "\n"):find("Wolf", 1, true))
+    right:RunScript("OnLeave")
+    petOut = false
+    ui:emit("UNIT_PET", "player")
+    ui:flushTimers()
+    assert(right.info.kind == "rep", "no pet out: reputation")
+    db.petXP = false
+    env.UnitExists, env.UnitName, env.UnitLevel = exists, uname, ulevel
+    bar:Refresh()
+end
+
 tracksXP, tracksHonor = false, true
 ui:emit("PLAYER_LEVEL_UP")
 ui:flushTimers()

@@ -63,7 +63,7 @@ S:Row{ key = "ab.hideMacroText", section = "ab.buttonAppearance", path = "action
 -- Status Colouring's colours and their strength, in the colour window
 S:Row{ key = "ab.statusPick", section = "ab.buttonAppearance", kind = "button", lead = true, buttonText = L["Pick Your Colours"],
     apply = function() if ns.ColorPicker then ns.ColorPicker.Open("ab") end end }
--- (Stop Auto-Add Spells before Update Spell Ranks: Malkkav 11-27)
+-- (Stop Auto-Add Spells before Update Spell Ranks)
 S:Row{ key = "ab.stopAutoAdd", section = "ab.spellBehavior", path = "actionbars.stopAutoAddSpells", apply = Refresh, half = true }
 S:Row{ key = "ab.autoRanks", section = "ab.spellBehavior", path = "actionbars.autoRanks", half = true,
     apply = function() if ns.ActionBars.CatchUpRanks then ns.ActionBars:CatchUpRanks() end end }
@@ -107,7 +107,7 @@ S:Row{ key = "ab.xpBar", tab = "xp", kind = "choice", lead = true, choices = { "
         S:TrackReload("ab.xpBar", v == "off", xpStartOff)
         if v ~= "off" then XPRefresh() end
     end }
--- Order (Malkkav 11-27): Bar Style; Bar Texture | Border; Quest XP | XP Text; Separators | XP Bar Colours;
+-- Order: Bar Style; Bar Texture | Border; Quest XP | XP Text; Separators | XP Bar Colours;
 -- Show Tooltip
 -- Bar Texture and Border (from its Edit Mode dialog): the bar's fill and its frame
 S:Row{ key = "ab.xpTexture", tab = "xp", kind = "choice", path = "actionbars.xpbar.texture", disabled = XPOff, half = true,
@@ -157,7 +157,10 @@ S:Row{ key = "ab.xpColors", tab = "xp", kind = "button", rank = 1, half = true,
     buttonText = L["Pick Your Colours"], disabled = XPOff,
     apply = function() if ns.ColorPicker then ns.ColorPicker.Open("xp") end end }
 -- Show Tooltip (back as a switch, off): the XP, rested and quest details on mouseover
-S:Row{ key = "ab.xpTooltip", tab = "xp", path = "actionbars.xpbar.tooltip", disabled = XPOff }
+-- Show Pet XP | Show Tooltip. Pet XP sits in the second section: greyed on Single, which has none
+S:Row{ key = "ab.xpPet", tab = "xp", path = "actionbars.xpbar.petXP", half = true, apply = XPRefresh,
+    disabled = function() return XPOff() or S:GetPath("actionbars.xpbar.style") == "single" end }
+S:Row{ key = "ab.xpTooltip", tab = "xp", path = "actionbars.xpbar.tooltip", disabled = XPOff, half = true }
 
 -- Hide Blizzard elements (also removed from Edit Mode)
 local function Hide(key, path)
@@ -194,7 +197,7 @@ end
 S:Row{
     -- toggles as on the bars (ns.Conditions), Mouseover one of them: nothing ticked is Always
     key = "ab.fcmShow", kind = "dropdown", tab = "fcm", path = "fcm.show", section = "ab.fakeCooldownManager",
-    -- (In an Instance was missing here, so the names after In a Group were one off)
+    -- (the same order as the bars' list: In an Instance after In a Group)
     choices = { "always", { divider = true }, "mouseover", "combat", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }, apply = Refresh,
     toggles = { exclusive = { "always" }, tokens = ns.Conditions.MOUSE_TOKENS, legacy = ns.Conditions.BAR_LEGACY, empty = "always" },
     -- greyed with no bar picked, as Setup Mode

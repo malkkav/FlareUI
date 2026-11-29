@@ -28,7 +28,7 @@ local PF = ns.PartyFrames
 local Tile = PF and PF.Tile
 
 local MAX_BOSSES = 5
-local BASE_POSITION = { point = "RIGHT", x = -26, y = -11 }   -- Addon Style; Malkkav's spot (11-26)
+local BASE_POSITION = { point = "RIGHT", x = -26, y = -11 }   -- Addon Style's spot
 -- Edit Mode keeps a reference to this table: ApplyPosition refills it for the style in use
 local DEFAULT_POSITION = { point = "RIGHT", x = -26, y = -11 }
 local TILE_TEMPLATE = "SecureUnitButtonTemplate,PingableUnitFrameTemplate,BackdropTemplate"
@@ -383,7 +383,7 @@ local function BuildSettings()
             mirrored = function() return ctx.mirror and not onPlate() or false end }),
         -- Name Above Frames (BarText.lua): not on Forever Style's plate (its name box)
         ns.NameAbove.Setting({ db = GetDb, changed = Refresh, hidden = onPlate }),
-        -- (no Show Name: Forever Style's name box always shows the name, as Blizzard's, 11-26)
+        -- (no Show Name: Forever Style's name box always shows the name, as Blizzard's)
         { name = L["Show Level"], kind = LEM.SettingType.Checkbox, default = D.showLevel ~= false, get = get("showLevel"), set = set("showLevel") },
         K.ValuesOnHoverSetting(get("valuesOnHover"), set("valuesOnHover")),
         -- Level Disc Scale (per frame): the ring styles' level disc, with Show Level on
@@ -494,7 +494,7 @@ local function BuildSettings()
     local function Place(field, other)
         return function(_, rootDescription, data)
             for _, p in ipairs(places) do
-                local radio = rootDescription:CreateRadio(p.text,
+                rootDescription:CreateRadio(p.text,
                     function(value) return get(field)() == value end,
                     function(value) data.set(nil, value) end, p.value)
                 -- Buffs and Debuffs may share a place: they stack (PartyFrames.lua PF.AuraStack)

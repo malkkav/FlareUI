@@ -99,7 +99,7 @@ S:Row{ key = "dm.autoReset", kind = "dropdown", section = "dm.tweaks", toggles =
         for _, r in ipairs(RESETS) do S:SetPath("damagemeter." .. r[2], on[r[1]] and true or false) end
     end,
     resetValue = function() return ResetValue(function(p) return S:DefaultPath(p) end) end }
--- (Combat Timer before Match Chat Size: Malkkav 11-27)
+-- (Combat Timer before Match Chat Size)
 S:Row{ key = "dm.combatTimer", path = "damagemeter.combatTimer", apply = Refresh, section = "dm.tweaks", half = true }
 S:Row{ key = "dm.matchChat", path = "damagemeter.matchChatSize", apply = Refresh, section = "dm.tweaks", half = true,
     disabled = function() return ChatOff() or InChat() end }   -- (greyed with Chat off: turning Chat on makes it work)
@@ -143,7 +143,7 @@ S:Row{ key = "dm.threatMode", kind = "choice", tab = "threat", section = "dm.thr
         return S:GetPath("damagemeter.autoThreat") and "combat" or "off"
     end,
     set = function(value)
-        -- Beside the Meter (11-29 rework): the meter itself splits, damage left and threat right
+        -- Beside the Meter: the meter itself splits, damage left and threat right
         -- (DamageMeter.Split); no separate window
         S:SetPath("damagemeter.threatWindow", value == "window")
         S:SetPath("damagemeter.threatBeside", value == "beside")

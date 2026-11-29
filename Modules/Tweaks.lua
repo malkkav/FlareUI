@@ -767,7 +767,7 @@ local function QueueSaveSync()
     syncSaveTimer = C_Timer.NewTimer(5, function() syncSaveTimer = nil; SaveSync() end)
 end
 
--- Copies all of the source's snapshot onto this character. Never on its own (Malkkav 11-26: alts took
+-- Copies all of the source's snapshot onto this character. Never on its own (alts took
 -- the source's changes at every login, unasked, and players saw their settings "reset"): each other
 -- character is asked once (Tweaks.AskSync), and after that only Copy Now in the settings copies.
 local function LoadSync()
@@ -1034,8 +1034,8 @@ end
 function Tweaks.AskSync()
     if not Tweaks:CanCopySync() then return end
     local charDB = ns.CharDB()
-    -- (before 11-26 a character that had taken a sync was already copying on its own: it counts as
-    -- asked, and is told once that copies are now by hand)
+    -- (a character that took a sync while copies ran on their own counts as asked, and is told once
+    -- that copies are by hand)
     if charDB.syncApplied ~= nil and not charDB.syncAsked then
         charDB.syncAsked = true
         Print(L["Sync Blizzard UI no longer copies on its own. To copy %s's settings again, use Copy Now in FlareUI's settings: General > Sync Blizzard UI."]
@@ -1070,12 +1070,13 @@ local function InitSyncUI()
     SyncEvents:RegisterEvent("UPDATE_CHAT_WINDOWS", QueueSaveSync)
     SyncEvents:RegisterEvent("UPDATE_FLOATING_CHAT_WINDOWS", QueueSaveSync)
 
-    C_Timer.After(3, function()
+    -- (the snapshot reads Blizzard's settings: only once the game has loaded them)
+    ns.AfterSettingsLoaded(function() C_Timer.After(3, function()
         -- the once-per-character question (nothing on the source, or with no snapshot yet)
         Tweaks.AskSync()
         -- the source's first snapshot; with no source yet, this character becomes it
         C_Timer.After(1, SaveSync)
-    end)
+    end) end)
 end
 
 -- Read by the source button in the options
@@ -1362,9 +1363,12 @@ function Tweaks.ApplyKeyDown()
 end
 
 local function InitCameraLoot()
-    ApplyCamera()
-    Tweaks.ApplyMapFade()
-    Tweaks.ApplyKeyDown()
+    -- Blizzard's settings: once the game has loaded its own (Core.lua ns.AfterSettingsLoaded)
+    ns.AfterSettingsLoaded(function()
+        ApplyCamera()
+        Tweaks.ApplyMapFade()
+        Tweaks.ApplyKeyDown()
+    end)
     Tweaks:RegisterEvent("LOOT_READY", FastLoot)
     Tweaks:RegisterEvent("LOOT_OPENED", FastLoot)   -- the second chance, same payload (autoLoot first)
     Tweaks:RegisterEvent("LOOT_CLOSED", function() lootTakenAt = 0 end)
@@ -1507,7 +1511,7 @@ local function InitHide()
     if db.hideErrors then InitHideErrors() end
     if db.hideZoneText then InitHideZoneText() end
     ApplyPortraitNumbers()
-    ApplyTips()
+    ns.AfterSettingsLoaded(ApplyTips)   -- (a Blizzard setting: once the game has loaded its own)
     if db.hideLootAlerts then Tweaks.ApplyLootAlerts() end
 end
 
@@ -2668,6 +2672,8 @@ do
     events:RegisterEvent("PLAYER_LOGIN")
     events:SetScript("OnEvent", function()
         UIScale.Apply()
+        -- again once the game has loaded its own settings: its saved uiscale may come in after login
+        ns.AfterSettingsLoaded(UIScale.Apply)
         -- a moment after the loading screen, so the player sees the new scale first
         C_Timer.After(1, UIScale.AskToKeep)
     end)
@@ -2703,21 +2709,25 @@ end
 -- With the module off, Init never runs: CVars FlareUI forced go back here (Core asks before the switch)
 function Tweaks:ShouldLoad()
     local tweaks = ns.db and ns.db.profile and ns.db.profile.tweaks
-    if tweaks and tweaks.enabled == false and ns.db.global and not InCombatLockdown() then
-        local function Take(key)
-            local forced = Tweaks.ForcedCVars(key)
-            local value = forced[key]
-            forced[key] = nil
-            return value
-        end
-        local maxZoom, zoomSpeed, tips = Take("maxZoom"), Take("zoomSpeed"), Take("tips")
-        local mapFade = Take("mapFade")
-        if mapFade ~= nil then pcall(SetCVar, "mapFade", mapFade) end
-        local keyDown = Take("keyDown")
-        if keyDown ~= nil then pcall(SetCVar, "ActionButtonUseKeyDown", keyDown) end
-        if maxZoom then pcall(SetCVar, "cameraDistanceMaxZoomFactor", Tweaks.StoredCVar(maxZoom, "cameraDistanceMaxZoomFactor")) end
-        if zoomSpeed then pcall(SetCVar, "cameraZoomSpeed", Tweaks.StoredCVar(zoomSpeed, "cameraZoomSpeed")) end
-        if tips then Tweaks.RestoreTips(tips) end
+    if tweaks and tweaks.enabled == false and ns.db.global then
+        -- (put back once the game has loaded its own settings, or the saved value would win)
+        ns.AfterSettingsLoaded(function()
+            if InCombatLockdown() then return end
+            local function Take(key)
+                local forced = Tweaks.ForcedCVars(key)
+                local value = forced[key]
+                forced[key] = nil
+                return value
+            end
+            local maxZoom, zoomSpeed, tips = Take("maxZoom"), Take("zoomSpeed"), Take("tips")
+            local mapFade = Take("mapFade")
+            if mapFade ~= nil then pcall(SetCVar, "mapFade", mapFade) end
+            local keyDown = Take("keyDown")
+            if keyDown ~= nil then pcall(SetCVar, "ActionButtonUseKeyDown", keyDown) end
+            if maxZoom then pcall(SetCVar, "cameraDistanceMaxZoomFactor", Tweaks.StoredCVar(maxZoom, "cameraDistanceMaxZoomFactor")) end
+            if zoomSpeed then pcall(SetCVar, "cameraZoomSpeed", Tweaks.StoredCVar(zoomSpeed, "cameraZoomSpeed")) end
+            if tips then Tweaks.RestoreTips(tips) end
+        end)
         -- Move Any Window and Sync Blizz UI are General page options: they start
         -- with Quality of Life off too (with it on, Init starts them)
         if not Tweaks.accountStarted then

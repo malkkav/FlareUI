@@ -823,7 +823,7 @@ local function ApplyBarFont(entry, db)
 end
 
 -- A row's name font: the chosen font for a name with no Russian letters, else the Cyrillic twin.
--- (aleksandr, 7.1) In a group the names can't be read, so those rows take the twin: it has both
+-- (aleksandr) In a group the names can't be read, so those rows take the twin: it has both
 -- alphabets, where the chosen font drew a hidden Russian name as boxes.
 function DamageMeter.RowNameFont(fs)
     local font = fs and fs.FlareUI_RowFont
@@ -837,8 +837,8 @@ end
 
 -- Bar Texture: a unit frame texture on the fill (its colour stays the row's); "" keeps Blizzard's
 -- atlas, put back once when the choice goes back to Blizzard (the one read off the bar, or the one
--- Blizzard_DamageMeter/DamageMeterEntry.xml gives every row when none was read: 11-27, going back to
--- Blizzard kept the picked texture)
+-- Blizzard_DamageMeter/DamageMeterEntry.xml gives every row when none was read; without it, going back
+-- to Blizzard kept the picked texture)
 DamageMeter.BLIZZARD_BAR_ATLAS = "UI-HUD-CoolDownManager-Bar"
 function DamageMeter.ApplyBarTexture(bar, db)
     local fill = bar and bar.GetStatusBarTexture and bar:GetStatusBarTexture()
@@ -857,15 +857,15 @@ function DamageMeter.ApplyBarTexture(bar, db)
     bar.fuiBarTexture = want
 end
 
--- ROW BORDERS (TRIAL, Malkkav 11-27): each bar in FlareUI Thin, as the unit frames' bars, over a dark fill.
+-- ROW BORDERS: each bar in FlareUI Thin, as the unit frames' bars, over a dark fill.
 -- Blizzard's bright edge and its shadow (or Bordered style's frame) behind the bar go: hidden by alpha, as
 -- Blizzard shows them again on every style change. The way ElvUI restyles these rows (its code is all rights
 -- reserved: nothing taken). The border reaches 4 px past the bar, as the unit frames' (FlareUI Thin's line
--- sits 3 px into its art: on the bar's edge the fill showed past it, 11-27). Only the bar: the class icon
+-- sits 3 px into its art: on the bar's edge the fill showed past it). Only the bar: the class icon
 -- stays beside it.
 DamageMeter.ROW_BORDER = { inset = 4, edge = 8, fill = 0.55, file = "FlareUI Thin" }
 -- The border in eight plain textures, not Blizzard's backdrop: a backdrop works its pieces out from the frame's
--- size on every size change, and with Show Spec Icon on the row's size can be secret (11-27, an error in
+-- size on every size change, and with Show Spec Icon on the row's size can be secret (an error in
 -- Backdrop.lua). Each piece is cut from the border file as Blizzard's backdrop cuts it; the edges stretch
 -- (one tile, coordEnd) instead of tiling, so nothing is measured. FlareUI Thin's edges are a plain line.
 do
@@ -946,11 +946,11 @@ function DamageMeter.ApplyRowBorder(bar, db)
 end
 
 -- With the class icon hidden, Blizzard starts the bar on the list's left edge, and the list cuts off what
--- reaches past it: the border's left side went (11-27). The bar's left end moves in by the border's reach.
+-- reaches past it: the border's left side went missing. The bar's left end moves in by the border's reach.
 -- Blizzard sets the bar's points again on every row set-up (DamageMeterEntryMixin GetIconAttachmentAnchor:
 -- LEFT on the row's LEFT, no icon), so icons back on, or the module off, undo it.
 -- The Thin style puts the bar right under the name (SetupThinStyle: its TOP on the name's BOTTOM), so the
--- border's top ran through the text (11-27): there the bar starts the border's reach lower.
+-- border's top would run through the text: there the bar starts the border's reach lower.
 function DamageMeter.RowRoom(entry, bar, db)
     if not (db and db.enabled and entry and bar and entry.ShouldShowBarIcons) then return end
     local inset = DamageMeter.ROW_BORDER.inset
@@ -1468,7 +1468,7 @@ local function UpdateThreatView(window, view)
         -- Pull Warning's Flash: your bar flashes
         if db.threatPullFlash and near then me.warn = true end
     end
-    -- Pull Warning's Sound (on its own too, 11-26): once as you near the pull, in a fight only (not for
+    -- Pull Warning's Sound (on its own too): once as you near the pull, in a fight only (not for
     -- the settings' sample rows); never while you hold the mob. The combat flag may be secret (InFight).
     local fighting = UnitAffectingCombat("player")
     local warning = near and canaccessvalue(fighting) and fighting or false
@@ -1616,8 +1616,8 @@ function UpdateThreatViews(staleOnly)
     if Solo.view then UpdateOne(Solo.proxy, Solo.view, staleOnly) end
 end
 
--- BESIDE THE METER (Malkkav 11-29: "one window, damage left, threat right"): the first window splits in
--- two, Blizzard's damage bars in the left half (AnchorScrollBox) and the Threat tab's list in the right
+-- BESIDE THE METER: one window, damage left and threat right. The first window splits in two,
+-- Blizzard's damage bars in the left half (AnchorScrollBox) and the Threat tab's list in the right
 -- half, both titles in the header. Not with Separate Window, nor on the Meter tab in the chat.
 DamageMeter.SPLIT_GAP = 3   -- each half this far from the middle
 function DamageMeter.Split(window)
@@ -2044,7 +2044,6 @@ do
         db.threatWindowLayouts = db.threatWindowLayouts or {}
         return ns.LayoutHome(db.threatWindowLayouts, layoutName)
     end
-    -- (Beside the Meter is no longer this window glued to the meter: the meter splits in two, DamageMeter.Split)
     local function Place(layoutName)
         local f = Solo.frame
         if not f then return end
@@ -2258,7 +2257,6 @@ do
         Solo.view.showing = shown
         if want then
             Size()
-            -- (a switch between Separate Window and Beside the Meter, or the meter in or out of the chat)
             Place()
             Look()
             Solo.view.sample = IsEditModeActive() or nil
@@ -2433,8 +2431,8 @@ function DamageMeter:Refresh()
 
     local db = GetDb()
     if not db or not db.enabled then return end
-    -- 7.1.5's Beside the Meter was a separate window glued to the meter (threatWindow and threatBeside
-    -- both on); since 11-29 it splits the meter itself: the window part goes, once
+    -- threatWindow and threatBeside both saved on: Beside the Meter splits the meter itself and never
+    -- comes with Separate Window, so Separate Window goes, once
     if db.threatWindow and db.threatBeside then db.threatWindow = false end
     -- several events can ask in the same frame: one pass now, and one more a frame later for what
     -- the rest brought (at login the loading screen holds every timer, then lands them all in one
@@ -2641,7 +2639,7 @@ local function DownAlpha()
     local v = V and V.GetMinAlpha and V:GetMinAlpha("meter") or 0
     return math_max(0, math_min(1, (tonumber(v) or 0) / 100))
 end
--- Opacity (11-29, as every other Fading section has it since #195): how see-through the meter is when it
+-- Opacity (as every other Fading section has it, #195): how see-through the meter is when it
 -- shows; never under its Faded Opacity. Edit Mode still shows it at full strength.
 local function UpAlpha()
     local V = ns.Visibility
@@ -2698,7 +2696,16 @@ local function FadeStep(self, meter, elapsed)
     elapsed = self.restWait
     self.restWait = 0
     local target = fadeTarget
-    if meter.FlareUI_MouseHidden then target = (MeterUnderMouse(meter) and not PanelsInTheWay()) and UpAlpha() or DownAlpha() end
+    if meter.FlareUI_MouseHidden then
+        -- shown by the pointer: it stays Fade Delay seconds after the pointer leaves, as it does after its
+        -- Visibility lets go (without this it faded at once here)
+        local now = GetTime()
+        local under = MeterUnderMouse(meter) and not PanelsInTheWay()
+        if under then meter.FlareUI_MouseSeen = now end
+        local seen = meter.FlareUI_MouseSeen
+        local held = seen ~= nil and now - seen < DamageMeter.FadeDelaySeconds()
+        target = (under or held) and UpAlpha() or DownAlpha()
+    end
     local alpha = meter:GetAlpha()
     -- Hold a visible meter during auto-hide. Once it reaches its faded opacity, only Show on Mouseover can reveal it.
     if autoFading and meter:IsShown() and alpha > target and MeterUnderMouse(meter) then
@@ -2778,6 +2785,7 @@ local function FadeDelay()
     local V = ns.Visibility
     return V and V.GetFadeDelay and V:GetFadeDelay("meter") or 0
 end
+DamageMeter.FadeDelaySeconds = FadeDelay   -- (FadeStep, above: the pointer's delay)
 
 local function ApplyVisibilityBody(meter)
     local db = GetDb()
