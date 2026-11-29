@@ -111,6 +111,7 @@ local C = {
     -- (dispel: the ones you can dispel)
     FILTER_WORDS = { mine = "|PLAYER", dispel = "|RAID", purge = "|RAID_PLAYER_DISPELLABLE", important = "|IMPORTANT" },
     SIDE_GAP = 1,
+    AURA_SIDE_GAP = 4,        -- Crowd Control and Defensives: a little further out (crowded at 1)
     QUEST_WIDTH = 0.5,        -- the quest mark: its art's width, as a share of its height
     QUEST_PAD = 0.14,         -- the empty share of that art on each side of the "!"
     QUEST_GAP = 2,            -- and its distance from the plate
@@ -177,7 +178,7 @@ hidden:Hide()
 local pool = {}           -- every plate we built
 local spare = {}          -- plates not on a game plate
 local byPlate = {}        -- game plate -> our plate
-local stats = { claimed = 0, given = 0, forbidden = 0, secret = 0, failed = 0, lastError = nil }
+local stats = { claimed = 0, given = 0, forbidden = 0, secret = 0, failed = 0, stayed = 0, lastError = nil }
 NP.stats = stats
 local state = { role = "damage", tanks = {}, inGroup = false, mouseover = nil }
 
@@ -204,6 +205,7 @@ C.TYPE_KEYS = {
     plate = true, width = true, height = true, level = true, levelSide = true, barText = true, hideTextAtFull = true,
     healthColor = true, castbar = true, castHeight = true, debuffs = true, debuffSize = true, debuffMax = true,
     buffs = true, buffSize = true, buffMax = true, hideBuffs = true, cc = true, ccSize = true, defensives = true,
+    ccStyle = true, ccSwipe = true, ccTimer = true,
     -- (every row on the Style tab is the type's own) the look rows and Name Only Size
     texture = true, border = true, bgOpacity = true, smoothBars = true, edgeGlow = true, damageTrail = true, nameOnlySize = true,
     -- (every row on the Plate, Extras, Cast Bar and Auras tabs is the type's own;
@@ -215,11 +217,11 @@ C.TYPE_KEYS = {
     groupColor = true, raidColor = true,
     castIcon = true, castTimer = true, castTarget = true, kickReady = true, castKickMark = true, castTargetedFlash = true, castImportant = true,
     -- the Auras and Aura Positions sections
-    auraStyle = true, auraSwipe = true, auraTimer = true, auraTimerColor = true, auraRows = true,
+    auraStyle = true, auraSwipe = true, auraTimer = true, auraTimerColor = true, auraRows = true, auraAlign = true,
     nameAbove = true, nameOnlyFull = true, nameOnlyTarget = true, castGlow = true,
     -- the cast bar's own look; names by class on a full plate, guild colour, titles
     castTexture = true, castBorder = true, nameClassColor = true, guildColor = true, showTitles = true, showGuild = true,
-    -- Show Level in Name Only Mode (11-26): the level in front of the name, as Level: Follow Name
+    -- Show Level in Name Only Mode: the level in front of the name, as Level: Follow Name
     nameOnlyLevel = true,
 }
 -- these were one shared value in older versions: a preset reads the profile's old shared value, so every
@@ -238,8 +240,14 @@ C.PRESETS = {
     full = {},
     compact = { width = 100, height = 10, level = "off", debuffs = "off", buffs = "off", cc = false },
     tiny = { width = 100, height = 10, level = "off", debuffs = "off", buffs = "off", cc = false, castbar = false },
-    name = { plate = "name", castbar = false, debuffs = "off", buffs = "off", cc = false, level = "off" },
+    -- Name Only is only that: the whole plate it shows in a fight is the type's own (its level,
+    -- cast bar and auras), as set for new players
+    name = { plate = "name" },
 }
+-- the older defaults: an account that used FlareUI before keeps these (nameplates.legacyBase, Import.lua 5)
+C.OLD_PRESETS = setmetatable({
+    name = { plate = "name", castbar = false, debuffs = "off", buffs = "off", cc = false, level = "off" },
+}, { __index = C.PRESETS })
 C.PRESET_ORDER = { "full", "compact", "tiny", "name", "custom" }
 C.DEFAULT_PRESET = { enemyPlayer = "full", enemyNpc = "full", friendlyPlayer = "name", friendlyNpc = "name", minor = "full",
     -- (not a type of its own: Name Only While Unattackable lays an enemy NPC you can't attack out
@@ -248,7 +256,7 @@ C.DEFAULT_PRESET = { enemyPlayer = "full", enemyNpc = "full", friendlyPlayer = "
 -- EACH TYPE'S OWN DEFAULTS: what Full and the other presets build on. Both
 -- enemy types and both friendly types share Enemy's; the friendly ones start on Name Only, its
 -- name at 140%. Minor (minions too) has its own.
-C.ENEMY_BASE = {
+C.OLD_ENEMY_BASE = {
     width = 150, height = 15, level = "box", levelSide = "left", healthColor = "class",
     barText = { health = { left = { firstname = 1 }, middle = {}, right = { percent = 1 } } },
     hideTextAtFull = true, texture = "FlareUI Dark", border = "FlareUI Frames",
@@ -259,10 +267,10 @@ C.ENEMY_BASE = {
     debuffs = "mine", debuffSize = 18, debuffMax = 8, buffs = "off", buffSize = 18, buffMax = 3,
     cc = false, ccSize = 24, defensives = false,
 }
-C.TYPE_BASE = {
-    enemyPlayer = C.ENEMY_BASE, enemyNpc = C.ENEMY_BASE, peaceful = C.ENEMY_BASE,   -- (peaceful: NP.Peaceful)
-    friendlyPlayer = setmetatable({ nameOnlySize = 140 }, { __index = C.ENEMY_BASE }),
-    friendlyNpc = setmetatable({ nameOnlySize = 140 }, { __index = C.ENEMY_BASE }),
+C.OLD_TYPE_BASE = {
+    enemyPlayer = C.OLD_ENEMY_BASE, enemyNpc = C.OLD_ENEMY_BASE, peaceful = C.OLD_ENEMY_BASE,   -- (peaceful: NP.Peaceful)
+    friendlyPlayer = setmetatable({ nameOnlySize = 140 }, { __index = C.OLD_ENEMY_BASE }),
+    friendlyNpc = setmetatable({ nameOnlySize = 140 }, { __index = C.OLD_ENEMY_BASE }),
     minor = {
         width = 100, height = 13, level = "off", levelSide = "left",   -- (Colour By: Core's default)
         hideTextAtFull = false, texture = "FlareUI Dark", border = "FlareUI Frames",
@@ -274,6 +282,41 @@ C.TYPE_BASE = {
         cc = false, ccSize = 28, defensives = false,
     },
 }
+-- The defaults for new players: every type with a cast bar, purgeable buffs over your
+-- debuffs (buffs on top), timers in the middle, aggro flash, crowd control and defensives (round, in the
+-- middle); quest icons on enemy NPCs and Minor, the elite / rare dragon on enemy NPCs, titles on friendly
+-- NPCs (Show Level in Name Only stays off). Minor: a little smaller, the percent in the middle, the first
+-- name above
+C.ENEMY_BASE = {
+    width = 150, height = 15, level = "box", levelSide = "left", healthColor = "class",
+    barText = { health = { left = { firstname = 1 }, middle = {}, right = { percent = 1 } } },
+    hideTextAtFull = true, texture = "FlareUI Dark", border = "FlareUI Frames",
+    smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, questProgress = false,
+    execute = "auto", raidColor = false, aggroFlash = true, showTitles = false,
+    castbar = true, castHeight = 12, castIcon = false, castTarget = false,
+    kickReady = true, castKickMark = true, castTargetedFlash = true, castImportant = true,
+    auraTimer = "middle", auraTimerColor = true, auraRows = "buffsTop", auraAlign = "center",
+    debuffs = "mine", debuffSize = 24, debuffMax = 6, buffs = "purge", buffSize = 30, buffMax = 3,
+    cc = true, ccSize = 32, defensives = true, ccStyle = "round", ccSwipe = "both", ccTimer = "middle",
+}
+C.TYPE_BASE = {
+    enemyPlayer = C.ENEMY_BASE,
+    enemyNpc = setmetatable({ rarityIcon = true }, { __index = C.ENEMY_BASE }),
+    peaceful = setmetatable({ rarityIcon = true }, { __index = C.ENEMY_BASE }),   -- (peaceful: NP.Peaceful)
+    friendlyPlayer = setmetatable({ nameOnlySize = 140 }, { __index = C.ENEMY_BASE }),
+    friendlyNpc = setmetatable({ nameOnlySize = 140, showTitles = true, questIcon = false }, { __index = C.ENEMY_BASE }),
+    minor = setmetatable({
+        width = 100, level = "off", hideTextAtFull = false, combo = false,
+        barText = { health = { left = {}, middle = { percent = 1 }, right = {} } }, nameAbove = "middle:firstname",
+        castHeight = 10, debuffMax = 4, buffMax = 1, ccSize = 28,
+    }, { __index = C.ENEMY_BASE }),
+}
+-- which tables a profile reads: the old ones for an account that used FlareUI before the new-player defaults (nameplates.legacyBase)
+function NP.Bases()
+    local db = DB()
+    if db and rawget(db, "legacyBase") then return C.OLD_TYPE_BASE, C.OLD_PRESETS end
+    return C.TYPE_BASE, C.PRESETS
+end
 local function Defaults()
     return ns.defaults and ns.defaults.profile and ns.defaults.profile.nameplates or {}
 end
@@ -284,16 +327,17 @@ local function Copy(v)
     return t
 end
 -- a preset's value of a per-type setting: the preset's own, then a value the profile saved when the
--- setting was shared, then the type's own default (C.TYPE_BASE), then Core.lua's
+-- setting was shared, then the type's own default (C.TYPE_BASE, or the old one: NP.Bases), then Core.lua's
 function NP.PresetValue(preset, key, kind)
-    local p = C.PRESETS[preset] or C.PRESETS.full
+    local bases, presets = NP.Bases()
+    local p = presets[preset] or presets.full
     local v = p[key]
     if v ~= nil then return v end
     if C.WAS_SHARED[key] then
         local db = DB()
         if db and rawget(db, key) ~= nil then return rawget(db, key) end
     end
-    local base = kind and C.TYPE_BASE[kind]
+    local base = kind and bases[kind]
     if base and base[key] ~= nil then return base[key] end
     return Defaults()[key]
 end
@@ -369,6 +413,7 @@ local function CacheSettings(cache)
     cache = cache or { types = {} }
     cache.shared = shared
     cache.combatTypes = CombatTypes(shared.combatPlates)
+    cache.fightTypes = CombatTypes(shared.fightingPlates)
     cache.colors = C.COLORS
     if shared.palette == "custom" and type(shared.customColors) == "table" then
         local colors = setmetatable({}, { __index = C.COLORS })
@@ -437,8 +482,8 @@ NP.SameValue = Same
 function NP.MigratePresets()
     local db = DB()
     if not db then return end
-    -- Click-Through was each type's own until 7.1 and is shared now (its row says "all plates"):
-    -- on for any type before, on for all of them now
+    -- Click-Through was each type's own and is shared (its row says "all plates"):
+    -- on for any type before, on for all of them after this one-time move
     if not db.clickThroughShared then
         db.clickThroughShared = true
         for _, own in pairs(db.types or {}) do
@@ -460,7 +505,7 @@ function NP.MigratePresets()
         local custom, differs = {}, false
         for key in pairs(C.TYPE_KEYS) do
             local v = own[key]
-            if v == nil then v = C.PRESETS[base][key] end
+            if v == nil then v = select(2, NP.Bases())[base][key] end
             -- (only a value the profile saved: a default read here would hide the type's own default)
             if v == nil then v = rawget(db, key) end
             if v == nil then v = NP.PresetValue(base, key, kind) end
@@ -523,7 +568,7 @@ end
 -- Pulses on one shared clock (Flash When Targeted, Highlight Important Casts, Threat Glow): every
 -- pulse on screen rises and falls together, on every plate. Play / Stop / IsPlaying as an animation.
 -- one shared clock for every pulse: the wave is worked out once a frame and set
--- on each playing frame that shows (it was one OnUpdate per frame); the clock stops with none playing.
+-- on each playing frame that shows; the clock stops with none playing.
 -- every plate of the pool keeps its important glow playing from its layout, so the clock
 -- rarely stops: which frames show is looked up five times a second, not every frame (a quarter of all
 -- FlareUI's time before, with no plate on screen)
@@ -636,6 +681,8 @@ function NP.Build(parent, sample)
     root:SetSize(1, 1)
     root:Hide()
     p.root = root
+    -- (no SetFlattensRenderLayers, as other plate addons use: with it, the Target Scale glide then cost
+    -- 0.8-3 ms a frame, as each scale step rebuilt the batch, and plates got dearer to show)
 
     -- the frame round the bar: background, border and target colour
     local box = CreateFrame("Frame", nil, root, "BackdropTemplate")
@@ -887,6 +934,14 @@ function NP.Build(parent, sample)
             local function Fade() ApplyVisual(p, "UpdateFade") NP.PlaceBelow(p) end
             cast:HookScript("OnShow", Fade)
             cast:HookScript("OnHide", Fade)
+            -- the pulses run only while a cast shows (NP.Pulse sleeps with none)
+            cast:HookScript("OnShow", function()
+                if cast.important and cast.important.pulseWanted then cast.important.pulse:Play() end
+            end)
+            cast:HookScript("OnHide", function()
+                if cast.important then cast.important.pulse:Stop() end
+                if cast.targetedPulse then cast.targetedPulse:Stop() end
+            end)
         end
     end
 
@@ -897,6 +952,8 @@ function NP.Build(parent, sample)
             local ok, container = pcall(CreateFrame, "AuraContainer", nil, root, "CustomAuraContainerTemplate")
             if ok and container then
                 container:SetFrameLevel(root:GetFrameLevel() + 12)
+                -- (Blizzard's template turns on its Edit Mode sample auras: a plate shows the unit's own)
+                pcall(container.SetEditModePreviewEnabled, container, false)
                 if ns.AuraPolicy and ns.AuraPolicy.ApplyPolicy then ns.AuraPolicy.ApplyPolicy(container, "none") end
                 p.auras[place] = { container = container }
             end
@@ -1077,8 +1134,8 @@ function NP.AuraStack(db)
     local v = db.auraRows
     if v == "buffsTop" or v == "debuffsTop" then return v end
 end
--- The rows' room: Width and 4 px on each side, whatever the border takes (7.0.9 fitted the plate closer to its border
--- and a row lost an icon for 2 px). They hang out past the plate by what it is narrower (NP.AuraOverhang).
+-- The rows' room: Width and 4 px on each side, whatever the border takes (with the plate fitted close to its border
+-- a row would lose an icon for 2 px). They hang out past the plate by what it is narrower (NP.AuraOverhang).
 C.AURA_ROOM = 4
 function NP.AuraRoom(p, db)
     return math_max(p.plateW or db.width, db.width + 2 * C.AURA_ROOM)
@@ -1095,7 +1152,11 @@ end
 -- two stacked lines) "center" (nil: not a row above the plate)
 function NP.AuraRowSide(db, place)
     if place ~= "debuffs" and place ~= "buffs" then return nil end
-    if db.debuffs == "off" or db.buffs == "off" or NP.AuraStack(db) then return "center" end
+    -- (a row with the whole width: Aura Alignment, per type; _battlefrog, Malkkav 11-29)
+    if db.debuffs == "off" or db.buffs == "off" or NP.AuraStack(db) then
+        local align = db.auraAlign
+        return (align == "left" or align == "right") and align or "center"
+    end
     return place == "buffs" and "left" or "right"
 end
 -- how many icons of a size fit one line of it; each takes two lines at most (C.AURA_LINES), one
@@ -1171,17 +1232,17 @@ function NP.PlaceSides(p, iconOn, textOn)
         if auras.cc then
             auras.cc.container:ClearAllPoints()
             if markerSide == "right" then
-                auras.cc.container:SetPoint("LEFT", p.raid, "RIGHT", gap, 0)
+                auras.cc.container:SetPoint("LEFT", p.raid, "RIGHT", C.AURA_SIDE_GAP, 0)
             else
-                auras.cc.container:SetPoint("LEFT", outer.right, "RIGHT", gap - pad.right + ccRoom, 0)
+                auras.cc.container:SetPoint("LEFT", outer.right, "RIGHT", C.AURA_SIDE_GAP - pad.right + ccRoom, 0)
             end
         end
         if auras.defensives then
             auras.defensives.container:ClearAllPoints()
             if markerSide == "left" then
-                auras.defensives.container:SetPoint("RIGHT", p.raid, "LEFT", -gap, 0)
+                auras.defensives.container:SetPoint("RIGHT", p.raid, "LEFT", -C.AURA_SIDE_GAP, 0)
             else
-                auras.defensives.container:SetPoint("RIGHT", outer.left, "LEFT", -gap + pad.left - defRoom, 0)
+                auras.defensives.container:SetPoint("RIGHT", outer.left, "LEFT", -C.AURA_SIDE_GAP + pad.left - defRoom, 0)
             end
         end
     end
@@ -1352,11 +1413,11 @@ end
 -- The Auras section (per type, as every Auras tab row): Aura Icon Shape, Aura Swipe,
 -- Aura Timer and Timer Colour, the unit frames' four, saved on the nameplates' own (auraStyle,
 -- auraSwipe, auraTimer, auraTimerColor). Defaults are the look the plates had: square, both, none.
--- big: Crowd Control and Defensives, which have the first three of their own (ccStyle, ccSwipe, ccTimer; never
--- set, they follow the plate's)
+-- big: Crowd Control and Defensives, which have the first three of their own (ccStyle, ccSwipe, ccTimer; until
+-- picked, they follow the plate's)
 local function AuraLook(size, isDebuff, db, big)
     local style, swipe, timer = db.auraStyle, db.auraSwipe, db.auraTimer
-    -- (Crowd Control and Defensives use the Auras look: their own three rows were removed 11-26)
+    if big then style, swipe, timer = db.ccStyle or style, db.ccSwipe or swipe, db.ccTimer or timer end
     local look = ns.AuraLook and ns.AuraLook.ForUnit(size, isDebuff, false, style or "square", nil,
         timer or "none", "target", { swipe = swipe or "both", timerColor = db.auraTimerColor ~= false })
     -- the debuff's type icon is for what you could dispel: not on an enemy's plate
@@ -1470,13 +1531,18 @@ function NP.QueueAuras(p)
     queue.list[#queue.list + 1] = p
     queue.driver:Show()
 end
+-- off the queue only: the rows keep their unit (a plate kept on its game plate, Release)
+function NP.UnqueueAuras(p)
+    if not p.aurasQueued then return end
+    p.aurasQueued = nil
+    local list = NP.AuraQueue.list
+    for i = #list, 1, -1 do if list[i] == p then table.remove(list, i) end end
+end
+-- Each SetUnit makes Blizzard's container register its events again and read every aura (so does
+-- every show and hide): a plate's four rows are switched only when they must be
 function NP.ClearAuras(p)
     if not p.auras then return end
-    if p.aurasQueued then
-        p.aurasQueued = nil
-        local list = NP.AuraQueue.list
-        for i = #list, 1, -1 do if list[i] == p then table.remove(list, i) end end
-    end
+    NP.UnqueueAuras(p)
     for _, entry in pairs(p.auras) do
         if entry.unit ~= "none" then
             entry.unit = "none"
@@ -1487,6 +1553,7 @@ end
 
 local function LayoutAuras(p, db)
     if not p.auras then return end
+    p.testAuras = nil   -- (Test in Game draws its sample auras again, to the new layout)
     local lanes = AuraLanes(db)
     local byPlace = { debuffs = {}, buffs = {}, cc = {}, defensives = {} }
     for _, lane in ipairs(lanes) do
@@ -1517,7 +1584,9 @@ local function LayoutAuras(p, db)
                     layout = {
                         elementWidth = size, elementHeight = look and look.cellHeight or size,
                         elementSpacing = C.AURA_GAP, lineSpacing = C.AURA_GAP,
-                        groupSpacing = C.AURA_GAP, groupLineSpacing = C.AURA_GAP,
+                        -- (groupSpacing 0: on top of the gap after each icon it put the icons after two
+                        -- groups' join a gap over)
+                        groupSpacing = 0, groupLineSpacing = C.AURA_GAP,
                         layoutIndex = index, forceNewLine = false,
                     },
                 })
@@ -1644,6 +1713,8 @@ function NP.NameRoom() return 0 end
 function NP.Layout(p)
     local db = PDB(p)
     if not db then return end
+    -- (a plate kept on its last game plate goes to the parking frame first: it can't be measured there)
+    if p.parkedOn then NP.Park(p) end
     p.barDirty, p.borderDirty = true, true   -- (painted again after a layout: NP.BarColor, NP.PaintBorder)
     p.smoothHealth, p.damageTrail, p.healthEdge = db.smoothBars, db.damageTrail, db.edgeGlow
     p.healthTint, p.hideHealthTextAtFull = db.healthColor == "health", db.hideTextAtFull
@@ -1827,7 +1898,7 @@ function NP.Layout(p)
         else
             p.cast.Border:Hide()
         end
-        -- (Malkkav 11-27) the icon divider, as on every unit frame cast bar (UnitFrames.lua UF.CastIconFrame):
+        -- the icon divider, as on every unit frame cast bar (UnitFrames.lua UF.CastIconFrame):
         -- one straight side of the plate's own cast border on the join between the icon and the bar. Its box
         -- ends as far past the bar's left edge as the border does past its right one (wrap - castIn).
         local divider = p.cast.FlareUI_Divider
@@ -1867,7 +1938,10 @@ function NP.Layout(p)
         NP.LayoutPulseBorder(glow, p.cast.Border, p.cast.Backdrop, castArt)
         if castArt then glow:SetFrameLevel(p.cast.Border:GetFrameLevel() + 1) end
         NP.PaintImportantGlow(glow, glow.color or NP.Color("important", p.sample))
-        if db.castImportant then glow.pulse:Play() else glow.pulse:Stop() end
+        -- (pulsing only while the cast bar shows: the cast bar's OnShow / OnHide below. With every laid-out plate
+        -- in the shared pulse, its clock would run every frame all session)
+        glow.pulseWanted = db.castImportant and true or false
+        if glow.pulseWanted and (p.sample or p.cast:IsShown()) then glow.pulse:Play() else glow.pulse:Stop() end
         -- Flash When Targeted: the frame's whole inside, under its border, corners cut as the
         -- border's (as the plate's background, from the cast bar's own edge)
         local fin = castFit or (castArt and math_max(1, math.ceil(castEdge * 0.3) - 1)) or 0
@@ -1888,7 +1962,7 @@ function NP.Layout(p)
     -- Plate: Bar (all of the above), Name Only (the name alone, centred, in its colour) or Hidden
     -- (Show Plates in Combat: a Name Only type picked there gets its bar in a fight, NP.CombatFull)
     -- (and Show Target's Plate: a Name Only type gets it while it's your target)
-    -- (11-26, Ric / bearae: worked out before Names Above Plate, which reads it. It read the last layout's
+    -- (Ric / bearae: worked out before Names Above Plate, which reads it. It read the last layout's
     -- answer, so a targeted Name Only plate lost its name above and an untargeted one showed it twice.)
     p.layFull = NP.ShowsFull(db.kind, p)
     p.nameOnly = db.plate == "name" and not p.layFull
@@ -2107,27 +2181,52 @@ function NP.ApplyScale(p, targetState)
     end
     -- a plate just taken, a threat change and the previews jump; picking a target grows and shrinks
     local jump = p.sample or p.scaleFresh or not p.scaleNow or p.scaleThreat ~= p.threatKey
+    -- (every scale step re-lays out the whole plate, about 1.2 ms a frame with all
+    -- plates gliding at once) only the plate that becomes or stops being your target glides; the others
+    -- (Non-Target Scale, No Target Scale) take their size in one step
+    local wasTarget = p.scaleTarget
+    p.scaleTarget = p.targetShown and true or false
+    -- (and in one step all at once cost up to 5.6 ms in one frame: those go a few plates a frame)
+    local spread = not jump and wasTarget == p.scaleTarget
     p.scaleFresh, p.scaleThreat = nil, p.threatKey
     if p.scaleNow == k then return end
     p.scaleNow = k
-    jump = jump or not p.root:IsVisible()
-    if jump then NP.StopScale(p) p.root:SetScale(k) else NP.GlideScale(p, k) end
+    local visible = p.root:IsVisible()
+    if spread and visible then NP.SpreadScale(p, k)
+    elseif jump or spread or not visible then NP.StopScale(p) p.root:SetScale(k)
+    else NP.GlideScale(p, k) end
 end
 
 -- TARGET SCALE, as smooth as Blizzard's own plates: one clock over the plates on their way to a new size
 C.SCALE_TIME = 0.15
-NP.Glide = { plates = {}, driver = CreateFrame("Frame") }
+C.SCALE_STEPS_A_FRAME = 3   -- one-step size changes (Non-Target Scale) a frame: each re-lays out a whole plate
+NP.Glide = { plates = {}, steps = {}, driver = CreateFrame("Frame") }
 NP.Glide.driver:Hide()
 function NP.GlideScale(p, k)
+    NP.Glide.steps[p] = nil
     local glide = NP.Glide.plates[p] or {}
     glide.from, glide.to, glide.time = p.root:GetScale(), k, 0
     NP.Glide.plates[p] = glide
     NP.Glide.driver:Show()
 end
+-- the plates whose size changes in one step, a few a frame (the latest size wins)
+function NP.SpreadScale(p, k)
+    NP.Glide.plates[p] = nil
+    NP.Glide.steps[p] = k
+    NP.Glide.driver:Show()
+end
 function NP.StopScale(p)
     NP.Glide.plates[p] = nil
+    NP.Glide.steps[p] = nil
 end
 NP.Glide.driver:SetScript("OnUpdate", function(driver, elapsed)
+    local steps, n = NP.Glide.steps, 0
+    for p, k in pairs(steps) do
+        if n >= C.SCALE_STEPS_A_FRAME then break end
+        steps[p] = nil
+        p.root:SetScale(k)
+        n = n + 1
+    end
     for p, glide in pairs(NP.Glide.plates) do
         glide.time = glide.time + elapsed
         local left = 1 - glide.time / C.SCALE_TIME
@@ -2138,7 +2237,7 @@ NP.Glide.driver:SetScript("OnUpdate", function(driver, elapsed)
             p.root:SetScale(glide.to + (glide.from - glide.to) * left * left)   -- (slows down as it gets there)
         end
     end
-    if not next(NP.Glide.plates) then driver:Hide() end
+    if not next(NP.Glide.plates) and not next(steps) then driver:Hide() end
 end)
 
 -- The bar's colour, and the Outer Glow's with it (the glow always takes the bar's colour)
@@ -2512,18 +2611,19 @@ end
 
 C.NAME_LIFT = 0.6   -- Colour Names by Class: how far towards white on a class-coloured bar
 
--- NPC TITLES (always on, no option): an NPC's title ("General Goods", "Blacksmithing
--- Trainer") under its name on a Name Only plate, as players asked. The game has no call for it: it is
--- the second line of the NPC's tooltip (one line lower in Colourblind Mode), unless that line is its
--- level. Read once per NPC name (C.TITLES), never in instances (tooltip data can be secret there),
--- never a secret line. Friendly and enemy NPCs only (a pet's second line is its owner).
+-- The NPC title is the second tooltip line (one lower in Colourblind Mode), unless
+-- that line is its level. A pet's line names its owner, so only cache unowned NPCs by name.
 C.TITLE_SIZE = 0.8
 C.SAMPLE_SECONDS = { 24, 8, 75, 3, 42, 130, 15, 6 }   -- the settings preview's aura times
 C.TITLES = {}   -- NPC name -> its title, or false for none
 function NP.NPCTitle(unit)
     if IsInInstance() then return nil end
-    local name = UnitName(unit)
-    local key = (canaccessvalue(name) and type(name) == "string") and name or nil
+    local owner = UnitOwnerGUID(unit)
+    local key
+    if canaccessvalue(owner) and not owner then
+        local name = UnitName(unit)
+        if canaccessvalue(name) and type(name) == "string" then key = name end
+    end
     if key and C.TITLES[key] ~= nil then return C.TITLES[key] or nil end
     if not (C_TooltipInfo and C_TooltipInfo.GetUnit) then return nil end
     local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
@@ -2532,7 +2632,7 @@ function NP.NPCTitle(unit)
     local line = data.lines[2 + colourblind]
     local text = type(line) == "table" and line.leftText
     local title = false
-    if text and canaccessvalue(text) and type(text) == "string" and text ~= "" then
+    if canaccessvalue(text) and type(text) == "string" and text ~= "" then
         -- a level line ("Level 30 Humanoid", "Level ?? Elite") is no title
         local levelWord = _G.LEVEL or "Level"
         if not text:find(levelWord, 1, true) then title = text end
@@ -2999,7 +3099,7 @@ function NP.QuestProgress(unit)
 end
 
 -- Objective Icon (nameplates.questMarks) and Objective Progress
--- (nameplates.questProgress; never set, it follows the icon, as before the two were split)
+-- (nameplates.questProgress; never set, it follows the icon)
 -- Objective Icon and Progress, per type: the icon needs the shared quest switch
 -- and the type's own Objective Icon; Progress never set follows the icon.
 -- With no plate: whether any type shows them (the module's quest events).
@@ -3067,6 +3167,22 @@ end
 function NP.CombatFull(kind, preview)
     return state.combat and kind ~= nil and NP.CombatList(preview)[kind] or false
 end
+-- SHOW WHOLE PLATE > WHEN IT FIGHTS: the types picked (nameplates.fightingPlates) leave Name Only
+-- Mode while the unit itself is in a fight, with you or anyone. A unit's combat state is never secret;
+-- UNIT_FLAGS (its combat flag) lays that plate out again. Samples stay Name Only.
+function NP.FightList(preview)
+    local cache = SettingsFor(preview)
+    if cache then return cache.fightTypes end
+    local db = DB()
+    return CombatTypes(db and db.fightingPlates)
+end
+function NP.FightFull(kind, p)
+    if kind == nil or p.sample or not NP.FightList()[kind] then return false end
+    local unit = p.claimUnit or p.unit
+    if not unit then return false end
+    local fighting = UnitAffectingCombat(unit)
+    return canaccessvalue(fighting) and fighting == true
+end
 -- SHOW TARGET'S PLATE (per type, off): a Name Only type shows its whole plate while it is your target, in
 -- a fight and out of it. A new target lays out the two plates it changes (NP.Relayout).
 function NP.TargetFull(kind, preview)
@@ -3083,6 +3199,7 @@ end
 -- the whole plate for a Name Only type now; p: the plate (its unit, or the one it's being claimed for)
 function NP.ShowsFull(kind, p)
     if NP.CombatFull(kind, p.sample) then return true end
+    if NP.FightFull(kind, p) then return true end
     if not NP.TargetFull(kind, p.sample) then return false end
     if p.sample then return p.sampleTarget or false end
     return NP.IsTarget(p.claimUnit or p.unit)
@@ -3175,7 +3292,7 @@ function NP.UpdateRange(p)
     local list = C.RANGE[class]
     if class == "DRUID" and C.MELEE_FORMS[GetShapeshiftFormID and GetShapeshiftFormID() or 0] then list = C.RANGE.DRUID_MELEE end
     if not list then NP.SetRangeAlpha(p, 1) return end
-    local out, hasSecret, secret, unknown = false, false, nil, false
+    local out, hasSecret, secret = false, false, nil
     for _, id in ipairs(list) do
         -- (spell names by ID never change: looked up once)
         local name = C.RANGE_NAMES[id]
@@ -3193,13 +3310,13 @@ function NP.UpdateRange(p)
                 return
             elseif r == false then
                 out = true
-            else
-                unknown = true
             end
         end
     end
-    -- a hunter up close: no answer from Wing Clip (before level 12) or between it and the shots' reach
-    if out and class == "HUNTER" and (unknown or ns.HunterClose(p.unit)) then out = false end
+    -- a hunter up close, between Wing Clip and the shots' reach: measured with items, as the unit frames do
+    -- (dstro7: "no answer from Wing Clip" counted as close too, and below level 12, with no Wing Clip,
+    -- plates never faded)
+    if out and class == "HUNTER" and ns.HunterClose(p.unit) then out = false end
     if hasSecret and pcall(p.holder.SetAlphaFromBoolean, p.holder, secret, 1, alpha) then p.rangeAlphaNow = nil return end
     NP.SetRangeAlpha(p, out and alpha or 1)
 end
@@ -3290,6 +3407,13 @@ local function OnUnitEvent(self, event, unit)
     elseif event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_FLAGS" then
         -- Name Only While Unattackable: it became attackable (or stopped being): laid out again
         if event == "UNIT_FLAGS" and not NP.testKind and NP.Peaceful(p.unit, p.kind) ~= (p.layKind == "peaceful") then
+            local unit = p.unit
+            NP.ReleasePlate(p)
+            NP.Claim(unit)
+            return
+        end
+        -- When It Fights: the unit began or stopped fighting
+        if p.layKind and NP.FightList()[p.layKind] and p.layFull ~= NP.ShowsFull(p.layKind, p) then
             local unit = p.unit
             NP.ReleasePlate(p)
             NP.Claim(unit)
@@ -3399,8 +3523,35 @@ C.QUIET = {
              "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_UPDATE",
              "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" },
 }
+-- The lists cut once to the events this client has, so each claim asks the frame
+-- straight out, with no error guard around every one of some forty calls (an unknown event errors)
+C.QUIET_OK = {}
+function C.QuietList(list)
+    local ok = C.QUIET_OK[list]
+    if ok == nil then
+        local valid = C_EventUtils and C_EventUtils.IsEventValid
+        if not valid then C.QUIET_OK[list] = false return nil end
+        ok = {}
+        for _, event in ipairs(list) do if valid(event) then ok[#ok + 1] = event end end
+        C.QUIET_OK[list] = ok
+    end
+    return ok or nil
+end
 local function Quiet(p, frame, list)
     if not frame or frame:IsForbidden() then return end
+    local known = C.QuietList(list)
+    if known then
+        for _, event in ipairs(known) do
+            local registered, unit1, unit2 = frame:IsEventRegistered(event)
+            if registered then
+                local rec = table.remove(p.quietSpare) or {}
+                rec[1], rec[2], rec[3], rec[4] = frame, event, unit1, unit2
+                p.quieted[#p.quieted + 1] = rec
+                frame:UnregisterEvent(event)
+            end
+        end
+        return
+    end
     for _, event in ipairs(list) do
         local ok, registered, unit1, unit2 = pcall(frame.IsEventRegistered, frame, event)
         if ok and registered then
@@ -3472,17 +3623,31 @@ local function ShowBlizzard(p, live)
     p.blizz = nil
 end
 
+-- One frame listens for every plate's unit events, registered once, and hands each to the plate
+-- showing that unit (NP.byUnit): registering 21-31 events on each plate's own frame per claim cost too
+-- much, as plates come and go several times a second out of a fight. The plate's frame keeps the handler.
+-- Cast events come for every plate too: OnCastEvent drops them where the type has no cast bar.
+NP.byUnit = {}
+NP.Router = CreateFrame("Frame")
+NP.Router:SetScript("OnEvent", function(_, event, unit, ...)
+    -- your own side changed: every plate's side is checked once
+    if unit == "player" then
+        if event == "UNIT_FACTION" then NP.CheckSides() end
+        return
+    end
+    local p = NP.byUnit[unit]
+    if p and p.events then OnCastEvent(p.events, event, unit, ...) end
+end)
+function NP.ListenAll(on)
+    local r = NP.Router
+    r:UnregisterAllEvents()
+    if not on then return end
+    for _, event in ipairs(UNIT_EVENTS) do r:RegisterEvent(event) end
+    for _, event in ipairs(CAST_EVENTS) do r:RegisterEvent(event) end
+end
 local function RegisterUnit(p, unit)
-    local ev = p.events
-    ev:UnregisterAllEvents()
-    for _, event in ipairs(UNIT_EVENTS) do
-        -- (your own side counts too, as on Blizzard's plates)
-        if event == "UNIT_FACTION" then ev:RegisterUnitEvent(event, unit, "player") else ev:RegisterUnitEvent(event, unit) end
-    end
-    if PDB(p).castbar then
-        for _, event in ipairs(CAST_EVENTS) do ev:RegisterUnitEvent(event, unit) end
-    end
-    ev:SetScript("OnEvent", OnCastEvent)
+    NP.byUnit[unit] = p
+    p.events:SetScript("OnEvent", OnCastEvent)
 end
 
 -- A unit's plate type: enemyPlayer, enemyNpc, friendlyPlayer, friendlyNpc or minor (NP.WantsPlate
@@ -3623,8 +3788,15 @@ function NP.Claim(unit)
     -- (and laid out for the fight as it stands now: Show Plates in Combat, NP.CombatFull)
     local full = NP.ShowsFull(look, { unit = unit })
     local p
+    -- (first the one kept on this very game plate: nothing to move, Release)
     for i = #spare, 1, -1 do
-        if spare[i].layKind == look and spare[i].layFull == full then p = table.remove(spare, i) break end
+        local s = spare[i]
+        if s.parkedOn == plate and s.layKind == look and s.layFull == full then p = table.remove(spare, i) break end
+    end
+    if not p then
+        for i = #spare, 1, -1 do
+            if spare[i].layKind == look and spare[i].layFull == full then p = table.remove(spare, i) break end
+        end
     end
     -- (else the one let go longest ago: the last ones are the types in use, and a new layout costs the most)
     if not p then
@@ -3645,16 +3817,31 @@ function NP.Claim(unit)
     local ok, err = pcall(function()
         p.gamePlate, p.unit = plate, unit
         byPlate[plate] = p
-        p.holder:SetParent(plate)
-        p.holder:ClearAllPoints()
-        p.holder:SetAllPoints(plate)
+        -- (still on this game plate from its last unit, laid out the same: only shown again)
+        local stays = p.parkedOn == plate and p.rootRoom == (p.nameRoom or 0)
+        if stays then stats.stayed = stats.stayed + 1 end
+        if not stays then
+            if p.parkedOn and p.parkedOn ~= plate then p.parkedOn = nil end
+            p.holder:SetParent(plate)
+            p.holder:ClearAllPoints()
+            p.holder:SetAllPoints(plate)
+            p.root:ClearAllPoints()
+            -- the name and bar together sit in the middle of the game plate's box
+            p.root:SetPoint("CENTER", plate, "CENTER", 0, -(p.nameRoom or 0) / 2)
+            p.rootRoom = p.nameRoom or 0
+        end
+        p.parkedOn = nil
         p.holder:SetAlpha(1)
         p.rangeAlphaNow = 1
         p.barDirty, p.borderDirty = true, true   -- (a new unit: its colours painted afresh)
+        -- rows kept on another unit (a plate that came from another game plate) go to none before
+        -- they show: shown, they would read that unit's auras until the queue reaches them
+        if p.auras then
+            for _, entry in pairs(p.auras) do
+                if entry.unit ~= "none" and entry.unit ~= unit then NP.ClearAuras(p) break end
+            end
+        end
         p.holder:Show()
-        p.root:ClearAllPoints()
-        -- the name and bar together sit in the middle of the game plate's box
-        p.root:SetPoint("CENTER", plate, "CENTER", 0, -(p.nameRoom or 0) / 2)
         SetClickArea(plate, p.hiddenPlate or p.unitHidden or p.tdb.clickThrough)
         -- the check: our frame must be usable on this plate
         -- (nothing is measured here: the game refuses measuring nameplate parts under restrictions)
@@ -3708,7 +3895,9 @@ function Release(p)
     queue.plates[p], queue.processing[p] = nil, nil
     NP.ResetPendingCast(p)
     if p.events then p.events:UnregisterAllEvents() end
-    NP.ClearAuras(p)
+    -- (a plate that stays on its game plate keeps its rows on that plate's unit token: the game names
+    -- the next unit there the same, so NP.Claim has nothing to switch. Hidden rows listen to nothing.)
+    if p.gamePlate and not p.gamePlate:IsForbidden() then NP.UnqueueAuras(p) else NP.ClearAuras(p) end
     if p.cast then
         if UF and UF.EndCastFlash then UF.EndCastFlash(p.cast) end
         if UF and UF.SetDamageTrail then UF.SetDamageTrail(p.trail, nil, false, false) end
@@ -3728,11 +3917,20 @@ function Release(p)
     pcall(NP.DieProxy, p.gamePlate, nil)
     pcall(NP.ReturnQuestie, p)
     if p.gamePlate and byPlate[p.gamePlate] == p then byPlate[p.gamePlate] = nil end
+    if p.unit and NP.byUnit[p.unit] == p then NP.byUnit[p.unit] = nil end
+    -- (moving the whole plate off the game plate and back takes
+    -- about 0.5 ms each way, and turning the camera out of a fight adds and removes plates all the time):
+    -- the plate stays on its game plate, hidden. The game hands the same plate out again for the next
+    -- unit, and NP.Claim then only shows it. NP.Park moves it to the parking frame when it must go.
+    local onPlate = p.gamePlate
+    if onPlate and not onPlate:IsForbidden() then
+        p.holder:Hide()
+        p.parkedOn = onPlate
+    else
+        NP.Park(p)
+    end
     p.gamePlate, p.unit, p.targetShown = nil, nil, nil
     p.root:Hide()
-    p.holder:SetParent(hidden)
-    p.holder:ClearAllPoints()
-    p.root:ClearAllPoints()
     p.highlight:Hide()
     if state.mouseover == p then state.mouseover = nil end
     local known = false
@@ -3741,6 +3939,14 @@ function Release(p)
     if unit and NP.ComboPlateChanged then pcall(NP.ComboPlateChanged) end
 end
 NP.ReleasePlate = Release
+
+-- A spare plate to the parking frame, off the game plate it was kept on (Release)
+function NP.Park(p)
+    p.parkedOn, p.rootRoom = nil, nil
+    p.holder:SetParent(hidden)
+    p.holder:ClearAllPoints()
+    p.root:ClearAllPoints()
+end
 
 function NP.ReleaseUnit(unit)
     if not canaccessvalue(unit) then return end
@@ -3787,9 +3993,12 @@ function NP.StandDown()
     local held = {}
     for _, p in pairs(byPlate) do held[#held + 1] = p end
     for _, p in ipairs(held) do Release(p) end
+    -- (nothing of ours left on the game's plates for the addon that takes over)
+    for _, p in ipairs(pool) do if p.parkedOn then NP.Park(p) end end
     queue.scheduled, queue.world = false, 0
     queue.driver:Hide()
     NP:UnregisterAllEvents()
+    NP.ListenAll(false)
     -- Blizzard's own plate size back (the other addon sets its own if it wants)
     if state.blizzW and not InCombatLockdown() then pcall(C_NamePlate.SetNamePlateSize, state.blizzW, state.blizzH) end
     NP.RestoreZoom()
@@ -4098,6 +4307,100 @@ local function PlaceHits(p)
     end
 end
 
+-- The sample aura rows, styled as the live ones: the settings preview, and Test in Game on live plates
+-- (p.sampleIcons holds the icons)
+function NP.SampleAuras(p, db)
+    -- the aura rows: styled as the live ones (the unit frames' aura look, border and all), above the
+    -- arrows; as many as fit the row (debuffs and buffs share it, one alone fills it)
+    local icons = p.sampleIcons
+    for _, t in ipairs(icons) do t:Hide() end
+    local n = 0
+    local function Icon(path, size, isDebuff, dispelType, point, rel, relPoint, x, y, big)
+        n = n + 1
+        local b = icons[n]
+        if not b then
+            b = CreateFrame("Frame", nil, p.root)
+            b:SetFrameLevel(p.root:GetFrameLevel() + 12)
+            icons[n] = b
+        end
+        local look = AuraLook(size, isDebuff, db, big)
+        if look and ns.AuraLook and ns.AuraLook.Style then
+            look.preview = true
+            ns.AuraLook.Style(b, look)
+            local c = look.colors and (look.colors[dispelType] or look.colors.None)
+            if c then b.FlareUI_Border:SetVertexColor(c:GetRGBA()) end
+            b.FlareUI_Count:SetText("")
+            -- a sample time and swipe, so Aura Timer, Timer Colour and Aura Swipe show here
+            local secs = C.SAMPLE_SECONDS[(n - 1) % #C.SAMPLE_SECONDS + 1]
+            b.FlareUI_Duration:SetText(look.timer ~= "none" and ns.FormatAuraTime(secs, "plate") or "")
+            if look.timerColor and secs < 5 then b.FlareUI_Duration:SetTextColor(1, 0.2, 0.2)
+            elseif look.timerColor and secs < 10 then b.FlareUI_Duration:SetTextColor(1, 0.82, 0)
+            else b.FlareUI_Duration:SetTextColor(1, 1, 1) end
+            b.FlareUI_Cooldown:SetCooldown(GetTime() - (secs % 7), secs + (secs % 7))
+        else
+            -- (no aura look: a plain icon on a black edge)
+            if not b.FlareUI_Icon then
+                local bg = b:CreateTexture(nil, "BACKGROUND")
+                bg:SetAllPoints()
+                bg:SetColorTexture(0, 0, 0, 1)
+                b.FlareUI_Icon = b:CreateTexture(nil, "ARTWORK")
+                b.FlareUI_Icon:SetPoint("TOPLEFT", 1, -1)
+                b.FlareUI_Icon:SetPoint("BOTTOMRIGHT", -1, 1)
+                b.FlareUI_Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            end
+            b:SetSize(size, size)
+        end
+        b.FlareUI_Icon:SetTexture("Interface\\Icons\\" .. path)
+        b:ClearAllPoints()
+        b:SetPoint(point, rel, relPoint, x, y)
+        b:Show()
+    end
+    -- (as many as the row holds, in up to two lines; the second line above the first)
+    -- an icon's place: point, the plate's point, x, y (centred: the first line's middle on the plate's)
+    local function Spot(i, size, isDebuff, count)
+        local per = NP.AuraPerLine(p, db, size)
+        local look = AuraLook(size, isDebuff, db)
+        local cell = (look and look.cellHeight or size) + C.AURA_GAP
+        local place = isDebuff and "debuffs" or "buffs"
+        local x, y = (i - 1) % per * (size + C.AURA_GAP), C.AURA_GAP + math_floor((i - 1) / per) * cell + NP.AuraLift(db, place) + (p.nameAboveLift or 0)
+        local row = NP.AuraRowSide(db, place)
+        if row == "right" then return "BOTTOMRIGHT", "TOPRIGHT", -x, y end
+        if row == "left" then return "BOTTOMLEFT", "TOPLEFT", x, y end
+        local n = math.min(count, per)
+        return "BOTTOMLEFT", "TOP", x - (n * size + (n - 1) * C.AURA_GAP) / 2, y
+    end
+    p.debuffIcon, p.buffIcon, p.ccIcon = nil, nil, nil
+    if db.debuffs ~= "off" then
+        local count = NP.AuraCount(p, db, db.debuffSize, db.debuffMax)
+        for i = 1, count do
+            local point, to, x, y = Spot(i, db.debuffSize, true, count)
+            Icon(SAMPLE_ICONS[(i - 1) % #SAMPLE_ICONS + 1], db.debuffSize, true, C.SAMPLE_DISPEL[(i - 1) % #C.SAMPLE_DISPEL + 1],
+                point, p.box, to, x, y)
+            if i == 1 then p.debuffIcon = icons[n] end
+        end
+    end
+    if db.buffs ~= "off" then
+        local count = NP.AuraCount(p, db, db.buffSize, db.buffMax)
+        for i = 1, count do
+            local point, to, x, y = Spot(i, db.buffSize, false, count)
+            Icon(C.SAMPLE_BUFFS[(i - 1) % #C.SAMPLE_BUFFS + 1], db.buffSize, false, "None",
+                point, p.box, to, x, y)
+            if i == 1 then p.buffIcon = icons[n] end
+        end
+    end
+    if db.cc then
+        Icon("Spell_Nature_Polymorph", db.ccSize, true, "Magic", "LEFT", p.sideRight or p.rightOf or p.box, "RIGHT",
+            C.AURA_SIDE_GAP - (p.sidePad and p.sidePad.right or 0), 0, true)
+        p.ccIcon = icons[n]
+    end
+    p.defIcon = nil
+    if db.defensives then
+        Icon("Spell_Holy_DivineIntervention", db.ccSize, false, "None", "RIGHT", p.sideLeft or p.box, "LEFT",
+            -C.AURA_SIDE_GAP + (p.sidePad and p.sidePad.left or 0), 0, true)
+        p.defIcon = icons[n]
+    end
+end
+
 -- kind: "enemy", "target", "cast", "nokick", "kick", "threat", "execute", or "overview" (each in turn)
 -- A view (one state) as a set of states: the preview strip's chips can set several at once
 C.VIEWS = {
@@ -4310,95 +4613,7 @@ function NP.DrawSample(f, kind)
             end
         end
     end
-    -- the aura rows: styled as the live ones (the unit frames' aura look, border and all), above the
-    -- arrows; as many as fit the row (debuffs and buffs share it, one alone fills it)
-    local icons = p.sampleIcons
-    for _, t in ipairs(icons) do t:Hide() end
-    local n = 0
-    local function Icon(path, size, isDebuff, dispelType, point, rel, relPoint, x, y, big)
-        n = n + 1
-        local b = icons[n]
-        if not b then
-            b = CreateFrame("Frame", nil, p.root)
-            b:SetFrameLevel(p.root:GetFrameLevel() + 12)
-            icons[n] = b
-        end
-        local look = AuraLook(size, isDebuff, db, big)
-        if look and ns.AuraLook and ns.AuraLook.Style then
-            look.preview = true
-            ns.AuraLook.Style(b, look)
-            local c = look.colors and (look.colors[dispelType] or look.colors.None)
-            if c then b.FlareUI_Border:SetVertexColor(c:GetRGBA()) end
-            b.FlareUI_Count:SetText("")
-            -- a sample time and swipe, so Aura Timer, Timer Colour and Aura Swipe show here
-            local secs = C.SAMPLE_SECONDS[(n - 1) % #C.SAMPLE_SECONDS + 1]
-            b.FlareUI_Duration:SetText(look.timer ~= "none" and ns.FormatAuraTime(secs, "plate") or "")
-            if look.timerColor and secs < 5 then b.FlareUI_Duration:SetTextColor(1, 0.2, 0.2)
-            elseif look.timerColor and secs < 10 then b.FlareUI_Duration:SetTextColor(1, 0.82, 0)
-            else b.FlareUI_Duration:SetTextColor(1, 1, 1) end
-            b.FlareUI_Cooldown:SetCooldown(GetTime() - (secs % 7), secs + (secs % 7))
-        else
-            -- (no aura look: a plain icon on a black edge)
-            if not b.FlareUI_Icon then
-                local bg = b:CreateTexture(nil, "BACKGROUND")
-                bg:SetAllPoints()
-                bg:SetColorTexture(0, 0, 0, 1)
-                b.FlareUI_Icon = b:CreateTexture(nil, "ARTWORK")
-                b.FlareUI_Icon:SetPoint("TOPLEFT", 1, -1)
-                b.FlareUI_Icon:SetPoint("BOTTOMRIGHT", -1, 1)
-                b.FlareUI_Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            end
-            b:SetSize(size, size)
-        end
-        b.FlareUI_Icon:SetTexture("Interface\\Icons\\" .. path)
-        b:ClearAllPoints()
-        b:SetPoint(point, rel, relPoint, x, y)
-        b:Show()
-    end
-    -- (as many as the row holds, in up to two lines; the second line above the first)
-    -- an icon's place: point, the plate's point, x, y (centred: the first line's middle on the plate's)
-    local function Spot(i, size, isDebuff, count)
-        local per = NP.AuraPerLine(p, db, size)
-        local look = AuraLook(size, isDebuff, db)
-        local cell = (look and look.cellHeight or size) + C.AURA_GAP
-        local place = isDebuff and "debuffs" or "buffs"
-        local x, y = (i - 1) % per * (size + C.AURA_GAP), C.AURA_GAP + math_floor((i - 1) / per) * cell + NP.AuraLift(db, place) + (p.nameAboveLift or 0)
-        local row = NP.AuraRowSide(db, place)
-        if row == "right" then return "BOTTOMRIGHT", "TOPRIGHT", -x, y end
-        if row == "left" then return "BOTTOMLEFT", "TOPLEFT", x, y end
-        local n = math.min(count, per)
-        return "BOTTOMLEFT", "TOP", x - (n * size + (n - 1) * C.AURA_GAP) / 2, y
-    end
-    p.debuffIcon, p.buffIcon, p.ccIcon = nil, nil, nil
-    if db.debuffs ~= "off" then
-        local count = NP.AuraCount(p, db, db.debuffSize, db.debuffMax)
-        for i = 1, count do
-            local point, to, x, y = Spot(i, db.debuffSize, true, count)
-            Icon(SAMPLE_ICONS[(i - 1) % #SAMPLE_ICONS + 1], db.debuffSize, true, C.SAMPLE_DISPEL[(i - 1) % #C.SAMPLE_DISPEL + 1],
-                point, p.box, to, x, y)
-            if i == 1 then p.debuffIcon = icons[n] end
-        end
-    end
-    if db.buffs ~= "off" then
-        local count = NP.AuraCount(p, db, db.buffSize, db.buffMax)
-        for i = 1, count do
-            local point, to, x, y = Spot(i, db.buffSize, false, count)
-            Icon(C.SAMPLE_BUFFS[(i - 1) % #C.SAMPLE_BUFFS + 1], db.buffSize, false, "None",
-                point, p.box, to, x, y)
-            if i == 1 then p.buffIcon = icons[n] end
-        end
-    end
-    if db.cc then
-        Icon("Spell_Nature_Polymorph", db.ccSize, true, "Magic", "LEFT", p.sideRight or p.rightOf or p.box, "RIGHT",
-            C.SIDE_GAP - (p.sidePad and p.sidePad.right or 0), 0, true)
-        p.ccIcon = icons[n]
-    end
-    p.defIcon = nil
-    if db.defensives then
-        Icon("Spell_Holy_DivineIntervention", db.ccSize, false, "None", "RIGHT", p.sideLeft or p.box, "LEFT",
-            -C.SIDE_GAP + (p.sidePad and p.sidePad.left or 0), 0, true)
-        p.defIcon = icons[n]
-    end
+    NP.SampleAuras(p, db)
     if f.clickable then PlaceHits(p) end
     local castRoom = (cast and db.castbar and showCast) and (db.castHeight + C.CAST_GAP + 16) or 0
     -- (room for the quest mark and its progress on one side, crowd control or defensives on both)
@@ -4467,7 +4682,8 @@ function NP.TestMode(on, kind, endless)
         -- the test's sample combo points go
         for _, p in ipairs(pool) do
             for _, gem in ipairs(p.testCombo or {}) do gem:Hide() end
-            p.testIcons = nil
+            for _, icon in ipairs(p.sampleIcons or {}) do icon:Hide() end
+            p.testIcons, p.testAuras = nil, nil
         end
         if was then NP:Refresh() else for _, p in pairs(byPlate) do NP.UpdateAll(p) end end
         return
@@ -4476,7 +4692,7 @@ function NP.TestMode(on, kind, endless)
     NP.testing = endless and math.huge or GetTime() + C.TEST_SECONDS
     if kind ~= NP.testKind then
         NP.testKind = kind
-        for _, p in ipairs(pool) do p.testIcons = nil end
+        for _, p in ipairs(pool) do p.testIcons, p.testAuras = nil, nil end
         NP:Refresh()
     end
     if not NP.testTicker then NP.testTicker = C_Timer.NewTicker(0.05, NP.TestTick) end
@@ -4509,17 +4725,32 @@ function NP.TestTick()
             cast.target:SetShown(false)
             if not cast:IsShown() then cast:Show() end
         end
-        NP.TestIcons(p, tdb)
+        NP.TestIcons(p, tdb, n)
     end
 end
 
--- the test shows every icon the type's settings draw: the rarity dragon, the quest mark and its
--- progress, and combo points under the plate (kept up on each tick: the plate's own updates hide them)
-function NP.TestIcons(p, tdb)
-    if p.nameOnly then return end
+-- the test shows every icon the type's settings draw: the rarity dragon (elite and rare in turn), the
+-- quest mark and its progress, combo points under the plate, and sample auras, crowd control and
+-- defensives in place of the unit's own (kept up on each tick: the plate's own updates hide them)
+function NP.TestIcons(p, tdb, n)
+    if p.nameOnly then
+        for _, icon in ipairs(p.sampleIcons or {}) do icon:Hide() end
+        p.testAuras = nil
+        return
+    end
     if tdb.rarityIcon ~= false then
-        if C_Texture.GetAtlasInfo(C.ELITE_GOLD) then p.elite:SetAtlas(C.ELITE_GOLD) end
+        local atlas = (n or 1) % 2 == 0 and C.ELITE_SILVER or C.ELITE_GOLD
+        if C_Texture.GetAtlasInfo(atlas) then p.elite:SetAtlas(atlas) end
         p.elite:Show()
+    end
+    -- (made out of combat only, as the combo points; drawn once, again after a layout: LayoutAuras)
+    if not p.sampleIcons and not InCombatLockdown() then p.sampleIcons = {} end
+    if p.sampleIcons then
+        if p.auras then for _, entry in pairs(p.auras) do entry.container:Hide() end end
+        if not p.testAuras and not InCombatLockdown() then
+            p.testAuras = true
+            NP.SampleAuras(p, tdb)
+        end
     end
     local questOn = NP.QuestOn()
     if questOn then
@@ -4567,6 +4798,7 @@ function NP.Report()
         ("Plates now: %d from the game, %d drawn by FlareUI, %d spare"):format(onPlates, mine, #spare),
         ("Since login: %d drawn, %d left to Blizzard (forbidden), %d (hidden unit), %d (none spare), %d failed"):format(
             stats.claimed, stats.forbidden, stats.secret, stats.given, stats.failed),
+        ("Kept on their game plate: %d of %d drawn"):format(stats.stayed, stats.claimed),
         ("Enemy plates: %s, friendly players: %s, always: %s"):format(tostring(GetCVarBool("nameplateShowEnemies")),
             tostring(GetCVarBool("nameplateShowFriendlyPlayers")), tostring(GetCVarBool("nameplateShowAll"))),
         ("Role: %s"):format(state.role),
@@ -4659,6 +4891,8 @@ end
 -- (once picked) and Keep Target on Screen. Each is backed up first and put back when FlareUI stops
 -- setting it (the setting turned off, the module off at the next login, or standing down).
 function NP.PinZoom()
+    -- (once the game has loaded its own settings: a backup taken before could be a default)
+    if NP.HoldForSettings("pin", NP.PinZoom) then return end
     if InCombatLockdown() or not (ns.db and ns.db.global) then return end
     local db = SharedSettings() or {}
     local want = {}
@@ -4685,8 +4919,8 @@ function NP.PinZoom()
         end
     end
 end
--- The zoom backups: a setting the game saves per character is backed up per character (one character's
--- value was put back on another, 11-26), the rest account-wide as before
+-- The zoom backups: a setting the game saves per character is backed up per character (so one character's
+-- value is never put back on another), the rest account-wide
 function NP.ZoomBackups()
     local global, char = ns.db.global, ns.CharDB()
     global.nameplateZoomBackup = global.nameplateZoomBackup or {}
@@ -4701,7 +4935,19 @@ function NP.ZoomBackupFor(name, global, char)
     global[name] = nil
     return char
 end
+-- a Blizzard setting written before the game loads its own is overwritten: held until then, once
+-- per kind however often it is asked for (Core.lua ns.AfterSettingsLoaded)
+C.HELD = {}
+function NP.HoldForSettings(kind, fn)
+    if not ns.AfterSettingsLoaded or ns.SettingsReady() then return false end
+    if not C.HELD[kind] then
+        C.HELD[kind] = true
+        ns.AfterSettingsLoaded(function() C.HELD[kind] = nil fn() end)
+    end
+    return true
+end
 function NP.RestoreZoom()
+    if NP.HoldForSettings("restore", NP.RestoreZoom) then return end
     if not (ns.db and ns.db.global) or InCombatLockdown() then return end
     local global, char = NP.ZoomBackups()
     for _, backup in ipairs({ global, char }) do
@@ -4843,6 +5089,7 @@ function NP:Init()
     if K.HasAuraSupport then K.HasAuraSupport() end
     BuildPool()
     NP.ready = true
+    NP.ListenAll(true)   -- (every plate's unit events, once: NP.Router)
     if ns.db.RegisterCallback then
         for _, event in ipairs({ "OnProfileChanged", "OnProfileCopied", "OnProfileReset" }) do
             ns.db.RegisterCallback(self, event, "ProfileChanged")

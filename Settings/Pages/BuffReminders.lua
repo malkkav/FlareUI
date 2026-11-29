@@ -62,7 +62,7 @@ Row{ key = "br.consumables", kind = "dropdown", tab = "reminders", toggles = CON
 Row{ key = "br.elixirMode", kind = "choice", tab = "reminders", path = "auras.reminder.elixirMode", parent = "br.consumables",
     choices = { "each", "any" }, disabled = function() return not ElixirsOn() end }
 -- which elixirs: All in Your Bags (auras.reminder.elixirSource = "bags", every elixir you carry) on top,
--- or the ticked ones (elixirSource "ticked"; the ticks saved in auras.reminder.elixirs as before)
+-- or the ticked ones (elixirSource "ticked"; the ticks saved in auras.reminder.elixirs)
 local ELIXIR_SPEC = { exclusive = { "none", "bags" }, tokens = BR() and BR().ElixirKeys() or {}, empty = "none" }
 Row{ key = "br.elixirs", kind = "dropdown", tab = "reminders", parent = "br.consumables", toggles = ELIXIR_SPEC,
     choices = function()
@@ -93,6 +93,9 @@ Row{ key = "br.elixirs", kind = "dropdown", tab = "reminders", parent = "br.cons
         return d.elixirs or "none"
     end,
     disabled = function() return not ElixirsOn() end }
+-- Only Items in Your Bags (off; GitHub #230): food and flask remind only while you carry one
+Row{ key = "br.consumablesInBags", tab = "reminders", path = "auras.reminder.consumablesInBags", parent = "br.consumables",
+    disabled = function() return not ConsumablesOn() end }
 -- Upkeep: one dropdown of toggles over auras.reminder.<key>
 local UPKEEP = { "weaponOil", "supplies", "durability", "trinkets", "camping", "gathering" }
 local UPKEEP_SPEC = { exclusive = { "none" }, tokens = UPKEEP, empty = "none" }
@@ -145,11 +148,11 @@ ListRow("br.customClear", "CustomChoices", "CustomTokens", "CustomValue", "SetCu
 ListRow("br.hidden", "HiddenChoices", "HiddenTokens", "HiddenValue", "SetHidden")
 
 -- WHEN AND WHERE ------------------------------
--- Timing: before it ends (its In Dungeons / In Raids overrides removed in 7.1)
+-- Timing: before it ends
 -- (Venu: "15 seconds before Battle Shout runs out") seconds too, as fractions of a minute
 local BEFORE = { { 0, L["Only When Missing"] }, { 0.25, "15 s" }, { 0.5, "30 s" }, { 0.75, "45 s" }, { 1, "1 min" }, { 2, "2 min" }, { 3, "3 min" }, { 5, "5 min" }, { 10, "10 min" } }
 Row{ key = "br.before", kind = "choice", tab = "when", path = "auras.reminder.before", choices = BEFORE }
--- Where: four kinds, the same four choices, in two columns (On Mouseover: 6.4.1)
+-- Where: four kinds, the same four choices, in two columns
 local WHERE = { "always", "instance", "raid", "mouseover" }
 Row{ key = "br.classScope", kind = "choice", half = true, tab = "when", path = "auras.reminder.classScope", choices = WHERE }
 Row{ key = "br.weaponScope", kind = "choice", half = true, tab = "when", path = "auras.reminder.weaponScope", choices = WHERE }

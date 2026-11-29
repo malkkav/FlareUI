@@ -45,7 +45,7 @@ S:Row{ key = "tt.healthBar", kind = "choice", apply = Refresh, tab = "tweaks", c
 
 -- MOUSEOVER: one dropdown of toggles. All Tooltips or None clear the rest; ticking kinds
 -- picks only those (each an exception to the main switch, Tooltips.lua TIP.SetKindMouseover); all six
--- ticked is All Tooltips again. Saved as before: tooltips.mouseover + tooltips.mouseoverKinds.
+-- ticked is All Tooltips again. Saved in tooltips.mouseover + tooltips.mouseoverKinds.
 local KINDS = { "world", "frames", "bars", "auras", "groupAuras", "other" }
 local MOUSE_SPEC = { exclusive = { "all", "none" }, tokens = KINDS, empty = "none" }
 S:Row{ key = "tt.mouseover", kind = "dropdown", apply = Refresh, toggles = MOUSE_SPEC,
@@ -131,8 +131,8 @@ Tweak{ key = "tt.ids", get = ids.get, set = ids.set, apply = Refresh }
 Tweak{ key = "tt.itemLevel", path = "tooltips.itemLevel" }
 Tweak{ key = "tt.compareShift", path = "tooltips.compareShift", apply = Refresh }
 Tweak{ key = "tt.shortItemStats", path = "tooltips.shortItemStats" }
--- after the switches (rank 3.5), beside Simplified Item Stats, greyed while it is off (no indent)
-Tweak{ key = "tt.healingDamage", kind = "choice", path = "tooltips.healingDamage", rank = 3.5, needs = "tt.shortItemStats",
+-- after the switches (rank 3.5), a whole row, greyed while Simplified Item Stats is off (no indent)
+S:Row{ key = "tt.healingDamage", kind = "choice", tab = "tweaks", path = "tooltips.healingDamage", rank = 3.5, needs = "tt.shortItemStats",
     choices = { "off", "damage", "power" },
     disabled = function() return not S:GetPath("tooltips.shortItemStats") end }
 

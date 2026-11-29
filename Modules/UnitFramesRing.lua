@@ -11,8 +11,7 @@ local Ring = {}
 ns.UFRing = Ring
 
 -- Both ring styles: Blizzard's gold plate, ring and boss dragon toned down to the bronze of Forever's other
--- frames (the minimap's heavy bronze, the bars' border), so they no longer stand out (picked in
--- game). FlareUI Style's ring had its own darker 0.80, 0.70, 0.56 until then.
+-- frames (the minimap's heavy bronze, the bars' border), so they don't stand out (picked in game).
 Ring.PLATE_TINT = { 0.88, 0.80, 0.66 }
 function Ring.TintPlateArt(tex)
     local t = Ring.PLATE_TINT
@@ -149,9 +148,9 @@ local STATUS_COMBAT  = { 1.0, 0.22, 0.18 }
 -- seconds each way (the ring art is copied in grey, coloured, over the art)
 local STATUS_PULSE   = { 0.12, 0.55, 1.2 }
 -- in a fight (combat or threat) the pulse never fades below 0.3, so the ring stays red; as the fight
--- starts it flares first: FLARE_COUNT quick bright beats, then the steady pulse (Sorgrum 11-25)
+-- starts it flares first: FLARE_COUNT quick bright beats, then the steady pulse (Sorgrum)
 -- STRIP: Forever Style, your own name box in a fight, pulsing with the ring: a hostile unit's colour there
--- (UnitSelectionColor's red; Malkkav 11-25)
+-- (UnitSelectionColor's red)
 local FIGHT_PULSE = { 0.3, 0.6, 1.2, FLARE = { 0.3, 0.95, 0.2 }, FLARE_COUNT = 2, STRIP = { 1, 0, 0 } }
 local TINT_RIM_SHARE = 1.05   -- the tint's circle, of the ring's diameter (the rim's outer edge)
 -- Blizzard's level text (WhiteLargeNumberFont) at 1x
@@ -267,6 +266,562 @@ local FOREVER_TILES = {
               buffs = "ABOVE", debuffs = "ABOVE_RIGHT", auraSize = 18 },
 }
 
+-- STYLE SETUP: what a style's frames look like when a profile starts in it, on top of its preset
+-- (taken from saved FlareUI Style and Forever Style setups; positions are in the POSITIONS tables). A new
+-- profile starts in Forever Style (Ring.StartStyle); a profile's first switch to a style gets that style's
+-- too. Existing setups are never touched: a preset only runs on a profile's first start or first switch.
+-- (the pet and target-of frames' sizes are left out: they follow the player frame, Ring.SyncPetSetup)
+Ring.STYLE_SETUP = {
+    flareui = {
+        boss = {
+            auraSize = 18,
+            barEdgeGlow = true,
+            barText = {
+                health = {
+                    left = {
+                        name = true,
+                    },
+                    right = {
+                        percent = true,
+                    },
+                },
+                power = {
+                    right = {
+                        value = true,
+                    },
+                },
+            },
+            border = "FlareUI Thin",
+            buffAmount = 6,
+            buffs = "ABOVE",
+            castHeight = 15,
+            debuffAmount = 6,
+            debuffs = "ABOVE_RIGHT",
+            height = 50,
+            powerHeight = 10,
+            ringSize = 66,
+            smoothBars = true,
+            width = 164,
+        },
+        flagCarriers = {
+            barEdgeGlow = true,
+            barText = {
+                health = {
+                    left = {
+                        name = true,
+                    },
+                    right = {
+                        percent = true,
+                    },
+                },
+                power = {
+                    right = {
+                        value = true,
+                    },
+                },
+            },
+            rangeCheck = true,
+            smoothBars = true,
+            width = 164,
+        },
+        party = {
+            classic = {
+                auraSize = 18,
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        left = {
+                            name = true,
+                        },
+                        right = {
+                            percent = true,
+                        },
+                    },
+                    power = {
+                        right = {
+                            value = true,
+                        },
+                    },
+                },
+                border = "FlareUI Thin",
+                buffAmount = 4,
+                buffs = "ABOVE",
+                castHeight = 15,
+                debuffAmount = 4,
+                debuffs = "ABOVE_RIGHT",
+                dispellableOnly = true,
+                height = 50,
+                hideBuffs = "PERMANENT",
+                portrait = "class",
+                powerHeight = 10,
+                ringSize = 66,
+                smoothBars = true,
+                width = 198,
+            },
+            raid = {
+                barEdgeGlow = true,
+                smoothBars = true,
+            },
+        },
+        playerCastbar = {
+            width = 300,
+            widthWithIcon = true,
+        },
+        totems = {
+            perRow = 2,
+        },
+        units = {
+            focus = {
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        left = {
+                            name = true,
+                        },
+                        right = {
+                            percent = true,
+                        },
+                    },
+                    power = {
+                        right = {
+                            value = true,
+                        },
+                    },
+                },
+                border = "FlareUI Thin",
+                buffAmount = 4,
+                buffSize = 20,
+                debuffSize = 20,
+                hideBuffs = "PERMANENT",
+                portrait = "class",
+                powerHeight = 6,
+                ringSize = 47,
+                smoothBars = true,
+                width = 120,
+            },
+            focustarget = {
+                absorbTexture = "FlareUI Striped",
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        left = {
+                            name = true,
+                        },
+                        right = {
+                            percent = true,
+                        },
+                    },
+                    power = {
+                        right = {
+                            value = true,
+                        },
+                    },
+                },
+                healthText = "percent",
+                portrait = "class",
+                rangeCheck = true,
+                smoothBars = true,
+            },
+            pet = {
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        left = {
+                            name = true,
+                        },
+                        right = {
+                            percent = true,
+                        },
+                    },
+                    power = {
+                        right = {
+                            value = true,
+                        },
+                    },
+                },
+                healthText = "percent",
+                showLevel = true,
+                smoothBars = true,
+            },
+            player = {
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        left = {
+                            name = true,
+                        },
+                        right = {
+                            percent = true,
+                        },
+                    },
+                    mana = {
+                        right = {
+                            value = true,
+                        },
+                    },
+                    power = {
+                        right = {
+                            value = true,
+                        },
+                    },
+                },
+                border = "FlareUI Thin",
+                buffSize = 28,
+                debuffAmount = 12,
+                debuffSize = 28,
+                portrait = "class",
+                powerHeight = 12,
+                ringSize = 80,
+                smoothBars = true,
+                width = 200,
+            },
+            target = {
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        left = {
+                            name = true,
+                        },
+                        right = {
+                            percent = true,
+                        },
+                    },
+                    power = {
+                        right = {
+                            value = true,
+                        },
+                    },
+                },
+                border = "FlareUI Thin",
+                buffSize = 28,
+                debuffSize = 28,
+                hideBuffs = "PERMANENT",
+                portrait = "class",
+                powerHeight = 12,
+                ringSize = 80,
+                smoothBars = true,
+                width = 200,
+            },
+            targettarget = {
+                absorbTexture = "FlareUI Striped",
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        left = {
+                            name = true,
+                        },
+                        right = {
+                            percent = true,
+                        },
+                    },
+                    power = {
+                        right = {
+                            value = true,
+                        },
+                    },
+                },
+                healthText = "percent",
+                portrait = "class",
+                rangeCheck = true,
+                smoothBars = true,
+            },
+        },
+    },
+    forever = {
+        boss = {
+            auraSize = 18,
+            barEdgeGlow = true,
+            barText = {
+                health = {
+                    left = {
+                        name = true,
+                    },
+                    middle = {
+                        percent = 1,
+                    },
+                },
+                power = {
+                    middle = {
+                        value = 1,
+                    },
+                },
+            },
+            border = "FlareUI Thin",
+            buffAmount = 6,
+            buffSize = 18,
+            buffs = "ABOVE",
+            castHeight = 15,
+            debuffAmount = 6,
+            debuffSize = 18,
+            debuffs = "ABOVE_RIGHT",
+            height = 49,
+            platePower = 8,
+            plateScale = 100,
+            powerHeight = 10,
+            ringSize = 62,
+            smoothBars = true,
+            width = 164,
+        },
+        flagCarriers = {
+            barEdgeGlow = true,
+            barText = {
+                health = {
+                    middle = {
+                        percent = true,
+                    },
+                },
+                power = {
+                    middle = {
+                        value = true,
+                    },
+                },
+            },
+            height = 49,
+            plateScale = 100,
+            ringSize = 62,
+            smoothBars = true,
+        },
+        party = {
+            classic = {
+                auraSize = 18,
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        left = {
+                            name = true,
+                        },
+                        middle = {
+                            percent = 1,
+                        },
+                    },
+                    power = {
+                        middle = {
+                            value = 1,
+                        },
+                    },
+                },
+                border = "FlareUI Thin",
+                buffSize = 18,
+                buffs = "ABOVE",
+                castHeight = 15,
+                debuffAmount = 4,
+                debuffSize = 18,
+                debuffs = "ABOVE_RIGHT",
+                dispellableOnly = true,
+                height = 49,
+                icons = {
+                    pvp = {
+                        shown = false,
+                    },
+                },
+                platePower = 8,
+                plateScale = 100,
+                portrait = "class",
+                powerHeight = 10,
+                powerManaOnly = false,
+                ringSize = 62,
+                smoothBars = true,
+                width = 186,
+            },
+            raid = {
+                barEdgeGlow = true,
+                smoothBars = true,
+            },
+        },
+        playerCastbar = {
+            width = 300,
+            widthWithIcon = true,
+        },
+        totems = {
+            perRow = 2,
+            size = 95,
+        },
+        units = {
+            focus = {
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        middle = {
+                            percent = true,
+                        },
+                    },
+                    power = {
+                        middle = {
+                            value = true,
+                        },
+                    },
+                },
+                border = "FlareUI Thin",
+                buffAmount = 6,
+                buffSize = 20,
+                debuffAmount = 6,
+                debuffSize = 20,
+                height = 49,
+                platePower = 8,
+                plateScale = 100,
+                portrait = "class",
+                ringSize = 62,
+                smoothBars = true,
+                width = 146,
+            },
+            focustarget = {
+                absorbTexture = "FlareUI Striped",
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        middle = {
+                            percent = true,
+                        },
+                    },
+                    power = {
+                        middle = {
+                            value = true,
+                        },
+                    },
+                },
+                healthText = "percent",
+                platePower = 8,
+                portrait = "class",
+                smoothBars = true,
+            },
+            pet = {
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        middle = {
+                            percent = true,
+                        },
+                    },
+                    power = {
+                        middle = {
+                            value = true,
+                        },
+                    },
+                },
+                healthText = "percent",
+                showLevel = true,
+                smoothBars = true,
+            },
+            player = {
+                auraSort = "applied",
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        middle = {
+                            percent = true,
+                        },
+                    },
+                    mana = {
+                        middle = {
+                            value = true,
+                        },
+                    },
+                    power = {
+                        middle = {
+                            value = true,
+                        },
+                    },
+                },
+                border = "FlareUI Thin",
+                buffAmount = 6,
+                buffSize = 28,
+                combatText = false,
+                debuffAmount = 12,
+                debuffSize = 28,
+                dispelHighlight = "mine",
+                healthColor = "off",
+                height = 64,
+                platePower = 8,
+                plateScale = 130,
+                portrait = "class",
+                ringSize = 80,
+                shiftMana = true,
+                smoothBars = true,
+                valuesOnHover = false,
+                width = 200,
+            },
+            target = {
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        middle = {
+                            percent = true,
+                        },
+                    },
+                    power = {
+                        middle = {
+                            value = true,
+                        },
+                    },
+                },
+                border = "FlareUI Thin",
+                buffSize = 28,
+                debuffAmount = 6,
+                debuffSize = 28,
+                height = 64,
+                platePower = 8,
+                plateScale = 130,
+                portrait = "class",
+                ringSize = 80,
+                smoothBars = true,
+                threatPercent = false,
+                valuesOnHover = false,
+                width = 200,
+            },
+            targettarget = {
+                absorbTexture = "FlareUI Striped",
+                barEdgeGlow = true,
+                barText = {
+                    health = {
+                        middle = {
+                            percent = true,
+                        },
+                    },
+                    power = {
+                        middle = {
+                            value = true,
+                        },
+                    },
+                },
+                healthText = "percent",
+                platePower = 8,
+                portrait = "class",
+                smoothBars = true,
+            },
+        },
+    },
+}
+-- the style's setup written over the profile's frames (tables merged, values replaced)
+function Ring.ApplySetup(db, style)
+    local function Fill(dst, src)
+        for k, v in pairs(src) do
+            if type(v) == "table" then
+                if type(dst[k]) ~= "table" then dst[k] = {} end
+                Fill(dst[k], v)
+            else
+                dst[k] = v
+            end
+        end
+    end
+    local setup = Ring.STYLE_SETUP[style]
+    if db and setup then Fill(db, setup) end
+end
+-- A new profile only: Forever Style is built on FlareUI Style's setup, so what FlareUI Style's setup sets and
+-- Forever Style's doesn't goes back to the default first (the Forever setup has the default there)
+function Ring.ClearFlareUISetupOnly(db)
+    local function Clear(dst, a, b)
+        for k, v in pairs(a) do
+            local other = b and b[k]
+            if type(v) == "table" then
+                if type(dst[k]) == "table" then Clear(dst[k], v, type(other) == "table" and other or nil) end
+            elseif other == nil then
+                dst[k] = nil
+            end
+        end
+    end
+    if db then Clear(db, Ring.STYLE_SETUP.flareui, Ring.STYLE_SETUP.forever) end
+end
+
 -- Edit Mode's defaults for the party or boss frames in the ring styles; nil in Addon Style
 function Ring.TileDefaults(kind)
     if Ring.Style() == "addon" then return nil end
@@ -278,12 +833,12 @@ end
 Ring.TILE_POSITIONS = {
     party = { point = "LEFT",  x = 64,  y = 0 },
     boss  = { point = "RIGHT", x = -88, y = 10 },
-    flag  = { point = "RIGHT", x = -88, y = 204 },
+    flag  = { point = "RIGHT", x = -88, y = 208 },
 }
 -- Forever Style's
 Ring.PLATE_TILE_POSITIONS = {
     party = { point = "LEFT",  x = 75,  y = 0 },
-    boss  = { point = "RIGHT", x = -93, y = 10 },
+    boss  = { point = "RIGHT", x = -93, y = 11 },
     flag  = { point = "RIGHT", x = -93, y = 203 },
 }
 function Ring.TilePosition(kind)
@@ -294,22 +849,22 @@ end
 Ring.POSITIONS = {
     player        = { point = "CENTER",      x = -286, y = -270 },
     target        = { point = "CENTER",      x = 286,  y = -270 },
-    targettarget  = { point = "BOTTOM",      x = 236,  y = 240 },
-    focus         = { point = "RIGHT",       x = -459, y = -256 },
-    focustarget   = { point = "BOTTOMRIGHT", x = -495, y = 266 },
-    pet           = { point = "BOTTOM",      x = -236, y = 258 },
+    targettarget  = { point = "BOTTOM",      x = 236,  y = 238 },
+    focus         = { point = "RIGHT",       x = -479, y = -256 },
+    focustarget   = { point = "BOTTOMRIGHT", x = -499, y = 264 },
+    pet           = { point = "BOTTOM",      x = -236, y = 256 },
     playercastbar = { point = "CENTER",      x = 0,    y = -221 },
 }
-Ring.TOTEM_POSITION = { point = "BOTTOM", x = -357, y = 241 }
+Ring.TOTEM_POSITION = { point = "BOTTOM", x = -354, y = 242 }
 -- the styled pet's size: FlareUI Style's height, Forever Style's Scale
 Ring.PET_RING_HEIGHT, Ring.PET_PLATE_SCALE = 35, 75
 -- the styled pet's (Simple Pet Frame off; the simple one keeps POSITIONS' pet)
-Ring.PET_POSITION = { point = "BOTTOM", x = -236, y = 258 }
+Ring.PET_POSITION = { point = "BOTTOM", x = -236, y = 256 }
 
 -- the styled target of target and target of focus (Simple "Target Of" off; the simple ones keep POSITIONS')
 Ring.TARGET_OF_POSITIONS = {
-    targettarget = { point = "BOTTOM",      x = 236,  y = 240 },
-    focustarget  = { point = "BOTTOMRIGHT", x = -495, y = 266 },
+    targettarget = { point = "BOTTOM",      x = 236,  y = 238 },
+    focustarget  = { point = "BOTTOMRIGHT", x = -499, y = 264 },
 }
 
 -- The Forever Style preset, on top of the FlareUI Style setup it starts from
@@ -741,7 +1296,7 @@ local function SetHit(hit, shown, f, g, dx, dy, w, h)
     hit:SetShown(shown and true or false)
 end
 
--- (Malkkav 11-27) Edit Mode's box round the whole frame, portrait and level disc in it (both styles): only
+-- Edit Mode's box round the whole frame, portrait and level disc in it (both styles): only
 -- the box's outline grows, from the frame to the farthest edge of the portrait's and disc's click areas,
 -- which sit where the art does. The frame keeps its size, so its saved spot and the snapping don't change.
 -- Read in Edit Mode only (out of a fight); back on the frame outside it.
@@ -1461,7 +2016,7 @@ function Ring.PlatePowerText(f)
 end
 
 -- the name box's glow in the unit's reaction colour; a player character's in their class colour while
--- the frame's Class Colours is on. None on your own frame, as Blizzard's (7.0.1 to 7.0.15 had the class colour there),
+-- the frame's Class Colours is on. None on your own frame, as Blizzard's,
 -- nor on the pet's.
 function Ring.UpdatePlate(f)
     local plate = f.PlateFrame
@@ -1486,19 +2041,31 @@ function Ring.UpdatePlate(f)
 end
 
 -- Your own name box: empty, as Blizzard's, but red and pulsing with the ring while you are in a fight
--- with Combat Glow on (ring.fightStrip, set by Ring.Update)
+-- with Combat Glow on (ring.fightStrip, set by Ring.Update). Class Colour Name Box (udb.nameBoxClass,
+-- off; Av): out of a fight it holds your class colour, as the target's and party's do.
 function Ring.FightStrip(f)
     local plate, ring = f.PlateFrame, f.RingFrame
     if not (plate and plate.StripPulse) then return end
     if ring and ring.fightStrip and plate:IsShown() then
         local c = FIGHT_PULSE.STRIP
         plate.Strip:SetVertexColor(c[1], c[2], c[3], 1)
-        if not plate.Strip:IsShown() then
+        if not plate.stripFight then
+            plate.stripFight = true
             plate.Strip:Show()
             Ring.SyncPulses(f)
         end
+        return
+    end
+    plate.stripFight = nil
+    plate.StripPulse:Stop()
+    local udb = Db(f)
+    local K = ns.UnitFrames and ns.UnitFrames.Kit
+    if plate:IsShown() and udb and udb.nameBoxClass and K and K.GetHealthColor then
+        local r, g, b = K.GetHealthColor("player", true)
+        plate.Strip:SetVertexColor(r, g, b, 1)
+        plate.Strip:SetAlpha(1)
+        plate.Strip:Show()
     else
-        plate.StripPulse:Stop()
         plate.Strip:Hide()
     end
 end
@@ -1970,8 +2537,8 @@ function Ring.PlaceCombo(combo, f)
         local y = (math.sin(a) * c.radius * c.scale + c.shift[2]) * k
         if g.side == "LEFT" then x = -x end
         point:ClearAllPoints()
-        -- round the painted ring (ring.Centre, where the art sits since the 11-25 art), not the ring
-        -- frame: on Forever Style the two are apart and the gems landed off the ring (11-26)
+        -- round the painted ring (ring.Centre, where the art sits), not the ring frame: on Forever
+        -- Style the two are apart and the gems would land off the ring
         point:SetPoint("CENTER", f.RingFrame.Centre or f.RingFrame, "CENTER", x / s, y / s)
     end
     return true
@@ -2038,6 +2605,7 @@ local function ApplyForeverPreset(db)
     if db.totems then for key, value in pairs(FOREVER_TOTEMS) do db.totems[key] = value end end
     db.layouts = {}
     db.totemLayouts = {}
+    Ring.ApplySetup(db, "flareui")
 end
 
 -- A styled small frame's sizes: half the frame it follows as that stands, with its look
@@ -2162,12 +2730,19 @@ function Ring.StartTileStyle(db)
     if db.foreverStyle and not db.plateStyle then ApplyTilePreset(db, "untouched") end
 end
 
--- A new profile starts in the Forever style with its preset (once: db.styleStart)
+-- A new profile starts in Forever Style, built as a switch from FlareUI Style's preset, so
+-- FlareUI Style keeps that preset for a later switch (once: db.styleStart). A profile of an account that
+-- used FlareUI before Forever Style became the start (legacyStyle, Import.lua) starts in FlareUI Style.
 function Ring.StartStyle(db)
     db.styleStart = true
     db.tileStyle = true
     ApplyForeverPreset(db)
     db.foreverStyle = true
+    if not db.legacyStyle then
+        Ring.SetStyle("forever")
+        Ring.ClearFlareUISetupOnly(db)
+        Ring.ApplySetup(db, "forever")
+    end
 end
 
 -- Every "enabled" below the unit frames table survives a switch
@@ -2214,6 +2789,7 @@ local function ApplyPlatePreset(db)
     -- the stored positions go, so the style's defaults apply
     db.layouts = {}
     db.totemLayouts = {}
+    Ring.ApplySetup(db, "forever")
 end
 
 -- A style's setup as stored: only what differs from the defaults, so a later change of a default
@@ -2324,7 +2900,7 @@ end
 function Ring.ChooseStyle(style)
     local db = GetDb()
     if not db or not STYLE_SLOT[style] then return end
-    -- (no AceDB callbacks: switched at once, as before)
+    -- (no AceDB callbacks: switched at once)
     if not (ns.db and ns.db.RegisterCallback) then Ring.SetStyle(style) return end
     Ring.choice = style ~= Ring.Style() and { style = style, db = db } or nil
     if not Ring.choiceHooked then

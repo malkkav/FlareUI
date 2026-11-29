@@ -471,12 +471,12 @@ local function TypeDefault(key)
     if not (np and np.PresetValue) then return nil end
     return np.PresetValue(np.C.DEFAULT_PRESET[PIN.kind] or "full", key, PIN.kind)
 end
--- NAME ONLY MODE greys nothing (Malkkav 11-26): Show Plates in Combat and Show Target's Plate give a
+-- NAME ONLY MODE greys nothing: Show Whole Plate and Show Target's Plate give a
 -- Name Only plate its bar back, so every row stays something the player may want to set
 -- (AstroFox) the Visibility tab is Blizzard's own nameplate settings, and In Combat keeps
 -- working with the module off: its rows stay usable then, so it can be switched back. Only these
 -- two act on FlareUI's plates alone.
-local FLAREUI_ONLY = { ["np.enemyTypes"] = true, ["np.clampTarget"] = true, ["np.combatPlates"] = true }
+local FLAREUI_ONLY = { ["np.enemyTypes"] = true, ["np.clampTarget"] = true }
 local function Row(def)
     def.apply = def.apply or Refresh
     if def.tab == "visibility" and not FLAREUI_ONLY[def.key] and def.ignoreModule == nil then def.ignoreModule = true end
@@ -516,6 +516,15 @@ local function Textures()
         elseif v.value then list[#list + 1] = { v.value, v.text } end
     end
     return list
+end
+-- FRIENDLY PLATES IN INSTANCES (Malkkav 11-29): a red warning on top of each of the type's own tabs
+-- while a friendly type is picked. Blizzard keeps friendly plates in instances to itself.
+local function NotFriendly() return PIN.kind ~= "friendlyPlayer" and PIN.kind ~= "friendlyNpc" end
+local function FriendlyWarnText() return S:Text("np.friendlyWarn", "text", true) end
+for _, at in ipairs({ { "np.friendlyWarn", "style", "np.frameSection" }, { "np.friendlyWarnExtras", "extras", "np.marks" },
+                      { "np.friendlyWarnCast", "cast", "np.castFrame" }, { "np.friendlyWarnAuras", "auras", "np.auraLook" } }) do
+    S:Row{ key = at[1], kind = "text", noTitle = true, alert = true, tab = at[2], section = at[3],
+        textFn = FriendlyWarnText, hidden = NotFriendly }
 end
 -- FRAME: size and background first, then texture, border and level
 Row{ key = "np.width", kind = "range", path = "width", choices = Steps(50, 240, 10), tab = "style", section = "np.frameSection" }
@@ -608,7 +617,6 @@ local function EncodeSlots(all)
     return table.concat(parts, ";")
 end
 Row{ key = "np.barText", kind = "dropdown", tab = "style", section = "np.health",
-    -- Full Name too: 7.0.1 drew it but left it out of this list
     choices = { "none", { divider = true }, "firstname", "lastname", "fullname", "percent", "value", "max", "lost" },
     slots = { { key = "left", text = L["Left"] }, { key = "middle", text = L["Centre"] }, { key = "right", text = L["Right"] } },
     slotTicked = function(slot, value)
@@ -686,7 +694,7 @@ Row{ key = "np.nameOnlyMode", tab = "style", section = "np.nameOnlySection", lea
 Row{ key = "np.nameOnlySize", kind = "range", path = "nameOnlySize", choices = Steps(50, 200, 10, function(v) return v .. "%" end),
     tab = "style", section = "np.nameOnlySection", disabled = NameOnlyOff }
 -- Show Name (per type): a Name Only plate's player names, First, Full or Last (saved
--- false, true or "lastname": it was the Show Full Name switch)
+-- false, true or "lastname")
 -- (#164 Nico-Mayer) players only: NPCs have one name, so it would do nothing there
 Row{ key = "np.nameOnlyFull", kind = "choice", tab = "style", section = "np.nameOnlySection", disabled = NameOnlyOff,
     choices = { "firstname", "lastname", "fullname" },
@@ -733,14 +741,36 @@ Row{ key = "np.underName", kind = "dropdown", tab = "style", section = "np.nameO
 -- Show Level (off) beside Show Target's Plate
 Row{ key = "np.nameOnlyLevel", path = "nameOnlyLevel", tab = "style", section = "np.nameOnlySection", half = true, disabled = NameOnlyOff }
 Row{ key = "np.nameOnlyTarget", path = "nameOnlyTarget", tab = "style", section = "np.nameOnlySection", half = true, disabled = NameOnlyOff }
--- Show Plates in Combat (shared: one list of types) on the Visibility tab's Plates section
-Row{ key = "np.combatPlates", kind = "dropdown", tab = "visibility", section = "np.which",
-    choices = { "none", { divider = true }, "enemyPlayer", "enemyNpc", "friendlyPlayer", "friendlyNpc", "minor" },
-    toggles = { exclusive = { "none" }, tokens = { "enemyPlayer", "enemyNpc", "friendlyPlayer", "friendlyNpc", "minor" }, empty = "none" },
-    get = function() return S:GetPath("nameplates.combatPlates") or "none" end,
-    set = function(v) S:SetPath("nameplates.combatPlates", v) end,
-    resetValue = function() return "none" end,
-    apply = function() Refresh() if ns.SettingsPanel and ns.SettingsPanel.Refresh then ns.SettingsPanel:Refresh() end end }
+-- Show Whole Plate: when this type leaves Name Only Mode. Per type, in this section: When You Fight
+-- (nameplates.combatPlates) and When It Fights (nameplates.fightingPlates), each saved as a list of types.
+local WHOLE_LISTS = { you = "nameplates.combatPlates", it = "nameplates.fightingPlates" }
+local WHOLE_SPEC = { exclusive = { "none" }, tokens = { "you", "it" }, empty = "none" }
+local function InList(path, kind)
+    for token in tostring(S:GetPath(path) or "none"):gmatch("[^,]+") do if token == kind then return true end end
+    return false
+end
+local function SetInList(path, kind, on)
+    local out = {}
+    for token in tostring(S:GetPath(path) or "none"):gmatch("[^,]+") do
+        if token ~= "none" and token ~= kind then out[#out + 1] = token end
+    end
+    if on then out[#out + 1] = kind end
+    S:SetPath(path, #out > 0 and table.concat(out, ",") or "none")
+end
+Row{ key = "np.wholePlate", kind = "dropdown", tab = "style", section = "np.nameOnlySection", disabled = NameOnlyOff,
+    toggles = WHOLE_SPEC, choices = { "none", { divider = true }, "you", "it" },
+    get = function()
+        local on = {}
+        if InList(WHOLE_LISTS.you, PIN.kind) then on[#on + 1] = "you" end
+        if InList(WHOLE_LISTS.it, PIN.kind) then on[#on + 1] = "it" end
+        return #on > 0 and table.concat(on, ",") or "none"
+    end,
+    set = function(v)
+        local on = ns.Conditions.Set(v, WHOLE_SPEC)
+        SetInList(WHOLE_LISTS.you, PIN.kind, on.you)
+        SetInList(WHOLE_LISTS.it, PIN.kind, on.it)
+    end,
+    resetValue = function() return "none" end }
 
 -- TARGETING: size and opacity in three states (no target, your target, the others while you have
 -- one), out of range, and how your target stands out
@@ -993,12 +1023,13 @@ Row{ key = "np.castBorder", kind = "choice", tab = "cast", section = "np.castFra
 Row{ key = "np.castHeight", kind = "range", path = "castHeight", choices = Steps(6, 40, 1), tab = "cast", section = "np.castFrame", disabled = NoCast }
 Row{ key = "np.castIcon", path = "castIcon", tab = "cast", section = "np.castFrame", half = true, disabled = NoCast }
 Row{ key = "np.castTimer", path = "castTimer", tab = "cast", section = "np.castFrame", half = true, disabled = NoCast }
-Row{ key = "np.castTarget", path = "castTarget", tab = "cast", section = "np.castFrame", half = true, disabled = NoCast }
 -- Edge Glow (per type): on for new players only (Core.lua ns.CastGlowOn)
 Row{ key = "np.castGlow", tab = "cast", section = "np.castFrame", half = true, disabled = NoCast,
     get = function() return ns.CastGlowOn(TV("castGlow")) end,
     set = function(on) local np = NP() if np then np.TypeSet(PIN.kind, "castGlow", on and true or false) end end,
     resetValue = function() return ns.CastGlowDefault() end }
+-- (Show Cast Target after Edge Glow)
+Row{ key = "np.castTarget", path = "castTarget", tab = "cast", section = "np.castFrame", half = true, disabled = NoCast }
 -- Kick Ready: Colour (kickReady) and Mark (castKickMark), each the type's own switch, as toggles
 do
     local KICK = { { "colour", "kickReady" }, { "mark", "castKickMark" } }
@@ -1041,12 +1072,25 @@ Row{ key = "np.debuffMax", kind = "range", path = "debuffMax", choices = Steps(1
 Row{ key = "np.auraRows", kind = "choice", path = "auraRows", choices = { "one", "buffsTop", "debuffsTop" },
     tab = "auras", section = "np.auraLook",
     disabled = function() return TV("buffs") == "off" or TV("debuffs") == "off" end }
+-- Aura Alignment: where a row with the whole width starts (greyed on One Line: there each has its half)
+Row{ key = "np.auraAlign", kind = "choice", path = "auraAlign", choices = { "left", "center", "right" },
+    tab = "auras", section = "np.auraLook",
+    disabled = function() return TV("buffs") ~= "off" and TV("debuffs") ~= "off" and TV("auraRows") == "one" end }
 -- (lead: the two switches everything else in the section needs. Defensives first: they sit left of the plate,
 -- crowd control right)
 Row{ key = "np.defensives", path = "defensives", tab = "auras", section = "np.ccSection", half = true, lead = true }
 Row{ key = "np.cc", path = "cc", tab = "auras", section = "np.ccSection", half = true, lead = true }
--- (their look is the Auras section's: their own shape, swipe and timer rows were removed 11-26)
 local function NoBigAuras() return not (TV("cc") or TV("defensives")) end
+-- their own shape, swipe and timer; until picked they follow the Auras section's
+local function BigAuraRow(key, path, follows, default, choices)
+    Row{ key = key, kind = "choice", tab = "auras", section = "np.ccSection", choices = choices, disabled = NoBigAuras,
+        get = function() return TV(path) or TV(follows) or default end,
+        set = function(v) local np = NP() if np then np.TypeSet(PIN.kind, path, v) end end,
+        resetValue = function() return TV(follows) or default end }
+end
+BigAuraRow("np.ccStyle", "ccStyle", "auraStyle", "square", { "square", "round" })
+BigAuraRow("np.ccSwipe", "ccSwipe", "auraSwipe", "both", { "none", "icon", "border", "both" })
+BigAuraRow("np.ccTimer", "ccTimer", "auraTimer", "none", { "none", "below", "bottom", "middle" })
 Row{ key = "np.ccSize", kind = "range", path = "ccSize", choices = Steps(16, 60, 2), tab = "auras", section = "np.ccSection",
     disabled = NoBigAuras }
 
@@ -1205,7 +1249,7 @@ Row{ key = "np.showOffscreen", tab = "visibility", section = "np.platesBehaviour
     set = function(on) SetGameCVar("nameplateShowOffscreen", on) end,
     disabled = Locked, apply = function() end }
 Row{ key = "np.clickThrough", path = "clickThrough", tab = "visibility", section = "np.platesBehaviour", half = true }
--- (Realm Names removed, Forever has no realms) Name Only While Unattackable, off (Nameplates.lua NP.Peaceful)
+-- (no Realm Names: Forever has no realms) Name Only While Unattackable, off (Nameplates.lua NP.Peaceful)
 Row{ key = "np.peacefulNames", path = "peacefulNames", tab = "visibility", section = "np.platesBehaviour", half = true }
 
 -- WORLD NAMES: the names over units' heads (Blizzard's own switches)
@@ -1246,4 +1290,3 @@ S:FontRows{ module = "np", tab = "fonts", section = "np.fonts", apply = Refresh,
     { key = "level", path = "nameplates.levelFont" },
     { key = "cast", path = "nameplates.castFont" },
 } }
--- (the Blizzard's Names section, a link to the General page, removed)

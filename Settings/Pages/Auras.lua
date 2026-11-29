@@ -72,7 +72,7 @@ local function BlockedOnYou(id)
     local okH, harmful = pcall(C_Spell.IsSpellHarmful, id)
     if okH and canaccessvalue(harmful) and harmful then return true end
     local okA, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
-    return okA and aura and canaccessvalue(aura) and aura.isHarmful == true or false
+    return okA and canaccessvalue(aura) and aura and aura.isHarmful == true or false
 end
 
 local function SpellLabel(id, withId)

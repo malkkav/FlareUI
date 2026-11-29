@@ -455,7 +455,7 @@ local function Panel(frame)
         shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.45), CreateColor(0, 0, 0, 0))
         frame.skin = { rock, wash, glow, shade }
     end
-    -- (always full strength; Background Opacity removed, see-through read badly)
+    -- (always full strength, no Background Opacity: see-through reads badly)
 end
 
 local function Box(frame)
@@ -653,7 +653,7 @@ local function Release(card)
     end
 end
 
--- (siiloquin, 11-27) Shift (Blizzard's Compare Items key) over the rest of the card shows the item with
+-- (siiloquin) Shift (Blizzard's Compare Items key) over the rest of the card shows the item with
 -- the comparison, as over its icon; let go, everyone's rolls again. Blizzard adds the comparison only
 -- as a tooltip is made, so a Shift pressed or let go while pointing makes it again (MODIFIER_STATE_CHANGED,
 -- listened to only while pointing at a card).
@@ -1239,8 +1239,8 @@ local function HideSamples(quiet)
     end
 end
 
--- (Malkkav 11-27) in Edit Mode the window and its box go one layer down, behind Blizzard's Edit Mode dialog
--- (both were DIALOG and drew mixed together); out of it, back above every window for real rolls
+-- in Edit Mode the window and its box go one layer down, behind Blizzard's Edit Mode dialog
+-- (both at DIALOG draw mixed together); out of it, back above every window for real rolls
 function LR.EditStrata(editing)
     local strata = editing and "HIGH" or "DIALOG"
     if win then win:SetFrameStrata(strata) end
@@ -1572,10 +1572,10 @@ function LR:Init()
         end, L["Loot History"])
         historyButton:SetSize(22, 22)
         historyButton.icon:SetSize(11, 11)   -- the meter's segments icon, drawn as there
-        -- (left of the close cross, 11-27; was -21.5 alone)
+        -- (left of the close cross)
         historyButton:SetPoint("CENTER", win, "TOPRIGHT", -36, -15)
     end
-    -- (Malkkav 11-27) Close, as the Loot Window's: the bronze cross 16 px from the right, as tall as the
+    -- Close, as the Loot Window's: the bronze cross 16 px from the right, as tall as the
     -- title's capitals. Blizzard's roll frames have no close, only your choice or the timer: so it clears
     -- every roll you already answered or that ended (as each row's own x), and the window goes when
     -- nothing is left. A roll still waiting for your choice stays.

@@ -311,7 +311,7 @@ end
 -- Attack speeds are secret while unit stats are restricted: the last readable answer stands in;
 -- with none yet the bar shows
 local hasWeapon = {}
--- (11-26, Ballsy) the off-hand bar only with a weapon in the off hand: no item there, or a shield or a
+-- (Ballsy) the off-hand bar only with a weapon in the off hand: no item there, or a shield or a
 -- held-in-off-hand item (not a weapon), and it stays hidden whatever the attack speed says
 function RB.OffHandWeapon()
     local id = GetInventoryItemID("player", INVSLOT_OFFHAND or 17)
@@ -973,7 +973,7 @@ local function LayoutBar(holder)
             fs:SetJustifyH(at)
             fs:SetPoint(at, bar, at, (at == "LEFT" and K.TEXT_INSET) or (at == "RIGHT" and -K.TEXT_INSET) or 0, 0)
         end
-        -- Values on Mouseover (off, 11-26): the bar's texts only while you point at it, as on the unit frames
+        -- Values on Mouseover (off): the bar's texts only while you point at it, as on the unit frames
         if K.ValuesOnHover then K.ValuesOnHover(holder, cfg.valuesOnHover, { texts.left, texts.middle, texts.right }) end
     else
         holder.Text:SetJustifyH("CENTER")
@@ -1347,7 +1347,7 @@ local function BuildSettings(key)
         add({ name = L["GCD Spark"], kind = LEM.SettingType.Checkbox, default = false, get = get("gcd", false), set = set("gcd"),
               desc = L["A spark crosses the bar during the global cooldown."] })
     end
-    -- (Malkkav 11-27: 7.1 made these three always on, players asked for them back) the main-hand bar's
+    -- the main-hand bar's
     -- colour per queued attack (on by default), colours in Bar Colours
     if key == "swingMain" then
         add({ name = L["Queued Attack Colour"], kind = LEM.SettingType.Checkbox, default = true, get = get("queueTint", true), set = set("queueTint"),
@@ -1378,7 +1378,7 @@ local function BuildSettings(key)
                   or info.kind == "timer" and L["The time left on the right of the bar."]
                   or L["The seconds left on the right of the bar (and Waiting)."] })
     end
-    -- (Show in Caster Form is a choice in its Visibility list since 11-26: Fading below)
+    -- (Show in Caster Form is a choice in its Visibility list: Fading below)
     -- Show Icon (off): the seal's icon at the bar's left end
     if info.kind == "seal" then
         add({ name = L["Show Icon"], kind = LEM.SettingType.Checkbox, default = false, get = get("showIcon", false), set = set("showIcon"),
@@ -1922,7 +1922,7 @@ local function Land()
         if flown >= FLIGHT_MIN then
             FlightStore()[now.key] = math_floor(flown + 0.5)
             local place = now.gossip and global and GetMinimapZoneText and GetMinimapZoneText()
-            if place and canaccessvalue(place) and place ~= "" then
+            if canaccessvalue(place) and place and place ~= "" then
                 global.flightPlaces = global.flightPlaces or {}
                 global.flightPlaces[now.key] = place
             end
@@ -2179,6 +2179,8 @@ local function BuildContainer(holder)
     local ok, container = pcall(CreateFrame, "AuraContainer", nil, holder, "CustomAuraContainerTemplate")
     if not (ok and type(container) == "table" and container.AddAuraGroup) then Seal.failed = true return end
     Seal.container = container
+    -- (it reads the seal, nothing shows from it: no Blizzard Edit Mode sample auras)
+    pcall(container.SetEditModePreviewEnabled, container, false)
     container:SetUnit("player")
     container:SetSize(1, 1)
     container:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)

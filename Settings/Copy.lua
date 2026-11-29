@@ -62,7 +62,7 @@ ns.Copy = {
         },
         dm = {
             banner = L["Blizzard's damage meter is off. FlareUI's meter needs it."],
-            banner2 = L["Blizzard's own Visibility for the meter, in Edit Mode, hides it at the start of some fights, and FlareUI can't bring it back until the fight ends. Set it to Always there and let FlareUI's Visibility decide."],
+            banner2 = L["Two of Blizzard's own meter settings in Edit Mode get in the way. Set its Visibility to Always and its Transparency to 100%, and FlareUI's own Visibility and Opacity take over."],
             banner2Button = L["Open Edit Mode"],
             bannerButton = L["Turn It On"],
             desc = L["Blizzard's damage meter in a FlareUI frame, with a threat view."],
@@ -354,6 +354,13 @@ ns.Copy = {
             section = "ab.experience",
             tags = { "xp bar color colour experience rested reputation honor purple" },
         },
+        ["ab.xpPet"] = {
+            desc = L["Shows your pet's XP in the bar's second part, in place of reputation or honor."],
+            label = L["Show Pet XP"],
+            section = "ab.experience",
+            tags = { "pet xp", "pet experience", "hunter pet level", "pet bar" },
+            tip = L["With no pet out, the bar shows reputation or honor as before. Single has no second part, so it has no pet XP."],
+        },
         ["ab.xpQuest"] = {
             choices = { L["Off"], L["All Quests"], L["Completed Quests"], L["Quests in This Zone"] },
             desc = L["Shows the XP your quests will give as a gold part of the XP bar. Quests still in progress are paler."],
@@ -376,11 +383,10 @@ ns.Copy = {
             tags = { "xp bar texture", "experience bar look" },
         },
         ["ab.xpTooltip"] = {
-            desc = L["Turns this bar into a Fake CM bar. It can't be clicked and shows only when Fake CM's `Visibility` allows."],
+            desc = L["Shows details when you point at the bar: XP per hour, time to level and the quests ready to hand in."],
             label = L["Show Tooltip"],
             section = "ab.experience",
             tags = { "xp bar tooltip", "details", "xp per hour", "time to level" },
-            tip = L["Untick every bar to turn Fake CM off."],
         },
         ["about.commands"] = {
             kind = "text",
@@ -422,7 +428,7 @@ ns.Copy = {
             kind = "text",
             label = L["What a Profile Saves"],
             section = "adv.saves",
-            text = L["A profile saves every FlareUI setting and where FlareUI's frames sit on each Edit Mode layout. Blizzard's bars and frames come with your Edit Mode layout instead.\n\nSwitching profiles offers the layout the profile was set up on. To bring a layout from another character, use `Copy Layout Code` (About) or `Sync Blizzard UI` (General)."],
+            text = L["A profile saves every FlareUI setting and where FlareUI's frames sit on each Edit Mode layout.\n\nA copied profile uses the same Edit Mode layout as the original, so Blizzard's frames move in both. To keep them apart, copy the layout in Edit Mode too and set up each profile on its own layout.\n\nSwitching profiles offers the layout the profile was set up on. To bring a layout from another character, use `Copy Layout Code` (About) or `Sync Blizzard UI` (General)."],
         },
         ["adv.manage"] = {
             desc = L["* New: a copy of the profile in use, or FlareUI's defaults\n* Rename: a new name for the profile in use\n* Delete: removes a profile you aren't using"],
@@ -456,6 +462,12 @@ ns.Copy = {
             label = L["Share Profile"],
             section = "adv.profile",
             tip = L["Import shows the string's version, UI scale and any fonts or textures you're missing, then reloads. To share Edit Mode layouts, use Edit Mode."],
+        },
+        ["adv.warning"] = {
+            kind = "text",
+            label = L["Profiles Save Only FlareUI's Frames"],
+            section = "adv.saves",
+            text = L["FLAREUI PROFILES SAVE ONLY FLAREUI'S FRAMES.\nEVERYTHING ELSE IS SAVED IN BLIZZARD'S EDIT MODE."],
         },
         ["au.*.filterOn"] = {
             choices = { L["Buffs & Debuffs"], L["Player"], L["Pet"], L["Target"], L["Focus"], L["Party"], L["Raid"], L["Boss"], L["Nameplates"] },
@@ -600,12 +612,6 @@ ns.Copy = {
             tags = { "auto sort", "clean up bags", "tidy", "sort bags" },
             tip = L["Not in combat, and not at a vendor, mailbox, bank, auction house or in a trade."],
         },
-        ["bl.bagBoE"] = {
-            desc = L["Items that bind when equipped show BoE in the top left corner, until they're bound."],
-            label = L["BoE Text"],
-            section = "bl.itemSlots",
-            tags = { "bind on equip", "boe", "soulbound" },
-        },
         ["bl.bagButtons"] = {
             desc = L["Your bag slots down the side of the combined backpack:\n* Drag bags in and out\n* Point at one to highlight its items"],
             label = L["Integrated Bag Buttons"],
@@ -634,29 +640,19 @@ ns.Copy = {
             label = L["Gaps Between Bags"],
             section = "bl.bagWindow",
         },
-        ["bl.bagItemLevel"] = {
-            desc = L["Shows the item level on weapons and armour in your bags, on the character sheet and when you inspect, in the item's quality colour. Inspect also shows the player's average."],
-            label = L["Item Level"],
+        ["bl.bagItemIcons"] = {
+            choices = { L["None"], L["Junk Coin"], L["Item Level"], L["Uncollected Appearances"], L["Pet Food Marker"], L["BoE Text"], L["Equipment Set Icon"] },
+            desc = L["Marks on your bag items:\n* Junk Coin: a coin on grey items worth money, not only at a vendor\n* Item Level: on gear, in its quality colour\n* Uncollected Appearances: an eye on gear you can still learn\n* Pet Food Marker: a paw on food your hunter pet eats\n* BoE Text: on items that bind when equipped\n* Equipment Set Icon: a padlock on items in an equipment set. It's only a marker: you can still sell them"],
+            label = L["Item Icons"],
             section = "bl.itemSlots",
-            tags = { "ilvl", "gear score", "inspect item level", "average item level" },
-            tip = L["The character sheet and inspect still work with another bag addon."],
-        },
-        ["bl.bagJunkIcon"] = {
-            desc = L["Grey items worth money show a coin all the time, not only at a vendor."],
-            label = L["Junk Coin"],
-            section = "bl.itemSlots",
+            tags = { "junk coin", "ilvl", "item level", "gear score", "uncollected appearances", "transmog", "pet food", "bind on equip", "boe", "soulbound", "equipment set", "gear set", "equipment manager", "lock", "padlock" },
+            tip = L["Item Level also shows on the character sheet and when you inspect, even with another bag addon."],
         },
         ["bl.bagKeyring"] = {
             desc = L["Your keys sit at the bottom of the combined backpack instead of in a keyring window."],
             label = L["Keyring in Backpack"],
             section = "bl.bagWindow",
             tip = L["Shows once you've had a key."],
-        },
-        ["bl.bagPlainEmpty"] = {
-            desc = L["Every empty slot in the combined backpack looks the same, instead of showing its bag's picture."],
-            label = L["Plain Empty Slots"],
-            section = "bl.itemSlots",
-            tags = { "empty slots", "bag icon", "uniform slots" },
         },
         ["bl.bagReagent"] = {
             desc = L["Your crafting material bag sits at the bottom of the combined backpack instead of in its own window."],
@@ -672,17 +668,12 @@ ns.Copy = {
             tip = L["With Category Rows, each section fills this way under its header."],
         },
         ["bl.bagSkinSlots"] = {
-            choices = { L["Off"], L["Thin Borders"], L["Thick Borders"], L["Colour by Rarity"] },
-            desc = L["Puts FlareUI's border around each bag slot:\n* Off: Blizzard's slots, for example when another addon skins your bags\n* Thin Borders: a thin border\n* Thick Borders: a thicker frame\n* Colour by Rarity: the border in the item's quality colour"],
+            choices = { L["Off"], L["Thin Borders"], L["Thick Borders"], L["Colour by Rarity"], L["Plain Empty Slots"] },
+            desc = L["Puts FlareUI's border around each bag slot:\n* Off: Blizzard's slots, for example when another addon skins your bags\n* Thin Borders: a thin border\n* Thick Borders: a thicker frame\n* Colour by Rarity: the border in the item's quality colour\n* Plain Empty Slots: every empty slot looks the same, not like its bag"],
             label = L["Skin Item Slots"],
             section = "bl.itemSlots",
-            tags = { "rarity colours", "quality colours", "thicker borders", "slot border" },
+            tags = { "rarity colours", "quality colours", "thicker borders", "slot border", "plain empty slots", "empty slots", "uniform slots" },
             tip = L["Colour by Rarity starts at green: grey and white items and empty slots stay bronze."],
-        },
-        ["bl.bagUncollected"] = {
-            desc = L["An eye in the top right corner marks gear whose appearance you haven't collected yet and can learn."],
-            label = L["Uncollected Appearances"],
-            section = "bl.itemSlots",
         },
         ["bl.bagView"] = {
             choices = { L["All Items"], L["Category Filters"], L["Category Rows"], L["Category Rows + Sets"] },
@@ -728,6 +719,12 @@ ns.Copy = {
             label = L["Auto Type \"delete\""],
             section = "bl.tools",
             tags = { "auto-type \"delete\"" },
+        },
+        ["bl.deleteJunkFull"] = {
+            desc = L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room."],
+            label = L["Delete Junk When Full"],
+            section = "bl.tools",
+            tip = L["It only happens when you click, never by itself. Chat tells you what was deleted."],
         },
         ["bl.fastLoot"] = {
             desc = L["Loots everything at once, without the loot window."],
@@ -780,11 +777,6 @@ ns.Copy = {
             label = L["Alignment"],
             section = "bl.lootFeedSection",
         },
-        ["bl.lootFeedMoney"] = {
-            desc = L["Looted money shows too."],
-            label = L["Show Money"],
-            section = "bl.lootFeedSection",
-        },
         ["bl.lootFeedPosition"] = {
             choices = { L["At the Cursor"], L["Where Placed"] },
             desc = L["Where the feed appears:\n* At the Cursor: beside the pointer, where you looted\n* Where Placed: where you put it in Edit Mode"],
@@ -796,10 +788,12 @@ ns.Copy = {
             label = L["Minimum Quality"],
             section = "bl.lootFeedSection",
         },
-        ["bl.lootFeedSkills"] = {
-            desc = L["Skill gains show too, such as \"Mining 76\"."],
-            label = L["Show Skill-Ups"],
+        ["bl.lootFeedShow"] = {
+            choices = { L["None"], L["Money"], L["Skill-Ups"], L["Owned Count"] },
+            desc = L["What else the feed shows:\n* Money: the money you loot\n* Skill-Ups: skill gains, like \"Mining 76\"\n* Owned Count: how many you have in your bags, on each item's icon"],
+            label = L["Show"],
             section = "bl.lootFeedSection",
+            tags = { "show money", "show skill-ups", "owned count", "item count", "how many" },
         },
         ["bl.lootRolls"] = {
             desc = L["Swaps Blizzard's roll frames for one FlareUI loot roll window:\n* Need, Greed and Pass for each item\n* Everyone's choice and roll as they come in\n* Who leads, then who won"],
@@ -829,11 +823,6 @@ ns.Copy = {
             label = L["Row Order"],
             section = "bl.lootWindowSection",
         },
-        ["bl.petFood"] = {
-            desc = L["A paw marks the food your hunter pet eats."],
-            label = L["Pet Food Marker"],
-            section = "bl.itemSlots",
-        },
         ["bl.skipLoot"] = {
             desc = L["No \"will bind to you\" question when you:\n* Loot an item\n* Roll Need or Greed"],
             label = L["Skip Loot Confirmations"],
@@ -857,6 +846,13 @@ ns.Copy = {
             section = "br.consumablesSection",
             tags = { "food and flask", "food", "flask", "well fed", "elixirs" },
             tip = L["Choose where they show on the When and Where tab."],
+        },
+        ["br.consumablesInBags"] = {
+            desc = L["Shows the Food and Flask reminders only while you carry one. Food counts the last buff food you ate."],
+            label = L["Only Items in Your Bags"],
+            section = "br.consumablesSection",
+            tags = { "bags", "carry", "have", "food", "flask", "consumables", "only in bags" },
+            tip = L["Elixirs do the same with All in Your Bags. Weapon Oil / Stone already shows only while you carry one."],
         },
         ["br.consumablesWhere"] = {
             choices = { L["Always"], L["In Dungeons and Raids"], L["In Raids"], L["Mouseover"] },
@@ -1386,11 +1382,11 @@ ns.Copy = {
             tip = L["The same number as the unit frames' and nameplates' Threat Text."],
         },
         ["dm.threatMode"] = {
-            choices = { L["Off"], L["Separate Window"], L["In the Meter in Combat"] },
-            desc = L["Where threat shows besides the meter's Threat tab:\n* Off: only on the Threat tab\n* Separate Window: in its own window. Move and size it in Edit Mode\n* In the Meter in Combat: the meter shows threat during fights, damage after"],
+            choices = { L["Meters Tab"], L["Separate Window"], L["Beside the Meter"], L["Auto-Switch in Combat"] },
+            desc = L["Where threat shows:\n* Meters Tab: only on the meter's Threat tab\n* Separate Window: in its own window too. Move and size it in Edit Mode\n* Beside the Meter: the meter splits in two, damage on the left and threat on the right\n* Auto-Switch in Combat: the meter shows threat during fights, damage after"],
             label = L["Threat Window"],
             section = "dm.threat",
-            tags = { "threat window", "threat meter", "separate threat", "threat view in combat" },
+            tags = { "threat window", "threat meter", "separate threat", "threat view in combat", "in the meter in combat", "split", "side by side", "beside" },
         },
         ["dm.threatValue"] = {
             choices = { L["Value and Percent"], L["Percent"], L["Value"] },
@@ -1489,14 +1485,15 @@ ns.Copy = {
         },
         ["mm.bagHover"] = {
             desc = L["Opens the drawer while you point at the sundial and closes it when you move away. Clicking still works. **[check]** whether it also works on the Blizzard drawer button."],
-            label = L["Open on Mouseover"],
+            label = L["Open Drawer on Mouseover"],
             section = "mm.addonButtons",
         },
         ["mm.barBelow"] = {
-            desc = L["The Info Bar sits under the minimap instead of over its bottom edge."],
-            label = L["Below the Map"],
+            choices = { L["On the Map"], L["Below the Map"] },
+            desc = L["Where the Info Bar sits:\n* On the Map: over the minimap's bottom edge\n* Below the Map: under the minimap"],
+            label = L["Position"],
             section = "mm.infoBar",
-            tags = { "info bar position", "info bar under map", "quest arrow" },
+            tags = { "info bar position", "below the map", "info bar under map", "quest arrow" },
             tip = L["Over the map, the bar can hide the quest arrow when it points down."],
         },
         ["mm.barBox"] = {
@@ -1506,11 +1503,11 @@ ns.Copy = {
             tags = { "info bar border", "info bar background", "data panel box" },
         },
         ["mm.barCenter"] = {
-            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
+            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
             desc = L["What the middle of the Info Bar shows."],
             label = L["Centre"],
             section = "mm.infoBar",
-            tip = L["Bags counts used and total slots. Durability is your most worn piece. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
+            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Soul Shards counts the shards in your bags. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
         },
         ["mm.barHover"] = {
             desc = L["The Info Bar shows only while you point at the minimap."],
@@ -1519,23 +1516,23 @@ ns.Copy = {
             tags = { "info bar on hover", "hide info bar", "data panel mouseover" },
         },
         ["mm.barLeft"] = {
-            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
+            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
             desc = L["What the left side of the Info Bar shows."],
             label = L["Left"],
             section = "mm.infoBar",
-            tags = { "info bar data panel gold bags durability coordinates whole numbers decimals" },
-            tip = L["Bags counts used and total slots. Durability is your most worn piece. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
+            tags = { "info bar data panel gold bags durability ammo arrows bullets soul shards warlock coordinates whole numbers decimals" },
+            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Soul Shards counts the shards in your bags. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
         },
         ["mm.barRight"] = {
-            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
+            choices = { L["None"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Friends"], L["Guild"] },
             desc = L["What the right side of the Info Bar shows."],
             label = L["Right"],
             section = "mm.infoBar",
-            tip = L["Bags counts used and total slots. Durability is your most worn piece. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
+            tip = L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Soul Shards counts the shards in your bags. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."],
         },
         ["mm.buttonsHover"] = {
             desc = L["Hides the addon buttons on the minimap's edge until you point at the minimap or at one of them."],
-            label = L["Only on Mouseover"],
+            label = L["Addon Buttons Only on Mouseover"],
             section = "mm.addonButtons",
             tags = { "minimap buttons", "hide buttons", "addon buttons", "mouseover", "show on hover" },
             tip = L["Buttons in the drawer aren't affected. Use Addons in the Drawer to pick which stay on the edge."],
@@ -1613,11 +1610,11 @@ ns.Copy = {
             tags = { "move minimap icons", "minimap icon size", "reset sundial", "reset group finder icon" },
         },
         ["mm.squareBorder"] = {
-            choices = { L["Bronze (Clean)"], L["Bronze (Header)"], L["FlareUI Thin"], L["FlareUI Thick"] },
-            desc = L["The frame around the square minimap:\n* Bronze (Clean): Forever's heavy bronze\n* Bronze (Header): Blizzard's metal frame, with a title bar\n* FlareUI Thin, FlareUI Thick: FlareUI's borders\n* Under the line: your Shared Media borders"],
+            choices = { L["None"], L["Bronze (Clean)"], L["Bronze (Header)"], L["FlareUI Thin"], L["FlareUI Thick"] },
+            desc = L["The frame around the square minimap:\n* None: no frame, only the map\n* Bronze (Clean): Forever's heavy bronze\n* Bronze (Header): Blizzard's metal frame, with a title bar\n* FlareUI Thin, FlareUI Thick: FlareUI's borders\n* Under the line: your Shared Media borders"],
             label = L["Border"],
             section = "mm.styleSection",
-            tags = { "minimap border", "thin border", "minimap frame", "header", "title bar", "shared media", "custom border" },
+            tags = { "minimap border", "thin border", "minimap frame", "header", "title bar", "shared media", "custom border", "no border", "borderless" },
             tip = L["Shared Media borders may not line up with the map's edge."],
         },
         ["mm.style"] = {
@@ -1632,6 +1629,14 @@ ns.Copy = {
             desc = L["Zooms the minimap back out a while after you zoom in."],
             label = L["Auto Zoom Out"],
             section = "mm.mapTools",
+        },
+        ["np.auraAlign"] = {
+            choices = { L["Left"], L["Centre"], L["Right"] },
+            desc = L["Where the Buffs and Debuffs rows start above the plate."],
+            label = L["Aura Alignment"],
+            section = "np.auraLook",
+            tags = { "aura alignment", "align auras", "buffs left", "debuffs right", "centered auras", "anchor" },
+            tip = L["On One Line each row keeps its own half, so this only works when a row has the plate's full width."],
         },
         ["np.auraRows"] = {
             choices = { L["One Line"], L["Buffs on Top"], L["Debuffs on Top"] },
@@ -1774,6 +1779,24 @@ ns.Copy = {
             label = L["Crowd Control Size"],
             section = "np.ccSection",
         },
+        ["np.ccStyle"] = {
+            choices = { L["Square"], L["Round"] },
+            desc = L["The shape of the crowd control and defensive icons."],
+            label = L["Aura Icon Shape"],
+            section = "np.ccSection",
+        },
+        ["np.ccSwipe"] = {
+            choices = { L["Off"], L["Over the Icon"], L["Around the Border"], L["Both"] },
+            desc = L["How the crowd control and defensive icons show their time left."],
+            label = L["Aura Swipe"],
+            section = "np.ccSection",
+        },
+        ["np.ccTimer"] = {
+            choices = { L["Off"], L["Under the Icon"], L["Bottom of the Icon"], L["Centre of the Icon"] },
+            desc = L["Where the time left shows on the crowd control and defensive icons."],
+            label = L["Aura Timer"],
+            section = "np.ccSection",
+        },
         ["np.clampTarget"] = {
             desc = L["Your target's plate stays at the edge of the screen when the unit moves off it."],
             label = L["Keep Target on Screen"],
@@ -1790,13 +1813,6 @@ ns.Copy = {
             desc = L["Your focus gets its own colour."],
             label = L["Focus Colour"],
             section = "np.highlights",
-        },
-        ["np.combatPlates"] = {
-            choices = { L["None"], L["Enemy Player"], L["Enemy NPC"], L["Friendly Player"], L["Friendly NPC"], L["Minor"] },
-            desc = L["The units picked here leave Name Only Mode while you are in a fight and show their whole plate."],
-            label = L["Show Plates in Combat"],
-            section = "np.which",
-            tags = { "combat plates", "name only combat", "show bars in combat" },
         },
         ["np.comboPoints"] = {
             desc = L["Combo point gems under your target's plate, below its cast bar while it casts."],
@@ -1891,6 +1907,12 @@ ns.Copy = {
             label = L["Friendly Types"],
             section = "np.which",
             tags = { "friendly players", "friendly npcs", "friendly minions" },
+        },
+        ["np.friendlyWarn"] = {
+            kind = "text",
+            label = L["Friendly Plates in Instances"],
+            section = "np.frameSection",
+            text = L["NO ADDON CAN TOUCH FRIENDLY PLATES IN INSTANCES"],
         },
         ["np.groupColors"] = {
             choices = { L["None"], L["Party"], L["Raid"] },
@@ -2004,7 +2026,7 @@ ns.Copy = {
             label = L["Name Only Mode"],
             section = "np.nameOnlySection",
             tags = { "name only", "names only", "no bar", "name only preset" },
-            tip = L["Its other options stay open: Show Target's Plate and Show Plates in Combat bring the whole plate back."],
+            tip = L["Its other options stay open: Show Whole Plate and Show Target's Plate bring the whole plate back."],
         },
         ["np.nameOnlySize"] = {
             desc = L["How big this unit's name is in Name Only Mode, in % of the Name Only font's size (Fonts tab)."],
@@ -2172,6 +2194,13 @@ ns.Copy = {
             tags = { "title", "npc title", "player title", "rank", "guild", "guild name", "show titles", "show guild name" },
             tip = L["Title starts on for NPCs, off for players and Minor."],
         },
+        ["np.wholePlate"] = {
+            choices = { L["None"], L["When You Fight"], L["When It Fights"] },
+            desc = L["When this unit leaves Name Only Mode and shows its whole plate:\n* When You Fight: while you are in a fight\n* When It Fights: while it is in a fight, with you or anyone"],
+            label = L["Show Whole Plate"],
+            section = "np.nameOnlySection",
+            tags = { "show plates in combat", "combat plates", "name only combat", "show bars in combat", "in combat", "fighting", "engaged" },
+        },
         ["np.width"] = {
             desc = L["How wide each plate's health bar is."],
             label = L["Width"],
@@ -2236,12 +2265,6 @@ ns.Copy = {
             label = L["Copy Now"],
             section = "qol.syncBlizzUi",
             tip = L["Greyed out on the source itself, and until the source has logged in with this on."],
-        },
-        ["qol.deleteJunkFull"] = {
-            desc = L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room."],
-            label = L["Delete Junk When Full"],
-            section = "qol.other",
-            tip = L["It only happens when you click, never by itself. Chat tells you what was deleted."],
         },
         ["qol.fishCast"] = {
             desc = L["With a fishing pole equipped, right-click the world twice quickly to cast Fishing."],
@@ -2683,7 +2706,7 @@ ns.Copy = {
             desc = L["Your mana while in cat or bear form."],
             label = L["Druid Mana"],
             section = "rb.bars",
-            tip = L["In caster form, Power shows your mana. For a mana bar on your player frame, tick Mana on Shapeshift in its Edit Mode settings."],
+            tip = L["In caster form, Power shows your mana. For mana on your player frame instead: Edit Mode, click your player frame, Behaviour > Mana on Shapeshift."],
         },
         ["rb.pickColors"] = {
             desc = L["Every resource bar colour in one window, next to the bars. Palettes:\n* FlareUI (default)\n* Blizzard"],

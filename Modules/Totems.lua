@@ -31,7 +31,8 @@ local COL_STEP, ROW_STEP, TEXT_BELOW = 31, 42, 7
 local MAX = _G.MAX_TOTEMS or 4
 local PREVIEW_ICONS = { "Spell_Nature_StoneSkinTotem", "Spell_Fire_SearingTotem",
                         "Spell_Nature_ManaRegenTotem", "Spell_Nature_GroundingTotem" }
-local PREVIEW_TIMES = { "1:45", "52", "4:10", "12" }
+-- (in the unit frames' style: bare seconds, m and h; TOT.UnitTimer)
+local PREVIEW_TIMES = { "2m", "52", "5m", "12" }
 
 local holder
 
@@ -89,11 +90,37 @@ local function RowStep()
     return TimerBelow() and ROW_STEP or COL_STEP
 end
 
+-- Growth: which way the totems go from the first one. Right (the default) and Left fill rows that
+-- stack downwards; Down and Up fill columns side by side (Totems per Row then counts down a column).
+-- Left and Up start at the far edge of the full grid, so the first totem keeps its spot.
+local function Growth()
+    local db = GetDb()
+    local grow = db and db.totems and db.totems.grow
+    return (grow == "BACK" or grow == "DOWN" or grow == "UP") and grow or "FORWARD"
+end
+
+-- columns and rows of the full grid (MAX totems)
+local function GridSize(perRow)
+    local lines = math_ceil(MAX / perRow)
+    local grow = Growth()
+    if grow == "DOWN" or grow == "UP" then return lines, perRow end
+    return perRow, lines
+end
+TOT.GridSize = GridSize
+
 local function SlotOffset(n, perRow)
-    local col = (n - 1) % perRow
-    local row = math_floor((n - 1) / perRow)
+    local along = (n - 1) % perRow
+    local across = math_floor((n - 1) / perRow)
+    local cols, rows = GridSize(perRow)
+    local grow = Growth()
+    local col, row
+    if grow == "BACK" then col, row = cols - 1 - along, across
+    elseif grow == "DOWN" then col, row = across, along
+    elseif grow == "UP" then col, row = across, rows - 1 - along
+    else col, row = along, across end
     return col * COL_STEP, -row * RowStep()
 end
+TOT.SlotOffset = SlotOffset
 
 local function PlaceInGrid(buttons, parent, perRow)
     for n, button in ipairs(buttons) do
@@ -116,7 +143,7 @@ local SWIPE_DISC = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
 -- (Auras.lua), a little smaller than the ring so the row keeps its gaps
 local SQUARE = { SIZE = 28, INSET = 28 * 6 / 128 * 6 / 7, BORDER = MEDIA .. "IconBorder", MASK = MEDIA .. "IconMask",
                  SWIPE = MEDIA .. "BorderThick", CROP = 0.08,
-                 TINT = { ns.BORDER_COLOR.r, ns.BORDER_COLOR.g, ns.BORDER_COLOR.b } }   -- (the action bars' border colour, 11-27)
+                 TINT = { ns.BORDER_COLOR.r, ns.BORDER_COLOR.g, ns.BORDER_COLOR.b } }   -- (the action bars' border colour)
 SQUARE.OPENING = SQUARE.SIZE - 2 * SQUARE.INSET
 local function TotemLook()
     local db = GetDb()
@@ -262,6 +289,17 @@ local function ApplyMouse()
     end
 end
 
+-- The timer as the unit frames' and nameplates' (johnivve): bare seconds, then m and h.
+-- Blizzard writes its buff frame style ("30 s") on every frame (TotemButtonMixin:OnUpdate); this runs right
+-- after it. The time left isn't secret (Blizzard rounds it itself).
+function TOT.UnitTimer(button)
+    local text, slot = button.Duration, button.slot
+    if not (text and slot and GetTotemTimeLeft and text:IsShown()) then return end
+    local left = GetTotemTimeLeft(slot)
+    if not (canaccessvalue(left) and type(left) == "number" and left > 0) then return end
+    text:SetText(ns.FormatAuraTime(math.ceil(left), "unit"))
+end
+
 -- After Blizzard's Layout the shown buttons go back into the grid
 local active = {}
 local function ArrangeTotems()
@@ -275,6 +313,10 @@ local function ArrangeTotems()
     table_sort(active, ByLayoutIndex)
     PlaceInGrid(active, frame, perRow)
     for _, button in ipairs(active) do
+        if not button.FlareUI_TimerHooked then
+            button.FlareUI_TimerHooked = true
+            button:HookScript("OnUpdate", TOT.UnitTimer)
+        end
         local icon = button.Icon
         StyleTotem(button, icon and icon.Cooldown, button.Duration, button.Border, icon, icon and icon.Texture, icon and icon.TextureMask)
     end
@@ -371,8 +413,8 @@ end
 local function ApplyLayout()
     if not holder then return end
     local scale, perRow = GetSettings()
-    local rows = math_ceil(MAX / perRow)
-    local width = BUTTON + (perRow - 1) * COL_STEP
+    local cols, rows = GridSize(perRow)
+    local width = BUTTON + (cols - 1) * COL_STEP
     local height = BUTTON + (rows - 1) * RowStep() + (TimerBelow() and TEXT_BELOW or 0)
     holder:SetSize(width * scale, height * scale)
 
@@ -415,6 +457,11 @@ local function BuildSettings()
     return ns.EditSection("Frame", {
         { name = L["Scale"], kind = LEM.SettingType.Slider, default = size, minValue = 50, maxValue = 200, valueStep = 5,
           get = get("size", size), set = set("size") },
+        { name = L["Growth"], kind = LEM.SettingType.Dropdown, default = "FORWARD",
+          values = { { text = L["Right"], value = "FORWARD", isRadio = true }, { text = L["Left"], value = "BACK", isRadio = true },
+                     { text = L["Down"], value = "DOWN", isRadio = true }, { text = L["Up"], value = "UP", isRadio = true } },
+          desc = L["Which way the totems go from the first one. Down and Up make columns."],
+          get = get("grow", "FORWARD"), set = set("grow") },
         { name = L["Totems per Row"], kind = LEM.SettingType.Slider, default = perRow, minValue = 1, maxValue = MAX, valueStep = 1,
           get = get("perRow", perRow), set = set("perRow") },
         -- (Aura Icon Shape, Aura Swipe and Aura Timer: Settings > Buffs & Debuffs > Totems)

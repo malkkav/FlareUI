@@ -1492,7 +1492,7 @@ local function PaintDim(button)
     end
 end
 
--- (projektxiii, Malkkav 11-27) Fake CM's Show Only When Ready (fcm.onlyReady, off): a Fake CM button on a real
+-- (projektxiii) Fake CM's Show Only When Ready (fcm.onlyReady, off): a Fake CM button on a real
 -- cooldown (button.FlareUI_OnCD, the global cooldown left out) is see-through until it is ready again. Only its
 -- alpha: secure buttons can't hide or move in a fight, so its place stays. All shown in Setup Mode and Edit
 -- Mode, to arrange the bars.
@@ -1958,7 +1958,7 @@ local CLASS_PAGING = {
     -- outlast the stealth
     DRUID = { key = "keepStealthPage", driver = "[possessbar][overridebar][vehicleui] default; [actionbar:1,bonusbar:2] 7; [actionbar:1,stealth,form] 7; [actionbar:1,stealth] 1; default",
               offDriver = "[possessbar][overridebar][vehicleui] default; [actionbar:1,stealth,form] 8; default",
-              -- Keep Page 1 On Shapeshift (keepFormPage, 11-26): Cat (bonus bar 1) and Bear (3) stay on
+              -- Keep Page 1 On Shapeshift (keepFormPage): Cat (bonus bar 1) and Bear (3) stay on
               -- page 1. With In Stealth too, Prowl stays there as well; without it Prowl still turns to
               -- the prowl page (8)
               formKey = "keepFormPage",
@@ -2114,7 +2114,8 @@ autoPushLoader:RegisterEvent("PLAYER_LOGIN")
 autoPushLoader:SetScript("OnEvent", function(self)
     self:UnregisterAllEvents()
     if not ns.db then return end
-    UpdateAutoPushSpells(GetBarConfig())
+    -- (a Blizzard setting: once the game has loaded its own)
+    ns.AfterSettingsLoaded(function() UpdateAutoPushSpells(GetBarConfig()) end)
     -- Reset wipes db.global too, the mark with it: undone now, from the copy kept above
     ns.db.RegisterCallback(ActionBars, "OnDatabaseReset", function()
         if ActionBars.autoPushSet then

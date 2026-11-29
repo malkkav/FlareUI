@@ -84,7 +84,7 @@ local ELEMENTS = {
     -- mana: Missing Mana too (the player frame only)
     { key = "uf_player", delay = 0, unit = "player", module = "unitframes", own = true, instant = true, health = "player", mana = true },
     { key = "uf_pet", delay = 0, unit = "pet", module = "unitframes", own = true, instant = true, health = "pet" },
-    -- (noTarget: Has a Target is always true on these two, so it isn't offered, 11-26)
+    -- (noTarget: Has a Target is always true on these two, so it isn't offered)
     { key = "uf_target", unit = "target", module = "unitframes", own = true, noGroup = true, instant = true, noOpacity = true, noTarget = true },
     { key = "uf_targettarget", unit = "targettarget", module = "unitframes", own = true, noGroup = true, instant = true, noOpacity = true, noTarget = true },
     { key = "uf_focus", unit = "focus", module = "unitframes", own = true, noGroup = true, instant = true, noOpacity = true },
@@ -107,8 +107,8 @@ local ELEMENTS = {
     -- don't apply (druid mana, combo points, a swing bar with no weapon); inuse: a swing bar's Only When In
     -- Use, which the bar shows and hides itself
     { key = "rb_health", delay = 0, bar = "health", own = true, health = "player" },
-    { key = "rb_power", delay = 0, bar = "power", own = true },
-    { key = "rb_mana", delay = 0, bar = "mana", own = true },
+    { key = "rb_power", delay = 0, bar = "power", own = true, power = true },   -- (Missing Power / Not Empty)
+    { key = "rb_mana", delay = 0, bar = "mana", own = true, mana = true },     -- (Missing Mana)
     { key = "rb_combo", delay = 0, bar = "combo", own = true },
     { key = "rb_swingMain", bar = "swingMain", own = true, inuse = true },
     { key = "rb_swingOff", bar = "swingOff", own = true, inuse = true },
@@ -421,7 +421,7 @@ local function MigrateMovedFades(db)
     local function Percent(v) return math.floor(math_max(0, math_min(0.9, tonumber(v) or 0)) * 100 + 0.5) end
     local function Speed(old, field) return old[field] or old.fadeSpeed or "instant" end
     -- the chat: Chat Interactions (new messages, typing, pointing at it) and + In Combat; a test build
-    -- saved toggles ("messages,incombat"), read as the nearest of the two (as Chat.VisibilityHas did)
+    -- saved toggles ("messages,incombat"), read as the nearest of the two
     local chat = profile.chat
     if chat and elements.chat == nil then
         local v = chat.visibility or "always"
@@ -886,9 +886,15 @@ end
 -- In a Capital City: the six capitals' maps (the uiMapIDs Forever's addons use: Stormwind 1453 to
 -- Undercity 1458). The map can't be asked in some places: then not in a city.
 Visibility.CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
+-- (asked once a second at most: the fader checks conditions up to 20 times a second, and In a Capital
+-- City and Not in a Capital City each ask the map)
+Visibility.capitalCache = { at = -1, value = false }
 function Visibility.InCapital()
+    local cache, now = Visibility.capitalCache, GetTime()
+    if now - cache.at < 1 then return cache.value end
     local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
-    return ok and map ~= nil and Visibility.CAPITALS[map] == true or false
+    cache.at, cache.value = now, ok and map ~= nil and Visibility.CAPITALS[map] == true or false
+    return cache.value
 end
 
 -- a spell flyout opened from one of this bar's buttons, with the mouse on it: Blizzard parents the
@@ -921,6 +927,13 @@ MANA_TOKENS[#MANA_TOKENS + 1] = "mana"
 -- hidden out of combat, so the frame stayed shown). Ticking one unticks the other.
 local MANA_SPEC = { exclusive = SHOW_SPEC.exclusive, tokens = MANA_TOKENS, legacy = SHOW_SPEC.legacy, empty = "always",
                     rivals = { health = "mana", mana = "health" } }
+-- the Power bar: Missing Power (mana or energy under full) or Not Empty (rage above 0),
+-- read from your current power, which a druid form changes. One of the two: the same hidden value.
+local POWER_TOKENS = { unpack(Conditions.MOUSE_TOKENS) }
+POWER_TOKENS[#POWER_TOKENS + 1] = "power"
+POWER_TOKENS[#POWER_TOKENS + 1] = "notempty"
+Visibility.POWER_SPEC = { exclusive = SHOW_SPEC.exclusive, tokens = POWER_TOKENS, legacy = SHOW_SPEC.legacy, empty = "always",
+                          rivals = { power = "notempty", notempty = "power" } }
 -- a swing bar's Only When In Use clears the rest, as Always does
 local INUSE_SPEC = { exclusive = { "always", "inuse", "never" }, tokens = Conditions.MOUSE_TOKENS, legacy = SHOW_SPEC.legacy, empty = "always" }
 -- the gryphons: as every frame
@@ -940,6 +953,7 @@ local function SpecOf(key)
     if e and e.external then return Visibility.METER_SPEC end
     if e and e.threat then return Visibility.THREAT_SPEC end
     if e and e.cap then return CAP_SPEC end
+    if e and e.power then return Visibility.POWER_SPEC end
     if e and e.mana then return MANA_SPEC end
     if e and e.health then return HEALTH_SPEC end
     if e and e.inuse then return INUSE_SPEC end
@@ -1230,6 +1244,11 @@ local function BuildElementSettings(key)
                 if e and e.health and e.mana then values[#values + 1] = { isDivider = true } end
                 if e and e.health then values[#values + 1] = { text = L["Missing Health"], value = "health", isRadio = true } end
                 if e and e.mana then values[#values + 1] = { text = L["Missing Mana"], value = "mana", isRadio = true } end
+                if e and e.power then
+                    values[#values + 1] = { isDivider = true }
+                    values[#values + 1] = { text = L["Missing Power"], value = "power", isRadio = true }
+                    values[#values + 1] = { text = L["Not Empty"], value = "notempty", isRadio = true }
+                end
                 if e and e.threat then table_insert(values, 1, { text = L["Same as Meter"], value = "meter", isRadio = true }) end
                 -- Never on every Visibility (hide whatever you like), first (Off first); Edit Mode still shows it
                 if e then table_insert(values, 1, { text = L["Never"], value = "never", isRadio = true }) end
@@ -1300,7 +1319,8 @@ local function BuildElementSettings(key)
             set = function(_, value) Visibility:SetElementFade(key, "maxAlpha", value ~= 100 and value or nil) end,
             hidden = function(...)
                 local el = ELEMENT_BY_KEY[key]
-                if el and (el.external or el.noOpacity) then return true end
+                -- (the meter fades itself and reads it too, DamageMeter.UpAlpha)
+                if el and el.noOpacity then return true end
                 return AlwaysShown(...)
             end,
             desc = L["How see-through it is when it shows. Never lower than its Faded Opacity."],
@@ -1690,12 +1710,37 @@ local function StepCurve(store, key, alpha, top)
     return curve
 end
 
-local function UnitApplier(data, unit, health, mana)
+-- Not Empty: alpha at 0, top from the first point above it
+local emptyCurves = {}
+local function EmptyCurve(key, alpha, top)
+    local curve = emptyCurves[key]
+    if not curve then
+        curve = C_CurveUtil.CreateCurve()
+        curve:SetType(Enum.LuaCurveType.Step)
+        emptyCurves[key] = curve
+    end
+    if emptyCurves[key .. "_alpha"] ~= alpha or emptyCurves[key .. "_top"] ~= top then
+        curve:ClearPoints()
+        curve:AddPoint(0, alpha)
+        curve:AddPoint(0.001, top)
+        emptyCurves[key .. "_alpha"], emptyCurves[key .. "_top"] = alpha, top
+    end
+    return curve
+end
+
+-- power: "power" (Missing Power) or "notempty" (Not Empty), on your current power type
+local function UnitApplier(data, unit, health, mana, power)
     return function(alpha)
         data.value, unitValues[data.key] = alpha, alpha
         local holder = data.frame
         local top = data.maxAlpha or 1
-        if not (health or mana) or alpha >= top - 0.001 then holder:SetAlpha(alpha) return end
+        if not (health or mana or power) or alpha >= top - 0.001 then holder:SetAlpha(alpha) return end
+        if power then
+            local curve = power == "notempty" and EmptyCurve(data.key, alpha, top) or StepCurve(manaCurves, data.key, alpha, top)
+            local ok, value = pcall(UnitPowerPercent, "player", UnitPowerType("player"), false, curve)
+            holder:SetAlpha((ok and value ~= nil) and value or alpha)
+            return
+        end
         local h, m
         if health then
             local ok, value = pcall(UnitHealthPercent, unit, false, StepCurve(healthCurves, data.key, alpha, top))
@@ -1738,10 +1783,13 @@ local healthWatch = CreateFrame("Frame")
 healthWatch:SetScript("OnEvent", function(_, event, unit, powerType)
     -- (UNIT_PET: a new pet's health)
     if event == "UNIT_PET" then unit = "pet" end
-    local power = event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER"
-    if power and powerType ~= "MANA" then return end
+    -- (UNIT_DISPLAYPOWER: a druid form changed the Power bar's power)
+    local power = event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER"
+    local isMana = powerType == "MANA"
     for _, data in ipairs(healthMembers) do
-        if (power and data.manaWatch) or (not power and data.healthUnit == unit) then data.apply(data.value) end
+        if (power and ((isMana and data.manaWatch) or data.powerWatch)) or (not power and data.healthUnit == unit) then
+            data.apply(data.value)
+        end
     end
 end)
 local function WatchHealth(on, mana)
@@ -1758,9 +1806,11 @@ local function WatchHealth(on, mana)
         if mana then
             healthWatch:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
             healthWatch:RegisterUnitEvent("UNIT_MAXPOWER", "player")
+            healthWatch:RegisterUnitEvent("UNIT_DISPLAYPOWER", "player")
         else
             healthWatch:UnregisterEvent("UNIT_POWER_UPDATE")
             healthWatch:UnregisterEvent("UNIT_MAXPOWER")
+            healthWatch:UnregisterEvent("UNIT_DISPLAYPOWER")
         end
         healthWatch.mana = mana
     end
@@ -1868,10 +1918,12 @@ function Visibility:Refresh()
         if e.threat and ElementOn(e) and ns.DamageMeter and ns.DamageMeter.AttachThreatWindow then
             ns.DamageMeter.AttachThreatWindow(self:GetShow(key) == "meter")
         end
-        -- the gryphons are children of bar 1 (MainActionBar.EndCaps) and took its alpha on every choice
-        --: they ignore it and fade on their own choice
+        -- the gryphons are children of bar 1 (MainActionBar.EndCaps) and took its alpha on every choice: with a
+        -- rule of their own (or a fade group) they ignore it and fade on that; on Always they follow bar 1, as
+        -- Blizzard's do, so whatever dims the bar dims them too (GitHub #220: OLEDGuard's idle fade)
         if e.cap and frame and frame.SetIgnoreParentAlpha and not frame:IsForbidden() then
-            pcall(frame.SetIgnoreParentAlpha, frame, ElementOn(e) and true or false)
+            local own = ElementOn(e) and (self:GetShow(key) ~= "always" or self:GetGroup(key) > 0)
+            pcall(frame.SetIgnoreParentAlpha, frame, own and true or false)
         end
         if e.threat and self:GetShow(key) == "meter" then
             -- a child of the meter: the meter's own fade is its fade
@@ -1989,12 +2041,16 @@ function Visibility:Refresh()
                         local mana = not linkPet and e.mana and Conditions.Has(show, "mana", SpecOf(key)) or false
                         -- both ticked (an older profile; they are exclusive): Missing Mana stays
                         if health and mana then health = false end
+                        -- the Power bar: Missing Power or Not Empty (one of them; Not Empty wins an old pair)
+                        local power = e.power and ((Conditions.Has(show, "notempty", SpecOf(key)) and "notempty")
+                            or (Conditions.Has(show, "power", SpecOf(key)) and "power")) or nil
                         data.healthUnit = health and e.health or nil
                         data.manaWatch = mana or nil
-                        if mana then watchMana = true end
+                        data.powerWatch = power
+                        if mana or power then watchMana = true end
                         data.value = unitValues[key] or 1
-                        data.apply = UnitApplier(data, e.health, health, mana)
-                        if health or mana then healthMembers[#healthMembers + 1] = data end
+                        data.apply = UnitApplier(data, e.health, health, mana, power)
+                        if health or mana or power then healthMembers[#healthMembers + 1] = data end
                         -- the holder put right at once: an alpha left by the curve can't be read back
                         data.apply(data.value)
                     end

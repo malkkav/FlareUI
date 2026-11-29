@@ -161,7 +161,8 @@ assert(gameMenu.buttons[3].layoutIndex == 1.5, "without Shop the entry goes afte
 local wasPad = ns.IsGamepadUI
 ns.IsGamepadUI = function() return true end
 gameMenu:InitButtons()
-assert(#gameMenu.buttons == 2, "no entry in the Gamepad UI's game menu")
+-- (11-28, GitHub #224) the entry shows in the Gamepad UI's game menu too
+assert(#gameMenu.buttons == 3 and gameMenu.buttons[3]:GetText() == "FlareUI", "the entry stays in the Gamepad UI")
 ns.IsGamepadUI = wasPad
 
 E.FlareUI_ToggleSettings()

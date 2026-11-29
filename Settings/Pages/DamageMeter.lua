@@ -32,9 +32,11 @@ S:Module{
         -- Blizzard's own Edit Mode visibility re-applies itself when a fight starts, and an addon can't
         -- show the meter again in a fight (it would taint Blizzard's meter). In Combat is no trouble:
         -- Blizzard shows it in fights then.
-        local meter, kinds = _G.DamageMeter, Enum.DamageMeterVisibility
-        local visibility = meter and meter.visibility
-        if kinds and (visibility == kinds.Hidden or visibility == kinds.InGroup) then
+        -- Transparency under 100% too: it keeps the meter see-through whatever FlareUI's Opacity says
+        local dm = ns.DamageMeter
+        local blocking, faint = false, false
+        if dm and dm.BlizzardSettingsWrong then blocking, faint = dm.BlizzardSettingsWrong() end
+        if blocking or faint then
             return S:ModuleText("dm", "banner2"), S:ModuleText("dm", "banner2Button"), function()
                 if not S:OpenEditMode("dm") and InCombatLockdown() then
                     print("|cffff9900FlareUI:|r " .. L["Edit Mode can't open during a fight."])
@@ -97,9 +99,10 @@ S:Row{ key = "dm.autoReset", kind = "dropdown", section = "dm.tweaks", toggles =
         for _, r in ipairs(RESETS) do S:SetPath("damagemeter." .. r[2], on[r[1]] and true or false) end
     end,
     resetValue = function() return ResetValue(function(p) return S:DefaultPath(p) end) end }
+-- (Combat Timer before Match Chat Size)
+S:Row{ key = "dm.combatTimer", path = "damagemeter.combatTimer", apply = Refresh, section = "dm.tweaks", half = true }
 S:Row{ key = "dm.matchChat", path = "damagemeter.matchChatSize", apply = Refresh, section = "dm.tweaks", half = true,
     disabled = function() return ChatOff() or InChat() end }   -- (greyed with Chat off: turning Chat on makes it work)
-S:Row{ key = "dm.combatTimer", path = "damagemeter.combatTimer", apply = Refresh, section = "dm.tweaks", half = true }
 
 -- Meter Tab in the Chat: one dropdown of toggles over the old switch (chatTab) and Open the
 -- Meter Tab (chatTabOpen). Disable (the default) or Open When Clicked stand alone; In Combat, In a Group and
@@ -133,13 +136,17 @@ end
 -- Threat Window (where threat shows) first, Threat Text second: one choice over
 -- damagemeter.threatWindow and damagemeter.autoThreat. Separate Window appears right above or below
 -- the meter (DamageMeter.PlaceThreatWindow)
-S:Row{ key = "dm.threatMode", kind = "choice", tab = "threat", section = "dm.threat", choices = { "off", "window", "combat" },
+S:Row{ key = "dm.threatMode", kind = "choice", tab = "threat", section = "dm.threat", choices = { "off", "window", "beside", "combat" },
     get = function()
         if S:GetPath("damagemeter.threatWindow") then return "window" end
+        if S:GetPath("damagemeter.threatBeside") then return "beside" end
         return S:GetPath("damagemeter.autoThreat") and "combat" or "off"
     end,
     set = function(value)
+        -- Beside the Meter: the meter itself splits, damage left and threat right
+        -- (DamageMeter.Split); no separate window
         S:SetPath("damagemeter.threatWindow", value == "window")
+        S:SetPath("damagemeter.threatBeside", value == "beside")
         S:SetPath("damagemeter.autoThreat", value == "combat")
     end,
     resetValue = function() return "off" end,

@@ -573,7 +573,12 @@ local function ApplyHeader(window, db)
         local skinRef = window.FlareUI_DMSkin or window
         sb:ClearAllPoints()
         sb:SetPoint("TOPLEFT", skinRef, "TOPLEFT", 6, -CONTENT_TOP)
-        sb:SetPoint("BOTTOMRIGHT", skinRef, "BOTTOMRIGHT", -6, 6)
+        -- Beside the Meter (DamageMeter.Split): the damage bars end in the middle, threat takes the right half
+        if DamageMeter.Split and DamageMeter.Split(window) then
+            sb:SetPoint("BOTTOMRIGHT", skinRef, "BOTTOM", -DamageMeter.SPLIT_GAP, 6)
+        else
+            sb:SetPoint("BOTTOMRIGHT", skinRef, "BOTTOMRIGHT", -6, 6)
+        end
     end
     local function ApplyScrollBoxAnchors()
         local sb = GetWindowScrollBox(window)
@@ -584,6 +589,8 @@ local function ApplyHeader(window, db)
         sb.FlareUI_Anchoring = nil
     end
     ApplyScrollBoxAnchors()
+    -- (the split view switched on or off: the list placed again)
+    window.FlareUI_AnchorList = ApplyScrollBoxAnchors
     -- Blizzard re-anchors the list after its scroll bar shows or hides: put back right after it
     local scrollBox = GetWindowScrollBox(window)
     if scrollBox and not scrollBox.FlareUI_ScrollBoxAnchorHooked then
@@ -811,10 +818,12 @@ local function ApplyBarFont(entry, db)
         ApplyFontEffects(valueFs, fontDb)
     end
     DamageMeter.ApplyBarTexture(statusBar, db)
+    DamageMeter.ApplyRowBorder(statusBar, db)
+    DamageMeter.RowRoom(entry, statusBar, db)
 end
 
 -- A row's name font: the chosen font for a name with no Russian letters, else the Cyrillic twin.
--- (aleksandr, 7.1) In a group the names can't be read, so those rows take the twin: it has both
+-- (aleksandr) In a group the names can't be read, so those rows take the twin: it has both
 -- alphabets, where the chosen font drew a hidden Russian name as boxes.
 function DamageMeter.RowNameFont(fs)
     local font = fs and fs.FlareUI_RowFont
@@ -827,14 +836,17 @@ function DamageMeter.RowNameFont(fs)
 end
 
 -- Bar Texture: a unit frame texture on the fill (its colour stays the row's); "" keeps Blizzard's
--- atlas, put back once when the choice goes back to Blizzard
+-- atlas, put back once when the choice goes back to Blizzard (the one read off the bar, or the one
+-- Blizzard_DamageMeter/DamageMeterEntry.xml gives every row when none was read; without it, going back
+-- to Blizzard kept the picked texture)
+DamageMeter.BLIZZARD_BAR_ATLAS = "UI-HUD-CoolDownManager-Bar"
 function DamageMeter.ApplyBarTexture(bar, db)
     local fill = bar and bar.GetStatusBarTexture and bar:GetStatusBarTexture()
     if not fill then return end
     local want = db and db.barTexture or ""
     if bar.fuiBarTexture == want then return end
     if want == "" then
-        if bar.fuiBarTexture and bar.fuiAtlas then fill:SetAtlas(bar.fuiAtlas) end
+        if bar.fuiBarTexture then fill:SetAtlas(bar.fuiAtlas or DamageMeter.BLIZZARD_BAR_ATLAS) end
     else
         if bar.fuiBarTexture == nil then bar.fuiAtlas = fill.GetAtlas and fill:GetAtlas() or nil end
         local Kit = ns.UnitFrames and ns.UnitFrames.Kit
@@ -845,12 +857,126 @@ function DamageMeter.ApplyBarTexture(bar, db)
     bar.fuiBarTexture = want
 end
 
+-- ROW BORDERS: each bar in FlareUI Thin, as the unit frames' bars, over a dark fill.
+-- Blizzard's bright edge and its shadow (or Bordered style's frame) behind the bar go: hidden by alpha, as
+-- Blizzard shows them again on every style change. The way ElvUI restyles these rows (its code is all rights
+-- reserved: nothing taken). The border reaches 4 px past the bar, as the unit frames' (FlareUI Thin's line
+-- sits 3 px into its art: on the bar's edge the fill showed past it). Only the bar: the class icon
+-- stays beside it.
+DamageMeter.ROW_BORDER = { inset = 4, edge = 8, fill = 0.55, file = "FlareUI Thin" }
+-- The border in eight plain textures, not Blizzard's backdrop: a backdrop works its pieces out from the frame's
+-- size on every size change, and with Show Spec Icon on the row's size can be secret (an error in
+-- Backdrop.lua). Each piece is cut from the border file as Blizzard's backdrop cuts it; the edges stretch
+-- (one tile, coordEnd) instead of tiling, so nothing is measured. FlareUI Thin's edges are a plain line.
+do
+    local cs, ce = 0.0625, 0.9375
+    DamageMeter.ROW_PIECES = {
+        TopLeftCorner     = { 0.5078125, cs, 0.5078125, ce, 0.6171875, cs, 0.6171875, ce },
+        TopRightCorner    = { 0.6328125, cs, 0.6328125, ce, 0.7421875, cs, 0.7421875, ce },
+        BottomLeftCorner  = { 0.7578125, cs, 0.7578125, ce, 0.8671875, cs, 0.8671875, ce },
+        BottomRightCorner = { 0.8828125, cs, 0.8828125, ce, 0.9921875, cs, 0.9921875, ce },
+        TopEdge    = { 0.2578125, ce, 0.3671875, ce, 0.2578125, cs, 0.3671875, cs },
+        BottomEdge = { 0.3828125, ce, 0.4921875, ce, 0.3828125, cs, 0.4921875, cs },
+        LeftEdge   = { 0.0078125, cs, 0.0078125, ce, 0.1171875, cs, 0.1171875, ce },
+        RightEdge  = { 0.1328125, cs, 0.1328125, ce, 0.2421875, cs, 0.2421875, ce },
+    }
+end
+function DamageMeter.RowBorderPieces(border, file, edge, r, g, b)
+    local P = border.pieces
+    if not P then
+        P = {}
+        for name in pairs(DamageMeter.ROW_PIECES) do P[name] = border:CreateTexture(nil, "OVERLAY") end
+        border.pieces = P
+        for _, c in ipairs({ { "TopLeftCorner", "TOPLEFT" }, { "TopRightCorner", "TOPRIGHT" },
+                             { "BottomLeftCorner", "BOTTOMLEFT" }, { "BottomRightCorner", "BOTTOMRIGHT" } }) do
+            P[c[1]]:SetPoint(c[2], border, c[2])
+        end
+        P.TopEdge:SetPoint("TOPLEFT", P.TopLeftCorner, "TOPRIGHT")
+        P.TopEdge:SetPoint("BOTTOMRIGHT", P.TopRightCorner, "BOTTOMLEFT")
+        P.BottomEdge:SetPoint("TOPLEFT", P.BottomLeftCorner, "TOPRIGHT")
+        P.BottomEdge:SetPoint("BOTTOMRIGHT", P.BottomRightCorner, "BOTTOMLEFT")
+        P.LeftEdge:SetPoint("TOPLEFT", P.TopLeftCorner, "BOTTOMLEFT")
+        P.LeftEdge:SetPoint("BOTTOMRIGHT", P.BottomLeftCorner, "TOPRIGHT")
+        P.RightEdge:SetPoint("TOPLEFT", P.TopRightCorner, "BOTTOMLEFT")
+        P.RightEdge:SetPoint("BOTTOMRIGHT", P.BottomRightCorner, "TOPRIGHT")
+    end
+    for name, tex in pairs(P) do
+        tex:SetTexture(file)
+        tex:SetTexCoord(unpack(DamageMeter.ROW_PIECES[name]))
+        tex:SetVertexColor(r, g, b, 1)
+        tex:SetShown(file ~= nil)
+    end
+    for _, name in ipairs({ "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner" }) do
+        P[name]:SetSize(edge, edge)
+    end
+end
+function DamageMeter.ApplyRowBorder(bar, db)
+    if not bar or (bar.IsForbidden and bar:IsForbidden()) then return end
+    local on = db and db.enabled and true or false
+    local look = DamageMeter.ROW_BORDER
+    local border = bar.fuiRowBorder
+    if on and not border then
+        border = CreateFrame("Frame", nil, bar)
+        border:SetPoint("TOPLEFT", bar, "TOPLEFT", -look.inset, look.inset)
+        border:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", look.inset, -look.inset)
+        border.fill = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
+        border.fill:SetAllPoints(bar)
+        border.fill:SetColorTexture(0, 0, 0, look.fill)
+        bar.fuiRowBorder = border
+    end
+    -- (never touched while the module is off: off leaves Blizzard's rows as they are)
+    if not border then return end
+    -- (each row is set up on every meter update: the backdrop only when it turns on)
+    if border.fuiOn ~= on then
+        border.fuiOn = on
+        if on then
+            local file = LSM:IsValid("border", look.file) and LSM:Fetch("border", look.file) or nil
+            DamageMeter.RowBorderPieces(border, file, look.edge, BORDER_TINT.r, BORDER_TINT.g, BORDER_TINT.b)
+            -- over the fill, under nothing: the name and value sit inside the edge
+            border:SetFrameLevel(bar:GetFrameLevel() + 1)
+        end
+        border:SetShown(on)
+        border.fill:SetShown(on)
+    end
+    -- Blizzard's own background and edge: gone with the border, back without it
+    for _, key in ipairs({ "Background", "BackgroundEdge" }) do
+        local tex = bar[key]
+        if tex and tex.SetAlpha then tex:SetAlpha(on and 0 or 1) end
+    end
+end
+
+-- With the class icon hidden, Blizzard starts the bar on the list's left edge, and the list cuts off what
+-- reaches past it: the border's left side went missing. The bar's left end moves in by the border's reach.
+-- Blizzard sets the bar's points again on every row set-up (DamageMeterEntryMixin GetIconAttachmentAnchor:
+-- LEFT on the row's LEFT, no icon), so icons back on, or the module off, undo it.
+-- The Thin style puts the bar right under the name (SetupThinStyle: its TOP on the name's BOTTOM), so the
+-- border's top would run through the text: there the bar starts the border's reach lower.
+function DamageMeter.RowRoom(entry, bar, db)
+    if not (db and db.enabled and entry and bar and entry.ShouldShowBarIcons) then return end
+    local inset = DamageMeter.ROW_BORDER.inset
+    if not entry:ShouldShowBarIcons() then bar:SetPoint("LEFT", entry, "LEFT", inset, 0) end
+    local thin = Enum.DamageMeterStyle and Enum.DamageMeterStyle.Thin
+    local name = thin and entry.GetStyle and entry:GetStyle() == thin and entry.GetName and entry:GetName()
+    if type(name) == "table" then bar:SetPoint("TOP", name, "BOTTOM", 0, -inset) end
+end
+
 -- A row whose fill is Blizzard's atlas again gets the chosen texture back (a report: it went after a while;
 -- nothing in Blizzard's code sets it again, so whatever did is undone here)
 function DamageMeter.KeepBarTexture(entry)
     local bar = entry and not entry:IsForbidden() and (entry.GetStatusBar and entry:GetStatusBar() or entry.StatusBar)
+    if bar then
+        DamageMeter.ApplyRowBorder(bar, GetDb())
+        DamageMeter.RowRoom(entry, bar, GetDb())
+    end
     local want = bar and bar.fuiBarTexture
-    if not want or want == "" then return end
+    if want == nil then return end
+    -- a row kept aside while the choice changed (the refresh only reaches shown rows): the choice now
+    local db = GetDb()
+    if db and (db.barTexture or "") ~= want then
+        DamageMeter.ApplyBarTexture(bar, db)
+        return
+    end
+    if want == "" then return end
     local fill = bar:GetStatusBarTexture()
     if not (fill and fill.GetAtlas and fill:GetAtlas()) then return end
     bar.fuiBarTexture = nil
@@ -1342,7 +1468,7 @@ local function UpdateThreatView(window, view)
         -- Pull Warning's Flash: your bar flashes
         if db.threatPullFlash and near then me.warn = true end
     end
-    -- Pull Warning's Sound (on its own too, 11-26): once as you near the pull, in a fight only (not for
+    -- Pull Warning's Sound (on its own too): once as you near the pull, in a fight only (not for
     -- the settings' sample rows); never while you hold the mob. The combat flag may be secret (InFight).
     local fighting = UnitAffectingCombat("player")
     local warning = near and canaccessvalue(fighting) and fighting or false
@@ -1490,6 +1616,29 @@ function UpdateThreatViews(staleOnly)
     if Solo.view then UpdateOne(Solo.proxy, Solo.view, staleOnly) end
 end
 
+-- BESIDE THE METER: one window, damage left and threat right. The first window splits in two,
+-- Blizzard's damage bars in the left half (AnchorScrollBox) and the Threat tab's list in the right
+-- half, both titles in the header. Not with Separate Window, nor on the Meter tab in the chat.
+DamageMeter.SPLIT_GAP = 3   -- each half this far from the middle
+function DamageMeter.Split(window)
+    local db = GetDb()
+    if not (db and db.enabled and db.threatBeside and not db.threatWindow) then return false end
+    if DamageMeter.chatTabApplied then return false end
+    return window == _G.DamageMeterSessionWindow1
+end
+
+-- where the threat list sits: the whole content, or the right half when split
+local function AnchorThreatList(window, view)
+    local skin = window.FlareUI_DMSkin or window
+    view.frame:ClearAllPoints()
+    if DamageMeter.Split(window) then
+        view.frame:SetPoint("TOPLEFT", skin, "TOP", DamageMeter.SPLIT_GAP, -CONTENT_TOP)
+    else
+        view.frame:SetPoint("TOPLEFT", skin, "TOPLEFT", 6, -CONTENT_TOP)
+    end
+    view.frame:SetPoint("BOTTOMRIGHT", skin, "BOTTOMRIGHT", -6, 6)
+end
+
 local function SetView(window, showThreat)
     local view = views[window]
     if not view then return end
@@ -1498,9 +1647,17 @@ local function SetView(window, showThreat)
     -- a docked window shows no threat list: the first window has it, on top (23b); nor does a window
     -- on its own (23c)
     if window ~= _G.DamageMeterSessionWindow1 then showThreat = false end
+    -- split: both lists, always
+    local split = DamageMeter.Split(window)
+    if split then showThreat = true end
     view.showing = showThreat and true or false
+    if view.split ~= split then
+        view.split = split
+        AnchorThreatList(window, view)
+        if window.FlareUI_AnchorList then window.FlareUI_AnchorList() end
+    end
     view.frame:SetShown(view.showing)
-    SetBlizzardListShown(window, not view.showing)
+    SetBlizzardListShown(window, split or not view.showing)
     if Dock.Row(window) or window.FlareUI_DockLabels then Dock.Stack() else LayoutTabs(window, view) end
     if view.showing then
         view.stale = nil
@@ -1554,6 +1711,8 @@ function DamageMeter.SetThreatWindow(on)
     local db = GetDb()
     if not db then return end
     db.threatWindow = on and true or false
+    -- Move to Own Window gives the free window; Dock as a Tab ends Beside the Meter too
+    db.threatBeside = false
     if InFight() then
         DamageMeter._pendingRefresh = true
         if on then DamageMeter.threatPlacePending = true end
@@ -1831,10 +1990,10 @@ local function ApplyThreatTab(window)
     local view = views[window] or CreateThreatView(window)
     if not view then return end
     dd:RegisterForMouse("LeftButtonDown", "LeftButtonUp", "RightButtonDown", "RightButtonUp")
-    local skin = window.FlareUI_DMSkin or window
-    view.frame:ClearAllPoints()
-    view.frame:SetPoint("TOPLEFT", skin, "TOPLEFT", 6, -CONTENT_TOP)
-    view.frame:SetPoint("BOTTOMRIGHT", skin, "BOTTOMRIGHT", -6, 6)
+    AnchorThreatList(window, view)
+    -- (the damage list too: Beside the Meter may have just been picked or dropped)
+    if window.FlareUI_AnchorList then window.FlareUI_AnchorList() end
+    view.split = DamageMeter.Split(window)
     -- a changed bar font: FillRow only restyles a row when the text scale changes
     local db = GetDb()
     if db then
@@ -1911,8 +2070,8 @@ do
             db.threatWindowWidth = (width and width > 0) and math.floor(width + 0.5) or 300
             db.threatWindowHeight = (height and height > 0) and math.floor(height + 0.5) or 150
         end
-        f:SetSize(math.max(MIN_W, math.min(MAX_W, db.threatWindowWidth)),
-                  math.max(MIN_H, math.min(MAX_H, db.threatWindowHeight or 150)))
+        local width = math.max(MIN_W, math.min(MAX_W, db.threatWindowWidth))
+        f:SetSize(width, math.max(MIN_H, math.min(MAX_H, db.threatWindowHeight or 150)))
     end
 
     local function Look()
@@ -2098,6 +2257,7 @@ do
         Solo.view.showing = shown
         if want then
             Size()
+            Place()
             Look()
             Solo.view.sample = IsEditModeActive() or nil
         end
@@ -2271,6 +2431,9 @@ function DamageMeter:Refresh()
 
     local db = GetDb()
     if not db or not db.enabled then return end
+    -- threatWindow and threatBeside both saved on: Beside the Meter splits the meter itself and never
+    -- comes with Separate Window, so Separate Window goes, once
+    if db.threatWindow and db.threatBeside then db.threatWindow = false end
     -- several events can ask in the same frame: one pass now, and one more a frame later for what
     -- the rest brought (at login the loading screen holds every timer, then lands them all in one
     -- frame: the chat's skin arrives there after the first pass)
@@ -2476,6 +2639,14 @@ local function DownAlpha()
     local v = V and V.GetMinAlpha and V:GetMinAlpha("meter") or 0
     return math_max(0, math_min(1, (tonumber(v) or 0) / 100))
 end
+-- Opacity (as every other Fading section has it, #195): how see-through the meter is when it
+-- shows; never under its Faded Opacity. Edit Mode still shows it at full strength.
+local function UpAlpha()
+    local V = ns.Visibility
+    local v = V and V.GetMaxAlpha and V:GetMaxAlpha("meter") or 100
+    return math_max(DownAlpha(), math_min(1, (tonumber(v) or 100) / 100))
+end
+DamageMeter.UpAlpha = UpAlpha
 
 -- Show Speed (coming back) / Hide Speed (fading away): the meter's, in its group the group's.
 -- On the Meter tab in the chat they still fade it in and out as the tabs switch.
@@ -2525,7 +2696,16 @@ local function FadeStep(self, meter, elapsed)
     elapsed = self.restWait
     self.restWait = 0
     local target = fadeTarget
-    if meter.FlareUI_MouseHidden then target = (MeterUnderMouse(meter) and not PanelsInTheWay()) and 1 or DownAlpha() end
+    if meter.FlareUI_MouseHidden then
+        -- shown by the pointer: it stays Fade Delay seconds after the pointer leaves, as it does after its
+        -- Visibility lets go (without this it faded at once here)
+        local now = GetTime()
+        local under = MeterUnderMouse(meter) and not PanelsInTheWay()
+        if under then meter.FlareUI_MouseSeen = now end
+        local seen = meter.FlareUI_MouseSeen
+        local held = seen ~= nil and now - seen < DamageMeter.FadeDelaySeconds()
+        target = (under or held) and UpAlpha() or DownAlpha()
+    end
     local alpha = meter:GetAlpha()
     -- Hold a visible meter during auto-hide. Once it reaches its faded opacity, only Show on Mouseover can reveal it.
     if autoFading and meter:IsShown() and alpha > target and MeterUnderMouse(meter) then
@@ -2551,7 +2731,7 @@ local function FadeStep(self, meter, elapsed)
     if not self.atRest then meter:SetAlpha(alpha) end
     if alpha ~= target then return end
     autoFading = false
-    if target < 1 and DamageMeter.viewBackPending then DamageMeter.ShowDamageViews() end
+    if target < UpAlpha() and DamageMeter.viewBackPending then DamageMeter.ShowDamageViews() end
     if hideWhenFaded and target == 0 then
         hideWhenFaded = false
         local wasApplying = applying
@@ -2576,7 +2756,7 @@ function DamageMeter.FadingOut()
     local meter = _G.DamageMeter
     if not (meter and meter:IsShown() and fadeDriver:IsShown() and meter:GetAlpha() > 0) then return false end
     if meter.FlareUI_MouseHidden then return not (MeterUnderMouse(meter) and not PanelsInTheWay()) end
-    return fadeTarget < 1
+    return fadeTarget < UpAlpha()
 end
 
 -- Fades toward target (hide: once at 0); the first step runs now, so an instant change lands first
@@ -2605,6 +2785,7 @@ local function FadeDelay()
     local V = ns.Visibility
     return V and V.GetFadeDelay and V:GetFadeDelay("meter") or 0
 end
+DamageMeter.FadeDelaySeconds = FadeDelay   -- (FadeStep, above: the pointer's delay)
 
 local function ApplyVisibilityBody(meter)
     local db = GetDb()
@@ -2651,7 +2832,7 @@ local function ApplyVisibilityBody(meter)
         -- held back in a fight (ShowMeter): it stays down, and comes up with its fade after it
         local shown = ShowMeter(meter)
         meter.FlareUI_Up = shown
-        if shown then FadeMeter(meter, 1) end
+        if shown then FadeMeter(meter, UpAlpha()) end
     elseif wasUp and not meter:IsShown() and not (meter:GetAlpha() > DownAlpha()
         and MeterUnderMouse(meter) and not PanelsInTheWay() and ShowMeter(meter)) then
         -- Blizzard already hid it. Start at the faded opacity if the settings keep the frame up.
@@ -3709,6 +3890,18 @@ end
 -- minimap's), never in Blizzard's table: addon-written entries there would taint Edit Mode. Their
 -- stored values are left as they are, unused.
 --------------------------------------------------
+-- Blizzard's own meter settings that get in FlareUI's way: Visibility on Hidden or In a Group
+-- (blocking), Transparency under 100% (faint)
+function DamageMeter.BlizzardSettingsWrong()
+    local kinds, meter = Enum.DamageMeterVisibility, _G.DamageMeter
+    if not meter then return false, false end
+    local own = meter.visibility
+    local blocking = kinds and (own == kinds.Hidden or own == kinds.InGroup) and true or false
+    local alpha = meter.GetWindowAlpha and meter:GetWindowAlpha()
+    local faint = type(alpha) == "number" and canaccessvalue(alpha) and alpha < 0.995 or false
+    return blocking, faint
+end
+
 local function TrimMeterDialog(dialog)
     local system = dialog and dialog.attachedToSystem
     if not (system and system.system == Enum.EditModeSystem.DamageMeter and dialog.Settings) then return end
@@ -3718,12 +3911,12 @@ local function TrimMeterDialog(dialog)
     -- Blizzard's own Visibility stays in view while it is Hidden or In a Group: Blizzard
     -- applies it again as a fight starts and the meter can't come back until the fight ends, so the
     -- settings banner sends the player here to set it to Always (it was hidden, and they couldn't)
-    local kinds, meter = Enum.DamageMeterVisibility, _G.DamageMeter
-    local own = meter and meter.visibility
-    local blocking = kinds and (own == kinds.Hidden or own == kinds.InGroup)
+    -- Transparency the same way: under 100% (Blizzard's Modern preset sets 50) the meter stays see-through
+    -- whatever FlareUI's Opacity says, and with the row hidden the player couldn't fix it (GitHub #227)
+    local blocking, faint = DamageMeter.BlizzardSettingsWrong()
     local hidden = {
         [setting.Visibility] = not blocking,
-        [setting.Transparency] = true,
+        [setting.Transparency] = not faint,
         [setting.BackgroundTransparency] = true,
     }
     -- Text Size too: the meter's fonts are in FlareUI's settings (Meters › Fonts)
@@ -3757,7 +3950,7 @@ end
 -- small window says so and opens Edit Mode, where the row shows while it's wrong (TrimMeterDialog).
 -- Don't Show Again: damagemeter.visibilityNoWarn.
 ns.Dialogs["FLAREUI_METER_VISIBILITY"] = {
-    text = L["Blizzard's own Visibility for the damage meter is set to In a Group or Hidden, so it will hide the meter when a fight starts.\n\nOpen Edit Mode, click the Damage Meter and set its Visibility to Always. FlareUI's own Visibility then decides when it shows."],
+    text = L["FlareUI's meter needs two of Blizzard's own damage meter settings set this way in Edit Mode:\n\nVisibility: Always\nTransparency: 100%\n\nOpen Edit Mode, click the Damage Meter and set them there. FlareUI's own Visibility and Opacity then take over."],
     button1 = L["Open Edit Mode"],
     button2 = L["Not Now"],
     button3 = L["Don't Show Again"],
@@ -3773,9 +3966,8 @@ function DamageMeter.CheckBlizzardVisibility()
     if DamageMeter.visibilityWarned or not (db and db.enabled) or db.visibilityNoWarn then return end
     -- (with the Meter tab too: Blizzard hides the meter there as a fight starts just the same)
     if InFight() or not MeterAllowed() then return end
-    local kinds, meter = Enum.DamageMeterVisibility, _G.DamageMeter
-    local own = meter and meter.visibility
-    if not (kinds and (own == kinds.Hidden or own == kinds.InGroup)) then return end
+    local blocking, faint = DamageMeter.BlizzardSettingsWrong()
+    if not (blocking or faint) then return end
     DamageMeter.visibilityWarned = true
     ns.ShowDialog("FLAREUI_METER_VISIBILITY")
 end

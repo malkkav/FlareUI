@@ -72,7 +72,7 @@ local BUFF_PROCS = {
         { buffs = { 437063 }, name = "Infusion of Light", glows = { { 635, "Holy Light" } } },
     },
 }
--- Cooldown resets: a talent that ends a spell's cooldown early (Improved Stormstrike, cellander 11-27).
+-- Cooldown resets: a talent that ends a spell's cooldown early (Improved Stormstrike, cellander).
 -- The game neither flags the spell nor shows a buff, so the reset is read from the cooldown itself
 -- (RS below). cooldown: the spell's own length, in seconds.
 local COOLDOWN_RESETS = {
@@ -465,38 +465,65 @@ function RS.Build()
     end
 end
 
--- its own cooldown is running (not only the global one)
-function RS.OwnCooldown(id)
+-- what the button shows: "own" (its own cooldown), "gcd" (only a global cooldown) or "none" (ready)
+function RS.CooldownState(id)
     local ok, info = pcall(C_Spell.GetSpellCooldown, id)
     if not (ok and type(info) == "table") then return nil end
-    return info.isActive == true and info.isOnGCD ~= true
+    if info.isActive ~= true then return "none" end
+    return info.isOnGCD == true and "gcd" or "own"
 end
 
-function RS.OnCooldowns()
-    local now, changed = GetTime(), false
-    for _, s in ipairs(RS.spells) do
-        local own = RS.OwnCooldown(s.data.id)
-        if own ~= nil then
-            if own and not s.own then
-                s.startedAt = now
-                if RS.lit[s.name] then RS.lit[s.name] = nil; changed = true end
-            elseif not own and s.own and s.startedAt and now - s.startedAt < s.data.cooldown - RS.EARLY then
-                local token = {}
-                RS.lit[s.name] = token
-                changed = true
-                C_Timer.After(s.data.cooldown, function()
-                    if RS.lit[s.name] == token then RS.lit[s.name] = nil; ScheduleNow() end
-                end)
-            end
-            s.own = own
-        end
+-- A reset is judged only once the spell is ready again: a global cooldown longer than what was left of its own
+-- one shows in its place, and that switch is no reset (cellander: Lightning Shield cast in Stormstrike's
+-- last second lit it). Ready well before its full length = reset; a reset during a global cooldown lights as
+-- that ends.
+-- The game sends no event when a cooldown ends, on its own or by a reset during a global cooldown
+-- (cellander, 7.1.6: some resets never lit). So while a cooldown runs, RS.POLL also asks every tenth of
+-- a second; a poll trusts only "none" (isActive is read live, isOnGCD only holds at the event). And a
+-- cast whose old cooldown ran out unseen starts a new one: before, its start time stayed the old cast's,
+-- and a reset early in the new cooldown measured as late and was dropped.
+RS.POLL = 0.1
+function RS.Poll(on)
+    if on and not RS.ticker then
+        RS.ticker = C_Timer.NewTicker(RS.POLL, function() RS.OnCooldowns(true) end)
+    elseif not on and RS.ticker then
+        RS.ticker:Cancel()
+        RS.ticker = nil
     end
+end
+
+function RS.OnCooldowns(polled)
+    local now, changed, running = GetTime(), false, false
+    for _, s in ipairs(RS.spells) do
+        local state = RS.CooldownState(s.data.id)
+        if polled and state ~= "none" then state = nil end
+        if state then
+            local since = s.startedAt and now - s.startedAt
+            if state == "own" and (not s.running or (since and since >= s.data.cooldown)) then
+                s.running, s.startedAt = true, now
+                if RS.lit[s.name] then RS.lit[s.name] = nil; changed = true end
+            elseif state == "none" and s.running then
+                s.running = nil
+                if s.startedAt and now - s.startedAt < s.data.cooldown - RS.EARLY then
+                    local token = {}
+                    RS.lit[s.name] = token
+                    changed = true
+                    C_Timer.After(s.data.cooldown, function()
+                        if RS.lit[s.name] == token then RS.lit[s.name] = nil; ScheduleNow() end
+                    end)
+                end
+            end
+        end
+        if s.running then running = true end
+    end
+    RS.Poll(running)
     if changed then ScheduleNow() end
 end
 
 function RS.Stop()
+    RS.Poll(false)
     wipe(RS.lit)
-    for _, s in ipairs(RS.spells) do s.own, s.startedAt = nil, nil end
+    for _, s in ipairs(RS.spells) do s.running, s.startedAt = nil, nil end
 end
 
 --------------------------------------------------

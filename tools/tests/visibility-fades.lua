@@ -47,13 +47,24 @@ env.Enum = {
     EditModeCooldownViewerSystemIndices = { BuffIcon = 3 },
 }
 env.C_AddOns.IsAddOnLoaded = function() return false end
+-- a step curve: the value of the last point at or below the percent
 env.C_CurveUtil = { CreateCurve = function()
-    return { SetType = noop, ClearPoints = noop, AddPoint = function(curve, x, alpha)
-        if x == 1 then curve.faded = alpha end
-    end }
+    return { points = {}, SetType = noop,
+        ClearPoints = function(curve) curve.points = {} end,
+        AddPoint = function(curve, x, alpha) curve.points[#curve.points + 1] = { x, alpha } end }
 end }
-env.UnitHealthPercent = function(_, _, curve) return state.health < 1 and 1 or curve.faded end
-env.UnitPowerPercent = function(_, _, _, curve) return state.mana < 1 and 1 or curve.faded end
+local function Step(curve, pct)
+    local value
+    for _, p in ipairs(curve.points) do if pct >= p[1] then value = p[2] end end
+    return value
+end
+env.UnitHealthPercent = function(_, _, curve) return Step(curve, state.health) end
+-- power types: 0 mana, 1 rage, 3 energy
+env.UnitPowerType = function() return state.powerType or 0 end
+env.UnitPowerPercent = function(_, kind, _, curve)
+    local pct = ({ [0] = state.mana, [1] = state.rage, [3] = state.energy })[kind] or 1
+    return Step(curve, pct)
+end
 env.UnitPowerMax = function() return 100 end
 env.tContains = function(values, want)
     for _, value in ipairs(values) do if value == want then return true end end
@@ -108,8 +119,10 @@ ns.UnitFrames = {
     GetUnitButton = function(_, unit) return unitButtons[unit] end,
     IsMouseOverUnit = function(_, unit) return unitButtons[unit]:IsMouseOver() end,
 }
+local rbHolders = { power = frame(), mana = frame() }
+ns.ResourceBars = { initialized = true, GetHolder = function(_, bar) return rbHolders[bar] end }
 local quest = frame()
-ns.ObjectiveTracker = { GetFrame = function() return quest end, SetNever = function(self, on) self.never = on end }
+ns.ObjectiveTracker ={ GetFrame = function() return quest end, SetNever = function(self, on) self.never = on end }
 local meter = frame("DamageMeter")
 ns.DamageMeter = { ApplyVisibility = function(self) self.updated = (self.updated or 0) + 1 end }
 local chat = frame("ChatFrame1")
@@ -183,6 +196,39 @@ ui:emit("UNIT_POWER_UPDATE", "player", "ENERGY")
 assert(near(holders.player:GetAlpha(), 0.15))
 ui:emit("UNIT_POWER_UPDATE", "player", "MANA")
 assert(holders.player:GetAlpha() == 1)
+state.mana = 1
+-- the Power bar (11-28): Not Empty for rage, Missing Power for energy or mana, on your current power;
+-- the Mana bar: Missing Mana
+local SPEC = vis.POWER_SPEC
+assert(SPEC.rivals.power == "notempty" and SPEC.rivals.notempty == "power", "one of the two: the same hidden value")
+state.powerType, state.rage = 1, 0
+ns.db.profile.unitframes = ns.db.profile.unitframes or {}
+local oldResource = ns.db.profile.unitframes.resource
+ns.db.profile.unitframes.resource = { enabled = true }
+vis:SetShow("rb_power", "notempty")
+tick(2)
+assert(rbHolders.power:GetAlpha() < 1, "no rage: faded")
+state.rage = 0.3
+ui:emit("UNIT_POWER_UPDATE", "player", "RAGE")
+assert(rbHolders.power:GetAlpha() == 1, "rage: shown")
+state.powerType, state.energy = 3, 1
+ui:emit("UNIT_DISPLAYPOWER", "player")
+assert(rbHolders.power:GetAlpha() == 1, "a full energy bar is not empty")
+vis:SetShow("rb_power", "power")
+assert(rbHolders.power:GetAlpha() < 1, "Missing Power: full energy fades")
+state.energy = 0.4
+ui:emit("UNIT_POWER_UPDATE", "player", "ENERGY")
+assert(rbHolders.power:GetAlpha() == 1, "energy spent: shown")
+vis:SetShow("rb_mana", "mana")
+assert(rbHolders.mana:GetAlpha() < 1, "full mana: faded")
+state.mana = 0.5
+ui:emit("UNIT_POWER_UPDATE", "player", "MANA")
+assert(rbHolders.mana:GetAlpha() == 1, "Missing Mana on the Mana bar")
+vis:SetShow("rb_power", "always")
+vis:SetShow("rb_mana", "always")
+ns.db.profile.unitframes.resource = oldResource
+vis:Refresh()
+state.powerType, state.mana = nil, 0.6
 
 vis[moduleEvents.PLAYER_REGEN_DISABLED](vis, "PLAYER_REGEN_DISABLED")
 tick(0.5)
@@ -218,6 +264,16 @@ state.form = 3
 assert(not vis.ShowRule("unmounted"))
 state.form, state.map = nil, 1453
 assert(vis.ShowRule("unmounted") and vis.ShowRule("city") and not vis.ShowRule("notcity"))
+-- (11-29 perf audit) the city answer is kept a second, then asked again
+do
+    local wasMap, wasTime = state.map, ui.time
+    state.map = nil
+    assert(vis.ShowRule("city"), "within a second: the kept answer")
+    ui.time = (ui.time or 100) + 1.5
+    assert(not vis.ShowRule("city") and vis.ShowRule("notcity"), "a second later: asked again")
+    state.map, ui.time = wasMap, wasTime
+    vis.capitalCache.at = -1
+end
 -- Slower Hide Speed through the shared fader: 55% after 2 s, a rest, then gone; showing again mid-fade
 -- cancels it, and the next fade starts its stages afresh
 vis:SetElementFade("bar2", "fadeIn", "instant")
@@ -419,4 +475,22 @@ db.hideRaidManager = false
 vis:Refresh()
 assert(not manager.FlareUI_Hidden and not vis:ShouldLoad())
 
+-- (GitHub #220, OLEDGuard) a gryphon on Always, in no group, follows bar 1's opacity, so whatever dims the bar
+-- dims it; with a rule of its own (or a group) it ignores the bar's and fades on that
+do
+    local wasOn = GRYPHONS_ON
+    GRYPHONS_ON = true   -- (Quality of Life on: the gryphons are FlareUI's)
+    local group, show = vis:GetGroup("capLeft"), vis:GetShow("capLeft")
+    vis:SetGroup("capLeft", 0)
+    vis:SetShow("capLeft", "always")
+    vis:Refresh()
+    assert(not cap.ignoreParentAlpha, "Always: follows bar 1")
+    vis:SetShow("capLeft", "combat")
+    vis:Refresh()
+    assert(cap.ignoreParentAlpha, "a rule of its own: its own fading")
+    vis:SetShow("capLeft", show)
+    vis:SetGroup("capLeft", group)
+    GRYPHONS_ON = wasOn
+    vis:Refresh()
+end
 print("PASS: visibility migrates fades, groups bars, handles mouse and combat, and restores native opacity")

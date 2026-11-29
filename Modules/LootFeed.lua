@@ -26,12 +26,14 @@ local LEM = LibStub("FlareEditMode")
 local WIDTH, HEIGHT = 220, 132
 local LIFE = 4.5          -- seconds a line lives
 local RISE = 40           -- pixels a second
-local FADE_IN, FADE_OUT = 0.2, 1
+local FADE_IN, FADE_OUT = 0.4, 0.8
+local FADE_DIST = RISE * FADE_OUT -- pixels over which a line fades out at the top
 local SPACING = 22        -- between lines (more for a font over 14)
 local MAX_LINES = 6
 local JOIN = 1.5          -- a repeat this soon joins the line
 local PAIR = 1.5          -- the gold rise and the chat's money line arrive this close together
 local ICON = 18
+local TOP_Y = HEIGHT - ICON
 -- money has no icon: its text is the coins themselves (a gold icon reads as gold looted)
 local MONEY_ICON = false
 local DEFAULTS = { point = "CENTER", x = 220, y = 0 }   -- right of your character
@@ -86,7 +88,28 @@ local function NewLine(parent)
     line.text = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     line.text:SetPoint("LEFT", line.icon, "RIGHT", 5, 0)
     line.text:SetJustifyH("LEFT")
+    -- Show > Owned Count: how many of the item are in your bags, in the icon's corner as a stack count
+    line.owned = line:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    line.owned:SetPoint("BOTTOMRIGHT", line.icon, "BOTTOMRIGHT", 2, -2)
+    line.owned:Hide()
     return line
+end
+
+-- (arpeks, on by default) an item line's owned count, read from your bags: again on BAG_UPDATE_DELAYED,
+-- so the item just looted counts too
+function LF.UpdateOwned(line)
+    local db = GetDb()
+    local id = type(line.key) == "number" and line.key or nil
+    local n = 0
+    if id and db and db.lootFeedOwned ~= false and C_Item and C_Item.GetItemCount and line.icon:IsShown() then
+        local ok, count = pcall(C_Item.GetItemCount, id)
+        if ok and type(count) == "number" then n = count end
+    end
+    line.owned:SetText(n > 0 and n or "")
+    line.owned:SetShown(n > 0)
+end
+function LF.UpdateAllOwned()
+    for _, line in ipairs(lines) do LF.UpdateOwned(line) end
 end
 
 -- Quality of Life > Fonts > Loot Feed
@@ -161,7 +184,7 @@ function LF.Shape(icon, mask, border, round, size)
         mask:SetTexture("Interface\\AddOns\\FlareUI\\Media\\Auras\\IconMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
         border:SetTexture("Interface\\AddOns\\FlareUI\\Media\\Auras\\IconBorder")
         -- the bevel's opening: the icon fills it (out = how far the border reaches past the icon)
-        local inset = 6 / 128 * 6 / 7   -- (Auras.lua SQUARE_INSET: the thinner bevel, 11-26)
+        local inset = 6 / 128 * 6 / 7   -- (Auras.lua SQUARE_INSET: the thinner bevel)
         local out = size * inset / (1 - 2 * inset)
         border:SetPoint("TOPLEFT", icon, "TOPLEFT", -out, out)
         border:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", out, -out)
@@ -172,6 +195,12 @@ local function Release(i)
     local line = tremove(lines, i)
     line:Hide()
     pool[#pool + 1] = line
+end
+
+local function Smooth(t)
+    if t <= 0 then return 0 end
+    if t >= 1 then return 1 end
+    return t * t * (3 - 2 * t)
 end
 
 local function OnUpdate(self, elapsed)
@@ -187,13 +216,15 @@ local function OnUpdate(self, elapsed)
     end
     for i = #lines, 1, -1 do
         local line = lines[i]
-        if line.age >= LIFE or line.y > HEIGHT - ICON then
+        if line.age >= LIFE or line.y >= TOP_Y then
             Release(i)
         else
             local anchor = line.anchor or "BOTTOMLEFT"
             if line.placedAt ~= anchor then line:ClearAllPoints(); line.placedAt = anchor end
             line:SetPoint(anchor, holder, anchor, 0, line.y)
-            line:SetAlpha(math_min(1, line.age / FADE_IN, (LIFE - line.age) / FADE_OUT))
+            local fadeIn = Smooth(line.age / FADE_IN)
+            local fadeOut = Smooth(math_min((LIFE - line.age) / FADE_OUT, (TOP_Y - line.y) / FADE_DIST))
+            line:SetAlpha(fadeIn * fadeOut)
         end
     end
     if #lines == 0 then self:SetScript("OnUpdate", nil) end
@@ -212,6 +243,7 @@ local function Add(key, icon, label, count, r, g, b, plain)
             line.count = line.count + count
             line.age = math_min(line.age, FADE_IN)
             Fill(line, icon, plain and label or ItemText(line.count, label), r or 1, g or 1, b or 1)
+            LF.UpdateOwned(line)
             return
         end
     end
@@ -232,6 +264,7 @@ local function Add(key, icon, label, count, r, g, b, plain)
     local line = tremove(pool) or NewLine(holder)
     line.key, line.count, line.age, line.y = key, count, 0, 0
     Fill(line, icon, (key and not plain) and ItemText(count, label) or label, r or 1, g or 1, b or 1)
+    LF.UpdateOwned(line)
     line:ClearAllPoints()
     line:SetPoint(line.anchor or "BOTTOMLEFT", holder, line.anchor or "BOTTOMLEFT", 0, 0)
     line.placedAt = line.anchor or "BOTTOMLEFT"
@@ -291,7 +324,7 @@ end
 -- for a client whose loot sentence the patterns miss. The count is the number after the link's "x",
 -- or 1.
 local function OwnLine(text, guid)
-    if not (guid and canaccessvalue(guid) and guid == UnitGUID("player")) then return nil end
+    if not (canaccessvalue(guid) and guid and guid == UnitGUID("player")) then return nil end
     local link = text:match("|c%x+|Hitem:.-|h.-|h|r") or text:match("|Hitem:.-|h.-|h")
     if not link then return nil end
     local after = text:sub((text:find(link, 1, true) or 1) + #link)
@@ -498,7 +531,7 @@ function LF:Init()
     }))
     LEM:RegisterCallback("layout", function(layoutName) ApplyPosition(layoutName) end)
     -- At the Cursor: nothing to place, so Edit Mode leaves the frame out
-    -- (Malkkav 11-27) in Edit Mode one layer down, behind Blizzard's Edit Mode dialog (DIALOG), as Loot Rolls;
+    -- in Edit Mode one layer down, behind Blizzard's Edit Mode dialog (DIALOG), as Loot Rolls;
     -- out of it, above every window again
     LEM:RegisterCallback("enter", function()
         holder:SetFrameStrata("HIGH")
@@ -517,8 +550,11 @@ function LF:Init()
     events:RegisterEvent("CHAT_MSG_MONEY")
     events:RegisterEvent("PLAYER_MONEY")
     events:RegisterEvent("CHAT_MSG_SKILL")
+    events:RegisterEvent("BAG_UPDATE_DELAYED")
     events:SetScript("OnEvent", function(_, event, text, ...)
-        if event == "CHAT_MSG_LOOT" then
+        if event == "BAG_UPDATE_DELAYED" then
+            if lines[1] then LF.UpdateAllOwned() end
+        elseif event == "CHAT_MSG_LOOT" then
             OnLoot(text, (select(11, ...)))   -- the 12th argument: the looter's GUID
         elseif event == "CHAT_MSG_SKILL" then
             OnSkill(text)

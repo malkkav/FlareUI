@@ -696,8 +696,8 @@ local function OpenQuest(questID)
     elseif QuestMapFrame_OpenToQuestDetails then
         -- Blizzard's own tracker opens the map and details untainted where it can (OT.ShowSecureClick, a
         -- plain left click). Its parked tracker only builds the quests that fit in its height, so most
-        -- have no header to click: those open from here, as before 7.0.1 (7.0.1 only showed
-        -- "Open your quest log" for them, and the click did nothing)
+        -- have no header to click: those open from here (else the click only shows "Open your quest
+        -- log" and does nothing)
         QuestMapFrame_OpenToQuestDetails(questID)
     end
 end
@@ -1199,7 +1199,7 @@ end
 -- Blizzard's own code opens the map and the details (or completes an auto-complete quest), untainted.
 -- Only a plain left click goes there; every other click reaches the line's own handler (PostClick).
 -- Out of fights only (attributes can't change in one; the button hides as a fight starts, and the
--- line's click then refuses to open panels, as before). Placed by screen position, never anchored to
+-- line's click then refuses to open panels). Placed by screen position, never anchored to
 -- the line: a line anchored to a secure button could not move in a fight. The idea is EllesmereUI's
 -- tracker's (ideas only).
 C.QUEST_MODULES = { "QuestObjectiveTracker", "CampaignQuestObjectiveTracker" }
@@ -1224,7 +1224,7 @@ end
 -- macro clicks it four times: back, the quest's folded heading, the list again, the quest), else the
 -- quest's title. With the map on a zone Blizzard folds every heading that isn't on it, often all of them,
 -- so the title isn't there until its heading is clicked (AstroFox: from a zone map only the log
--- opened). The heading's click alone was not enough (7.0.9): Blizzard draws the list again on
+-- opened). The heading's click alone is not enough: Blizzard draws the list again on
 -- QUEST_LOG_UPDATE, which comes a frame later (UniqueEvent), after the whole macro. The details' Back
 -- button draws it at once (QuestMapFrame_CloseQuestDetails), with no details open too. If the log's search
 -- hides the quest, the map and log still open. Idea from the tracker research.
@@ -2112,19 +2112,19 @@ _G.FlareUI_QuestTrackerAPI = {
 --------------------------------------------------
 -- Sample quests, in Edit Mode while nothing is tracked; one has a sample item button
 local PREVIEW = {
-    { zone = true, text = "Elwynn Forest" },
-    { level = 7, title = "Kobold Camp Cleanup", timer = 285, objectives = { { text = "6/10 Kobold Vermin slain" } } },
-    { level = 8, title = "Wolves Across the Border", focus = true, objectives = { { text = "4/8 Tough Wolf Meat" } },
+    { zone = true, text = L["Elwynn Forest"] },
+    { level = 7, title = L["Kobold Camp Cleanup"], timer = 285, objectives = { { text = L["6/10 Kobold Vermin slain"] } } },
+    { level = 8, title = L["Wolves Across the Border"], focus = true, objectives = { { text = L["4/8 Tough Wolf Meat"] } },
       item = "Interface\\Icons\\INV_Misc_Bag_10" },
-    { level = 9, title = "Red Linen Goods", objectives = { { text = "6/6 Red Linen Bandana", finished = true } }, done = true },
-    { zone = true, text = "Westfall" },
-    { level = 14, tags = "+ g5", title = "The Defias Brotherhood", objectives = { { text = "Speak with Gryan Stoutmantle" } } },
-    { level = 12, title = "Westfall Stew", objectives = {
-        { text = "3/3 Stringy Vulture Meat", finished = true }, { text = "1/3 Goretusk Snout" },
-        { text = "0/3 Murloc Eye" }, { text = "2/3 Okra" } } },
-    { level = 11, title = "Poor Old Blanchy", objectives = { { text = "8/8 Handful of Oats", finished = true } }, done = true },
-    { zone = true, text = "Duskwood" },
-    { level = 24, tags = " d", title = "The Night Watch", objectives = { { text = "0/12 Skeletal Warrior slain" }, { text = "0/6 Skeletal Mage slain" } } },
+    { level = 9, title = L["Red Linen Goods"], objectives = { { text = L["6/6 Red Linen Bandana"], finished = true } }, done = true },
+    { zone = true, text = L["Westfall"] },
+    { level = 14, tags = "+ g5", title = L["The Defias Brotherhood"], objectives = { { text = L["Speak with Gryan Stoutmantle"] } } },
+    { level = 12, title = L["Westfall Stew"], objectives = {
+        { text = L["3/3 Stringy Vulture Meat"], finished = true }, { text = L["1/3 Goretusk Snout"] },
+        { text = L["0/3 Murloc Eye"] }, { text = L["2/3 Okra"] } } },
+    { level = 11, title = L["Poor Old Blanchy"], objectives = { { text = L["8/8 Handful of Oats"], finished = true } }, done = true },
+    { zone = true, text = L["Duskwood"] },
+    { level = 24, tags = " d", title = L["The Night Watch"], objectives = { { text = L["0/12 Skeletal Warrior slain"] }, { text = L["0/6 Skeletal Mage slain"] } } },
 }
 
 -- the quest's own difficulty, as the quest log colours it; the sample quests have only a level
@@ -2152,9 +2152,8 @@ end
 
 -- Colour Names by Difficulty: the name in its level's colour, unless complete or focused (one
 -- table per colour, so a line keeps its colour between renders)
--- Show Complete Tag (on by default): a green "(Complete)" after a finished quest's name; the name and
--- its turn-in line keep their usual colours either way
--- the "(Complete)" tag: always on since 11-26 (a readability fix, no option; showCompleteTag is unused)
+-- The "(Complete)" tag: a green "(Complete)" after a finished quest's name, always on (a readability
+-- fix, no option); the name and its turn-in line keep their usual colours
 function Build.CompleteTag() return true end
 
 function Build.DoneColor() return C.OBJECTIVE end
@@ -2668,7 +2667,7 @@ function OT:Render()
                     end
                     if not collapsed then
                         if complete then
-                            -- the plain "Ready for turn-in" line in Blizzard's grey (6.13 only did it in the sample)
+                            -- the plain "Ready for turn-in" line in Blizzard's grey
                             local doneText = CompleteText(q)
                             local ready = AddLine(doneText, "objective", doneText == TEXT.ready and C.READY or Build.DoneColor(db), objectiveIndent)
                             ready.questID = q.questID
@@ -2731,6 +2730,8 @@ function OT:Render()
             local recipes = db.showRecipes and C_TradeSkillUI and C_TradeSkillUI.GetRecipesTracked
                 and C_TradeSkillUI.GetRecipesTracked(false) or {}
             state.recipes = #recipes
+            -- reagents drawn as "..." (name not loaded yet): only their item info brings a new render
+            state.missingItems = state.missingItems and wipe(state.missingItems) or {}
             if #recipes > 0 then
                 empty = false
                 if n > 0 then y = y - C.GROUP_GAP end
@@ -2748,7 +2749,8 @@ function OT:Render()
                             local reagent = slot.reagents and slot.reagents[1]
                             if slot.reagentType == Enum.CraftingReagentType.Basic and reagent and reagent.itemID then
                                 local have = C_Item.GetItemCount(reagent.itemID)
-                                local itemName = C_Item.GetItemNameByID(reagent.itemID) or "..."
+                                local itemName = C_Item.GetItemNameByID(reagent.itemID)
+                                if not itemName then state.missingItems[reagent.itemID] = true; itemName = "..." end
                                 local text = string_format("%d/%d %s", have, slot.quantityRequired, itemName)
                                 local r = AddLine(text, "objective", have >= slot.quantityRequired and C.OBJECTIVE_DONE or C.OBJECTIVE, C.INDENT)
                                 r.recipeID, r.recipeName = recipeID, name
@@ -3802,10 +3804,10 @@ end
 function OT:Init()
     if self.initialized then return end
     self.initialized = true
-    -- the Header Art switch became Frame Style: off was the plain frame, now Modern ("custom", once)
     local db = GetDb()
     -- Quest Icon and Focus Button both focus a quest: one of them, the icon if both were saved
     if db and db.questIcons and db.focusButtons then db.focusButtons = false end
+    -- a saved Header Art switch off (the plain frame) moves to Frame Style Modern ("custom"), once
     if db and db.headerArt ~= nil then
         if db.headerArt == false and rawget(db, "frameStyle") == nil then db.frameStyle = "custom" end
         db.headerArt = nil
@@ -3865,6 +3867,10 @@ function OT:Init()
             return
         elseif (event == "BAG_UPDATE_DELAYED" or event == "GET_ITEM_INFO_RECEIVED") and state.recipes == 0 then
             if event == "BAG_UPDATE_DELAYED" and state.itemsShown > 0 then OT:UpdateItemCounts() end
+            return
+        elseif event == "GET_ITEM_INFO_RECEIVED" and not (state.missingItems and state.missingItems[arg1]) then
+            -- item info comes in hundreds at a vendor or the Auction House: only a
+            -- reagent the last render drew as "..." needs a new one
             return
         elseif event == "PLAYER_MONEY" and not state.watchMoney then
             return

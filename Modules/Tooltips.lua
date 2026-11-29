@@ -44,7 +44,7 @@ local REACTION_COLORS = {
     [8] = { 0.35, 0.65, 0.38 },   -- exalted
 }
 local DEFAULT_BORDER_COLOR = { 0.80, 0.60, 0.34 }   -- #CC9957
--- the palette's warm ground (was a cool 0.05, 0.05, 0.06: a blue cast under the bronze border)
+-- the palette's warm ground (a cool grey gives a blue cast under the bronze border)
 local BACKGROUND = { ns.PALETTE.ground[1], ns.PALETTE.ground[2], ns.PALETTE.ground[3], 0.9 }
 local MUTE = 0.85                                   -- class / quality colour multiplier
 
@@ -68,14 +68,15 @@ local CAT_OTHER        = "other"   -- Everything Else
 -- (SetBackdrop / SetPadding would poison Blizzard's layout). Every value passes canaccessvalue
 -- before it is tested, compared or concatenated.
 --------------------------------------------------
--- no table: runs on every tooltip shown
-local function AnySecretWidgetCount(...)
-    for i = 1, select("#", ...) do
-        if issecretvalue((select(i, ...)).shownWidgetCount) then return true end
-    end
-    return false
+-- no table: runs on every tooltip shown. One child at a time through a tail call (select(i, ...) in a
+-- loop copies the rest of the list each step)
+local function AnySecretWidgetCount(child, ...)
+    if not child then return false end
+    if issecretvalue(child.shownWidgetCount) then return true end
+    return AnySecretWidgetCount(...)
 end
 
+-- (no per-frame memo: a widget can join the tooltip between two post-calls of the same build)
 local function SafeToTouch(tip)
     if type(tip) ~= "table" or not tip.GetObjectType then return false end
     if tip:IsForbidden() then return false end
@@ -615,7 +616,7 @@ local function TooltipUnit(tip)
     if owner and not owner:IsForbidden() then
         local ownerUnit = owner.unit
         if canaccessvalue(ownerUnit) and ownerUnit == nil and owner.GetAttribute then ownerUnit = owner:GetAttribute("unit") end
-        if ownerUnit and canaccessvalue(ownerUnit) and type(ownerUnit) == "string" then return ownerUnit end
+        if canaccessvalue(ownerUnit) and type(ownerUnit) == "string" then return ownerUnit end
     end
     if MouseIsOverWorld() then return "mouseover" end
 end
@@ -930,7 +931,7 @@ function TIP:Init()
         EventUtil.ContinueOnAddOnLoaded("Blizzard_AuraContainer", HookAuraTooltips)
     end
 
-    ApplyCompare()
+    ns.AfterSettingsLoaded(ApplyCompare)   -- (a Blizzard setting: once the game has loaded its own)
     ApplyFonts()
     ApplyScaleToAll()
 end
@@ -1079,7 +1080,7 @@ do
         local r, g, b = C_Item.GetItemQualityColor(equipped and 3 or 4)
         r, g, b = r or 1, g or 1, b or 1
         local name = Readable((C_Item.GetItemInfo(id)))
-        if type(name) ~= "string" then name = equipped and "Felheart Horns" or "Netherwind Crown" end
+        if type(name) ~= "string" then name = equipped and L["Felheart Horns"] or L["Netherwind Crown"] end
         local lines = {}
         if equipped then lines[1] = { _G.CURRENTLY_EQUIPPED or "Currently Equipped", 0.5, 0.5, 0.5 } end
         lines[#lines + 1] = { name, r, g, b, title = not equipped }
@@ -1120,7 +1121,7 @@ do
         local r, g, b = C_Item.GetItemQualityColor(4)
         r, g, b = r or 1, g or 1, b or 1
         local name = Readable((C_Item.GetItemInfo(19140)))
-        if type(name) ~= "string" then name = "Cauterizing Band" end
+        if type(name) ~= "string" then name = L["Cauterizing Band"] end
         local lines = {}
         lines[#lines + 1] = { name, r, g, b, title = true }
         lines[#lines + 1] = { _G.ITEM_BIND_ON_PICKUP or "Binds when picked up" }

@@ -101,11 +101,19 @@ MM.SQUARE_BORDERS = {
                barBottom = 8, sun = 6, sunRoom = 33, eye = 3.25, buttons = 1.25,
                mask = "Interface\\AddOns\\FlareUI\\Media\\Art\\MinimapMaskThin" },
 }
+-- None: no frame at all, the map alone. Laid out as Thin (the Info Bar, sundial, edge
+-- icons and addon buttons keep their places), with no edge drawn and the map's square corners.
+do
+    local none = {}
+    for k, v in pairs(MM.SQUARE_BORDERS.thin) do none[k] = v end
+    none.lsm, none.edge, none.mask, none.none = nil, nil, nil, true
+    MM.SQUARE_BORDERS.none = none
+end
 -- each style's border numbers; Headerless with a FlareUI border is a style of its own (flare: its border)
 HEADER_STYLES.headerless.border = MM.SQUARE_BORDERS.bronze
 HEADER_STYLES.art.border = MM.SQUARE_BORDERS.bronze
 for _, spec in pairs(MM.SQUARE_BORDERS) do
-    if spec.lsm then
+    if spec.lsm or spec.none then
         local style = {}
         for k, v in pairs(HEADER_STYLES.headerless) do style[k] = v end
         for _, k in ipairs({ "side", "headerTop", "band", "shift" }) do style[k] = spec[k] end
@@ -113,9 +121,9 @@ for _, spec in pairs(MM.SQUARE_BORDERS) do
         spec.style = style
     end
 end
--- (11-26, SupS) any Shared Media border, picked under FlareUI Thick: laid out as Thick (its numbers and
+-- (SupS) any Shared Media border, picked under FlareUI Thick: laid out as Thick (its numbers and
 -- its corner mask), at 16 px as on the other frames (ns.BorderEdgeSize). As Thin at 12 it came out
--- thinner, with a gap to the map. It may not line up with the map's edge: the player's pick (Malkkav).
+-- thinner, with a gap to the map. It may not line up with the map's edge: the player's pick.
 MM.customBorders = {}
 function MM.CustomBorderSpec(name)
     if type(name) ~= "string" or name == "" or MM.SQUARE_BORDERS[name] then return nil end
@@ -411,7 +419,7 @@ local function ApplyBorder(border, above, style)
     if flare and not above.Flare then
         above.Flare = CreateFrame("Frame", nil, above, "BackdropTemplate")
     end
-    if flare and above.Flare.spec ~= flare then
+    if flare and flare.lsm and above.Flare.spec ~= flare then
         local edge = above.Flare
         edge.spec = flare
         edge:ClearAllPoints()
@@ -420,7 +428,8 @@ local function ApplyBorder(border, above, style)
         local c = ns.BORDER_COLOR
         edge:SetBackdropBorderColor(c.r, c.g, c.b, 1)
     end
-    if above.Flare then above.Flare:SetShown(flare and true or false) end
+    -- (Border: None draws no edge)
+    if above.Flare then above.Flare:SetShown(flare and flare.lsm and true or false) end
     for _, key in ipairs({ "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
                            "TopEdge", "BottomEdge", "LeftEdge", "RightEdge" }) do
         if border[key] then border[key]:SetAlpha((bronze or flare) and 0 or 1) end
@@ -852,6 +861,39 @@ Bar.sources.guild = {
         Bar.ListTip(owner, _G.GUILD or "Guild", Bar.GuildList())
     end,
 }
+-- Ammo: the arrows or bullets in the ammo slot, or the thrown weapons in the ranged slot, with the
+-- item's own icon; orange under Bar.AMMO_WARN, red under Bar.AMMO_ALERT, "-" with none
+Bar.AMMO_WARN, Bar.AMMO_ALERT, Bar.AMMO_SLOT, Bar.RANGED_SLOT = 200, 50, _G.INVSLOT_AMMO or 0, _G.INVSLOT_RANGED or 18
+function Bar.AmmoText()
+    local slot = Bar.AMMO_SLOT
+    local count = GetInventoryItemTexture("player", slot) and GetInventoryItemCount("player", slot) or 0
+    if count <= 0 then
+        -- thrown weapons stack in the ranged slot (a bow or gun counts 1: not ammo)
+        local thrown = GetInventoryItemCount("player", Bar.RANGED_SLOT) or 0
+        if thrown > 1 then slot, count = Bar.RANGED_SLOT, thrown end
+    end
+    local icon = count > 0 and GetInventoryItemTexture("player", slot)
+    if not icon then return "|TInterface\\Icons\\INV_Ammo_Arrow_02:0|t -" end
+    local color = count < Bar.AMMO_ALERT and Bar.ALERT or count < Bar.AMMO_WARN and Bar.WARN or "|cffffffff"
+    return ("|T%s:0|t %s%d|r"):format(icon, color, count)
+end
+Bar.sources.ammo = {
+    text = Bar.AmmoText,
+    sample = "|TInterface\\Icons\\INV_Ammo_Arrow_02:0|t 8888",
+    events = { "UNIT_INVENTORY_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED" },
+}
+-- Soul Shards (minn, a warlock): the shards in your bags, with the shard's icon; red with none
+Bar.SOUL_SHARD, Bar.SHARD_ICON = 6265, 134075
+function Bar.ShardText()
+    local count = C_Item.GetItemCount and C_Item.GetItemCount(Bar.SOUL_SHARD) or 0
+    local icon = C_Item.GetItemIconByID and C_Item.GetItemIconByID(Bar.SOUL_SHARD) or Bar.SHARD_ICON
+    return ("|T%s:0|t %s%d|r"):format(icon, count > 0 and "|cffffffff" or Bar.ALERT, count)
+end
+Bar.sources.shards = {
+    text = Bar.ShardText,
+    sample = "|T134075:0|t 28",
+    events = { "BAG_UPDATE_DELAYED" },
+}
 -- The cell's hover, for a source with a tip: it takes no clicks, so the map below keeps them
 function Bar.PlaceHover(i, centre, width)
     local source = Bar.sources[Bar.picks[Bar.SIDES[i]]]
@@ -1142,7 +1184,8 @@ function Bar.Update()
         f:RegisterEvent("PLAYER_ENTERING_WORLD")
         for _, side in ipairs(Bar.SIDES) do
             for _, event in ipairs(Bar.sources[Bar.picks[side]] and Bar.sources[Bar.picks[side]].events or {}) do
-                f:RegisterEvent(event)
+                -- (a UNIT_ event only for you: the party's gear changes would redraw the bar)
+                if event:find("^UNIT_") then f:RegisterUnitEvent(event, "player") else f:RegisterEvent(event) end
             end
         end
         f:Show()
@@ -1338,15 +1381,21 @@ local function KeepSunPlaced()
         sun:HookScript("OnHide", function() MM.PlaceBar() end)
     end
     -- The map's visibility also sleeps this guard; hooks still repair direct changes immediately.
+    -- (a timer four times a second while the map shows, not an OnUpdate called on every frame, which
+    -- would be the busiest script on the map)
     MM.sunGuard = CreateFrame("Frame", nil, MinimapFrame)
-    MM.sunGuard.elapsed = 0
-    MM.sunGuard:SetScript("OnShow", function(self) self.elapsed = 0; PlaceSun() end)
-    MM.sunGuard:SetScript("OnUpdate", function(self, elapsed)
-        self.elapsed = self.elapsed + elapsed
-        if self.elapsed < 0.1 then return end
-        self.elapsed = 0
+    local function Check()
         if not placingSun and SunMoved(sun) then PlaceSun() end
+    end
+    MM.sunGuard.Check = Check
+    MM.sunGuard:SetScript("OnShow", function(self)
+        PlaceSun()
+        if not self.ticker then self.ticker = C_Timer.NewTicker(0.25, Check) end
     end)
+    MM.sunGuard:SetScript("OnHide", function(self)
+        if self.ticker then self.ticker:Cancel() self.ticker = nil end
+    end)
+    if MM.sunGuard:IsVisible() then MM.sunGuard.ticker = C_Timer.NewTicker(0.25, Check) end
     PlaceSun()
 end
 
@@ -1682,6 +1731,28 @@ local function EditModeSize()
     return value / 100
 end
 
+-- SCALE (5% steps, so 75% can be picked): FlareUI's own slider in the minimap's
+-- Edit Mode window, per Edit Mode layout (minimap.scaleLayouts). Blizzard's Size row is hidden: it
+-- saves 10% steps only. A layout with no FlareUI Scale yet keeps Blizzard's Size, so nothing changes
+-- until the slider moves.
+MM.SCALE_MIN, MM.SCALE_MAX, MM.SCALE_STEP = 50, 200, 5
+function MM.ScaleStore(create)
+    local db = GetDb()
+    if not db then return nil end
+    local layout = LEM:GetActiveLayoutName() or "Modern"
+    if not create and not (db.scaleLayouts and db.scaleLayouts[layout]) then return nil end
+    db.scaleLayouts = db.scaleLayouts or {}
+    return ns.LayoutHome(db.scaleLayouts, layout)
+end
+-- in percent: this layout's FlareUI Scale, else Blizzard's Size
+function MM.ScalePercent()
+    local store = MM.ScaleStore(false)
+    local value = store and tonumber(store.scale)
+    if value then return math.max(MM.SCALE_MIN, math.min(MM.SCALE_MAX, value)) end
+    return math.floor(EditModeSize() * 100 + 0.5)
+end
+function MM.MapScale() return MM.ScalePercent() / 100 end
+
 -- Edit Mode's Icon Size as a scale, the same way
 function MM.EditModeIconSize()
     local setting = Enum.EditModeMinimapSetting.IconScale
@@ -1716,7 +1787,7 @@ function MM:UpdateLayout()
     Cluster.MinimapContainer:SetScale(1)
     Cluster.ZoneTextButton:SetScale(1)
     SizeCluster()
-    local scale = EditModeSize()
+    local scale = MM.MapScale()
     if math.abs(Cluster:GetScale() - scale) > 0.001 then ns.SetSystemScale(Cluster, scale) end
 
     -- the map frame, terrain and backing in the border in use (a FlareUI border grows them); a node
@@ -1754,7 +1825,8 @@ end
 
 --------------------------------------------------
 -- 8. EDIT MODE
--- "Rotate Minimap" and "Header Underneath" leave the minimap's dialog and Size reads "Scale". Done on
+-- "Rotate Minimap" and "Header Underneath" leave the minimap's dialog, and on the square map Size too
+-- (FlareUI's own Scale stands in: SCALE above). Done on
 -- the dialog's own rows after Blizzard builds them, never in Blizzard's table they are built from
 -- (addon-written entries there would taint Edit Mode). Stored values are harmless: the layout is
 -- re-applied after Blizzard's.
@@ -1765,17 +1837,15 @@ local function TrimMinimapDialog(dialog)
     local hidden = {
         [Enum.EditModeMinimapSetting.RotateMinimap] = true,
         [Enum.EditModeMinimapSetting.HeaderUnderneath] = true,
+        -- (FlareUI's Scale below, in 5% steps: MM.ScalePercent; the square map only, the round one is
+        -- Blizzard's and keeps its Size)
+        [Enum.EditModeMinimapSetting.Size] = squareStyle or nil,
     }
     local changed = false
     for _, row in ipairs({ dialog.Settings:GetChildren() }) do
-        if row:IsShown() and row.setting then
-            if hidden[row.setting] then
-                row:Hide()
-                changed = true
-            elseif row.setting == Enum.EditModeMinimapSetting.Size and row.Label then
-                -- Blizzard's Size scales the whole minimap
-                row.Label:SetText(L["Scale"])
-            end
+        if row:IsShown() and row.setting and hidden[row.setting] then
+            row:Hide()
+            changed = true
         end
     end
     if changed then
@@ -1796,10 +1866,10 @@ local function RemoveEditModeSettings()
 end
 
 --------------------------------------------------
--- 8b. MOUSE: WHOLE SQUARE, MIDDLE-CLICK MENU, COORDINATES ON HOVER
+-- 8b. MOUSE: WHOLE SQUARE, MIDDLE-CLICK MENU, ON MOUSEOVER
 --------------------------------------------------
--- Pointing at the map (or anything on it) shows the coordinates with Coordinates on Hover; a light
--- check while the pointer is around, stopped once it has left the cluster
+-- Pointing at the map (or anything on it) shows what is set to show on mouseover (the Info Bar, the
+-- edge buttons); a light check while the pointer is around, stopped once it has left the cluster
 local hoverTicker
 local function CoordsFrame() return Cluster.MinimapContainer and Cluster.MinimapContainer.PlayerCoords end
 
@@ -1817,7 +1887,7 @@ function MM.BarHover()
     return db and db.infoBarHover == true and Bar.shown or false
 end
 
--- (deroostr, Malkkav 11-27) Addon Buttons > Only on Mouseover (minimap.buttonsHover, off): the addon buttons on
+-- (deroostr) Addon Buttons > Only on Mouseover (minimap.buttonsHover, off): the addon buttons on
 -- the map's edge (left out of the drawer) are see-through until you point at the map or at one of them. Square
 -- map: everything on MM.ButtonHolder; round map: the LibDBIcon buttons still on the map. The drawer's aren't.
 function MM.ButtonsHover()
@@ -2082,7 +2152,23 @@ local function SetupMapMouse()
 end
 
 local function AddEditModeSettings()
-    local rows = ns.Visibility and ns.Visibility:MinimapSettings() or {}
+    -- Scale (MM.ScalePercent) in its Size section, then the Fading section
+    local rows = ns.EditSection("Size", {
+        { name = L["Scale"], kind = LEM.SettingType.Slider, default = 100,
+          minValue = MM.SCALE_MIN, maxValue = MM.SCALE_MAX, valueStep = MM.SCALE_STEP,
+          formatter = function(value) return value end,   -- plain: "100%" clips the value box
+          get = function() return MM.ScalePercent() end,
+          set = function(_, value)
+              local store = MM.ScaleStore(true)
+              if not store then return end
+              store.scale = value
+              MM:UpdateLayout()
+          end,
+          desc = L["How big the minimap is, in 5% steps."],
+          -- (the round map: Blizzard's own Size row)
+          hidden = function() return not squareStyle end },
+    })
+    for _, row in ipairs(ns.Visibility and ns.Visibility:MinimapSettings() or {}) do rows[#rows + 1] = row end
     LEM:AddSystemSettings(Enum.EditModeSystem.Minimap, rows)
 end
 
@@ -2749,6 +2835,7 @@ local function InitSquare()
     KeepMapSquare()
     RemoveEditModeSettings()
     KeepMapUnrotated()
+    ns.AfterSettingsLoaded(KeepMapUnrotated)   -- (again: the game saved rotateMinimap may load after)
     if Cluster.SetRotateMinimap then hooksecurefunc(Cluster, "SetRotateMinimap", KeepMapUnrotated) end
     CreateMapArt()
     WatchMapButtons()

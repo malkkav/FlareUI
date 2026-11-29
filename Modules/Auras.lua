@@ -34,17 +34,16 @@ end
 local MEDIA         = "Interface\\AddOns\\FlareUI\\Media\\Auras\\"
 -- Square: the classic icon bevel; round: the radial menu's rim. Both grey art, tinted.
 local SQUARE_BORDER = MEDIA .. "IconBorder"
--- the icon starts this far in, under the bevel's inner line (11-26: the band squeezed from 7 to 6 of 64 px,
--- Development/Tools/aura-border-thin, so the inset by 6/7 too)
+-- the icon starts this far in, under the bevel's inner line (the band is 6 of 64 px
+-- where the source art has 7, Development/Tools/aura-border-thin: hence the 6/7)
 local SQUARE_INSET  = 6 / 128 * 6 / 7
 local SQUARE_MASK   = MEDIA .. "IconMask"   -- the icon clipped to the bevel's 45 degree corners
 -- bronze, lifted as the tint multiplies the grey art
--- the action bars' border colour (ns.BORDER_COLOR, ActionBars.lua FlareUI Borders); was 0.80, 0.60, 0.34,
--- a brighter bronze than the bars (Malkkav 11-27)
+-- the action bars' border colour (ns.BORDER_COLOR, ActionBars.lua FlareUI Borders)
 local SQUARE_TINT   = { ns.BORDER_COLOR.r, ns.BORDER_COLOR.g, ns.BORDER_COLOR.b }
 local ROUND_BORDER  = "talents-node-circle-gray"
 local ROUND_MASK    = "talents-node-circle-mask"
-local ROUND_TINT    = SQUARE_TINT   -- (the action bars' border colour too, 11-27; was 0.80, 0.60, 0.34)
+local ROUND_TINT    = SQUARE_TINT   -- (the action bars' border colour too)
 -- Border swipe outlines: a swipe takes a file, not an atlas
 local SWIPE_SQUARE  = MEDIA .. "BorderThick"         -- 5 px wider inward than the border art
 local SWIPE_ROUND   = MEDIA .. "BorderRoundThick"
@@ -321,14 +320,16 @@ local function StyleButton(button, look)
 
     local font, countFont = look.font or {}, look.countFont or look.font or {}
     local fontPath = ns.GetFontPath(font.face or "Friz Quadrata TT")
-    local fontSize = font.size or 11
+    -- (a size of 0 or none: 11. The client refuses a font height of 0)
+    local fontSize = (font.size or 0) > 0 and font.size or 11
     local flags = font.flags or "OUTLINE"
     if flags == "NONE" then flags = "" end   -- not a valid client flag
     local countFlags = countFont.flags or "OUTLINE"
     if countFlags == "NONE" then countFlags = "" end
     local countText, durationText = button.FlareUI_Count, button.FlareUI_Duration
     local timerSize = look.timerSize or math_max(8, fontSize - 1)
-    ns.SetFont(countText, ns.GetFontPath(countFont.face or "Friz Quadrata TT"), countFont.size or fontSize, countFlags)
+    local countSize = (countFont.size or 0) > 0 and countFont.size or fontSize
+    ns.SetFont(countText, ns.GetFontPath(countFont.face or "Friz Quadrata TT"), countSize, countFlags)
     ns.SetFont(durationText, fontPath, timerSize, flags)
     ns.ApplyShadow(countText, countFont)
     ns.ApplyShadow(durationText, font)
@@ -427,7 +428,7 @@ end
 -- DISPELLABLE ONLY: the type icons show on yourself and on units you can help (AP.CanDispelOn, Core.lua), so a unit
 -- frame, group tile or nameplate whose unit is neither shows none (sides change: AP.UpdateSide). Enemy plates and
 -- boss tiles never make them: look.noTypeIcon.
--- A button that holds an aura is forbidden, with all that is in it (7.0.14: "SetAlpha on bad self" at each new target
+-- A button that holds an aura is forbidden, with all that is in it (touching it errors "SetAlpha on bad self" at each new target
 -- in a fight), so nothing in it can change. Every icon carries one mask that belongs to the unit frame, and the side
 -- changes only that mask: white cuts nothing, the empty one cuts the icons away.
 AU.DISPEL_MASK = { shown = "Interface\\Buttons\\WHITE8X8", hidden = "Interface\\AddOns\\FlareUI\\Media\\Art\\Empty" }
@@ -868,8 +869,9 @@ function AU.UpdateLead(holder, kdb)
     local n = holder.leadCount or 0
     local size, spacing = kdb.size or 30, kdb.spacing or 6
     local layout = {
+        -- (its trailing elementSpacing is the gap before the buffs: their groupSpacing is 0)
         elementWidth = math_max(n * (size + spacing) - spacing, 0), elementHeight = 0,
-        elementSpacing = 0, lineSpacing = 0, groupSpacing = 0, groupLineSpacing = 0, forceNewLine = false,
+        elementSpacing = spacing, lineSpacing = 0, groupSpacing = 0, groupLineSpacing = 0, forceNewLine = false,
         layoutIndex = 0,
     }
     if not holder.leadMade then
@@ -979,7 +981,9 @@ local function LayoutKind(kind)
     local layout = {
         elementWidth = look.size, elementHeight = CellHeight(look.size),
         elementSpacing = spacing, lineSpacing = spacing,
-        groupSpacing = spacing, groupLineSpacing = spacing,
+        -- (groupSpacing 0: Blizzard adds it on top of the gap after each icon where two groups share a
+        -- line, so the icons after the join would sit a gap further over than the row below)
+        groupSpacing = 0, groupLineSpacing = spacing,
         layoutIndex = 1,   -- (after the weapon enchants' lead group)
     }
     local adb = GetDb()
@@ -1012,6 +1016,7 @@ local function LayoutKind(kind)
     UpdatePreview(kind)
     holder.lookStamp = (holder.lookStamp or 0) + 1   -- the enchant icons restyle once (UpdateEnchants)
     UpdateEnchants(kind)
+    if ns.AuraPolicy and ns.AuraPolicy.Watch then ns.AuraPolicy.Watch(container) end   -- (re-read after a removal: Core.lua AP.Watch)
     pcall(container.UpdateAllAuras, container)
 end
 
@@ -1142,7 +1147,7 @@ function AU.StackFont(fontString)
     local font = (db.buffs and db.buffs.countFont) or db.countFont or {}
     local flags = font.flags or "OUTLINE"
     if flags == "NONE" then flags = "" end
-    ns.SetFont(fontString, ns.GetFontPath(font.face or "Friz Quadrata TT"), font.size or 11, flags)
+    ns.SetFont(fontString, ns.GetFontPath(font.face or "Friz Quadrata TT"), (font.size or 0) > 0 and font.size or 11, flags)
     ns.ApplyShadow(fontString, font)
 end
 

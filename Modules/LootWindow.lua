@@ -126,7 +126,7 @@ local function StyleTitle()
     ns.ApplyShadow(title, font)
     local c = font.color or { r = 0.80, g = 0.60, b = 0.34 }
     title:SetTextColor(c.r, c.g, c.b, c.a or 1)
-    -- (Malkkav 11-27) the close cross as tall as the title's capitals: its icon a little under the font size
+    -- the close cross as tall as the title's capitals: its icon a little under the font size
     local close = win.close
     if close and close.icon then
         local size = math.floor((font.size or 12) * 0.95 + 0.5)
@@ -174,8 +174,13 @@ local function ShowTip(row)
     end
 end
 
--- Blizzard's loot window refreshes the tooltip while it is shown (LootFrame.lua's OnUpdate)
-local function TipUpdate(row)
+-- Blizzard's loot window refreshes the tooltip while it is shown (LootFrame.lua's OnUpdate); here five
+-- times a second, not every frame (each rebuild runs every item tooltip addition).
+-- A changed slot redraws it at once (LOOT_SLOT_CHANGED).
+local function TipUpdate(row, elapsed)
+    row.tipWait = (row.tipWait or 0) + (elapsed or 0)
+    if row.tipWait < 0.2 then return end
+    row.tipWait = 0
     if GameTooltip:IsOwned(row) then ShowTip(row) end
 end
 
@@ -518,7 +523,7 @@ function LW:Build()
     grip:EnableMouse(true)
     grip:RegisterForDrag("LeftButton")
     win.grip = grip
-    -- (Malkkav 11-27) a header button's cross in struck bronze, as the chat's, the quest tracker's and the
+    -- a header button's cross in struck bronze, as the chat's, the quest tracker's and the
     -- loot roll window's header icons (ns.BronzeIcon), in place of Blizzard's red close button, and further
     -- right; win is no UI panel, so it hides itself rather than through HideUIPanel
     local CLOSE_ICON = "Interface\\AddOns\\FlareUI\\Media\\Icons\\Close.tga"   -- (Development/Tools/close-icon)
@@ -559,7 +564,7 @@ function LW:Build()
     return win
 end
 
--- (Malkkav 11-27) Edit Mode's sample loot, as the settings preview's (PreviewSamples.lua R.lootWindow):
+-- Edit Mode's sample loot, as the settings preview's (PreviewSamples.lua R.lootWindow):
 -- money, a green axe and some bear meat, drawn by the window itself. sample: no tooltip, no click.
 function LW.SampleRows()
     local T = Enum.LootSlotType
@@ -576,7 +581,7 @@ function LW.SampleRows()
     }
 end
 
--- The sample window takes no mouse (Malkkav 11-27: it must only follow the box): its header can't drag it
+-- The sample window takes no mouse (it must only follow the box): its header can't drag it
 -- away from the box, nor its rows or close button take a click; a real loot gets it all back
 function LW.PreviewMouse(on)
     if not win then return end
@@ -586,7 +591,7 @@ function LW.PreviewMouse(on)
     for _, row in ipairs(pool) do row:EnableMouse(on) end
 end
 
--- (Malkkav 11-27) the Edit Mode box drawn over the whole preview: its yellow selection only, stretched from
+-- the Edit Mode box drawn over the whole preview: its yellow selection only, stretched from
 -- the box to the window's far edge (Grow Up: from the window's top down to the box). The box itself keeps its
 -- size, so the saved spot and Edit Mode's maths are never thrown off; back on the box after.
 function LW.FitBox(on)
@@ -707,7 +712,7 @@ end
 --------------------------------------------------
 local LEM = LibStub("FlareEditMode")
 local MOVER_KEY = "lootWindow"   -- tweaks.moverLayouts[layout].lootWindow
--- (Malkkav 11-27) his own spot on the FlareUI layout: right side, a little above the middle (was LEFT 20, 80)
+-- the default spot: right side, a little above the middle
 local DEFAULTS = { point = "RIGHT", x = -367, y = 66 }
 local HOLDER_H = TOP + ROW_H + PAD   -- the Edit Mode box: the window with one row
 local holder, events
@@ -950,9 +955,8 @@ local function OnEvent(_, event, a, b)
     end
 end
 
--- Edit Mode (Malkkav 11-26): while FlareUI's window is on, Blizzard's Loot Window box stayed on screen
--- beside it, and Edit Mode's Loot Window checkbox moved only Blizzard's. Now the checkbox shows ours
--- (with Loot Under Mouse off, as Blizzard's), and Blizzard's box is see-through and can't be clicked:
+-- Edit Mode: while FlareUI's window is on, Edit Mode's Loot Window checkbox shows ours (with Loot Under
+-- Mouse off, as Blizzard's), not Blizzard's box beside it; Blizzard's box is see-through and can't be clicked:
 -- frame calls only, none of its Edit Mode fields are written (EditModeManager.lua RefreshLootFrame).
 function LW.EditShown()
     local settings = _G.EditModeManagerFrame and _G.EditModeManagerFrame.AccountSettings
@@ -964,7 +968,7 @@ function LW.HideBlizzardBox(hide)
     local frame = _G.LootFrame
     if not frame then return end
     frame:SetAlpha(hide and 0 or 1)
-    -- (chiefballsy 11-27) its Edit Mode box ignores the frame's alpha (ignoreParentAlpha in
+    -- (chiefballsy) its Edit Mode box ignores the frame's alpha (ignoreParentAlpha in
     -- EditModeSystemSelectionBaseTemplate), so it needs its own
     if frame.Selection then
         frame.Selection:SetAlpha(hide and 0 or 1)

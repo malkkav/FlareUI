@@ -792,7 +792,7 @@ function BR.AddCustom(text)
     BR.Update()
 end
 -- Custom Reminders, one by one: this class's own, ticked; unticking removes one. By id, not by place:
--- the menu stays open, and after one was removed its other ticks stood for the wrong reminders
+-- the menu stays open, and by place, removing one would leave its other ticks on the wrong reminders
 local customTokens = {}
 function BR.CustomTokens() return customTokens end
 local function CustomLabel(c)
@@ -1566,7 +1566,7 @@ local function Check(entry, before)
                     if wanted == "self" then
                         if unit == "player" or UnitIsUnit(unit, "player") then target = unit end
                     else
-                        -- Keep It On: Healers or Tanks (the role a group finder or a group leader set; .zbee 11-27)
+                        -- Keep It On: Healers or Tanks (the role a group finder or a group leader set; .zbee)
                         local ok, role = pcall(UnitGroupRolesAssigned, unit)
                         local want = wanted == "tank" and "TANK" or "HEALER"
                         if ok and Readable(role) and role == want then target = unit end
@@ -1776,6 +1776,9 @@ local function Check(entry, before)
             return 1, 1, "player", nil, ItemIcon(item), running, { item = "item:" .. item, tipItem = item },
                 running and left or nil
         end
+        -- Only Items in Your Bags (auras.reminder.consumablesInBags, off; Duenke, GitHub #230): food and
+        -- flask stay quiet while you carry none (food: the last buff food you ate, as above)
+        if def.consumable and (GetDb() or {}).consumablesInBags then return 0, 1 end
         return 1, 1, "player", nil, nil, running, def.items and { text = L["Flask"], none = true } or nil,
             running and left or nil
     end
@@ -2196,21 +2199,19 @@ function BR.TimeText(b)
         b.time:SetText("")
     end
 end
-local timeWatch
-function BR.TimeTick(self, elapsed)
-    self.elapsed = self.elapsed + elapsed
-    if self.elapsed < 0.5 then return end
-    self.elapsed = 0
+-- the running-out times, twice a second while any shows (a ticker, not an OnUpdate called every frame)
+function BR.TimeTick()
     for _, b in ipairs(icons) do if b:IsShown() and b.expires then BR.TimeText(b) end end
 end
 function BR.WatchTimes()
     local any = false
     for _, b in ipairs(icons) do if b:IsShown() and b.expires and not b.charges then any = true break end end
-    if not timeWatch then
-        timeWatch = CreateFrame("Frame")
-        timeWatch.elapsed = 0
+    if any and not BR.timeTicker then
+        BR.timeTicker = C_Timer.NewTicker(0.5, BR.TimeTick)
+    elseif not any and BR.timeTicker then
+        BR.timeTicker:Cancel()
+        BR.timeTicker = nil
     end
-    timeWatch:SetScript("OnUpdate", any and BR.TimeTick or nil)
 end
 
 -- a settings preview's row: Edit Mode's samples (Fortitude missing on 2 of 5, Arcane Intellect running
@@ -2300,7 +2301,7 @@ function BR.Update(context)
         end
     elseif ShowsHere(db) and not UnitIsDeadOrGhost("player") and not AurasLocked() and not UnitOnTaxi("player")
             and not (db.hideMounted and IsMounted()) then
-        -- Remind Before It Ends (its In Dungeons / In Raids overrides were removed in 7.1)
+        -- Remind Before It Ends
         local minutes = db.before or 2
         local before = minutes * 60
         for _, entry in ipairs(active) do
@@ -2860,7 +2861,6 @@ function BR:Init()
     -- game's own item use (zbee's blocked armor kit: the game's bag click ran through those hooks and
     -- the block was put on FlareUI). Counted only as the bags change.
     local eaten = { drops = {}, spells = {}, counts = nil }   -- drops: [item] = when; spells: [spell] = when
-    BR.eaten = eaten
     local FOOD_WINDOW = 2
     local function Recent(list, now)
         for key, at in pairs(list) do
@@ -2873,7 +2873,7 @@ function BR:Init()
         local spells = Recent(eaten.spells, now)
         for item, at in pairs(Recent(eaten.drops, now)) do
             local _, itemSpell = C_Item.GetItemSpell(item)
-            -- (what the item casts may not be loaded yet: the buff coming in decides then, as before)
+            -- (what the item casts may not be loaded yet: the buff coming in decides then)
             local spell = itemSpell or next(spells)
             if spell and spells[spell] then
                 eaten.drops[item] = nil
@@ -2912,7 +2912,7 @@ function BR:Init()
     end
     BR.CountFood()
     -- the food buff coming in confirms the food, wherever you are (Check only runs where the
-    -- Consumables choice shows the reminder, so eating in the open world was never remembered)
+    -- Consumables choice shows the reminder, so eating in the open world would never be remembered)
     function BR.ConfirmFood()
         local pending = BR.pendingFood
         if not pending then return end

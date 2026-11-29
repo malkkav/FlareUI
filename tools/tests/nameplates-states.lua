@@ -80,7 +80,12 @@ assert(plates.PresetOf("enemyNpc") == "compact", "a no-op setting keeps its pres
 plates.TypeSet("enemyNpc", "width", 112)
 assert(plates.PresetOf("enemyNpc") == "custom" and plates.TypeDB("enemyNpc").debuffs == "off")
 plates.SetPreset("enemyNpc", "name")
+-- (11-27) new players: Name Only keeps the type's own cast bar for the whole plate; an account that used
+-- FlareUI before keeps the old preset, which turned it off (nameplates.legacyBase, Import.lua 5)
+assert(plates.TypeDB("enemyNpc").plate == "name" and plates.TypeDB("enemyNpc").castbar)
+db.legacyBase = true
 assert(plates.TypeDB("enemyNpc").plate == "name" and not plates.TypeDB("enemyNpc").castbar)
+db.legacyBase = nil
 plates.SetPreset("enemyNpc", "custom")
 assert(plates.TypeDB("enemyNpc").width == 112 and plates.TypeDB("enemyPlayer").width == 165)
 
@@ -163,11 +168,16 @@ do
     ns.AuraLook = { ForUnit = function(_, _, _, style, _, timer, _, opts) return { style = style, timer = timer, swipe = opts.swipe } end }
     local db = plates.TypeDB("enemyNpc")
     local base = plates.AuraLook(24, true, db)
+    -- (11-27) new players: the big icons start round, both swipes, the timer in the middle
     local same = plates.AuraLook(24, true, db, true)
-    assert(same.timer == base.timer and same.swipe == base.swipe)
-    -- (11-26) the big icons use the Auras look: their own three rows are gone
+    assert(same.style == "round" and same.swipe == "both" and same.timer == "middle")
+    -- (back 11-27) once picked, the big icons draw their own; the rows keep the plate's
+    db.ccStyle, db.ccSwipe, db.ccTimer = "round", "border", "middle"
     local big = plates.AuraLook(24, true, db, true)
-    assert(big.timer == base.timer and big.swipe == base.swipe and big.style == base.style)
+    assert(big.timer == "middle" and big.swipe == "border" and big.style == "round")
+    local rows = plates.AuraLook(24, true, db)
+    assert(rows.timer == base.timer and rows.swipe == base.swipe and rows.style == base.style)
+    db.ccStyle, db.ccSwipe, db.ccTimer = nil, nil, nil
     ns.AuraLook = old
 end
 -- the arrow's bounce: from rest, 3 px towards the plate half way, back at rest after both ways
@@ -535,6 +545,11 @@ do
     one.hiddenPlate = true
     plates.SetAuraUnits(one)
     assert(one.auras.cc.set[3] == "none" and one.auras.debuffs.set[4] == "none")
+    -- (11-28 stutter fix) a plate kept on its game plate only leaves the queue: its rows keep the token
+    local before = #two.auras.buffs.set
+    plates.QueueAuras(two)
+    plates.UnqueueAuras(two)
+    assert(#queue.list == 0 and #two.auras.buffs.set == before and two.auras.buffs.unit == "nameplate12")
     plates.QueueAuras({})
     assert(#queue.list == 0, "a client without aura rows")
 end
@@ -545,6 +560,19 @@ do
     assert(plates.AuraOverhang({ plateW = 160 }, view) == 0 and plates.AuraRowWidth({ plateW = 160 }, view) == 160, "never less than the plate")
     view.buffs, view.auraRows = "all", "one"
     assert(plates.AuraPerLine({ plateW = 156 }, view, 18) == 4, "half each")
+end
+-- (11-29, _battlefrog) Aura Alignment: a row with the whole width starts left, in the centre or right;
+-- One Line keeps buffs left and debuffs right
+do
+    local view = { debuffs = "mine", buffs = "off" }
+    assert(plates.AuraRowSide(view, "debuffs") == "center", "centre by default")
+    view.auraAlign = "left"
+    assert(plates.AuraRowSide(view, "debuffs") == "left")
+    view.buffs, view.auraRows, view.auraAlign = "all", "buffsTop", "right"
+    assert(plates.AuraRowSide(view, "buffs") == "right" and plates.AuraRowSide(view, "debuffs") == "right", "stacked rows follow it")
+    view.auraRows = "one"
+    assert(plates.AuraRowSide(view, "buffs") == "left" and plates.AuraRowSide(view, "debuffs") == "right", "One Line: halves")
+    assert(plates.AuraRowSide(view, "cc") == nil)
 end
 -- (11-25) the dispel type icons: only on friendly plates you can help, a plate reused in a fight included
 do
@@ -569,7 +597,62 @@ assert(live.heal:GetValue() == 8 and live.absorb:GetValue() == 12)
 
 testMob.health, testMob.raid, testMob.threat, testMob.inRange = 10, 3, 2, true
 reads = {}
-for _ = 1, 8 do live.events:RunScript("OnEvent", "UNIT_HEALTH", token) end
+-- (11-28 stutter fix) one frame listens for every plate: a claim registers nothing on the plate's own
+-- frame, and the shared one hands the event to the plate showing that unit
+assert(not live.events:IsEventRegistered("UNIT_HEALTH") and plates.Router:IsEventRegistered("UNIT_HEALTH"))
+assert(plates.byUnit[token] == live)
+plates.Router:RunScript("OnEvent", "UNIT_HEALTH", "party1")   -- (no plate: nothing)
+do
+    local sides, old = 0, plates.CheckSides
+    plates.CheckSides = function() sides = sides + 1 end
+    plates.Router:RunScript("OnEvent", "UNIT_FACTION", "player")
+    assert(sides == 1, "your own side changed: checked once, not once per plate")
+    plates.CheckSides = old
+end
+-- (11-28 stutter trace) Target Scale: only the plate that becomes or stops being your target glides
+do
+    local wasShown, scale = live.root:IsShown(), live.root:GetScale()
+    live.root:Show()
+    plates.StopScale(live)
+    live.scaleFresh, live.scaleNow, live.scaleThreat, live.scaleTarget, live.targetShown = nil, 1, live.threatKey, false, false
+    local tdb = plates.TypeDB(live.kind)
+    local saved = { tdb.targetScale, tdb.notTargetScale, tdb.noTargetScale }
+    tdb.targetScale, tdb.notTargetScale, tdb.noTargetScale = 1.2, 0.8, 1
+    local visible = live.root:IsVisible()
+    plates.ApplyScale(live, { hasTarget = true })
+    assert(not plates.Glide.plates[live] and live.scaleNow < 1, "another plate: no glide")
+    if visible then
+        -- one step, a few plates a frame: waits for the driver
+        assert(plates.Glide.steps[live] == live.scaleNow and live.root:GetScale() ~= live.scaleNow)
+        plates.Glide.driver:RunScript("OnUpdate", 0.01)
+        assert(not plates.Glide.steps[live])
+    end
+    assert(live.root:GetScale() == live.scaleNow, "another plate: its size in one step")
+    live.targetShown = true
+    plates.ApplyScale(live, { hasTarget = true })
+    assert(live.scaleNow > 1 and (plates.Glide.plates[live] ~= nil) == visible, "your new target glides")
+    plates.StopScale(live)
+    tdb.targetScale, tdb.notTargetScale, tdb.noTargetScale = saved[1], saved[2], saved[3]
+    live.targetShown, live.scaleNow, live.scaleTarget = nil, nil, nil
+    live.root:SetScale(scale)
+    if not wasShown then live.root:Hide() end
+end
+-- (11-29 perf audit) the Important Casts glow pulses only while the cast bar shows: no cast, no pulse clock
+do
+    local glow = live.cast.important
+    local wasShown = live.cast:IsShown()
+    live.cast:Hide()
+    assert(not plates.Pulse.set[glow.edge] and not glow.pulse:IsPlaying(), "no cast: not on the pulse clock")
+    if glow.pulseWanted then
+        live.cast:Show()
+        assert(plates.Pulse.set[glow.edge] and glow.pulse:IsPlaying(), "a cast shows: it pulses")
+        live.cast:Hide()
+        assert(not plates.Pulse.set[glow.edge], "the cast ends: off the clock")
+    end
+    if wasShown then live.cast:Show() end
+end
+for _ = 1, 4 do plates.Router:RunScript("OnEvent", "UNIT_HEALTH", token) end
+for _ = 1, 4 do live.events:RunScript("OnEvent", "UNIT_HEALTH", token) end
 assert(not reads.health and live.health:GetValue() == 100, "health events wait for the shared driver")
 nextFrame()
 assert(reads.health == 1 and not reads.max and not reads.incoming and not reads.absorb,
@@ -1183,9 +1266,23 @@ questRelated = false
 plates.TestMode(true, nil)
 plates.TestTick()
 assert(live.cast:IsShown() and live.questText:GetText() == "3/8")
+-- (Malkkav 11-27) the test draws sample auras, crowd control and defensives in place of the unit's own
+do
+    local tdb = plates.TypeDB(live.kind)
+    local saved = { tdb.debuffs, tdb.buffs, tdb.cc, tdb.defensives }
+    tdb.debuffs, tdb.buffs, tdb.cc, tdb.defensives = "all", "all", true, true
+    live.testAuras = nil
+    plates.TestTick()
+    local shown = 0
+    for _, icon in ipairs(live.sampleIcons or {}) do if icon:IsShown() then shown = shown + 1 end end
+    assert(shown >= 4 and live.ccIcon and live.defIcon, "sample auras on the live plate: " .. shown)
+    for _, entry in pairs(live.auras or {}) do assert(not entry.container:IsShown(), "the unit's own auras wait") end
+    tdb.debuffs, tdb.buffs, tdb.cc, tdb.defensives = saved[1], saved[2], saved[3], saved[4]
+end
 ui.time = 22
 plates.TestTick()
 assert(not plates.testing and not live.cast:IsShown() and not live.questText:IsShown())
+for _, icon in ipairs(live.sampleIcons or {}) do assert(not icon:IsShown(), "the sample auras go with the test") end
 
 -- (11-23, Rex / saamor) PET THREAT: your pet holding the mob reads as another tank having it
 local petThreat
@@ -1235,8 +1332,12 @@ do
     assert(at() == 0.5, "far")
     near = true
     assert(at() == 1, "in the gap")
+    -- (dstro7 11-28) no Wing Clip yet (level 9): far still fades; up close the item check keeps it bright
     near, answers.spell2974 = false, nil
-    assert(at() == 1, "no Wing Clip yet")
+    assert(at() == 0.5, "no Wing Clip yet, far: fades")
+    near = true
+    assert(at() == 1, "no Wing Clip yet, close: bright")
+    near = false
     answers.spell75 = true
     assert(at() == 1)
     plates.SetRangeAlpha, live.tdb, ns.HunterClose = set, tdb, close
@@ -1646,8 +1747,16 @@ assert(gamePlate.UnitFrame:IsEventRegistered("UNIT_HEALTH") and not live.events:
 units[token] = { attack = true, friend = false, health = 47, max = 80, threat = 0, incoming = 0, absorb = 0 }
 castName, castIcon, castSpell, castGUID = "Fireball", 165, 133, "new mob"
 targetName, targetClass, aimedAtPlayer = "Willow", "MAGE", false
+-- (11-28 stutter fix) a plate let go stays on its game plate, hidden: the next unit there only shows it
+assert(plates.byUnit[token] == nil, "the shared event frame no longer hands this unit to it")
+assert(live.holder:GetParent() == gamePlate and not live.holder:IsShown() and live.parkedOn == gamePlate)
+local moves = 0
+local oldSetParent = live.holder.SetParent
+live.holder.SetParent = function(self, ...) moves = moves + 1 return oldSetParent(self, ...) end
 send("NAME_PLATE_UNIT_ADDED", token)
 assert(plates.PartsFor(gamePlate) == live, "release returns the plate to the pool")
+assert(moves == 0 and live.holder:IsShown() and live.parkedOn == nil, "the same game plate again: nothing moved")
+live.holder.SetParent = oldSetParent
 reads = {}
 nextFrame()
 assert(not reads.health and live.health:GetValue() == 47, "an old queued event cannot update the new owner")
@@ -1838,6 +1947,21 @@ do
     assert(plates.ZoomBackupFor("perChar", global, char) == char and char.perChar == "0.8" and global.perChar == nil)
     assert(plates.ZoomBackupFor("shared", global, char) == global and global.shared == "1.2")
     ns.Tweaks = tweaks
+end
+-- (11-27) Show Whole Plate > When It Fights: a picked type shows its whole plate while the unit fights
+do
+    local db = ns.db.profile.nameplates
+    local was, combat, fighting = db.fightingPlates, env.UnitAffectingCombat, true
+    env.UnitAffectingCombat = function() return fighting end
+    db.fightingPlates = "enemyNpc"
+    pcall(plates.Refresh, plates)
+    assert(plates.FightList().enemyNpc, "the picked type is in the list")
+    assert(plates.FightFull("enemyNpc", { unit = "nameplate1" }), "a fighting unit of a picked type")
+    assert(not plates.FightFull("enemyPlayer", { unit = "nameplate1" }), "a type not picked")
+    assert(not plates.FightFull("enemyNpc", { unit = "nameplate1", sample = true }), "samples stay Name Only")
+    fighting = false
+    assert(not plates.FightFull("enemyNpc", { unit = "nameplate1" }), "out of its fight")
+    db.fightingPlates, env.UnitAffectingCombat = was, combat
 end
 
 print("PASS: nameplates migrate presets, draw preview states and claim, update and release live plates")

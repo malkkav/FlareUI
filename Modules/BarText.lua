@@ -377,7 +377,7 @@ end
 -- o: name, bar, db() (the stored table), style() ("plain", "plate", "bar"), firstOnly() (optional),
 -- oldKey (optional), changed() after a pick or a reset, mirrored() (optional: the frame draws its
 -- texts mirrored, stored Left on the screen's right)
--- (11-26, Sharkounet) the menu follows the screen's sides: on a mirrored frame its Left is the stored
+-- (Sharkounet) the menu follows the screen's sides: on a mirrored frame its Left is the stored
 -- Right and the other way round. What is saved doesn't change, so every frame looks as it did.
 BT.SCREEN_SWAP = { left = "right", middle = "middle", right = "left" }
 function BT.Setting(o)

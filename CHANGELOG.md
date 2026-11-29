@@ -1,395 +1,196 @@
-# FlareUI 7.1.2
+# FlareUI 7.1.7
 
-One cast bar for a whole batch of crafts, aura timers that read like Blizzard's, and a safer way to reset your settings. Plus fixes for the bugs 7.1.1 brought to the Cooldown Manager and the chat.
+Your Blizzard settings stop resetting after a login or reload. Leftover buff icons clear themselves, and Stormstrike's reset glow is reliable. Also new: pet XP on the XP bar, Soul Shards on the minimap, and nameplate auras you can line up left or right.
 
 **We need your help testing:**
-- **Crafting:** turn on **Show Craft Batch** and make 5 of something. One cast bar should run over the whole batch, with the count beside the timer.
-- **Nameplate timers:** an aura longer than a minute should show no timer on a nameplate. Under 10 seconds, the timer turns yellow, then red.
-- **Shamans:** with Improved Stormstrike, Stormstrike should glow on your bars when it resets.
+- **Blizzard settings:** after a login, are your nameplate, camera and chat settings still as you left them? If something still resets, type **/fui cvarlog** in the first 3 minutes and post what it shows.
+- **Buffs:** with two feral druids in a group, does Leader of the Pack still show more than once?
 
 ## Heads up
 Some things change even if you change nothing:
-- **Aura timers** now read like Blizzard's:
-  - The buff and debuff icons by the minimap keep "s", "m" and "h".
-  - Unit frames show seconds as a bare number, with "m" and "h" above a minute.
-  - Nameplates show seconds as a bare number, and no timer on an aura longer than a minute.
-- **Quality of Life, Craft Batch Time:** removed. **Show Craft Batch** on the Player Cast Bar replaces it, and starts off.
-- **Chat:** every chat window follows **Settings > Chat > Fonts** again. A font size you picked for a single window on 7.1.1 is cleared once. Pick it again from the tab's right-click menu.
-- **Cooldown Manager, Growth From the Middle:** the icons centre on the box where you placed the bar in Edit Mode. This replaces 7.1.1's change, which could push them off the box.
-- **Nameplates, Show Enemy Plates / Show Friendly Plates:** if one is set to **In Combat** and you turn plates on in Blizzard's settings outside a fight, FlareUI now takes that as your choice and switches to **Always**.
-
-## Highlights
-- **Show Craft Batch:** crafting several of one item runs one Player Cast Bar over the whole batch. The timer shows the time left for all of them, then how many are made, like (2/5).
-- **Reset Profile:** resets only the profile in use, so a setup that went wrong no longer means losing every character's settings.
+- **Blizzard settings FlareUI sets** (camera zoom, Cast on Key Press, map fade, item compare, tutorials, chat bubbles, the nameplate switches): they're now set a moment after the loading screen, once the game has loaded its own. You may see one change a second after you log in.
+- **Aura icons:** a moment after a buff or debuff goes, FlareUI's icons check every aura again. With **Arrival Animation** on, icons may play it again then.
 
 ## New
 
 ### Unit Frames
-- **Player Cast Bar, Show Craft Batch** (off): in Edit Mode, under the cast bar's **Show** list as **Craft Batch**. Works on the Player Cast Bar and on the player frame's cast bar.
-- **Settings, Fonts, Player Cast Bar:** shows the cast bar itself, casting, while you change its fonts.
+- **Class Colour Name Box** (off): your own name box in your class colour, as on the target and party frames. Forever Style only, in the player frame's Edit Mode window under **Look**. In a fight, Combat Glow's red shows instead.
 
-### Action Bars
-- **Proc Glow:** lights Stormstrike when Improved Stormstrike resets it. The glow goes out when you use it, or after 8 seconds. Works on macros that cast it.
+### Nameplates
+- **Aura Alignment** (Centre): where the Buffs and Debuffs rows start above the plate. Left, Centre or Right, on the Auras tab, per plate type.
 
-### Chat
-- **Font Size** in the chat tab's right-click menu. A size picked there is that window's own.
+### Minimap
+- **Info Bar, Soul Shards:** the shards in your bags, red when you have none.
 
-### Profiles
-- **Reset Profile:** puts the profile in use back to FlareUI's defaults. Your other profiles stay as they are.
+### XP Bar
+- **Show Pet XP** (off): your pet's XP in the bar's second part, in place of reputation or honor. With no pet out, the bar shows them as before.
 
 ## Changed
-- **Reset FlareUI:** its warning now says it resets every profile on all your characters.
-- **Nameplates, Click-Through:** the description now says it's one setting for every plate type.
+- **Performance:** less work while you play: the minimap, the Buff Reminders countdown, nameplate cast glows, the loot window, the quest tracker at vendors and the Auction House, tooltips and bags. The settings window costs less memory at login.
+- **Bags, Equipment Set Icon:** the padlock is a little bigger and red, easier to see on dark items.
+- **Settings, Profiles:** a warning on top: FlareUI profiles save only FlareUI's frames. Action bars, chat, minimap and Blizzard's other frames are saved in your Edit Mode layout.
+- **Settings, Nameplates:** a warning while you edit Friendly Player or Friendly NPC: no addon can touch friendly plates in instances.
 
 ## Fixed
-- **Raid frames, Raid Size:** picking a size now updates Width, Height and Power Height in the Edit Mode dialog. Your values were always saved per size.
-- **Cooldown Manager:** Tracked Buffs with 6 or more auras sat off-centre.
-- **Cooldown Manager:** Essential and Utility icons could sit far to one side of their box.
-- **Chat:** new and whisper windows stopped following your Fonts size.
-- **Nameplates:** plates turned on in Blizzard's settings were turned off again at every login while In Combat was picked.
-- **Loot Window:** Blizzard's empty Loot Window box showed beside FlareUI's in Edit Mode.
-- **Settings:** opening General with **Sync Blizzard UI** off could cause an error. By AreChen.
-- **Bags and Loot Window:** the German and Korean "BoE" marks were too long to fit on the icon.
+- **Blizzard settings:** some reset after a login or reload, because FlareUI set them before the game loaded its own. **Show Enemy Plates: In Combat** could also switch itself back to **Always**.
+- **Buffs & Debuffs, unit frames, party frames:** copies of a buff stayed on the frame until a /reload, seen with Leader of the Pack from two feral druids.
+- **Proc Glows:** a Stormstrike reset sometimes didn't light the button, often right after a global cooldown.
+- **Damage Meter, Fade Delay:** after you pointed at the meter, it faded out at once instead of waiting.
+- **Nameplates:** a newly tamed pet could show another hunter's name as its owner. By z0n.
 
 ### Translations
-- French updated for 7.1.1. By Brainc3ll.
-- Hungarian updated for 7.1.1. By Xentinus.
+- French updated for 7.1.6. By Brainc3ll.
 
-# FlareUI 7.1.1
+# FlareUI 7.1.6
 
-Your requests, built: raid frames that size themselves to the raid, a Battleground choice in every Visibility list, and fading for party, raid and boss frames. Plus a pile of fixes from Discord.
+A quick fix for the damage meter's new **Beside the Meter**, and finer minimap sizes.
 
-**Restart the game fully after updating.** This version adds new files, and a /reload doesn't load them.
+## Heads up
+- **Damage Meter, Threat Window: Beside the Meter:** now splits the meter in two, damage on the left and threat on the right, in one window. If you picked it in 7.1.5, your meter switches over by itself.
+
+## New
+- **Minimap, Scale** (your current size): in the minimap's Edit Mode window, in 5% steps from 50% to 200%, saved per Edit Mode layout. It replaces Blizzard's **Size** row, which only had 10% steps. Square minimap only.
+
+## Fixed
+- **Damage Meter, Beside the Meter:** the threat window showed as a second box over the meter instead of next to it.
+
+# FlareUI 7.1.5
+
+Smoother nameplates. FlareUI's plates do much less work when they appear and disappear as you turn the camera, and when you pick a target. Also new: an Ammo count on the minimap, a borderless minimap, and the threat meter next to your damage meter.
 
 **We need your help testing:**
-- **Raid frames:** pick a **Raid Size** in Edit Mode, change its Width, then join raids of different sizes. The frames should switch size.
-- **Sync Blizzard UI:** log in on an alt. It should ask you once whether to copy, and never again.
-- **Gryphons:** with Action Bar 1's Icon Size below 100%, drag them and nudge them with the arrow keys. They should move smoothly.
-- **Fake Cooldown Manager:** turn on **Show Only When Ready** and use a spell with a long cooldown.
+- **Nameplates:** turn the camera around near a group of mobs out of combat, then pick and clear targets. Does it feel smoother than before?
+- **Damage Meter, Threat Window: Beside the Meter:** does the threat column sit right next to the meter and resize with it?
 
 ## Heads up
 Some things change even if you change nothing:
-- **Visibility, In an Instance:** now means dungeons and raids only. Battlegrounds and arenas have their own choice, **In a Battleground**. Every list that had In an Instance ticked gets In a Battleground ticked too, so nothing hides or shows differently.
-- **Sync Blizzard UI:** no longer copies on its own.
-  - Each of your other characters asks once, at its next login. After that, copy with **Copy Now**.
-  - Characters that already synced aren't asked. They get one chat line instead.
-  - **Hide Pop-up Alerts** is gone.
-- **Quality of Life, Nameplate Combo Points:** back, and off by default. 7.1 always showed combo points on Blizzard's nameplates. Turn it on to keep them.
-- **Gryphons:** if Action Bar 1's Icon Size is below 100% and you moved your gryphons, they shift once. Place them again.
-- **Cooldown Manager, Growth From the Middle:** a bar with fewer spells than its Columns now stays centred. A bar pinned by its side in Edit Mode moves a little.
-- **Auras:** square aura borders are thinner and use the action bars' bronze. Round aura rims use that colour too.
-- **Loot Window:** in Edit Mode, Blizzard's **Loot Window** checkbox now shows and hides FlareUI's. Its default spot moved to the right side of the screen (only if you never moved it).
-- **Minimap, Shared Media borders:** now as thick as on the chat and meters, and flush with the map's edge, its corners cut to fit. The Info Bar uses the same border.
-- **Raid frames:** **Sample Raid** is now **Raid Size**.
-
-## Highlights
-- **Raid frames, Raid Size:** Width, Height and Power Height for raids of up to 10, 25 or 40 players. Pick the size in Edit Mode, then set them. A size you never change keeps your current values.
-- **In a Battleground:** a new choice in every Visibility list: action bars, unit frames, chat, meters, the Fake Cooldown Manager and Resource Bars.
-- **Fading** for Party, Raid, Boss and Flag Carrier frames, as on the other unit frames.
+- **Nameplates, Target Scale:** only the plate you target, and the one you stop targeting, grow or shrink smoothly. The other plates change size in one step.
+- **Game menu (ESC):** the FlareUI button shows in Gamepad mode again.
 
 ## New
-
-### Unit Frames
-- Party, Raid, Boss and Flag Carrier frames: a **Fading** section in Edit Mode:
-  - **Visibility**, **Show Speed**, **Hide Speed**, **Faded Opacity**, **Opacity**
-- Raid frames: **Raid Size** (Up to 10, 25 or 40 Players). Width, Height and Power Height are set per size. In a raid, the frames use the size that matches your group, and switch after a fight if it grows.
-
-### Action Bars
-- Fake Cooldown Manager: **Show Only When Ready** (off). A spell on cooldown hides until it's ready. Its spot stays empty meanwhile.
-
-### Chat
-- Edit Box: **Chat Style** (IM Style or Classic Style), Blizzard's own setting. Takes effect at the next reload.
-- Each chat window keeps its own **Font Size**: right-click its tab.
-
-### Buff Reminders
-- Mages: a **Mana Gem** reminder. Click it to conjure the best gem you know.
-- Soulstone: **Keep It On** (right-click the icon) gets **Tanks**.
 
 ### Minimap
-- Addon Buttons: **Only on Mouseover** (off). The addon buttons on the minimap's edge hide until you point at the minimap or at one of them. Buttons in the drawer aren't affected.
+- **Info Bar, Ammo:** your arrows, bullets or thrown weapons, with their icon. Orange under 200, red under 50.
+- **Border, None:** no frame, only the map.
 
-### Loot
-- Loot Rolls: a **Close** button. It clears the rolls you answered or that ended. Rolls still waiting for your choice stay.
-- Loot Window: shows sample loot in Edit Mode, so you can see where it goes.
-
-### Commands
-- `/fui profile <name>` switches to that profile, for a macro on a key or a radial. Type it alone to list your profiles.
-
-### Translations
-- French, Simplified Chinese and Traditional Chinese updated for 7.1.
-
-## Changed
-- Swing bars: **Waiting State**, **Queued Attack Colour** and **Stand-Still Zone** are switches again, on by default. If you turned one off before 7.1, it's off again.
-- Cast bars: a divider between the icon and the bar, in the bar's own border. On every cast bar with its icon and border on, nameplates included.
-- Loot Window: a bronze close button, further right, like the chat's and quest tracker's header buttons.
-- Loot Rolls: hold Shift anywhere on a roll's row to compare the item. Pressing Shift while pointing works too.
-- Unit frames: the Edit Mode box now covers the portrait and the level disc.
-- Border and bar texture lists never show Blizzard's own art. The Minimap's Border list included.
-- Nameplates: with Platynator or MFNameplates on, FlareUI's Nameplates step aside, as with Plater.
-- About and setup tour: the FlareUI Edit Mode layout code is updated.
-
-## Fixed
-- Damage Meter: Russian names showed as boxes in groups.
-- Chat: Russian names showed as boxes in the whisper line ("Tell ...").
-- Nameplates: combo points showed twice with another combo point addon, and on plates another addon had taken over.
-- Loot Feed: the settings preview now shows Round Icons.
-- Cooldown Manager: Growth From the Middle didn't stay centred with fewer spells.
-- Radial Menu: Sub-Radials on **Remember** forgot the last pick.
-- Loot Window: Blizzard's own loot box showed in Edit Mode next to FlareUI's.
-- Loot Rolls and Loot Feed drew over Blizzard's Edit Mode window.
-- Gryphons jumped around in Edit Mode with Action Bar 1 below 100% Icon Size.
-- Fonts: an error after some loading screens ("calling 'GetFont' on bad self").
-- Nameplates: a zoom setting could be put back on the wrong character.
-
-# FlareUI 7.1
-
-A big tidy-up of the settings: fewer rows, clearer names and a smarter Info Panel. Plus a batch of fixes from Discord.
-
-**Restart the game fully after updating.** This version adds a new file, and a /reload doesn't load it.
-
-**We need your help testing:**
-- **Forever Style, rogues and druids:** build combo points on a target. They should show round the target's portrait.
-- **Edit Mode:** open any unit frame. Check the new **Icons**, **Bar Effects** and cast bar **Show** lists.
-- **Friendly Name Only plates with Show Target's Plate:** target a player, then clear the target. The name should show once, every time.
-- **Druids with Keep Page 1 > On Shapeshift:** go into Cat and Bear Form. Action Bar 1 should stay on its first page.
-
-## Heads up
-Some things change even if you change nothing:
-- **Nameplates, Click-Through:** now one setting for all plates. If you had it on for any plate type, it's now on for all of them.
-- **Nameplates, Name Only Mode:** no longer greys out the other options. Show Plates in Combat and Show Target's Plate still give the plate its bar.
-- **Nameplates, Crowd Control and Defensives:** their icons use the Auras look. Their own Aura Icon Shape, Aura Swipe and Aura Timer are gone.
-- **Forever Style:** the name box always shows the full name, as on Blizzard's frames. Show Name is gone from Forever Style.
-- **Swing bars:** Waiting State, Queued Attack Colour and Stand-Still Zone are always on.
-- **Swing bars, Off-Hand Swing:** shows only with a weapon in your off hand.
-- **Quest Tracker:** finished quests always show "(Complete)".
-- **Buff Reminders:** the In Dungeons and In Raids timings are gone. Remind Before It Ends counts everywhere.
-- **Gryphons:** now part of Quality of Life. They work with Action Bars off, and go back to Blizzard's with Quality of Life off.
-
-## Highlights
-- **Info Panel:** a small grey line under each option's title shows its default, whether it needs a reload, and what it needs to be on (in orange while that greys it out). Choice names in lists are gold, and every description was rewritten to be shorter and clearer.
-- **Edit Mode, unit frames:** related switches are now one dropdown each, on every frame:
-  - **Bar Effects:** Bar Animations, Bar Edge Glow, Damage Trail
-  - **Icons:** resting, leader, PvP, ready check, raid markers and the rest, now in Look
-  - **Show** (cast bars): Icon, Spell Timer, Centred Spell Name, Edge Glow, Latency, Spell Pushback
-  - **Text** (swing, flight, seal and duration bars): Name, Timer, Icon
-- **Copy Look to All Frames:** a button in each unit frame's Edit Mode window. It copies that frame's Bar Texture, Border, Absorb Texture, Background, Class Colours and Bar Effects to every other frame.
-
-## New
-
-### Unit Frames
-- Party: cast bar **Position** (Above or Below). Auras on that side move past it.
-- Flag carriers: **Range Check** (off) and, in Modern Style, **Portrait** (None or Class Icon).
-- Main tank targets: **Target Border** and **Show Target Markers**, as on party targets.
-- Pet: **Threat Glow** in every style, the simple pet frame too.
+### Damage Meter
+- **Threat Window, Beside the Meter:** threat as a second column on the meter's right. Damage on the left, threat on the right.
+- **Opacity** (100%) under **Faded Opacity**: how see-through the meter is when it shows.
 
 ### Resource Bars
-- Health, power and mana bars: **Values on Mouseover**.
-- Druid Mana: **In Caster Form** is now a choice in its **Visibility** list.
-
-### Nameplates
-- Name Only Mode: **Show Level**, the level in front of the name.
-
-### Action Bars
-- **Keep Page 1** gets **On Shapeshift** for druids' Cat and Bear Form (off).
-
-### Minimap
-- **Border:** your Shared Media borders, under a line below FlareUI Thick. They may not line up with the map's edge.
-- Round minimap: with **Below the Map** on, the Info Bar can use all three cells.
-
-## Changed
-
-### Settings, merged into one dropdown each
-- Action Bars: **Keep Page 1** (In Stealth, In Stances, On Shapeshift) and Fake Cooldown Manager **Bars**.
-- Nameplates: **Target Highlight**, **Threat Effects**, **Quest Marks** (Icon, Progress), **Kick Ready** (Colour, Mark), **Group Colours** (Party, Raid) and **Under the Name** (Title, Guild).
-- Meters: **Pull Warning** (Flash, Sound; the sound can play on its own now) and **Auto Reset**.
-- Chat: **Names** (Better Player Names, Better NPC Names, Level Before Names).
-- Tooltips: **Guild** (Off, Name, Name and Rank).
-- General: **Language**, with Game Language first.
-- Bags & Looting: **Loot Window** (Off, Grow Down, Grow Up). Elixirs: **All in Your Bags** is now the top choice of **Elixirs and More**.
-- Quality of Life: **Rumble** (Alerts, Procs). Buff Reminders: **Hide** (In Rested Areas, While Mounted) in Edit Mode.
-
-### Settings, moved and renamed
-- Quality of Life: Extras and Systems are one **Extras** tab. General: the General tab is now **Account**, and fonts are split into **Global Font** and **Game Fonts**.
-- **Fake CM** is now **Fake Cooldown Manager** everywhere. Its note says why you'd use it over Blizzard's.
-- Sizes in % are now **Scale** (Combat Text, Drawer Button, Name Only, Level Disc).
-- Nameplate Font is now **World Names Font**: it sets the names over characters in the world and on Blizzard's nameplates.
-- Nameplates: Health Text is **Bar Text**, Threat Percentage is **Threat Text**. Show Plates in Combat moved to Visibility.
-- Tooltips: Coloured Borders and Class-Coloured Names moved to the first tab.
-- Raid: the group order row is now **Group Order**, and Groups is **Orientation**.
-- Many smaller regroups, so every section reads in the same order.
-
-### Unit Frames
-- **Bar Text** on mirrored frames: Left and Right in the menu are now the screen's sides. Your frames look the same as before.
-- Edit Mode: **Combo Points** moved to Look. Opacity on Buff Reminders moved to Fading.
-
-### Removed
-- Pet: **Only My Debuffs** (it only emptied the list).
-- Target and target of target: **Has a Target** in Visibility (always true on those frames).
-
-## Fixed
-
-### Unit Frames
-- Forever Style: combo points didn't show on the target frame.
-- The player frame's **Cast Name** and **Spell Timer** fonts showed while the Player Cast Bar was on, though they don't style it. They now hide then; the bar's fonts are under **Player Cast Bar**.
-
-### Nameplates
-- Friendly Name Only plates with **Show Target's Plate** and **Names Above Plate**: the name went missing on your target and showed twice after.
-
-### Minimap
-- The **FlareUI Minimap Button** switch was greyed out with Drawer Style Off.
-
-### Edit Mode
-- Raid: two rows were called Sort By.
-- Loot Rolls: **Faded Opacity** showed above the switch that turns it on.
-
-# FlareUI 7.0.18
-
-Dragons for Modern frames, and the end of blocked bag items (we hope, for real this time).
-
-**Restart the game fully after updating.** This version brings new art files, and a /reload doesn't load them.
-
-**We need your help testing:**
-- **Bags:** visit the guild bank, then your bank. Afterwards, right-click a potion or a recipe in your bags. It should work.
-- **Druids:** fly from Moonglade to Rut'theran twice. The second flight should count down.
-- **Portrait > Class Icon:** target an enemy player. You should see their class icon, not their face.
-- **Cast bar with Edge Glow:** get a cast interrupted. The glow should go away with the cast.
-
-## Heads up
-Some things change even if you change nothing:
-- **Bags:** FlareUI no longer opens your bags with the guild bank. Press B to open them there.
-- **Open with Character Window** is gone from Bags & Looting. Your bags no longer open with the character window.
-- **Modern frames:** elites, rares and bosses no longer get a gold or silver border. The border stays bronze, and a dragon shows instead (see Changed).
-- **Modern boss frames and flag carriers** start a few pixels further left. Only if you never moved them.
-
-## New
-
-### Unit Frames
-- Target of Target and Target of Focus: **Portrait** (2D or Class Icon) in Edit Mode, in FlareUI Style and Forever Style, with **Simple Target of Target** off.
-
-## Changed
-
-### Unit Frames
-- Modern, **Elite & Rare** icon: Blizzard's dragon now wraps around the outer end of the target, focus and boss frames, instead of the skull.
-  - Gold for elites
-  - Silver for rares
-  - Gold with wings for bosses
-
-## Fixed
-
-### Bags & Looting
-- Items in your bags could not be used after a bank visit, until you typed /reload. The cause was FlareUI opening your bags for the guild bank or the character window.
-- Buying a bank tab or a guild bank tab was blocked after the same visits.
-
-### Unit Frames
-- **Portrait > Class Icon** showed the 2D picture on enemy players.
-- Cast bars: **Edge Glow** stayed on the bar after a cast was interrupted or failed.
-
-### Chat
-- IM chat style: with **Edit Box Position** Above or Below, the chat box disappeared when you stopped typing. It now stays, faint and clickable, as in Blizzard's IM style. Inside works as before.
-
-### Resource Bars
-- **Flight Timer:** the druid flight from Moonglade never counted down. It is now learned like any other flight.
-
-# FlareUI 7.0.17
-
-New unit frame art, a combat ring you can't miss, and a pile of fixes from Discord and GitHub.
-
-**Restart the game fully after updating.** This version brings new art files, and a /reload doesn't load them.
-
-**We need your help testing:**
-- **Combat:** start a fight. The ring around your portrait flares, then stays red. In Forever Style, your name box turns red too.
-- **Hunters:** fight in melee range. Your nameplates and frames should stay fully visible.
-- **Range Check as a warrior, hunter or Bear Form druid:** step out of range. The target's frame should fade.
-- **Druids:** fly from Moonglade to Rut'theran. The Flight Timer should know the flight the next time.
-- **Battlegrounds:** the PvP icon shows on your frame and your party's.
-
-## Heads up
-Some things look different even if you change nothing:
-- **Target Highlight > Bar:** it brightens your target's bar instead of colouring it. Its colour is gone from Pick Your Colours.
-- **Party Members** nameplate colour is mint green, so it no longer looks like a mage's or a shaman's.
-- **Square minimap with Border: Header:** the frame is 16 px taller at the bottom, so the map starts under the title bar.
-- **Player Cast Bar:** **Width** now counts the icon. Your bar keeps its size. The default is 275.
-
-## New
-
-### Unit Frames
-- **Show Latency** (on): the end of the cast bar shows your latency. In the Player Cast Bar's Behaviour section and in the player frame's Cast Bar section.
-- With Plumber installed, clicking your pet's happiness face opens Plumber's pet food menu.
-
-### Nameplates
-- **Show Target's Plate** (off) for Name Only Mode: your target gets its full plate back. Set per unit type.
-
-### Resource Bars
-- **Bar Edge Glow** (off) on the power and mana bars.
+- **Visibility**, new choices in each bar's **Fading** section in Edit Mode:
+  - Power bar: **Missing Power** (mana or energy below full) or **Not Empty** (rage above 0).
+  - Mana bar: **Missing Mana**.
 
 ### Buffs & Debuffs
-- Totems: **Aura Icon Shape** (Round).
-
-### Cooldown Manager
-- Tracked Bars, in Edit Mode, with Growth Up or Down:
-  - **Sort By** (Blizzard): Blizzard, Newest First or Newest Last
-  - **Max Bars** (20)
-
-### Quest Tracker
-- **Sort By:** a new choice, By Zone and Level.
-
-### Buff Reminders
-- **Greater Blessings** (off) in the Blessing reminder's menu.
-
-### Fading
-- **Opacity** (100) under Faded Opacity, in every Visibility Fading section: how visible the frame is when it isn't faded.
-
-### For addon authors
-- **FlareUI_QuestTrackerAPI:** place your own buttons beside the quest tracker's rows. See API.md on GitHub.
+- **Totem bar, Growth** (Right): which way the totems go. Right, Left, Down or Up. In the totem bar's Edit Mode window.
+- **Buff Reminders, Only Items in Your Bags** (off): Food and Flask remind you only while you carry one. Food counts the last buff food you ate.
 
 ## Changed
-
-### Unit Frames
-- New ring and plate art:
-  - The portrait sits in the middle of its ring.
-  - FlareUI Style: the whole ring and its shadow show, and the level lines up with the bars.
-  - Forever Style: the bars sit inside the plate's slots.
-- **Combat Glow:**
-  - When a fight starts, the ring gives two quick, bright pulses.
-  - During the fight it stays clearly red and never fades out.
-  - Forever Style: your name box turns red and pulses with it.
-- Forever Style party: **Show Name** is a choice now: Off, First Name, Last Name or Full Name.
-- **Player Cast Bar:** **Width** counts the icon. By Nico-Mayer.
-
-### Nameplates
-- New quest mark art. It sits 2 px from the plate.
-- The threat box uses your target's border colour and Outer Glow.
-
-### Buff Reminders
-- Food and Flask is now **Consumables to Watch**: None, Food, Flask, Elixirs.
-- **Elixirs and More** lists elixirs by what they give. Your ticks are kept.
-
-### Translations
-- French updated. By Brainc3ll.
+- **Nameplates:** less work each time a plate appears or disappears, and when you change target.
+- **Loot Feed:** lines fade in and out smoothly instead of vanishing at the top. By liarbeast.
 
 ## Fixed
+- **Edit Mode:** an error ("Cannot anchor to a region dependent on it") when some frames' windows opened.
+- **Radial Menu:** an error from the world marker buttons.
+- **Damage Meter:** Blizzard's own **Transparency** (50% in Blizzard's Modern layout) kept the meter see-through, with no way to change it. FlareUI now warns you, and the setting shows in the meter's Edit Mode window until it's back at 100%.
 
-### Unit Frames
-- **Mana on Shapeshift:** the left text hid behind the portrait in FlareUI Style.
-- The PvP icon didn't show in battlegrounds, on unit and party frames.
-- **Range Check:** warriors, hunters and Bear Form druids were always in range. The spells it used, such as Heroic Strike, count at any distance.
+### Translations
+- French updated for 7.1.4. By Brainc3ll.
+
+# FlareUI 7.1.4
+
+Your bags can now mark the gear in your equipment sets, and the Loot Feed shows how many of each item you already have. Auras above and below the unit frames go back to the corner.
+
+**We need your help testing:**
+- **Bags, Equipment Set Icon:** turn it on in **Item Icons**. Items in any of your equipment sets should show a small padlock in the top left corner, and nothing else should.
+- **Loot Feed, Owned Count:** loot an item you already carry. Its icon should show your new total.
+
+## Heads up
+Some things change even if you change nothing:
+- **Unit frames, auras Above the Frame and Below the Frame:** back in the corner, as before 7.1.3.
+- **Loot Feed:** item icons now show how many you have in your bags. Turn it off under **Show**.
+- **Bags & Looting, Item Slots:** six switches became one **Item Icons** dropdown, and **Plain Empty Slots** moved into **Skin Item Slots**. What you picked is kept.
+- **New players only:** **Chat Style** starts on **Classic Style**. Your setup stays as it is.
+
+## New
+
+### Bags & Looting
+- **Equipment Set Icon** (off): a small padlock on bag items in one of your equipment sets. It's only a marker: you can still sell the item.
+- **Loot Feed, Owned Count** (on): how many you have in your bags, on each item's icon.
+
+## Changed
+- **Bags & Looting, Item Icons:** one dropdown in place of **Junk Coin**, **Item Level**, **Uncollected Appearances**, **Pet Food Marker** and **BoE Text**, with the new **Equipment Set Icon**.
+- **Bags & Looting, Skin Item Slots:** **Plain Empty Slots** is now a choice here. It works with the skin **Off** too.
+- **Loot Feed, Show:** one dropdown in place of **Show Money** and **Show Skill-Ups**, with the new **Owned Count**.
+- **Chat Style:** **Reset** goes to **Classic Style**.
+
+## Fixed
+- **Proc glows:** Stormstrike and other spells with their own cooldown glowed as if their cooldown had reset.
+- **Nameplates, hunters below level 12:** plates out of range didn't fade.
+
+### Translations
+- French updated for 7.1.3. By Brainc3ll.
+- Simplified and Traditional Chinese updated for 7.1.3. By AreChen.
+
+# FlareUI 7.1.3
+
+Raid frames you can set up per raid size, nameplates that show the whole plate when the unit itself starts a fight, and borders on the meter's bars. New players now start with a ready-made setup, and yours stays as it is.
+
+**We need your help testing:**
+- **Raid frames:** in Edit Mode, pick a **Raid Size** and change something. Join a raid of that size and check your change is there, and only there.
+- **Nameplates, Show Whole Plate > When It Fights:** a Name Only plate should show in full while that unit is fighting, even when you aren't.
+- **Meters:** each bar has a FlareUI Thin border. Try every bar style, with class icons on and off.
+
+## Heads up
+Some things change even if you change nothing:
+- **New players only:** FlareUI's defaults changed for new installs. Your setup stays exactly as it is, with one exception:
+  - **FlareUI Style, frames you never moved:** focus, pet, target of target, target of focus, totems and flag carriers sit up to 20 pixels from where they were. Move them back in Edit Mode if you like.
+- **Nameplates, Show Plates in Combat:** moved. It's now **Name Only Mode > Show Whole Plate > When You Fight**, set for each plate type. What you picked before is kept.
+- **Delete Junk When Full:** moved from Quality of Life to **Bags & Looting > Bags > Tweaks**. Your setting is kept.
+- **Meters:** each bar now has a FlareUI Thin border in place of Blizzard's bright edge.
+- **Totem bar:** its timers read like the unit frames': bare seconds, then "m" and "h".
+- **Gryphons on Always:** they now dim with the main action bar when something dims it, like OLEDGuard.
+- **Party and raid frames, Tooltips module off:** aura icons now show their tooltips, as on Blizzard's frames.
+
+## Highlights
+- **Raid frames, every setting per Raid Size:** up to 10, 25 and 40 players each keep their own Edit Mode settings. A size you never change uses your shared settings.
+- **Nameplates, Show Whole Plate:** in Name Only Mode, show the whole plate **When You Fight**, **When It Fights**, or both.
+
+## New
 
 ### Nameplates
-- Hunters: plates and frames faded when the target was close.
-- The quest mark was stretched.
-- **Colour Mob Types > Caster** didn't work in dungeons.
-- **Party Colour** and **Raid Colour** turned grey in Name Only Mode.
+- **Show Whole Plate** (None): in the Name Only Mode section, for each plate type. **When It Fights** shows the whole plate while that unit is in a fight.
+- **Crowd Control, Aura Icon Shape, Aura Swipe and Aura Timer:** back, for the Crowd Control and Defensives icons. Until you pick one, each follows the Auras section.
+- **Test in Game:** plates also show sample buffs, debuffs, crowd control and defensives, and the elite and rare dragons.
 
-### Minimap
-- The XP bar went under the minimap after you clicked it.
-- **Square minimap with Border: Header:** the map sat under the title bar.
+### Unit Frames
+- **Raid frames:** every Edit Mode setting is saved per **Raid Size**, except positions, main tank frames, icons and Fading.
 
-### Buff Reminders
-- Custom reminders: unticking one could remove another.
-- **Pet to Summon > Last Used:** the pet you already had out didn't count.
+### Meters
+- **Bar borders:** each bar in a FlareUI Thin border over a dark fill.
 
-### Flight Timer
-- Flights started by talking to someone, such as Moonglade to Rut'theran, were never learned.
+## Changed
+- **Unit frames, auras Above the Frame and Below the Frame:** centred on the frame.
+- **Auras on two rows:** the icons line up in columns on every frame. Before, the ones after purgeable buffs or weapon enchants sat 2 pixels over.
+- **Chat, Modern edit box:** shorter, to fit one line of text.
+- **Edit Mode:**
+  - A dropdown with several picks reads **None** when nothing is ticked.
+  - The Fading box under Blizzard's frames, like the chat, puts its switches two to a line.
+  - **Centred Spell Name** is the last choice in the cast bar's **Show** list.
+  - **PvP Flag** and **PvP Timer** are the last choices in the unit frames' **Icons** list.
+- **Nameplates, Crowd Control and Defensives:** a little further from the plate.
+- **Minimap, Info Bar:** **Below the Map** is now a **Position** dropdown (On the Map, Below the Map).
+- **Minimap, Addon Buttons:** **Open on Mouseover** is now **Open Drawer on Mouseover**, and **Only on Mouseover** is **Addon Buttons Only on Mouseover**.
+- **Meters, Threat Window:** **Off** is now **Meters Tab**, and **In the Meter in Combat** is **Auto-Switch in Combat**.
+- **Settings:** many pages reordered so related options sit together, among them Action Bars, XP Bar, Minimap, Quest Tracker, Tooltips, Quality of Life, Meters and Nameplates' Cast Bars.
+- **Tooltips:** **Show PvP** shows its line in the preview. **Healing and Damage** takes a full row.
 
-### Move Any Window
-- With TSM, Blizzard's profession window popped onto the screen.
+## Fixed
+- **Pet frame, Range Check:** stayed faded with your pet right next to you when you weren't in a group.
+- **Chat:** a new size in **Settings > Chat > Fonts** didn't reach a window whose size you had picked from its tab.
+- **Meters, Bar Texture:** going back to **Blizzard** kept the texture you had picked.
+- **Nameplates:** Blizzard's sample auras showed on real plates in Edit Mode.
+
+### Translations
+- French updated for 7.1.2. By Brainc3ll.

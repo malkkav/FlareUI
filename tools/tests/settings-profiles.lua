@@ -129,4 +129,14 @@ importIntoCurrent({ nameplates = { rangeAlpha = 0.8 }, tweaks = { autoRepair = f
 assert(#observed == 2 and observed[2].alpha == 0.8 and observed[2].quest == false,
     "the cache is notified once, after both plate-related sections have been replaced")
 
+-- the red warning sits first in What a Profile Saves, above the explanation
+do
+    local S = ns.Settings
+    local warning = S.rows["adv.warning"]
+    assert(warning and warning.alert and warning.kind == "text", "the profile warning is an alert text row")
+    local list = S.SectionRows(S.modules.adv.sectionByKey["adv.saves"])
+    assert(list[1].key == "adv.warning" and list[2].key == "adv.holds", "the warning comes before the explanation")
+    assert(S:Text("adv.warning", "text", true):find("FLAREUI PROFILES SAVE ONLY", 1, true), "warning copy is loaded")
+end
+
 print("PASS: profile dialogs, selective import, defaults and validation")

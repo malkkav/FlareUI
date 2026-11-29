@@ -6,6 +6,7 @@ local function Get(path, default)
     local spec = P.activeSpec
     if spec and spec.value ~= nil then
         if spec.key == 'tt.healthBar' and path == 'tooltips.hideHealthBar' then return spec.value == 'off' end
+        if spec.key == 'mm.barBelow' and path == 'minimap.infoBarBelow' then return spec.value == 'below' end
         if spec.key == 'dm.chatTab' and path == 'damagemeter.chatTab' then return spec.value ~= 'off' end
         if spec.key == 'tt.healthBar' and path == 'tooltips.healthBarPlace' then return spec.value end
         if spec.key == 'tt.classNames' and path == 'tooltips.nameColor' then return spec.value and 'class' or 'none' end
@@ -248,7 +249,7 @@ function R.minimap(outer, spec)
         c:Box('mapHeader', x - 2, y - 2, size + 4, 29, 'FlareUI Frames', 1)
     elseif style == 'square' then
         -- the square map's Border: the bronze drawn as FlareUI Frames here, or FlareUI Thick / Thin
-        -- (a Shared Media border: its own name, 11-26)
+        -- (a Shared Media border: its own name)
         local edge = ({ thick = 'FlareUI Thick', thin = 'FlareUI Thin' })[border]
             or (border ~= 'bronze' and border ~= 'header' and border) or 'FlareUI Frames'
         c:Box('mapBorder', x - 4, y - 4, size + 8, size + 8, edge, 0)
@@ -527,6 +528,8 @@ function R.tooltip(c, spec)
         lines[#lines + 1] = L["Level 60 Mage"]
         -- in the faction's colour, as the tooltip shows it
         if Get('tooltips.showFaction') ~= false then lines[#lines + 1] = '|cffff3333' .. L["Horde"] .. '|r' end
+        -- Show PvP: Blizzard's own "PvP" line on a flagged player
+        if Get('tooltips.showPvP') ~= false then lines[#lines + 1] = _G.PVP or L["PvP"] end
         if Get('tooltips.showTarget') then lines[#lines + 1] = L["Target"] .. ': Aeloria' end
         if Get('tooltips.showThreat') then lines[#lines + 1] = L["Threat"] .. ': 65%' end
     end
@@ -878,6 +881,11 @@ function R.bags(c)
             c:Texture('petFood', P.MEDIA .. 'Previews\\Focus.tga', x, y, size * 0.45, size * 0.45, true)
         end
         if i == 3 then c:Text('bagStack', '5', x + size * 0.55, y + size * 0.5, size * 0.45, { size = math.max(8, size * 0.4) }) end
+        -- Equipment Set Icon: the padlock, top left
+        if i == 2 and Get('tweaks.bagSetIcon') then
+            local shield = c:Texture('bagSet', nil, x + 2, y + 2, size * 0.32, size * 0.38, true)
+            if C_Texture.GetAtlasInfo('QuestSharing-Padlock') then shield:SetAtlas('QuestSharing-Padlock') end
+        end
         if i == 1 and Get('tweaks.bagJunkIcon') then c:Texture('junk', P.MEDIA .. 'Previews\\Coin.tga', x, y, size * 0.5, size * 0.5, true) end
         -- the sword's marks, where the bags put them: item level bottom left in its quality
         -- colour, BoE top left, the uncollected eye top right
@@ -972,7 +980,7 @@ function R.radial(c, spec)
 end
 
 -- a font setting: one line in that font, in a FlareUI border
--- (aphoex 11-27) the Player Cast Bar's fonts: the bar itself, casting, in the fonts being set. Edit
+-- (aphoex) the Player Cast Bar's fonts: the bar itself, casting, in the fonts being set. Edit
 -- Mode's own sample closes with Edit Mode when its FlareUI Settings button opens this panel.
 function R.castbar(c)
     local UF = ns.UnitFrames
@@ -1153,7 +1161,7 @@ function R.lootFeed(c, spec)
     if atCursor then c:Texture('feedCursor',P.MEDIA..'Previews\\Cursor.tga',8,98,24,32,true) end
     local entries={}
     local quality=Get('tweaks.lootFeedQuality',0)
-    if quality<=1 then entries[#entries+1]={icon='INV_Fabric_Linen_01',r=1,g=1,b=1,text='|cffffffff'..L["Linen Cloth"]..' x2|r'} end
+    if quality<=1 then entries[#entries+1]={icon='INV_Fabric_Linen_01',r=1,g=1,b=1,owned=14,text='|cffffffff'..L["Linen Cloth"]..' x2|r'} end
     if quality<=2 then entries[#entries+1]={icon='INV_Sword_04',r=0.12,g=1,b=0,text='|cff1eff00'..L["Sword"]..'|r'} end
     if quality>=3 then entries[#entries+1]={icon='INV_Chest_Cloth_25',r=0.64,g=0.21,b=0.93,text='|cffa335ee'..L["Robes of the Archmage"]..'|r'} end
     local itemCount = #entries
@@ -1165,7 +1173,7 @@ function R.lootFeed(c, spec)
         local maxRows = 2 + #entries - itemCount
         c.used = 65 + maxRows * 28 + 20
     end
-    -- (chiefballsy, 7.1) the icons' shape and quality border, drawn by the feed's own LF.Shape
+    -- (chiefballsy) the icons' shape and quality border, drawn by the feed's own LF.Shape
     local shape = spec.key == 'bl.lootFeed' and spec.value or (Get('tweaks.lootFeedIcons') == 'round' and 'round' or 'square')
     for i,e in ipairs(entries) do
         local line = c:Object('feedLine'..i, 'Frame')
@@ -1177,7 +1185,12 @@ function R.lootFeed(c, spec)
             line.mask = line:CreateMaskTexture(); line.mask:SetAllPoints(line.icon)
             line.icon:AddMaskTexture(line.mask)
             line.border = line:CreateTexture(nil, 'OVERLAY')
+            line.owned = line:CreateFontString(nil, 'OVERLAY', 'NumberFontNormalSmall')
+            line.owned:SetPoint('BOTTOMRIGHT', line.icon, 'BOTTOMRIGHT', 2, -2)
         end
+        -- Owned Count: how many are in the bags
+        line.owned:SetText(e.owned or '')
+        line.owned:SetShown(e.owned and Get('tweaks.lootFeedOwned', true) and true or false)
         line.icon:SetTexture('Interface\\Icons\\' .. e.icon)
         if ns.LootFeed and ns.LootFeed.Shape then ns.LootFeed.Shape(line.icon, line.mask, line.border, shape == 'round', 20) end
         line.border:SetVertexColor(e.r, e.g, e.b)

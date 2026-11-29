@@ -3,7 +3,7 @@ local L = ns.L
 local S = ns.Settings
 
 -- GENERAL: the whole interface's own options (the page key stays "language"), in two tabs:
--- Account (Sync Blizz UI, Move Any Window, language; its key already was "account") and Interface
+-- Account (Sync Blizz UI, Move Any Window, language; tab key "account") and Interface
 -- (scale, fonts)
 ns.Copy.modules.language = {
     title = L["General"],
@@ -12,7 +12,7 @@ ns.Copy.modules.language = {
     tabs = { L["Account"], L["Interface"] },
 }
 ns.Copy.sections["language.main"] = L["Language"]
--- Language: one list, the game's language first (it was Use the Game Language + Addon Language)
+-- Language: one list, the game's language first
 ns.Copy.rows["language.override"] = {
     label = L["Language"],
     desc = L["The language of FlareUI's text. Game Language follows the language World of Warcraft uses."],
@@ -39,13 +39,13 @@ S:Module{
     noReset = true,
 }
 
--- ESC Menu: a FlareUI button in the game menu, under Shop (Launcher.lua 4b); off,
+-- ESC Menu: a FlareUI button in the game menu, under Shop (Launcher.lua 4b); on for new installs,
 -- for every character
 S:Row{
     key = "language.escButton", module = "language", tab = "account", section = "language.escMenu", account = true,
     get = function() local g = ns.db and ns.db.global; return g and g.escMenuButton == true or false end,
     set = function(on) local g = ns.db and ns.db.global; if g then g.escMenuButton = on and true or nil end end,
-    resetValue = function() return false end,
+    resetValue = function() return true end,   -- (on for new players)
 }
 
 -- Sync Blizz UI: copies one character's Blizzard settings to the others
@@ -62,7 +62,7 @@ S:Row{
     apply = function() ns.ShowDialog("FLAREUI_SYNC_SOURCE") end,
 }
 
--- Copy Now: the only way a character copies after its one question at login (Tweaks.AskSync, 11-26)
+-- Copy Now: the only way a character copies after its one question at login (Tweaks.AskSync)
 S:Row{
     key = "qol.copyNow", kind = "button", module = "language", tab = "account", parent = "qol.sync", section = "qol.syncBlizzUi",
     buttonText = L["Copy Now"],

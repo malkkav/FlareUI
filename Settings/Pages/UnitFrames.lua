@@ -50,14 +50,15 @@ S:Row{
 }
 -- off, Blizzard's cast bar comes back
 Frame("castbar", "unitframes.playerCastbar.enabled", "FlareUI_UF_PlayerCastBar")
--- two columns: Main | Player Cast Bar, Party | Raid, Boss | Target of Target, Target of Focus | Flag Carriers
+-- two columns: Main | Player Cast Bar, Party | Raid, Boss | Flag Carriers, Target of Target | Target of Focus
+-- (the two target-of frames on the bottom line)
 Frame("party", "unitframes.party.enabled", "FlareUI_Party")
 Frame("raid", "unitframes.raid.enabled", "FlareUI_Raid")
-Frame("tot", "unitframes.units.targettarget.enabled", "FlareUI_UF_TargetOfTarget")
-Frame("tof", "unitframes.units.focustarget.enabled", "FlareUI_UF_TargetOfFocus")
 Frame("boss", "unitframes.boss.enabled", "FlareUI_Boss")
 -- Blizzard's battleground flag carrier frames, moved in Edit Mode (FlagCarriers.lua)
 Frame("flagCarriers", "unitframes.flagCarriers.enabled", "FlareUI_FlagCarriers")
+Frame("tot", "unitframes.units.targettarget.enabled", "FlareUI_UF_TargetOfTarget")
+Frame("tof", "unitframes.units.focustarget.enabled", "FlareUI_UF_TargetOfFocus")
 
 -- each style keeps its own unit frames setup (UnitFramesRing.lua), loaded on reload
 S:Row{
@@ -161,7 +162,7 @@ for _, frame in ipairs(FONT_FRAMES) do
             noSize = element == "level",
             font = function() return UFM.FontDb(key, element) end,
             default = function() return ns.UFFontDefault(key, element) end,
-            -- (11-26, Aphoex) the player frame's Cast Name and Spell Timer style the cast bar on the player
+            -- (Aphoex) the player frame's Cast Name and Spell Timer style the cast bar on the player
             -- frame; with the Player Cast Bar on, its own section (Player Cast Bar) holds them, so they hide here
             hidden = key == "player" and (element == "cast" or element == "castTime")
                 and function() return S:GetPath("unitframes.playerCastbar.enabled") and true or false end or nil,

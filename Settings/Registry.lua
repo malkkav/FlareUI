@@ -47,10 +47,16 @@ local GROUPS = { "top", "combat", "map", "interface", "bottom" }
 Settings.NEW = {
     ["ab.fcmOnlyReady"] = "7.1",
     ["ab.keepPage"] = "7.1",
+    ["ab.xpPet"] = "7.1",
     ["adv.resetProfile"] = "7.1",
+    ["bl.bagItemIcons"] = "7.1",
+    ["bl.lootFeedShow"] = "7.1",
+    ["br.consumablesInBags"] = "7.1",
+    ["np.wholePlate"] = "7.1",
     ["ch.chatStyle"] = "7.1",
     ["dm.pullWarning"] = "7.1",
     ["mm.buttonsHover"] = "7.1",
+    ["np.auraAlign"] = "7.1",
     ["np.nameOnlyLevel"] = "7.1",
     ["qol.copyNow"] = "7.1",
 }
@@ -160,7 +166,7 @@ function Module:Sections(tabKey)
     local list = {}
     for _, section in ipairs(self.sections) do
         local rows = {}
-        for _, row in ipairs(section.rows) do
+        for _, row in ipairs(Settings.SectionRows(section)) do
             -- a row without a tab belongs to the first one
             -- (pageHidden: off the page but still found by search, as the Unit Frames fonts of
             -- frames other than the picked one)
@@ -202,7 +208,7 @@ function Module:MarkNewSeen(tabKey)
     local seen = NewSeen()
     if not seen or not next(Settings.NEW) then return end
     for _, section in ipairs(self.sections) do
-        for _, row in ipairs(section.rows) do
+        for _, row in ipairs(Settings.SectionRows(section)) do
             if row:IsNew() and not row:IsHidden()
                 and (tabKey == nil or not self.tabs or (row.tab or self.tabs[1].key) == tabKey) then
                 seen[row.key] = Settings.NEW[row.key]
@@ -216,7 +222,7 @@ end
 -- Any visible row with a NEW badge, in one tab (or the whole module when tabKey is nil)
 function Module:HasNew(tabKey)
     for _, section in ipairs(self.sections) do
-        for _, row in ipairs(section.rows) do
+        for _, row in ipairs(Settings.SectionRows(section)) do
             if row:IsNew() and not row:IsHidden()
                 and (tabKey == nil or not self.tabs or (row.tab or self.tabs[1].key) == tabKey) then
                 return true
@@ -327,7 +333,7 @@ function Settings:GamepadOff(row)
     return section == "tt.mouseoverSection" or section == "tt.visibilitySection"
 end
 function Settings:SectionGamepadOff(section)
-    for _, row in ipairs(section and section.rows or {}) do
+    for _, row in ipairs(Settings.SectionRows(section)) do
         if self:GamepadOff(row) then return true end
     end
     return false
@@ -441,7 +447,7 @@ function Settings:SectionDefaults(moduleKey, sectionKey, tab)
     local module = self.modules[moduleKey]
     local section = module and module.sectionByKey[sectionKey]
     local list = {}
-    for _, row in ipairs(section and section.rows or {}) do
+    for _, row in ipairs(Settings.SectionRows(section)) do
         local onTab = not tab or (row.tab or (module.tabs and module.tabs[1].key) or 'settings') == tab
         if onTab and not NO_RESET_KINDS[row.kind] and not row.reload and not row.noReset
                 and not row:IsHidden() and not row:IsDisabled() then
@@ -590,11 +596,24 @@ local function OrderSection(section)
     for i = #section.rows, 1, -1 do section.rows[i] = nil end
     for i, row in ipairs(rows) do section.rows[i] = row end
 end
+-- A section is sorted once, when its rows are first read (Settings.SectionRows), not after every row it
+-- gets: re-sorting on every row made about 1.7 MB of garbage and cost 6 ms at login. Until then the
+-- new row sits at the end, in the order the pages add them.
 local function InsertOrdered(section, row)
     section.added = section.added or {}
     row.addedIndex = #section.added + 1
     section.added[row.addedIndex] = row
-    OrderSection(section)
+    section.rows[#section.rows + 1] = row
+    section.dirtyOrder = true
+end
+-- a section's rows in their order (every reader of section.rows goes through this)
+function Settings.SectionRows(section)
+    if not section then return {} end
+    if section.dirtyOrder then
+        section.dirtyOrder = nil
+        OrderSection(section)
+    end
+    return section.rows
 end
 
 -- def: key ("module.row"), kind, path ("db.path") or get/set, choices, parent (inverseParent: indent only), tab, section, half,
@@ -755,10 +774,10 @@ function Settings:Search(text)
         end
         for _, section in ipairs(module.sections) do
             if section.title and AllWords(self:Fold(section.title), words) then
-                local first = section.rows[1]
+                local first = Settings.SectionRows(section)[1]
                 places[#places + 1] = PlaceResult(module, section.title, first and first.tab, section.key)
             end
-            for _, row in ipairs(section.rows) do
+            for _, row in ipairs(Settings.SectionRows(section)) do
                 if Matches(row, words, moduleTitle) then
                     local name = self:Fold(row:Label() or "")
                     if AllWords(name, words) then strong[#strong + 1] = row else weak[#weak + 1] = row end
@@ -836,7 +855,7 @@ local function ModuleFrames(module)
         if frame and not seen[frame] then seen[frame] = true; frames[#frames + 1] = frame end
     end
     for _, section in ipairs(module.sections) do
-        for _, row in ipairs(section.rows) do
+        for _, row in ipairs(Settings.SectionRows(section)) do
             if type(row.frame) == "function" then Add(row.frame()) end
         end
     end
@@ -1032,12 +1051,12 @@ end
 function Settings:Format(text)
     if not text then return text end
     text = text:gsub("`([^`]+)`", "|cffffd100%1|r")
-    -- (11-26, I3) a list's choice names in gold by themselves: "* Name: what it does"
+    -- a list's choice names in gold by themselves: "* Name: what it does"
     text = ("\n" .. text):gsub("\n%* ([^:\n|]+):", "\n* |cffffd100%1|r:"):sub(2)
     return text
 end
 
--- THE INFO PANEL'S META LINE (11-26, I2): a short grey line under the title, built from the row itself,
+-- THE INFO PANEL'S META LINE: a short grey line under the title, built from the row itself,
 -- so the texts need no "needs a reload" or "for every character" tips. Nil when there is nothing to say.
 --   Default: the row's own default, by its choice name (On / Off for a switch)
 --   Needs a reload: reload rows

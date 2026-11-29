@@ -28,7 +28,7 @@ local function PrintCommands()
     Line("/rl", L["Reload UI shortcut."])
 end
 
--- (toonic 11-27) /fui profile <name>: the profile switch of Settings > Profiles, for a macro (a radial, a
+-- (toonic) /fui profile <name>: the profile switch of Settings > Profiles, for a macro (a radial, a
 -- key). The name as a profile has it, any case, quotes allowed; the reload is asked for as there.
 function ns.ProfileCommand(arg)
     local db = ns.db
@@ -249,6 +249,8 @@ loader:SetScript("OnEvent", function(self)
         elseif msg == "padlog" then
             -- a developer's probe: the controller radial's stick events (RadialMenu.lua)
             if ns.RadialMenu and ns.RadialMenu.PadLogCommand then ns.RadialMenu.PadLogCommand() end
+        elseif msg == "cvarlog" or msg == "settingslog" then
+            ns.SettingsLog.Command()   -- Blizzard settings written at login, and by whom (PerfTrace.lua)
         elseif msg == "saylog" or msg:find("^saylog%s") then
             ns.SayLog.Command(msg:sub(7))   -- a Say / Yell line check for missing-chat reports (SayLog.lua)
         elseif msg == "range" then
@@ -274,8 +276,8 @@ end)
 --------------------------------------------------
 ns.EscMenu = {}
 function ns.EscMenu.Add(menu)
-    -- (not in the Gamepad UI: the game menu has the pad's focus, and an addon's button in it breaks that)
-    if ns.IsGamepadUI() or not (ns.db and ns.db.global and ns.db.global.escMenuButton) then return end
+    -- (also in the Gamepad UI: controller players use it; GitHub #224)
+    if not (ns.db and ns.db.global and ns.db.global.escMenuButton) then return end
     local after
     for _, b in ipairs(menu.buttons or {}) do
         local text = b:GetText()

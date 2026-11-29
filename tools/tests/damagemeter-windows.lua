@@ -37,6 +37,7 @@ local ns = {
 function visibility:ElementShown() return self.wanted end
 function visibility:HasToken(_, token) return token == "mouseover" and self.mouseover end
 function visibility:GetMinAlpha() return self.min or 0 end
+function visibility:GetMaxAlpha() return self.max or 100 end
 function visibility:GetFadeDelay() return self.delay or 0 end
 function visibility:GetFadeIn() return "fast" end
 function visibility:GetFadeOut() return "fast" end
@@ -260,6 +261,20 @@ env.WorldMapFrame = field(env.UIParent, "testMap")
 tick(0.25)
 assert(meter:GetAlpha() == 0.25)
 env.WorldMapFrame:Hide()
+-- (11-29, Malkkav) shown by the pointer, it stays its Fade Delay after the pointer leaves, then fades
+visibility.delay = 2
+meter.mouseOver = true
+tick(0.25)
+assert(meter:GetAlpha() == 1)
+meter.mouseOver = false
+ui.time = (ui.time or 100) + 1
+tick(0.25)
+assert(meter:GetAlpha() == 1, "the pointer left a second ago: still up")
+ui.time = ui.time + 1.5
+tick(0.25)
+tick(0.25)
+assert(meter:GetAlpha() == 0.25, "Fade Delay over: faded")
+visibility.delay = nil
 meter.mouseOver = false
 meterUI.HideUntilGroup()
 assert(not meter:IsShown())
@@ -267,6 +282,17 @@ visibility.wanted = true
 ui:emit("GROUP_JOINED")
 tick(0.25)
 assert(meter:IsShown() and meter:GetAlpha() == 1)
+-- Opacity (11-29): the meter shows at it, never under its Faded Opacity; the pointer brings it to Opacity too
+visibility.max = 60
+meterUI:ApplyVisibility()
+tick(0.25)
+assert(math.abs(meter:GetAlpha() - 0.6) < 1e-6, "shown at its Opacity")
+visibility.max = 10
+assert(meterUI.UpAlpha() == 0.25, "never under Faded Opacity")
+visibility.max = nil
+meterUI:ApplyVisibility()
+tick(0.25)
+assert(meter:GetAlpha() == 1)
 
 ui.combat = true
 meterUI.SetThreatWindow(true)
@@ -290,6 +316,35 @@ do
     meter:OnWindowAlphaChanged(was or 1)
     meter.windowAlpha = was
 end
+-- (11-29, Malkkav) Beside the Meter: the meter itself splits, damage bars in the left half, the threat
+-- list in the right half, both shown; 7.1.5's glued window (threatWindow + threatBeside) becomes it once
+do
+    local src = env.DamageMeterSessionWindow1
+    local sb = src.ScrollBox
+    local wasWindow = db.threatWindow
+    db.threatWindow, db.threatBeside = true, true
+    ui.time = (ui.time or 100) + 0.5
+    meterUI:Refresh()
+    assert(db.threatWindow == false and meterUI.Split(src), "the glued pair turns into the split, once")
+    local _, rel, relPoint = sb:GetPoint(2)
+    assert(relPoint == "BOTTOM" and rel == (src.FlareUI_DMSkin or src), "damage bars end in the middle")
+    assert(sb:IsShown(), "both lists show")
+    -- the meter in the chat: no split
+    meterUI.chatTabApplied = true
+    assert(not meterUI.Split(src))
+    meterUI.chatTabApplied = nil
+    -- Move to Own Window ends it
+    meterUI.SetThreatWindow(true)
+    assert(db.threatBeside == false and not meterUI.Split(src))
+    ui:flushTimers()
+    ui.time = (ui.time or 100) + 0.5
+    meterUI:Refresh()
+    local _, _, relPoint2 = sb:GetPoint(2)
+    assert(relPoint2 == "BOTTOMRIGHT", "the damage bars take the whole width again")
+    db.threatWindow = wasWindow
+    ui.time = (ui.time or 100) + 0.5
+    meterUI:Refresh()
+end
 -- a row whose fill is Blizzard's atlas again gets the chosen Bar Texture back
 do
     local bar = row:GetStatusBar()
@@ -302,6 +357,65 @@ do
     fill.SetTexture = function(self, path) self.atlas = nil return set(self, path) end
     meterUI.KeepBarTexture(row)
     assert(not fill:GetAtlas() and fill:GetTexture() == "Bars/Custom")
+    -- (11-27) back to Blizzard: Blizzard's atlas, also when none was read off the bar
+    bar.fuiAtlas = nil
+    db.barTexture = ""
+    meterUI.ApplyBarTexture(bar, db)
+    assert(fill:GetAtlas() == meterUI.BLIZZARD_BAR_ATLAS and bar.fuiBarTexture == "", "Blizzard's bar again")
+    -- a row kept aside while the choice changed takes the choice when it is set up again
+    bar.fuiBarTexture = "Custom"
+    fill:SetTexture("Bars/Custom")
+    meterUI.KeepBarTexture(row)
+    assert(fill:GetAtlas() == meterUI.BLIZZARD_BAR_ATLAS and bar.fuiBarTexture == "", "the reused row follows")
+    db.barTexture = "Custom"
+    meterUI.KeepBarTexture(row)
+    assert(fill:GetTexture() == "Bars/Custom" and bar.fuiBarTexture == "Custom", "and back to the picked one")
+    -- (11-27 trial) each row's bar in FlareUI Thin over a dark fill; Blizzard's edge and shadow hidden
+    bar.Background = bar.Background or bar:CreateTexture()
+    bar.BackgroundEdge = bar.BackgroundEdge or bar:CreateTexture()
+    meterUI.KeepBarTexture(row)
+    local border = assert(bar.fuiRowBorder, "a row border")
+    -- eight plain textures, no backdrop: a backdrop measures the row, and its size can be secret (Show Spec Icon)
+    assert(border:IsShown() and border.fill:IsShown() and border.backdrop == nil)
+    local pieces = 0
+    for _, tex in pairs(border.pieces) do pieces = pieces + 1; assert(tex:GetTexture() == "border/FlareUI Thin") end
+    assert(pieces == 8 and border.pieces.TopLeftCorner:GetWidth() == 8, "eight pieces, 8 px corners")
+    assert(bar.Background:GetAlpha() == 0 and bar.BackgroundEdge:GetAlpha() == 0, "Blizzard's own background goes")
+    -- the module off: Blizzard's own back, ours hidden
+    db.enabled = false
+    meterUI.ApplyRowBorder(bar, db)
+    assert(not border:IsShown() and bar.Background:GetAlpha() == 1 and bar.BackgroundEdge:GetAlpha() == 1)
+    db.enabled = true
+    meterUI.ApplyRowBorder(bar, db)
+    assert(border:IsShown() and bar.BackgroundEdge:GetAlpha() == 0)
+    -- (11-27) class icons hidden: the bar starts on the list's edge, so its left end moves in by the border's reach
+    local icons = false
+    row.ShouldShowBarIcons = function() return icons end
+    bar:ClearAllPoints()
+    bar:SetPoint("LEFT", row, "LEFT", 0, 0)
+    meterUI.KeepBarTexture(row)
+    local point, rel, relPoint, x = bar:GetPoint(1)
+    assert(point == "LEFT" and rel == row and relPoint == "LEFT" and x == meterUI.ROW_BORDER.inset, "room for the border")
+    icons = true
+    bar:ClearAllPoints()
+    bar:SetPoint("LEFT", row, "LEFT", 0, 0)
+    meterUI.KeepBarTexture(row)
+    assert(select(4, bar:GetPoint(1)) == 0, "with icons Blizzard's place stays")
+    -- (11-27) Thin style: the bar under the name starts the border's reach lower, clear of the text
+    local oldEnum, nameText = env.Enum.DamageMeterStyle, row:CreateFontString()
+    env.Enum.DamageMeterStyle = { Default = 0, Thin = 3 }
+    local style = 3
+    row.GetStyle, row.GetName = function() return style end, function() return nameText end
+    bar:ClearAllPoints()
+    bar:SetPoint("TOP", nameText, "BOTTOM", 0, 0)
+    meterUI.KeepBarTexture(row)
+    local found
+    for i = 1, bar:GetNumPoints() do
+        local p, r, rp, _, y = bar:GetPoint(i)
+        if p == "TOP" then found = r == nameText and rp == "BOTTOM" and y == -meterUI.ROW_BORDER.inset end
+    end
+    assert(found, "Thin: the bar's top moves down")
+    env.Enum.DamageMeterStyle, row.GetStyle, row.GetName, row.ShouldShowBarIcons = oldEnum, nil, nil, nil
 end
 -- pointing at the threat window counts as pointing at the meter while it shows and fades with it, and only then
 do
@@ -411,4 +525,33 @@ meterUI:CheckInstanceReset(true)
 assert(saved.meterInstance == 6 and resetCount == 2, "a reload keeps the meter")
 meterUI:GROUP_LEFT()
 assert(resetCount == 3)
+
+-- (11-28, GitHub #227) Blizzard's own Visibility (Hidden / In a Group) and Transparency under 100%
+-- (its Modern preset sets 50) both get in the way: the check names each, and the warning shows once
+do
+    env.Enum = env.Enum or {}
+    local kinds = env.Enum.DamageMeterVisibility or { Always = 0, InCombat = 1, Hidden = 2, InGroup = 3 }
+    env.Enum.DamageMeterVisibility = kinds
+    local DM = ns.DamageMeter
+    local oldVisibility, oldAlpha = meter.visibility, meter.windowAlpha
+    meter.visibility, meter.windowAlpha = kinds.Always, 1
+    local blocking, faint = DM.BlizzardSettingsWrong()
+    assert(blocking == false and faint == false)
+    meter.windowAlpha = 0.5
+    blocking, faint = DM.BlizzardSettingsWrong()
+    assert(blocking == false and faint == true, "Transparency 50 is caught")
+    meter.visibility, meter.windowAlpha = kinds.InGroup, 1
+    blocking, faint = DM.BlizzardSettingsWrong()
+    assert(blocking == true and faint == false)
+    local shown = 0
+    local oldShow = ns.ShowDialog
+    ns.ShowDialog = function(name) assert(name == "FLAREUI_METER_VISIBILITY"); shown = shown + 1 end
+    meter.visibility, meter.windowAlpha = kinds.Always, 0.5
+    DM.visibilityWarned, db.visibilityNoWarn = nil, nil
+    DM.CheckBlizzardVisibility()
+    DM.CheckBlizzardVisibility()
+    assert(shown == 1, "once per session: " .. shown)
+    if shown == 1 then assert(ns.Dialogs.FLAREUI_METER_VISIBILITY.text:find("Transparency: 100%", 1, true)) end
+    ns.ShowDialog, meter.visibility, meter.windowAlpha = oldShow, oldVisibility, oldAlpha
+end
 print("PASS: damage meter windows, preview bars, fades, separate threat and instance resets")

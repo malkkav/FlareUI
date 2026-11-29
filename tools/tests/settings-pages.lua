@@ -135,7 +135,21 @@ assert(row("bl.bagView"):Get() == "rowsSets" and calls["bag filter"] == 1)
 set("bl.bagSkinSlots", "thick,rarity")
 assert(row("bl.bagSkinSlots"):Get() == "thick,rarity" and setting("tweaks.bagThickBorders") and setting("tweaks.bagRarity"))
 set("bl.bagSkinSlots", "off")
-assert(row("bl.bagSkinSlots"):Get() == "off" and setting("tweaks.bagSkinSlots") == false)
+assert(row("bl.bagSkinSlots"):Get() == "off" and setting("tweaks.bagSkinSlots") == false and setting("tweaks.bagPlainEmpty") == false)
+-- Plain Empty Slots lives in Skin Item Slots and works with the skin off
+set("bl.bagSkinSlots", "plain")
+assert(row("bl.bagSkinSlots"):Get() == "plain" and setting("tweaks.bagSkinSlots") == false and setting("tweaks.bagPlainEmpty"))
+set("bl.bagSkinSlots", "rarity,plain")
+assert(row("bl.bagSkinSlots"):Get() == "thin,rarity,plain" and setting("tweaks.bagSkinSlots") and not setting("tweaks.bagThickBorders"))
+-- Item Icons: six switches in one dropdown, saved as before
+set("bl.bagItemIcons", "itemLevel,set")
+assert(row("bl.bagItemIcons"):Get() == "itemLevel,set" and setting("tweaks.bagSetIcon") and setting("tweaks.bagItemLevel"))
+assert(setting("tweaks.bagJunkIcon") == false and setting("tweaks.petFood") == false and setting("tweaks.bagBoE") == false)
+set("bl.bagItemIcons", "none")
+assert(row("bl.bagItemIcons"):Get() == "none" and setting("tweaks.bagItemLevel") == false)
+-- Loot Feed Show: Money, Skill-Ups and Owned Count
+set("bl.lootFeedShow", "owned")
+assert(row("bl.lootFeedShow"):Get() == "owned" and setting("tweaks.lootFeedOwned") and setting("tweaks.lootFeedMoney") == false)
 set("bl.lootFeed", "round")
 assert(row("bl.lootFeed"):Get() == "round" and not row("bl.lootFeedQuality"):IsDisabled())
 set("bl.lootFeed", "off")
@@ -192,8 +206,14 @@ set("dm.chatTab", "group,login")
 assert(row("dm.chatTab"):Get() == "group,login" and row("dm.matchChat"):IsDisabled() and calls["meter visibility"] == 1)
 set("dm.threatMode", "window")
 assert(calls["threat placement"] == 1 and row("dm.threatMode"):Get() == "window" and not setting("damagemeter.autoThreat"))
+-- (11-28) Beside the Meter: the separate window, glued; its width starts again as the meter's
+S:SetPath("damagemeter.threatWindowWidth", 222)
+set("dm.threatMode", "beside")
+assert(row("dm.threatMode"):Get() == "beside" and not setting("damagemeter.threatWindow") and setting("damagemeter.threatBeside"), "Beside the Meter splits the meter: no separate window")
+set("dm.threatMode", "window")
+assert(row("dm.threatMode"):Get() == "window" and not setting("damagemeter.threatBeside"))
 set("dm.threatMode", "combat")
-assert(row("dm.threatMode"):Get() == "combat" and not setting("damagemeter.threatWindow"))
+assert(row("dm.threatMode"):Get() == "combat" and not setting("damagemeter.threatWindow") and not setting("damagemeter.threatBeside"))
 
 set("qt.autoMinimize", "instances,taxi")
 assert(row("qt.autoMinimize"):Get() == "instances,taxi" and setting("objectivetracker.autoMinimize.raid") == "minimize"
@@ -334,11 +354,108 @@ end
 do
     local meta = S:RowMeta(row("qol.uiScale"))
     assert(meta and meta:find("Needs a reload", 1, true) and meta:find("All characters", 1, true), tostring(meta))
-    local feed = S:RowMeta(row("bl.lootFeedMoney"))
+    local feed = S:RowMeta(row("bl.lootFeedShow"))
     assert(feed == nil or not feed:find("Needs a reload", 1, true))
     assert(S:Format("Pick one:\n* Fast: quick\n* Slow: calm"):find("|cffffd100Fast|r:", 1, true))
     assert(S:Format("* First: at the start"):find("^%* |cffffd100First|r:"))
     assert(S:RowMeta(row("ab.fcmSetup")) == nil, "buttons have no meta line")
+end
+
+-- the rows a page shows, in order, whose keys match pattern ("|" after a half row)
+local function PageOrder(module, tab, pattern, sectionKey)
+    local got = {}
+    for _, section in ipairs(S.modules[module]:Sections(tab)) do
+        for _, r in ipairs(section.rows) do
+            if r.key:find(pattern) and (not sectionKey or section.key == sectionKey) then got[#got + 1] = r.key .. (r.half and "|" or "") end
+        end
+    end
+    return table.concat(got, " ")
+end
+-- (Malkkav 11-27) Action Bars: Stop Auto-Add Spells before Update Spell Ranks
+do
+    local got = PageOrder("ab", "settings", "^ab%.[sa][tu][ot][po]")
+    assert(got:find("ab.stopAutoAdd| ab.autoRanks|", 1, true), got)
+end
+-- (Malkkav 11-27) XP Bar: Bar Style; Bar Texture | Border; Quest XP | XP Text; Separators | XP Bar Colours;
+-- (11-29) Show Pet XP | Show Tooltip
+do
+    local got = PageOrder("ab", "xp", "^ab%.xp")
+    assert(got == "ab.xpBar ab.xpTexture| ab.xpBorder| ab.xpQuest| ab.xpText| ab.xpBubbles| ab.xpColors| ab.xpPet| ab.xpTooltip|", got)
+end
+-- (Malkkav 11-27) Minimap: FPS/Latency on Clock, then Middle-Click Menu
+do
+    local tab = S.modules.mm.tabs and S.modules.mm.tabs[1].key
+    local got = PageOrder("mm", tab, "^mm%.[cm][li][oc][cr]")
+    assert(got:find("mm.clockStats| mm.microMenu|", 1, true), got)
+end
+-- (Malkkav 11-27) Minimap > Addon Buttons: FlareUI Minimap Button whole, the two mouseover switches paired below
+do
+    local got = PageOrder("mm", "buttons", "^mm%.[fbu][lau][agt]")
+    assert(got:find("mm.flareButton mm.bagHover| mm.buttonsHover|", 1, true), got)
+end
+-- (Malkkav 11-27) Minimap > Info Bar: Position a whole row, Show Box | Only on Mouseover below; same saved switch
+do
+    local got = PageOrder("mm", "settings", "^mm%.bar[BH]")
+    assert(got == "mm.barBelow mm.barBox| mm.barHover|", got)
+    local saved = setting("minimap.infoBarBelow")
+    set("mm.barBelow", "below")
+    assert(setting("minimap.infoBarBelow") == true and row("mm.barBelow"):Get() == "below")
+    set("mm.barBelow", "map")
+    assert(setting("minimap.infoBarBelow") == false and row("mm.barBelow"):Get() == "map")
+    set("mm.barBelow", saved and "below" or "map")
+end
+-- (Malkkav 11-27) Quest Tracker > Quests: order | order, Show | Show, Collapse Completed | Keep Quest Focus
+do
+    local got = PageOrder("qt", "behaviour", "^qt%.", "qt.quests")
+    assert(got == "qt.sort qt.completedLast| qt.focusedFirst| qt.untracked| qt.hideFinished| qt.collapseCompleted| qt.keepFocus|", got)
+end
+-- (Malkkav 11-27) Meters > Tweaks: Combat Timer before Match Chat Size
+do
+    local tab = S.modules.dm.tabs and S.modules.dm.tabs[1].key
+    local got = PageOrder("dm", tab, "^dm%.", "dm.tweaks")
+    assert(got:find("dm.combatTimer| dm.matchChat|", 1, true), got)
+end
+-- (Malkkav 11-27) Tooltips > Tweaks: Healing and Damage a whole row, after the switches
+do
+    local got = PageOrder("tt", "tweaks", "^tt%.")
+    assert(got:find("tt.healingDamage$") and not got:find("tt.healingDamage|", 1, true), got)
+end
+-- (Malkkav 11-27) Delete Junk When Full moved to Bags > Tweaks, Auto Type "delete"'s partner; same saved switch
+do
+    assert(S.rows["qol.deleteJunkFull"] == nil and S.rows["bl.deleteJunkFull"].path == "tweaks.deleteJunkWhenFull")
+    local got = PageOrder("bl", "bags", "^bl%.", "bl.tools")
+    assert(got == "bl.delete| bl.deleteJunkFull| bl.bagAutoSort| bl.bagAutoOpen|", got)
+end
+-- (Malkkav 11-27) Quality of Life > Map & Mail: Open Flight Map at Once last
+do
+    local got = PageOrder("qol", "gameplay", "^qol%.", "qol.mapMail")
+    assert(got:find("qol.taxiMap|$"), got)
+end
+-- (Malkkav 11-27) Quality of Life > Convenience: Alert Sounds before Double Click to Fish, Fishing Sounds after it
+do
+    local got = PageOrder("qol", "gameplay", "^qol%.", "qol.other")
+    assert(got:find("qol.keyDown| qol.alerts| qol.fishCast| qol.fishSound| qol.acceptRes| qol.acceptSummon|", 1, true), got)
+end
+-- (Malkkav 11-27) Quality of Life > Hide Clutter: messages, group frames, screen announcements
+do
+    local got = PageOrder("qol", "interface", "%.", "qol.hideClutter")
+    assert(got == "qol.gryphons qol.hideErrors| qol.hideTips| ab.hideRaidManager| qol.hideFrameNumbers| qol.hideZoneText| qol.hideLootAlerts|", got)
+end
+-- (Malkkav 11-27) Unit Frames > Frames: Target of Target | Target of Focus on the bottom line
+do
+    local got = PageOrder("uf", "settings", "^uf%.%a+$")
+    assert(got:find("uf.boss| uf.flagCarriers| uf.tot| uf.tof|", 1, true), got)
+end
+
+-- (11-29 perf audit) a section is sorted when first read, not after every row it gets
+do
+    local _, module = next(S.modules)
+    local section = module and module.sections and module.sections[1]
+    assert(section, "a section to look at")
+    section.dirtyOrder = true
+    local rows = S.SectionRows(section)
+    assert(rows == section.rows and not section.dirtyOrder, "read: sorted once, the same table")
+    assert(#rows == #section.added, "every row there")
 end
 
 print("PASS: settings pages preserve saved values, dependencies and live callbacks")

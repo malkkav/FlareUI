@@ -73,6 +73,14 @@ function NP.FriendlyHeld()
 end
 
 function NP.ApplyCombatShow()
+    -- (once the game has loaded its own settings: before that the saved value would undo it)
+    if ns.AfterSettingsLoaded and not ns.SettingsReady() then
+        if not NP.combatShowHeld then
+            NP.combatShowHeld = true
+            ns.AfterSettingsLoaded(function() NP.combatShowHeld = nil NP.ApplyCombatShow() end)
+        end
+        return
+    end
     if InCombatLockdown() then return end
     local db, forced = DB(), Forced("combatPlates")
     if db and db.enemyInCombat then
@@ -97,11 +105,14 @@ function NP.ApplyCombatShow()
     end
 end
 
--- (gerudoku 11-27) Plates turned on in Blizzard's own settings outside a fight, while In Combat holds
+-- (gerudoku) Plates turned on in Blizzard's own settings outside a fight, while In Combat holds
 -- them off: that is the player's choice now. In Combat is dropped (the Visibility tab reads Always), so
 -- the next login no longer turns them off again.
 function NP.OnPlayerCVar(name)
     if NP.combatWriting or InCombatLockdown() or type(name) ~= "string" then return end
+    -- the game loading its saved settings at login is no choice of the player's (Deathcomz: In Combat
+    -- went back to Always after a login)
+    if ns.SettingsReady and not ns.SettingsReady() then return end
     local db = DB()
     if not db then return end
     local changed
@@ -134,8 +145,8 @@ end
 -- Combo points (Core.lua: Blizzard's points, or FlareUI's gem while the count is secret) under the
 -- target's plate. A readable count hides the row at zero.
 -- FlareUI's plates: the Nameplates page's Combo Points. Blizzard's plates (the Nameplates module off):
--- Quality of Life's Nameplate Combo Points (tweaks.plateCombo, off). (7.1 made them always on; players
--- with another combo point addon got two rows, so the switch is back, Malkkav 11-26)
+-- Quality of Life's Nameplate Combo Points (tweaks.plateCombo, off). (a switch: players
+-- with another combo point addon would get two rows)
 --------------------------------------------------
 local SIZE     = 14   -- the point's side
 local SPACING  = ns.ComboPointStep(SIZE)   -- Blizzard's art never touches its neighbour

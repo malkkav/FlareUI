@@ -125,6 +125,8 @@ env.C_AddOns.GetAddOnMetadata = function(name) return name end
     local lib = {
         ["FlareEditMode"] = {
             AddSystemSettings = function(_, id, rows) assert(id == 1); case.editRows = rows end,
+            SettingType = { Dropdown = 1, Slider = 2, Checkbox = 3 },
+            GetActiveLayoutName = function() return case.layoutName or "Modern" end,
             RegisterCallback = function(_, event, callback) case.editCallbacks[event] = callback end,
         },
         ["AceEvent-3.0"] = { Embed = function(_, mod)
@@ -157,6 +159,13 @@ env.C_AddOns.GetAddOnMetadata = function(name) return name end
             flareui = { label = "FlareUI", macrotext = "/flareui" },
         } },
         BORDER_COLOR = env.CreateColor(0.6, 0.5, 0.4, 1),
+        -- (Edit Mode rows in sections, saved per layout: as Core.lua's)
+        EditSection = function(key, items)
+            local rows = { { section = key } }
+            for _, item in ipairs(items) do rows[#rows + 1] = item end
+            return rows
+        end,
+        LayoutHome = function(layouts, name) layouts[name] = layouts[name] or {}; return layouts[name] end,
         BorderEdgeSize = function(_, size) return size end,
         SetFont = function(widget, ...) widget:SetFont(...) end,
         GetFontPath = function(face) return "Fonts/" .. face end,
@@ -264,6 +273,21 @@ assert(cluster:GetScale() == 1.25 and cluster:GetWidth() == 260)
 assert(square.libButton:GetParent() == minimap.ButtonHolder and square.pin:GetFrameStrata() == "BACKGROUND")
 assert(square.fitEditMode() == minimap.Frame and minimap.SquareBorder().edge == 16)
 assert(env.ObjectiveTrackerFrame:GetScale() == (248 - 3) * 1.25 / 288)
+-- (11-29) Scale: FlareUI's own slider in 5% steps, per Edit Mode layout; Blizzard's Size until it moves
+do
+    local scaleRow
+    for _, row in ipairs(square.editRows) do if row.name == "Scale" then scaleRow = row end end
+    assert(scaleRow and scaleRow.valueStep == 5 and scaleRow.minValue == 50 and scaleRow.maxValue == 200)
+    assert(scaleRow.get() == 125, "no FlareUI Scale yet: Blizzard's Size")
+    scaleRow.set(nil, 75)
+    assert(scaleRow.get() == 75 and math.abs(cluster:GetScale() - 0.75) < 1e-6, "75% now possible")
+    square.layoutName = "Other"
+    assert(scaleRow.get() == 125, "another layout keeps its own")
+    square.layoutName = nil
+    db.scaleLayouts = nil
+    minimap:UpdateLayout()
+    assert(cluster:GetScale() == 1.25)
+end
 assert(not db.coords and not db.coordsOnHover and not db.fps and not db.latency)
 assert(square.dialogs[1][1] == "FLAREUI_NODE_SCAN" and square.dialogs[1][2] == "NodeSight")
 minimap.NoticeScanners()
@@ -342,6 +366,37 @@ do
     minimap:Refresh()
     assert(not bar.Hovers[1]:IsShown())
 end
+-- Ammo: the ammo slot, or thrown weapons in the ranged slot, with the item icon; orange under 200, red under 50
+do
+    local saved = { db.infoBar.left, db.infoBar.center, db.infoBar.right }
+    local counts, icons = { [0] = 180 }, { [0] = "Arrow" }
+    env.GetInventoryItemCount = function(_, slot) return counts[slot] or 0 end
+    env.GetInventoryItemTexture = function(_, slot) return icons[slot] end
+    db.infoBar.left, db.infoBar.center, db.infoBar.right = "none", "ammo", "none"
+    minimap:Refresh()
+    assert(square:barText("|TArrow:0|t |cffff9933180|r"), "ammo slot, orange under 200")
+    counts[0] = 600
+    ui:emit("UNIT_INVENTORY_CHANGED", "player")
+    assert(square:barText("|TArrow:0|t |cffffffff600|r"), "redrawn as you shoot")
+    counts[0], icons[0], counts[18], icons[18] = 0, nil, 40, "Knife"
+    ui:emit("PLAYER_EQUIPMENT_CHANGED")
+    assert(square:barText("|TKnife:0|t |cffff404040|r"), "thrown weapons, red under 50")
+    counts[18] = 1
+    ui:emit("PLAYER_EQUIPMENT_CHANGED")
+    assert(square:barText(" -"), "a bow is no ammo")
+    -- Soul Shards: the shards in the bags, red with none, redrawn as the bags change
+    local shards = 0
+    env.C_Item = setmetatable({ GetItemCount = function(id) return id == 6265 and shards or 0 end,
+        GetItemIconByID = function() return "Shard" end }, { __index = env.C_Item })
+    db.infoBar.center = "shards"
+    minimap:Refresh()
+    assert(square:barText("|TShard:0|t |cffff40400|r"), "no shards: red")
+    shards = 12
+    ui:emit("BAG_UPDATE_DELAYED")
+    assert(square:barText("|TShard:0|t |cffffffff12|r"), "shards counted")
+    db.infoBar.left, db.infoBar.center, db.infoBar.right = unpack(saved)
+    minimap:Refresh()
+end
 -- standing still, the position is read again only twice a second; moving, on each draw
 do
     local reads, speed, at, position, time = 0, 0, 0.453, env.C_Map.GetPlayerMapPosition, env.GetTime
@@ -388,6 +443,19 @@ minimap:Refresh()
 assert(minimap.SquareBorder().edge == 8 and minimap.Frame:GetWidth() == 250 and map:GetWidth() == 243)
 assert(minimap.TitleRoom() == 0, "only the Header border has a title bar")
 assert(minimap.BorderAbove.Flare:IsShown() and minimap.BorderAbove.Flare:GetBackdrop().edgeSize == 8)
+-- Border: None (11-29): Thin's layout, no edge, square corners, no bronze
+do
+    local thinMask = minimap.SquareMask()
+    db.squareBorder = "none"
+    minimap:Refresh()
+    assert(minimap.SquareBorder().none and minimap.Frame:GetWidth() == 250 and map:GetWidth() == 243, "laid out as Thin")
+    assert(not minimap.BorderAbove.Flare:IsShown(), "no edge drawn")
+    assert(minimap.SquareMask() ~= thinMask, "square corners, not Thin's cut")
+    assert(not (minimap.BorderAbove.Bronze and minimap.BorderAbove.Bronze:IsShown()), "no bronze either")
+    db.squareBorder = "thin"
+    minimap:Refresh()
+    assert(minimap.BorderAbove.Flare:IsShown() and minimap.SquareMask() == thinMask)
+end
 minimap:SetMapFaded(true)
 assert(map:IsShown() and map.mask:find("Empty", 1, true))
 map:SetMaskTexture("Blizzard attempted a mask")

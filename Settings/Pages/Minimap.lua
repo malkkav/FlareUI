@@ -38,11 +38,11 @@ S:Row{ key = "mm.style", kind = "styles", choices = { "square", "round" }, hideL
 -- Border: the square map's frame. Header is the metal frame with its title bar (minimap.squareHeader
 -- "art"); the others frame the map with no title bar (squareHeader "headerless"), in the heavy bronze
 -- or a FlareUI border (minimap.squareBorder). Live; the addon buttons move onto the new edge too.
--- (11-26, SupS) then a line and every Shared Media border: laid out as Thick, they may not line up
+-- (SupS) then a line and every Shared Media border: laid out as Thick, they may not line up
 S:Row{ key = "mm.squareBorder", kind = "choice", section = "mm.styleSection",
     choices = function()
-        local list = { "bronze", "header", "thin", "thick" }
-        -- FlareUI Frames, then other addons' borders (ns.AddonMedia: never Blizzard's, Malkkav 11-27)
+        local list = { "none", "bronze", "header", "thin", "thick" }   -- (None first: no frame, the map alone)
+        -- FlareUI Frames, then other addons' borders (ns.AddonMedia: never Blizzard's)
         local LSM = LibStub("LibSharedMedia-3.0", true)
         local extra = {}
         if LSM and LSM:IsValid("border", "FlareUI Frames") then extra[1] = { "FlareUI Frames", "FlareUI Frames" } end
@@ -56,7 +56,7 @@ S:Row{ key = "mm.squareBorder", kind = "choice", section = "mm.styleSection",
     get = function()
         if S:GetPath("minimap.squareHeader") == "art" then return "header" end
         local value = S:GetPath("minimap.squareBorder")
-        if value == "thick" or value == "thin" then return value end
+        if value == "thick" or value == "thin" or value == "none" then return value end
         if ns.Minimap and ns.Minimap.CustomBorderSpec and ns.Minimap.CustomBorderSpec(value) then return value end
         return "bronze"
     end,
@@ -72,7 +72,7 @@ S:Row{ key = "mm.squareBorder", kind = "choice", section = "mm.styleSection",
     end }
 -- the Info Bar
 -- (the Info Bar shows under the round map too)
-local BAR_VALUES = { "none", "gold", "bags", "durability", "fps", "latency", "coords", "coordsSimple", "xp", "friends", "guild" }
+local BAR_VALUES = { "none", "gold", "bags", "durability", "ammo", "shards", "fps", "latency", "coords", "coordsSimple", "xp", "friends", "guild" }
 -- the three cells on one line with no labels, laid out as the bar itself; pointing at
 -- one shows its Left / Center / Right text
 -- the round map shows the Center cell only, inside the circle: Left and Right greyed there until
@@ -89,14 +89,19 @@ end
 -- Show Box (on): the plates behind the cells; off, the text alone
 S:Row{ key = "mm.barBox", path = "minimap.infoBarBox", apply = Refresh, half = true }
 S:Row{ key = "mm.barHover", path = "minimap.infoBarHover", apply = Refresh, half = true }
--- Below the Map (off): the bar under the map's frame, clear of the quest arrow (Minimap.lua Bar.Below)
-S:Row{ key = "mm.barBelow", path = "minimap.infoBarBelow", apply = Refresh, half = true }
+-- Position { On the Map · Below the Map } (saved in
+-- minimap.infoBarBelow): below, the bar hangs under the map's frame, clear of the quest arrow (Minimap.lua
+-- Bar.Below). A whole row, so Show Box and Only on Mouseover pair below it
+S:Row{ key = "mm.barBelow", kind = "choice", choices = { "map", "below" }, apply = Refresh,
+    get = function() return S:GetPath("minimap.infoBarBelow") == true and "below" or "map" end,
+    set = function(v) S:SetPath("minimap.infoBarBelow", v == "below") end,
+    resetValue = function() return "map" end }
 -- Tweaks: Auto Zoom Out, then the two switches in two columns
 S:Row{ key = "mm.zoom", kind = "choice", path = "minimap.autoZoom", choices = { 0, 5, 10, 30 }, apply = Refresh }
+-- FPS/Latency on Clock, then Middle-Click Menu
+S:Row{ key = "mm.clockStats", path = "minimap.clockStats", half = true }
 S:Row{ key = "mm.microMenu", path = "minimap.microMenu", half = true,
     apply = function() if ns.Minimap and ns.Minimap.UpdateMapMouse then ns.Minimap.UpdateMapMouse() end end }
--- FPS/Ping on Clock (in Map Tools, under Middle-Click Menu)
-S:Row{ key = "mm.clockStats", path = "minimap.clockStats", half = true }
 -- FlareUI Minimap Button: FlareUI's own button, on the minimap or in the drawer
 -- (live; its right-click turns it off)
 -- Drawer Style: Disabled / Sundial / Blizzard, first in Addon Buttons; Disabled greys the
@@ -117,11 +122,12 @@ S:Row{ key = "mm.drawerStyle", kind = "choice", tab = "buttons", reload = true,
         end
         return { "disabled", "sundial", "blizzard" }
     end }
--- (not greyed with the drawer Off: the button then sits on the minimap)
-S:Row{ key = "mm.flareButton", path = "minimap.flareButton", tab = "buttons", half = true,
+-- (not greyed with the drawer Off: the button then sits on the minimap). A whole row, the two
+-- mouseover switches paired below it
+S:Row{ key = "mm.flareButton", path = "minimap.flareButton", tab = "buttons",
     apply = function() if ns.MinimapBag and ns.MinimapBag.FlareChanged then ns.MinimapBag.FlareChanged() end end }
 -- Minimap Icons: one dropdown of toggles for the four icons, in the order they stack on the map,
--- bottom to top. Saved as before: minimap.sundial (off = false; a reload hides or shows it, and off
+-- bottom to top. Saved in minimap.sundial (off = false; a reload hides or shows it, and off
 -- moves a drawer opened from it to Blizzard), minimap.finderEye, minimap.vehicleExit, minimap.durability.
 local ICONS = { "sundial", "finderEye", "vehicleExit", "durability" }
 local ICON_SPEC = { exclusive = { "none" }, tokens = ICONS, empty = "none" }
@@ -163,10 +169,10 @@ S:Row{ key = "mm.resetButtonMoves", kind = "button", center = true, section = "m
 -- the drawer opens on the pointer instead of a click (live)
 S:Row{ key = "mm.bagHover", path = "minimap.bagHover", tab = "buttons", half = true,
     disabled = DrawerOff }
--- (deroostr 11-27) the addon buttons on the map's edge only while you point at the map (Minimap.lua
--- MM.ButtonsHover); a whole row, so the two half rows above stay a pair. Not greyed with the drawer Off:
--- then every button is on the edge.
-S:Row{ key = "mm.buttonsHover", path = "minimap.buttonsHover", tab = "buttons", apply = Refresh }
+-- (deroostr) the addon buttons on the map's edge only while you point at the map (Minimap.lua
+-- MM.ButtonsHover), Open Drawer on Mouseover's partner. Not greyed with the drawer Off: then every button
+-- is on the edge.
+S:Row{ key = "mm.buttonsHover", path = "minimap.buttonsHover", tab = "buttons", half = true, apply = Refresh }
 -- which addons go in it (ticked) and which are left alone on the minimap; a reload puts a
 -- button back where its addon keeps it. None: every button on the minimap's edge.
 local bagTokens = {}

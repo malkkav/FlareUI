@@ -65,7 +65,8 @@ end
 do
     local login = CreateFrame("Frame")
     login:RegisterEvent("PLAYER_LOGIN")
-    login:SetScript("OnEvent", function() ns.ApplyFlagCarriers() end)
+    -- (a Blizzard setting: once the game has loaded its own)
+    login:SetScript("OnEvent", function() ns.AfterSettingsLoaded(ns.ApplyFlagCarriers) end)
 end
 
 --------------------------------------------------

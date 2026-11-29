@@ -572,8 +572,9 @@ end
 
 -- The frame icons: one Show switch each in Edit Mode (udb.icons[key].shown); their places are fixed
 local ICON_UI = {
-    order = { "rest", "leader", "pvp", "pvpTimer", "classification", "highSkull", "quest", "raidIcon", "readyCheck",
-              "happiness" },
+    -- (PvP Flag and PvP Timer last, as on the party frames)
+    order = { "rest", "leader", "classification", "highSkull", "quest", "raidIcon", "readyCheck",
+              "happiness", "pvp", "pvpTimer" },
     defs = {
         rest           = { label = L["Resting"],          field = "RestIcon" },
         leader         = { label = L["Leader"],           field = "LeaderIcon" },
@@ -710,7 +711,7 @@ local function GetBorderFile(name)
 end
 
 -- fixed bronze at rest, a status colour (threat) otherwise (elites and rares show the dragon,
--- UnitFramesDragon.lua, not a border colour: Malkkav 11-26)
+-- UnitFramesDragon.lua, not a border colour)
 -- (each tint forgets the glow UF.SetBorderGlow remembers, so its next call sets the border again)
 local function ResetBorderTint(border)
     local c = DEFAULT_BORDER_COLOR
@@ -1199,8 +1200,8 @@ function UF.ValuesOnHover(f, on, texts)
     UF.WatchValuesHover(f, on)
 end
 -- the frame's own OnEnter/OnLeave miss the pointer when a part of the frame takes the mouse (the
--- player frame's numbers never came back), and nothing looked again after Edit Mode closed (one hover
--- was needed): a light watcher, ten checks a second, only for frames with the option on, follows the
+-- player frame's numbers would not come back), and nothing looks again after Edit Mode closes (one hover
+-- would be needed): a light watcher, ten checks a second, only for frames with the option on, follows the
 -- pointer itself
 UF.hoverValueFrames = setmetatable({}, { __mode = "k" })
 function UF.WatchValuesHover(f, on)
@@ -1755,9 +1756,9 @@ local function SetCastTimer(cast, duration)
     end
 end
 
--- (kelvan 11-27) The Player Cast Bar's icon divider: one straight side of the bar's own border, from the
--- outer border's top line to its bottom one, on the join between the icon and the bar (Malkkav: a whole
--- second border bent at its ends and left a hole). It is that border's right side, its box ending wrap past
+-- (kelvan) The Player Cast Bar's icon divider: one straight side of the bar's own border, from the
+-- outer border's top line to its bottom one, on the join between the icon and the bar (a whole second
+-- border would bend at its ends and leave a hole). It is that border's right side, its box ending wrap past
 -- the bar's left edge as the outer border ends wrap past its right one, so the line sits on the join as the
 -- outer line sits on the bar's end. Anchored to the bar and its backdrop, never to the icon (a secret icon
 -- size would make it secret too).
@@ -1788,7 +1789,7 @@ end
 
 -- A border made into a divider: only its right side, straight from top to bottom (no corners to bend
 -- it), its ends trim in from the frame's edge (in the middle of the outer border's top and bottom lines:
--- from the frame's edge it ran past them, Malkkav "it clips"). Also the nameplates' (Nameplates.lua).
+-- from the frame's edge it would run past them). Also the nameplates' (Nameplates.lua).
 function UF.DividerSide(b, trim)
     for _, key in ipairs(UF.CAST_DIVIDER_HIDE) do
         if b[key] then b[key]:Hide() end
@@ -1815,11 +1816,11 @@ local function LayoutCastBar(cast, style, anchor, mode, leftExtra, rightExtra)
     local edgeFile = GetBorderFile(style.borderTexture)
     local texture = GetBarTexture(style.texture)
     local height = style.height
-    -- (kelvan 11-27) the Player Cast Bar's icon in a frame of its own, joined to the bar's: the bar's border
+    -- (kelvan) the Player Cast Bar's icon in a frame of its own, joined to the bar's: the bar's border
     -- drawn again round the icon, its right side the divider; the bar starts after it (UF.CastIconFrame)
-    local joined = style.icon and style.border and true or false   -- (every cast bar with its icon and border, 11-27)
+    local joined = style.icon and style.border and true or false   -- (every cast bar with its icon and border)
     local _, joinGap = BorderFit(height, joined and edgeFile)
-    local iconGap = CAST_ICON_GAP   -- (the divider sits on the join itself: no hole between, Malkkav)
+    local iconGap = CAST_ICON_GAP   -- (the divider sits on the join itself: no hole between)
     local iconOffset = style.icon and (height + iconGap) or 0
 
     cast:SetStatusBarTexture(texture)
@@ -2077,12 +2078,12 @@ function UF.HideCastExtras(cast)
     if UF.HideCraftTotal then UF.HideCraftTotal(cast) end
 end
 
--- CRAFT BATCH (minnona, Malkkav 11-27; the player cast bar's Show > Craft Batch, on): crafting several of
+-- CRAFT BATCH (minnona; the player cast bar's Show > Craft Batch, off): crafting several of
 -- one thing ("Create 5") runs one bar over the whole batch, as ElvUI's oUF merges them (MIT; the idea, not
 -- its code). The timer counts down the whole batch, and "(2/5)" after it says how many are made. The
 -- game says how many crafts follow this one (C_TradeSkillUI.GetRemainingRecasts, as Blizzard's Create
 -- box refills from it); each takes the first one's time. Between two crafts the bar stays; a batch that
--- stops (moved, cancelled) ends it. (Replaced Quality of Life's Craft Batch Time, "0:12 (1:02)".)
+-- stops (moved, cancelled) ends it.
 -- The player cast bar's settings: the standalone bar's own, else the player frame's
 function UF.PlayerCastSettings(cast)
     local db = GetDb()
@@ -2503,7 +2504,7 @@ local function UpdateCastBar(cast, enabled, event, by, barID)
     if channeling then duration = UnitChannelDuration(unit) else duration = UnitCastingDuration(unit) end
     if canaccessvalue(duration) and not duration then cast:Hide() return end
     local direction = channeling and Enum.StatusBarTimerDirection.RemainingTime or Enum.StatusBarTimerDirection.ElapsedTime
-    -- Craft Batch (off by default, Malkkav 11-27): one bar over the whole batch, its timer the batch's, "(2/5)" after it
+    -- Craft Batch (off by default): one bar over the whole batch, its timer the batch's, "(2/5)" after it
     local pc = unit == "player" and not channeling and UF.PlayerCastSettings(cast)
     local batch = pc and pc.craftBatch == true and not channeling
         and UF.CraftBatchStep(cast, isTradeskill, startMs, endMs, castBarID)
@@ -3104,7 +3105,10 @@ local function ConfigureAuraCorner(f, corner, lanes, alone)
                 layout = {
                     elementWidth = size, elementHeight = look and look.cellHeight or size,
                     elementSpacing = AURA_SPACING, lineSpacing = AURA_SPACING,
-                    groupSpacing = AURA_SPACING, groupLineSpacing = AURA_SPACING,
+                    -- (groupSpacing 0: Blizzard adds it on top of the gap after each icon where two groups
+                    -- share a line (purgeable buffs, then the rest), so the icons after the join would sit 2 px
+                    -- further over than the row below)
+                    groupSpacing = 0, groupLineSpacing = AURA_SPACING,
                     layoutIndex = index,
                     forceNewLine = index > 1 and not lane.joinPrevious,
                 },
@@ -3130,6 +3134,7 @@ local function ConfigureAuraCorner(f, corner, lanes, alone)
     pcall(container.SetEnabled, container, true)
     pcall(container.SetEditModePreviewEnabled, container, ns.EditPreviewing())
     container:Show()
+    if ns.AuraPolicy and ns.AuraPolicy.Watch then ns.AuraPolicy.Watch(container) end   -- (re-read after a removal: Core.lua AP.Watch)
     pcall(container.UpdateAllAuras, container)
 end
 
@@ -3182,8 +3187,9 @@ end
 -- the lead group's room for n icons of size
 function UF.EnchantLeadLayout(size, n, index)
     return {
+        -- (its trailing elementSpacing is the gap before the buffs: their groupSpacing is 0)
         elementWidth = math.max(n * (size + AURA_SPACING) - AURA_SPACING, 0), elementHeight = 0,
-        elementSpacing = 0, lineSpacing = 0, groupSpacing = 0, groupLineSpacing = 0,
+        elementSpacing = AURA_SPACING, lineSpacing = 0, groupSpacing = 0, groupLineSpacing = 0,
         layoutIndex = index, forceNewLine = false,
     }
 end
@@ -3213,11 +3219,13 @@ function UF.PlaceEnchants(f)
     local point = (isTop and "BOTTOM" or "TOP") .. (isLeft and "LEFT" or "RIGHT")
     local relative = (isTop and "TOP" or "BOTTOM") .. (isLeft and "LEFT" or "RIGHT")
     local step = (lead.size + AURA_SPACING) * (isLeft and 1 or -1)
+    -- Above / Below the Frame: the row is centred, so the enchants take the first cells of its container
+    local anchor = f
     local n = 0
     for _, b in ipairs(holder.enchants or {}) do
         if b.enchant then
             b:ClearAllPoints()
-            b:SetPoint(point, f, relative, x + n * step, y)
+            b:SetPoint(point, anchor, relative, x + n * step, y)
             n = n + 1
         end
     end
@@ -3361,6 +3369,7 @@ function UF.RestackAuras(f)
     end
 end
 
+-- (Above / Below the Frame start from the left)
 local function PositionAuraContainers(f)
     if not f.Auras then return end
     for corner, entry in pairs(f.Auras) do
@@ -3567,8 +3576,7 @@ end
 local function UsesClassicCombo(f)
     local ringOn = ns.UFRing and ns.UFRing.Applies(f)
     -- (Forever Style reads the mode too, so its gems can be turned off. It has no Modern strip: a
-    -- Modern saved in FlareUI Style is Classic there, as its dropdown shows. Before 11-26 that Modern
-    -- drew nothing at all on Forever Style.)
+    -- Modern saved in FlareUI Style is Classic there, as its dropdown shows.)
     local mode = ringOn and UF.RingComboMode(GetUnitDb(f.fuiUnit))
     if mode == "modern" and not IsFlareUIRing(f) then mode = "classic" end
     if ringOn and mode ~= "classic" then return false end
@@ -5221,7 +5229,7 @@ function ICON_UI.PreviewIcon(f, key)
             SetIconArt(region, "UI-HUD-UnitFrame-SmallCircle-Alliance", "Interface\\TargetingFrame\\UI-PVP-Alliance")
         end
     elseif key == "classification" then
-        -- no sample dragon on target and focus (Malkkav 11-25: only the boss tiles preview it)
+        -- no sample dragon on target and focus (only the boss tiles preview it)
         return
     elseif key == "quest" then
         SetIconArt(region, QUEST_ATLAS, QUEST_FILE)
@@ -5596,7 +5604,7 @@ local function LayoutFrame(f)
     UF.PlaceSlots(f, "power", power, mirror, onPlate, namePad, false)
     if f.ShiftManaText then UF.PlaceSlots(f, "mana", f.ShiftMana, mirror, onPlate, namePad, false) end
     if nameBox then
-        -- (always shown: Forever Style follows Blizzard and has no name options, Malkkav 11-26)
+        -- (always shown: Forever Style follows Blizzard and has no name options)
         f.Name:Show()
         f.Name:SetPoint("LEFT", nameBox, "LEFT", TEXT_INSET, 0)
         f.Name:SetPoint("RIGHT", nameBox, "RIGHT", -TEXT_INSET, 0)
@@ -5880,7 +5888,7 @@ UF.RANGE_SPELLS = {   -- rank-1 spell IDs; only the ones the player knows are us
 UF.MELEE_FORMS = { [1] = true, [5] = true, [8] = true }   -- Cat, Bear, Dire Bear
 
 -- The player's spells by name, each at the best rank in the book. A rank-1 ID stops counting as
--- known once a higher rank is learned: a rogue then kept only Throw, and faded up close (5.0).
+-- known once a higher rank is learned: a rogue would keep only Throw, and fade up close.
 local BookByName
 do
 local function RankOf(spellID)
@@ -5941,8 +5949,9 @@ function UF.ApplyRangeAlpha(f, unit)
         f:SetAlpha(1)
         return
     end
-    -- (the pet reads the group range too: UnitInRange covers it)
-    local inGroup = unit == "pet" or UnitInParty(unit)
+    -- (the pet reads the group range too while you are in a group; solo, UnitInRange has no answer for
+    -- it and the frame would stay faded next to you, so it is measured with your helpful spells)
+    local inGroup = (unit == "pet" and IsInGroup()) or (unit ~= "pet" and UnitInParty(unit))
     if not (canaccessvalue(inGroup) and inGroup) then inGroup = UnitInRaid(unit) end
     if canaccessvalue(inGroup) and inGroup then
         local inRange, checked = UnitInRange(unit)
@@ -6864,7 +6873,7 @@ local function BuildSettings(unit)
             end }
     end
     -- (the ring styles show it in the ring's disc, which goes with it)
-    -- (no Show Name: Forever Style's name box always shows the name, as Blizzard's, 11-26)
+    -- (no Show Name: Forever Style's name box always shows the name, as Blizzard's)
     settings[#settings + 1] = { name = L["Show Level"], kind = LEM.SettingType.Checkbox, default = defaults.showLevel ~= false, get = get("showLevel"), set = set("showLevel") }
     settings[#settings + 1] = UF.ValuesOnHoverSetting(get("valuesOnHover"), set("valuesOnHover"))
     settings[#settings + 1] = (function()
@@ -7012,7 +7021,14 @@ local function BuildSettings(unit)
             desc = L["In a fight, the border and portrait pulse red. With aggro, the threat colour shows instead."],
             get = function() return UF.GlowOn(unit, "combatGlow") end, set = set("combatGlow") }
     end
-    -- ICONS (11-26, E1): one switch per icon, ticked in Look's Icons dropdown (Core.lua
+    -- (Av) Forever Style: your own name box in your class colour, as the target's and party's (off)
+    if unit == "player" then
+        lookItems[#lookItems + 1] = { name = L["Class Colour Name Box"], kind = LEM.SettingType.Checkbox, default = false,
+            desc = L["Your name box in your class colour, as on the target and party frames. In a fight, Combat Glow's red shows instead."],
+            hidden = function() return not onPlate() end,
+            get = function() local u = GetUnitDb(unit); return u and u.nameBoxClass or false end, set = set("nameBoxClass") }
+    end
+    -- ICONS: one switch per icon, ticked in Look's Icons dropdown (Core.lua
     -- ns.MergeEditToggles); Pet Happiness stays its own dropdown in Look. Where they sit is fixed.
     local icons = ICON_UI.List(unit)
     if #icons > 0 then
@@ -7161,7 +7177,7 @@ local function BuildSettings(unit)
         local function Corner(field, other)
             return function(_, rootDescription, data)
                 for _, p in ipairs(positions) do
-                    local radio = rootDescription:CreateRadio(p.text,
+                    rootDescription:CreateRadio(p.text,
                         function(value) return (get(field)() or "OFF") == value end,
                         function(value) data.set(nil, value) end, p.value)
                 end
@@ -7210,7 +7226,7 @@ local function BuildSettings(unit)
                 get = function() local u = GetUnitDb(unit); return u and u.dispelHighlight or "off" end, set = set("dispelHighlight") }
         end
         -- every debuff on yourself is yours to see: other units only (not the pet: you almost never
-        -- debuff your own pet, so it only emptied the list, 11-26)
+        -- debuff your own pet, so it would only empty the list)
         if unit ~= "player" and unit ~= "pet" then
             auraItems[#auraItems + 1] = { name = L["Only My Debuffs"], kind = LEM.SettingType.Checkbox, default = defaults.onlyMyDebuffs or false, get = get("onlyMyDebuffs"), set = set("onlyMyDebuffs") }
         end
@@ -7224,7 +7240,7 @@ local function BuildSettings(unit)
     return settings
 end
 
--- COPY LOOK TO ALL FRAMES (11-26, I1; tuska1): a button in each unit frame's Edit Mode dialog, next to
+-- COPY LOOK TO ALL FRAMES (tuska1): a button in each unit frame's Edit Mode dialog, next to
 -- Reset Settings. Copies this frame's look (Bar Texture, Border, Absorb Texture, Background, Class
 -- Colours, Bar Effects) to every other unit frame, the party (both styles), raid, boss and flag carrier
 -- frames, and the Resource Bars' health, power and mana bars, after a yes. Each frame keeps its own
@@ -7423,8 +7439,8 @@ function UF:Init()
         for key, pos in pairs((ns.UFRing.DefaultPositions())) do DEFAULT_POSITIONS[key] = pos end
     end
 
-    -- Threat Glow (Look): the pet's own aggro on its border, in every style (11-26: the simple pet
-    -- frame had none; a frame's defaults are the same in every style)
+    -- Threat Glow (Look): the pet's own aggro on its border, in every style (a frame's defaults are the
+    -- same in every style)
     UNITS.pet.threatGlow, UNITS.pet.indicators.threat = true, true
     -- Simple Pet Frame off: the pet is a small frame of the style, with its ring and own default place
     if ns.UFRing and ns.UFRing.PetStyled() then
