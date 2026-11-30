@@ -251,7 +251,7 @@ local ns = {
     FadeTime = function(v) return v end,
     Visibility = {
         GetShow = function() return visibility end,
-        GetFadeDelay = function() return 2 end,
+        GetFadeDelay = function() return ui.fadeDelay or 2 end,
         GetMinAlpha = function() return 20 end,
         GetFadeIn = function() return 0.5 end,
         GetFadeOut = function() return 1 end,
@@ -722,5 +722,25 @@ do
     radios[1].pick(radios[1].value)
     assert(picked and picked[1] == trade and picked[2] == 12, "a pick goes through Blizzard's font size call")
     env.FCF_SetChatWindowFontSize = was
+end
+
+-- (11-29, Kalahan6) Fade Delay 0: the pointer and a ticked condition still show the chat while they last
+do
+    visibility, ui.fadeDelay = "on", 0
+    chat.holdUntil = 0
+    for key in pairs(chat.windowHolds) do chat.windowHolds[key] = nil end
+    ui.time = 500
+    assert(not chat.FadeHold(false, true), "nothing to show it")
+    general.mouseOver = true
+    assert(chat.FadeHold(false, true), "the pointer on the chat shows it at Fade Delay 0")
+    chat:FadeApply(1)
+    assert(general:GetAlpha() == 1, "the pointed-at window comes up, not only the fader")
+    general.mouseOver = false
+    ui.time = 500 + chat.HOLD_MIN + 0.01
+    assert(not chat.FadeHold(false, true), "gone once the pointer leaves")
+    assert(chat.FadeHold(true, false), "a ticked condition shows it at Fade Delay 0")
+    ui.time = 501
+    assert(not chat.FadeHold(false, false))
+    ui.fadeDelay = nil
 end
 print("PASS: chat window styling, dock tabs, edit box history, previews and independent fading")

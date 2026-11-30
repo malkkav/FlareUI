@@ -1990,4 +1990,40 @@ do
     db.fightingPlates, env.UnitAffectingCombat = was, combat
 end
 
+-- (11-29, Darbii) Total RP 3: FlareUI's plates take TRP3's plate data, as Platynator does
+do
+    local owner, event
+    env.TRP3_NamePlates = {
+        RegisterCallback = function(o, e) owner, event = o, e end,
+        GetUnitDisplayInfo = function() return nil end,
+    }
+    plates.RP.active = false
+    plates.RP.Start()
+    assert(plates.RP.active and owner == plates.RP and event == "OnNamePlateDataUpdated", "subscribed like Platynator")
+    plates.byUnit[token] = live
+    live.unit, live.nameSlot, live.levelFollow = token, true, nil
+    local color = { GetRGB = function() return 0.1, 0.2, 0.3 end }
+    local info = { isRoleplayUnit = true, name = "Kaldalar Rainmist", fullTitle = "Root Mapper", icon = "inv_misc_map",
+                   shouldColorName = true, color = color }
+    -- (CallbackHandler passes the event name first)
+    plates.RP:OnNamePlateDataUpdated("OnNamePlateDataUpdated", gamePlate, token, info)
+    assert(live.name:GetText():find("Kaldalar Rainmist", 1, true) and live.name:GetText():find("inv_misc_map", 1, true),
+        "TRP3's name with its icon: " .. tostring(live.name:GetText()))
+    assert(select(1, live.name:GetTextColor()) == 0.1, "TRP3's colour when its settings colour names")
+    assert(plates.RPTitle(live) == "Root Mapper")
+    info.shouldHide = true
+    plates.RP:OnNamePlateDataUpdated("OnNamePlateDataUpdated", gamePlate, token, info)
+    assert(live.name:GetText() == "", "TRP3 hides this name")
+    assert(plates.RPTitle(live) == nil)
+    -- not a roleplay unit, or no data: the game's name (never the frames' roleplay name)
+    plates.RP:OnNamePlateDataUpdated("OnNamePlateDataUpdated", gamePlate, token, { isRoleplayUnit = false })
+    assert(plates.RPText(live) == nil and plates.RPColor(live) == nil)
+    plates.RP.info[token] = nil
+    assert(plates.RPText(live) == nil)
+    plates.RP.active, env.TRP3_NamePlates = false, nil
+    -- the public check TRP3 can use to leave Blizzard's plates alone
+    local api = env.FlareUI_NameplatesAPI
+    assert(api.version == 1 and api:IsActive() == (plates.ready == true and not plates.standDown))
+end
+
 print("PASS: nameplates migrate presets, draw preview states and claim, update and release live plates")

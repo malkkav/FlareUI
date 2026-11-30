@@ -1464,3 +1464,12 @@ function RF:Init()
     StartRangeTicker()
     C_Timer.After(0, Refresh)
 end
+
+-- Total RP 3 sent new data: the names again (Core.lua ns.RP)
+if ns.RP and Tile and Tile.UpdateName then
+    ns.RP.OnChange(function()
+        for _, t in ipairs(tiles) do
+            if t.fuiUnit and t:IsVisible() and UnitExists(t.fuiUnit) then Tile.UpdateName(t) end
+        end
+    end)
+end

@@ -175,6 +175,28 @@ fort:RunScript("OnLeave")
 ui:flushTimers()
 assert(fort:GetAlpha() == 0)
 db.classScope = "always"
+-- (11-29, veljavex) Tooltips: Never, Always or Hide in Combat; Shift shows a hidden one
+do
+    local function tip()
+        env.GameTooltip.spell = nil
+        fort:RunScript("OnEnter")
+        fort:RunScript("OnLeave")
+        return env.GameTooltip.spell ~= nil
+    end
+    db.tooltip = "never"
+    assert(not tip(), "Never: no tooltip")
+    ui.shift = true
+    assert(tip(), "Shift shows a hidden one")
+    ui.shift = false
+    db.tooltip = "combat"
+    assert(tip(), "Hide in Combat: shown out of a fight")
+    ui.combat = true
+    assert(not tip(), "and hidden in one")
+    ui.combat = false
+    db.tooltip = nil
+    assert(tip(), "Always by default")
+    ui:flushTimers()
+end
 fort:RunScript("OnMouseUp", "RightButton")
 menus["Never Remind Me"]()
 assert(not iconFor("fortitude") and #br.HiddenChoices() == 1)

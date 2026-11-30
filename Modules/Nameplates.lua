@@ -2541,7 +2541,7 @@ function NP.UpdateNameAbove(p)
     if not (fs and p.aboveKind and fs:IsShown()) then return end
     if p.unit and UnitExists(p.unit) then
         -- Level: Follow Name goes in front of this name too
-        local name = ns.UnitDisplayName(p.unit, nil, BT.FullOf(p.aboveKind))
+        local name = (NP.RPText and NP.RPText(p)) or ns.UnitDisplayName(p.unit, nil, BT.FullOf(p.aboveKind), NP.RP and NP.RP.active)
         local prefix = p.levelFollow and NP.LevelPrefix(p.unit)
         if prefix then fs:SetFormattedText("%s%s", prefix, name) else fs:SetText(name) end
     else
@@ -2564,13 +2564,19 @@ function NP.UpdateBarName(p)
     -- the first name, or the surname too when Bar Text picks Full Name; Follow Name puts the level in
     -- front, in its colour
     if p.nameSlot then
-        local name = ns.UnitDisplayName(unit, nil, p.nameFull or false)
+        -- Total RP 3 on: its plate data decides (NP.RPText); none for this plate: the game name
+        local name = (NP.RPText and NP.RPText(p)) or ns.UnitDisplayName(unit, nil, p.nameFull or false, NP.RP and NP.RP.active)
         local prefix = p.levelFollow and NP.LevelPrefix(unit)
         if prefix then p.name:SetFormattedText("%s%s", prefix, name) else p.name:SetText(name) end
     end
     -- Party Colour (groupColor) and Raid Colour: your party or raid members' names in their own
     -- colour; other players by class, everyone else white. (Raid Colour never set follows the old
     -- Group Colour switch, which covered both.)
+    local rpColor = NP.RPColor and NP.RPColor(p)
+    if rpColor then
+        p.name:SetTextColor(rpColor:GetRGB())
+        return
+    end
     local player = Readable(UnitIsPlayer(unit))
     if player then
         local raidOn = db.raidColor
@@ -2704,7 +2710,7 @@ function NP.UpdateTitleLine(p)
     if not fs then return end
     local title
     if p.nameOnly and p.unit and NP.TitlesOn(PDB(p), p.kind) then
-        if p.kind == "friendlyPlayer" or p.kind == "enemyPlayer" then title = NP.PlayerTitle(p.unit)
+        if p.kind == "friendlyPlayer" or p.kind == "enemyPlayer" then title = (NP.RPTitle and NP.RPTitle(p)) or NP.PlayerTitle(p.unit)
         else title = NP.NPCTitle(p.unit) end
     end
     if not title then fs:Hide() return end
@@ -3938,6 +3944,7 @@ function Release(p)
     pcall(NP.ReturnQuestie, p)
     if p.gamePlate and byPlate[p.gamePlate] == p then byPlate[p.gamePlate] = nil end
     if p.unit and NP.byUnit[p.unit] == p then NP.byUnit[p.unit] = nil end
+    if p.unit and NP.RP then NP.RP.info[p.unit] = nil end
     -- (moving the whole plate off the game plate and back takes
     -- about 0.5 ms each way, and turning the camera out of a fight adds and removes plates all the time):
     -- the plate stays on its game plate, hidden. The game hands the same plate out again for the next
@@ -5104,6 +5111,8 @@ function NP:Init()
         return
     end
     self.initialized = true
+    -- Total RP 3 already up: take its plate data (end of this file)
+    if _G.TRP3_Addon then C_Timer.After(0, function() NP.RP.Start() end) end
     settings = CacheSettings(settings)
     -- the aura containers must be made now (later ones never show): all forty plates' at once
     if K.HasAuraSupport then K.HasAuraSupport() end
@@ -5141,3 +5150,115 @@ function NP:Init()
     NP.Sync()
     if NP.ApplyCombo then NP.ApplyCombo() end
 end
+
+--------------------------------------------------
+-- TOTAL RP 3 (Darbii 11-29; Apache-2.0). TRP3 builds each plate's roleplay text from the player's own TRP3
+-- nameplate settings (names, titles, icons, the OOC marker, colours, hiding non-RP units, off in combat or
+-- instances) and hands it to nameplate addons through its NamePlates module, as it does for Platynator.
+-- FlareUI subscribes while its plates are on and draws that text; with no data for a plate, the game name.
+-- NP.RP.info[unitToken] = TRP3's display info for that plate.
+--------------------------------------------------
+NP.RP = { info = {}, active = false }
+function NP.RP.Module()
+    local mod = _G.TRP3_NamePlates
+    if type(mod) ~= "table" then
+        local addon = _G.TRP3_Addon
+        if addon and type(addon.GetModule) == "function" then
+            local ok, found = pcall(addon.GetModule, addon, "NamePlates", true)
+            if ok and type(found) == "table" then mod = found end
+        end
+    end
+    if type(mod) == "table" and type(mod.RegisterCallback) == "function" then return mod end
+end
+-- TRP3 calls this for each plate it decorates (its CallbackHandler passes the event name first)
+function NP.RP:OnNamePlateDataUpdated(...)
+    local unit, info
+    for i = 1, select("#", ...) do
+        local v = select(i, ...)
+        if type(v) == "string" and v:find("^nameplate%d+$") then unit = v
+        elseif type(v) == "table" and (v.name ~= nil or v.shouldHide ~= nil or v.isRoleplayUnit ~= nil) then info = v end
+    end
+    if not unit then return end
+    NP.RP.info[unit] = info
+    local p = NP.byUnit[unit]
+    if p and p.unit == unit then
+        NP.UpdateName(p)
+        NP.UpdateTitle(p)
+    end
+end
+function NP.RP.Start()
+    if NP.RP.active then return end
+    local mod = NP.RP.Module()
+    if not mod then return end
+    local ok = pcall(mod.RegisterCallback, NP.RP, "OnNamePlateDataUpdated")
+    NP.RP.active = ok
+    if ok and NP.byUnit then
+        for unit, p in pairs(NP.byUnit) do
+            -- (data for plates already up: TRP3 asks again on its next pass; ask now where it can)
+            if type(mod.GetUnitDisplayInfo) == "function" then
+                local got, info = pcall(mod.GetUnitDisplayInfo, mod, unit)
+                if got and type(info) == "table" then NP.RP.info[unit] = info end
+            end
+            NP.UpdateName(p)
+        end
+    end
+end
+local function RPInfo(p)
+    if not (NP.RP.active and p and p.unit) then return nil end
+    return NP.RP.info[p.unit]
+end
+-- the name text for this plate, or nil for the game name
+function NP.RPText(p)
+    local info = RPInfo(p)
+    if not info then return nil end
+    if info.shouldHide then return "" end
+    if not info.isRoleplayUnit then return nil end
+    local name = info.name or info.nameUncropped
+    if type(name) ~= "string" or name == "" then return nil end
+    local util = _G.TRP3_NamePlatesUtil
+    if info.roleplayStatus and util and type(util.PrependRoleplayStatusToText) == "function" then
+        local ok, text = pcall(util.PrependRoleplayStatusToText, name, info.roleplayStatus)
+        if ok and type(text) == "string" then name = text end
+    end
+    if type(info.icon) == "string" and info.icon ~= "" then
+        local size = 16
+        if util and type(util.GetPreferredIconSize) == "function" then
+            local ok, s = pcall(util.GetPreferredIconSize)
+            if ok and type(s) == "number" then size = s end
+        end
+        name = ("|TInterface\\Icons\\%s:%d|t %s"):format(info.icon, size, name)
+    end
+    return name
+end
+-- TRP3's custom name colour, when its settings colour names
+function NP.RPColor(p)
+    local info = RPInfo(p)
+    local c = info and info.isRoleplayUnit and not info.shouldHide and info.shouldColorName and info.color
+    if type(c) == "table" and type(c.GetRGB) == "function" then return c end
+end
+-- the full title for the line under a Name Only name, when TRP3's settings show it
+function NP.RPTitle(p)
+    local info = RPInfo(p)
+    if not (info and info.isRoleplayUnit) or info.shouldHide then return nil end
+    local util = _G.TRP3_NamePlatesUtil
+    if util and type(util.IsFullTitleEnabled) == "function" then
+        local ok, on = pcall(util.IsFullTitleEnabled)
+        if ok and not on then return nil end
+    end
+    local title = info.fullTitle or info.fullTitleUncropped
+    if type(title) == "string" and title ~= "" then return title end
+end
+if EventUtil and EventUtil.ContinueOnAddOnLoaded then
+    EventUtil.ContinueOnAddOnLoaded("totalRP3", function()
+        -- (its modules start at PLAYER_LOGIN)
+        C_Timer.After(0, function() if NP.initialized then NP.RP.Start() end end)
+    end)
+end
+
+-- PUBLIC API (API.md): FlareUI_NameplatesAPI, version 1. For addons that change Blizzard's nameplates
+-- (Total RP 3's Blizzard plates): FlareUI draws its own plates over the game's, so those changes don't show.
+FlareUI_NameplatesAPI = {
+    version = 1,
+    -- true while FlareUI's nameplates are on and drawing (not stood down for another nameplate addon)
+    IsActive = function() return NP.ready == true and not NP.standDown end,
+}

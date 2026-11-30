@@ -2347,3 +2347,39 @@ function ActionBars:OnExtraActionBarUpdate()
         end
     end)
 end
+
+--------------------------------------------------
+-- GRYPHONS OVER THE KEYBIND TEXT (11-29, Malkkav: always on, no option)
+-- Blizzard draws every button's keybind and count text at frame level 500 and the main bar's gryphons
+-- (MainActionBar.EndCaps) at 100, so the keybinds of the buttons beside them showed through. The caps go
+-- just above the text; bar 1's page number and arrows go above the caps, or the left one covers them.
+-- Nothing else about the gryphons is touched: their place, size and visibility stay Blizzard's.
+--------------------------------------------------
+ActionBars.CAPS_LEVEL = 501
+function ActionBars.RaiseEndCaps()
+    local bar = _G.MainActionBar
+    local caps = bar and bar.EndCaps
+    if not (caps and caps.SetFrameLevel) then return false end
+    if InCombatLockdown() and (caps:IsProtected() or bar:IsProtected()) then return false end
+    if caps:GetFrameLevel() < ActionBars.CAPS_LEVEL then caps:SetFrameLevel(ActionBars.CAPS_LEVEL) end
+    local pager = bar.ActionBarPageNumber
+    if pager and pager.SetFrameLevel then
+        local level = math.max(pager:GetFrameLevel(), caps:GetFrameLevel() + 1)
+        pager:SetFrameLevel(level)
+        for _, button in ipairs({ pager.UpButton, pager.DownButton }) do
+            if button and button.SetFrameLevel then button:SetFrameLevel(level + 1) end
+        end
+    end
+    return true
+end
+do
+    local capsEvents = CreateFrame("Frame")
+    capsEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
+    capsEvents:SetScript("OnEvent", function(self, event)
+        if ActionBars.RaiseEndCaps() then
+            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        elseif event ~= "PLAYER_REGEN_ENABLED" then
+            self:RegisterEvent("PLAYER_REGEN_ENABLED")   -- a login in a fight: once it ends
+        end
+    end)
+end

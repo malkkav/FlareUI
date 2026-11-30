@@ -91,11 +91,13 @@ assert(row("ch.editBoxBorder"):IsHidden())
 set("ch.headerButtons", "channels,volume")
 assert(row("ch.headerButtons"):Get() == "channels,volume" and setting("chat.socialHide") and not setting("chat.channelHide"))
 set("ch.icons", "raceIcons,classIcons")
-assert(row("ch.icons"):Get() == "raceIcons,classIcons" and setting("chat.linkIcons") == false)
+assert(row("ch.icons"):Get() == "raceIcons,classIcons" and setting("chat.linkIcons") == false and setting("chat.allyIcon") == false)
+set("ch.icons", "allyIcon")
+assert(setting("chat.allyIcon") == true and setting("chat.raceIcons") == false)
 set("ch.channelNames", "short")
 assert(row("ch.channelNames"):Get() == "short" and setting("chat.shortChannels"))
 ui.otherChat = "Prat"
-assert(S.modules.ch.banner():find("Prat", 1, true) and calls.chat == 4)
+assert(S.modules.ch.banner():find("Prat", 1, true) and calls.chat == 5)
 ui.otherChat, ui.clash = nil, "Chatter"
 assert(S.modules.ch.banner():find("Chatter changes the chat too", 1, true))
 ui.clash = nil

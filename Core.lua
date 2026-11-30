@@ -187,7 +187,81 @@ end
 -- Name or Last Name (full: false, true or "lastname"; the surname alone, or the name of a unit without
 -- one); "focus" and "targetof" (the party target tiles) always show the first name only.
 -- A secret name or surname leaves the first name alone.
-function ns.UnitDisplayName(unit, frameKind, full)
+-- TOTAL RP 3 (Darbii 11-29, Apache-2.0, its public AddOn_TotalRP3.Player API): with TRP3 loaded, a
+-- player's roleplay name on every FlareUI frame, the name pick choosing its first, full or last name. No
+-- profile, an empty name or a hidden unit: the game's name. TRP3's own Nameplates setting for custom names
+-- set to the original name turns it off here too. ns.RP.OnChange(fn): runs when TRP3 has new data, so the
+-- frames redraw their names.
+ns.RP = { listeners = {} }
+function ns.RP.Player(unit)
+    local api = _G.AddOn_TotalRP3
+    local P = api and api.Player
+    local create = P and (P.CreateFromUnit or (P.static and P.static.CreateFromUnit))
+    if type(create) ~= "function" then return nil end
+    local player = UnitIsPlayer(unit)
+    if not (canaccessvalue(player) and player) then return nil end
+    local ok, rp = pcall(create, unit)
+    if ok then return rp end
+end
+-- TRP3's "Customize Names" nameplate setting at Original Name: the player wants game names
+function ns.RP.Wanted()
+    local settings = _G.TRP3_NamePlatesSettings
+    local config = _G.TRP3_API and _G.TRP3_API.configuration
+    if not (settings and settings.CustomizeNames and config and config.getValue) then return true end
+    local ok, value = pcall(config.getValue, settings.CustomizeNames)
+    return not (ok and value == "OriginalName")
+end
+-- the roleplay name for this pick (full: false first, true full, "lastname" last), or nil
+function ns.RP.Name(unit, full)
+    local rp = ns.RP.Player(unit)
+    if not rp or not ns.RP.Wanted() then return nil end
+    local method = full == "lastname" and "GetLastName" or (full and "GetRoleplayingName") or "GetFirstName"
+    local fn = rp[method]
+    local ok, name = pcall(fn, rp)
+    if not (ok and type(name) == "string" and name ~= "") then return nil end
+    return name
+end
+function ns.RP.OnChange(fn) ns.RP.listeners[#ns.RP.listeners + 1] = fn end
+function ns.RP.Changed()
+    if ns.RP.pending then return end
+    ns.RP.pending = true
+    -- (several profiles arrive together: one redraw)
+    C_Timer.After(0.1, function()
+        ns.RP.pending = nil
+        for _, fn in ipairs(ns.RP.listeners) do
+            local ok, err = pcall(fn)
+            if not ok then geterrorhandler()(err) end
+        end
+    end)
+end
+-- TRP3's events, once it has loaded (its callbacks: TRP3_API.RegisterCallback(TRP3_Addon, ...))
+function ns.RP.Hook()
+    local api, addon = _G.TRP3_API, _G.TRP3_Addon
+    if ns.RP.hooked or not (api and addon and type(api.RegisterCallback) == "function") then return end
+    ns.RP.hooked = true
+    local events = addon.Events or {}
+    for _, event in ipairs({ events.REGISTER_DATA_UPDATED or "REGISTER_DATA_UPDATED",
+                             events.ROLEPLAY_STATUS_CHANGED or "ROLEPLAY_STATUS_CHANGED",
+                             events.CONFIGURATION_CHANGED or "CONFIGURATION_CHANGED" }) do
+        pcall(api.RegisterCallback, addon, event, ns.RP.Changed)
+    end
+end
+if EventUtil and EventUtil.ContinueOnAddOnLoaded then
+    EventUtil.ContinueOnAddOnLoaded("totalRP3", function() ns.RP.Hook() end)
+end
+
+-- gameName: the game's name, never the roleplay one (the nameplates, which follow TRP3's own plate data)
+function ns.UnitDisplayName(unit, frameKind, full, gameName)
+    if _G.AddOn_TotalRP3 and not gameName then
+        local pick = full
+        if pick == nil then
+            local uf = ns.db and ns.db.profile and ns.db.profile.unitframes
+            pick = not (uf and uf.fullNames == false)
+        end
+        if frameKind == "targetof" or frameKind == "focus" then pick = false end
+        local rp = ns.RP.Name(unit, pick)
+        if rp then return rp end
+    end
     local name, surname = UnitName(unit)
     -- (frames without a pick yet: party, raid; the saved Full Player Names choice)
     if full == nil then
@@ -501,6 +575,7 @@ local defaults = {
             raceIcons = false,          -- the sender's race icon before the name
             classIcons = false,         -- the sender's class icon before the name
             linkIcons = false,          -- icons inside item and spell links
+            allyIcon = true,            -- Blizzard's Recent Ally icon after a recent ally's name (false: FlareUI drops it)
             whisperMarkers = true,      -- > and < instead of "whispers:" and "To"
             hideBubblesInInstance = false,
 
@@ -884,6 +959,7 @@ local defaults = {
                          consumablesInBags = false,   -- Only Items in Your Bags: food and flask only while you carry one
                          weaponOil = false,   -- Weapon Oil / Stone
                          elixirs = "none", weaponScope = "always", petScope = "always", readyCheck = false,
+                         tooltip = "always",   -- Tooltips: never | always | combat (Hide in Combat); Shift shows a hidden one
                          classScope = "always", timeLeft = true,   -- Where > Class Buffs; Edit Mode > Alerts > Time Left
                          supplies = false, durability = false,   -- Low Supplies, Low Durability
                          trinkets = false, extras = "none", hideMounted = false, playstyle = "auto", soulstone = "healer",
@@ -2485,11 +2561,18 @@ do
     -- A container only applies each UNIT_AURA's added / updated / removed lists; if one removal fails to
     -- match (the game swapping the same buff between two casters), the old icon stays shown for good,
     -- with no tooltip, until a /reload. Blizzard's own buff frame reads every aura again on each change,
-    -- so it mends itself. FlareUI's containers (AP.Watch) read theirs again a moment after an aura of
-    -- their unit goes, after a group change and after a fight. Several removals in a row: one re-read.
+    -- so it mends itself. FlareUI's containers (AP.Watch) read theirs again a moment after that swap: a
+    -- spell that goes and comes straight back under a new aura, out of a fight. Several in a row: one re-read.
+    -- (11-29, Kohtas, capo: a re-read is Blizzard's full rebuild, which hides and re-hands every icon, so the
+    -- icons blinked. 7.1.7 re-read after every removal, and in a fight, where the change can't be read, after
+    -- every aura change. Now never in a fight; once after it, and after a group change, only in a group,
+    -- where two casters of one buff can be.)
     local watched = setmetatable({}, { __mode = "k" })
     local due, allDue = {}, false
     AP.REREAD = 0.3
+    AP.SWAP_WINDOW = 0.5   -- seconds between a spell's removal and its return that count as one swap
+    -- [unit] = { ids = { [auraInstanceID] = spellID }, gone = { [spellID] = time }, came = { [spellID] = time } }
+    local seen = {}
     function AP.Watch(container)
         if container then watched[container] = true end
     end
@@ -2510,28 +2593,70 @@ do
         if first then C_Timer.After(AP.REREAD, Flush) end
     end
     AP.QueueReread = Queue
-    -- whether this change removed an aura (a hidden payload counts as one; a full update rebuilds anyway)
-    local function Removed(info)
-        if info == nil then return false end
-        if not canaccessvalue(info) then return true end
-        local full = info.isFullUpdate
-        if canaccessvalue(full) and full then return false end
-        local gone = info.removedAuraInstanceIDs
-        if gone == nil then return false end
-        return not canaccessvalue(gone) or next(gone) ~= nil
+    local function Readable(v) return v ~= nil and canaccessvalue(v) end
+    local function Watching(unit)
+        for container in pairs(watched) do
+            if container.GetUnit and container:GetUnit() == unit then return true end
+        end
+        return false
     end
-    AP.Removed = Removed
+    -- whether this change is the swap: a spell gone and back under a new aura within AP.SWAP_WINDOW. Only
+    -- readable changes count (out of a fight); spells are learnt from the auras seen arriving.
+    local function Swapped(unit, info)
+        if not Readable(info) then return false end
+        local full = info.isFullUpdate
+        if Readable(full) and full then seen[unit] = nil return false end   -- (Blizzard rebuilds then)
+        local s = seen[unit]
+        if not s then s = { ids = {}, at = {}, gone = {} } seen[unit] = s end
+        local now, swap = GetTime(), false
+        local added = info.addedAuras
+        if Readable(added) then
+            for _, aura in ipairs(added) do
+                local id, spell = Readable(aura) and aura.auraInstanceID, Readable(aura) and aura.spellId
+                if Readable(id) and Readable(spell) then
+                    s.ids[id], s.at[id] = spell, now
+                    -- the old copy went first
+                    if now - (s.gone[spell] or -math.huge) <= AP.SWAP_WINDOW then swap = true end
+                end
+            end
+        end
+        local gone = info.removedAuraInstanceIDs
+        if Readable(gone) then
+            for _, id in ipairs(gone) do
+                local spell = Readable(id) and s.ids[id]
+                if spell then
+                    s.ids[id], s.at[id] = nil, nil
+                    s.gone[spell] = now
+                    -- the new copy came first: another aura of this spell arrived a moment ago
+                    for other, otherSpell in pairs(s.ids) do
+                        if otherSpell == spell and now - s.at[other] <= AP.SWAP_WINDOW then swap = true end
+                    end
+                end
+            end
+        end
+        return swap
+    end
+    AP.Swapped = Swapped
+    local function InGroup() return IsInGroup ~= nil and IsInGroup() or false end
     local watcher = CreateFrame("Frame")
     watcher:RegisterEvent("UNIT_AURA")
     watcher:RegisterEvent("GROUP_ROSTER_UPDATE")
     watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
     watcher:SetScript("OnEvent", function(_, event, unit, info)
         if not next(watched) then return end
-        if event ~= "UNIT_AURA" then Queue(nil) return end
-        if Removed(info) then
-            -- (a hidden unit token: every watched container)
-            if canaccessvalue(unit) and type(unit) == "string" then Queue(unit) else Queue(nil) end
+        if event == "GROUP_ROSTER_UPDATE" then
+            seen = {}   -- (party tokens point at other players now)
+            -- (in a fight: the re-read after it does this)
+            if InGroup() and not InCombatLockdown() then Queue(nil) end
+            return
         end
+        if event == "PLAYER_REGEN_ENABLED" then
+            seen = {}   -- (auras that went in the fight went unseen: start over, so the list stays small)
+            if InGroup() then Queue(nil) end
+            return
+        end
+        if InCombatLockdown() or not (Readable(unit) and type(unit) == "string") or not Watching(unit) then return end
+        if Swapped(unit, info) then Queue(unit) end
     end)
 end
 

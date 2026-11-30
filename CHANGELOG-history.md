@@ -1,6 +1,41 @@
 # FlareUI changelog history
 
-Versions 7.1.3 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.1.4 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.1.4
+
+Your bags can now mark the gear in your equipment sets, and the Loot Feed shows how many of each item you already have. Auras above and below the unit frames go back to the corner.
+
+**We need your help testing:**
+- **Bags, Equipment Set Icon:** turn it on in **Item Icons**. Items in any of your equipment sets should show a small padlock in the top left corner, and nothing else should.
+- **Loot Feed, Owned Count:** loot an item you already carry. Its icon should show your new total.
+
+## Heads up
+Some things change even if you change nothing:
+- **Unit frames, auras Above the Frame and Below the Frame:** back in the corner, as before 7.1.3.
+- **Loot Feed:** item icons now show how many you have in your bags. Turn it off under **Show**.
+- **Bags & Looting, Item Slots:** six switches became one **Item Icons** dropdown, and **Plain Empty Slots** moved into **Skin Item Slots**. What you picked is kept.
+- **New players only:** **Chat Style** starts on **Classic Style**. Your setup stays as it is.
+
+## New
+
+### Bags & Looting
+- **Equipment Set Icon** (off): a small padlock on bag items in one of your equipment sets. It's only a marker: you can still sell the item.
+- **Loot Feed, Owned Count** (on): how many you have in your bags, on each item's icon.
+
+## Changed
+- **Bags & Looting, Item Icons:** one dropdown in place of **Junk Coin**, **Item Level**, **Uncollected Appearances**, **Pet Food Marker** and **BoE Text**, with the new **Equipment Set Icon**.
+- **Bags & Looting, Skin Item Slots:** **Plain Empty Slots** is now a choice here. It works with the skin **Off** too.
+- **Loot Feed, Show:** one dropdown in place of **Show Money** and **Show Skill-Ups**, with the new **Owned Count**.
+- **Chat Style:** **Reset** goes to **Classic Style**.
+
+## Fixed
+- **Proc glows:** Stormstrike and other spells with their own cooldown glowed as if their cooldown had reset.
+- **Nameplates, hunters below level 12:** plates out of range didn't fade.
+
+### Translations
+- French updated for 7.1.3. By Brainc3ll.
+- Simplified and Traditional Chinese updated for 7.1.3. By AreChen.
 
 # FlareUI 7.1.3
 

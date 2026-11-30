@@ -2160,18 +2160,50 @@ local function NoteCharacter()
     me.mailHidden = nil   -- (taken off the address book: back once you log in on it)
 end
 
--- Mail Address Book: a button beside Send Mail's "To:" box lists the account's other characters on
--- this realm and faction, and this character's last recipient
+-- Mail Address Book: a button beside Send Mail's "To:" box lists this character's recent recipients,
+-- the account's contacts (capo 11-29: friends' alts, whose full names are hard to remember) and the
+-- account's other characters, all on this realm and faction
+Tweaks.MAIL_RECENT = 5
+-- this character's recent recipients, newest first (lastMailTo: the single one kept before 11-29)
+function Tweaks.MailRecent(me)
+    if type(me.recentMail) ~= "table" then
+        me.recentMail = {}
+        if type(me.lastMailTo) == "string" and me.lastMailTo ~= "" then me.recentMail[1] = me.lastMailTo end
+        me.lastMailTo = nil
+    end
+    return me.recentMail
+end
+function Tweaks.MailSent(me, name)
+    local recent = Tweaks.MailRecent(me)
+    for i = #recent, 1, -1 do if recent[i] == name then table.remove(recent, i) end end
+    table.insert(recent, 1, name)
+    for i = #recent, Tweaks.MAIL_RECENT + 1, -1 do recent[i] = nil end
+end
+-- the account's contacts for this realm and faction: { [name] = true }
+function Tweaks.MailContacts(me)
+    local global = ns.db.global
+    global.mailContacts = global.mailContacts or {}
+    local key = tostring(me.realm) .. "|" .. tostring(me.faction)
+    global.mailContacts[key] = global.mailContacts[key] or {}
+    return global.mailContacts[key]
+end
 local function MailMenu(owner)
     local box = _G.SendMailNameEditBox
     if not box then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         local me = ns.CharDB and ns.CharDB() or {}
         local function Pick(name) return function() box:SetText(name); box:SetCursorPosition(#name) end end
-        if me.lastMailTo then
-            root:CreateTitle(L["Last Sent To"])
-            root:CreateButton(me.lastMailTo, Pick(me.lastMailTo))
+        local recent, contacts = Tweaks.MailRecent(me), Tweaks.MailContacts(me)
+        if #recent > 0 then
+            root:CreateTitle(L["Recently Sent To"])
+            for _, name in ipairs(recent) do root:CreateButton(name, Pick(name)) end
         end
+        local names = {}
+        for name in pairs(contacts) do names[#names + 1] = name end
+        table.sort(names)
+        root:CreateTitle(L["Contacts"])
+        if #names == 0 then root:CreateTitle(L["Type a name in To: and pick Add."]) end
+        for _, name in ipairs(names) do root:CreateButton(name, Pick(name)) end
         local list = {}
         for _, char in pairs(ns.db.global.characters or {}) do
             if char ~= me and char.mailName and not char.mailHidden and char.realm == me.realm and char.faction == me.faction then
@@ -2186,19 +2218,37 @@ local function MailMenu(owner)
             local text = color and color:WrapTextInColorCode(char.mailName) or char.mailName
             root:CreateButton(text, Pick(char.mailName))
         end
-        -- a deleted character, or an old last recipient
-        if #list == 0 and not me.lastMailTo then return end
+        -- the name in To: becomes a contact (not one already listed)
+        local typed = box:GetText()
+        typed = type(typed) == "string" and typed:gsub("^%s+", ""):gsub("%s+$", "") or ""
+        local own = {}
+        for _, char in ipairs(list) do own[char.mailName] = true end
         root:CreateDivider()
+        if typed ~= "" and not contacts[typed] and not own[typed] and typed ~= me.mailName then
+            root:CreateButton(L["Add %s to Contacts"]:format(typed), function() contacts[typed] = true end)
+        end
+        -- a deleted character, an old recipient, a contact
+        if #list == 0 and #recent == 0 and #names == 0 then return end
         local remove = root:CreateButton(L["Remove from the List"])
         local inList = {}
+        for _, name in ipairs(names) do
+            inList[name] = true
+            remove:CreateButton(name, function() contacts[name] = nil end)
+        end
         for _, char in ipairs(list) do
             inList[char.mailName] = true
             remove:CreateButton(char.mailName, function()
                 char.mailHidden = true
-                if me.lastMailTo == char.mailName then me.lastMailTo = nil end
+                for i = #recent, 1, -1 do if recent[i] == char.mailName then table.remove(recent, i) end end
             end)
         end
-        if me.lastMailTo and not inList[me.lastMailTo] then remove:CreateButton(me.lastMailTo, function() me.lastMailTo = nil end) end
+        for _, name in ipairs(recent) do
+            if not inList[name] then
+                remove:CreateButton(name, function()
+                    for i = #recent, 1, -1 do if recent[i] == name then table.remove(recent, i) end end
+                end)
+            end
+        end
     end)
 end
 
@@ -2231,7 +2281,7 @@ local function InitMailBook()
         Tweaks:RegisterEvent("MAIL_SEND_SUCCESS", function()
             local me = ns.CharDB and ns.CharDB()
             local to = Tweaks.mailPending
-            if me and to and to ~= "" then me.lastMailTo = to end
+            if me and to and to ~= "" then Tweaks.MailSent(me, to) end
             Tweaks.mailPending = nil
         end)
     end)

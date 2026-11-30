@@ -729,7 +729,8 @@ end
 -- alpha animation on the border's own frame (no children, not secure): fine in a fight.
 UF.GLOW_PULSE = { 0.5, 1, 1.2 }   -- alpha from, to, seconds each way: the ring tint's beat and direction (STATUS_PULSE, dim to bright), so both pulse together
 UF.COMBAT_RGB = { 1.0, 0.22, 0.18 }   -- the ring's combat red (UnitFramesRing.lua STATUS_COMBAT)
-function UF.SetBorderGlow(border, r, g, b)
+-- steady: the colour at full strength, no pulse (raid-style party tiles' aggro, PartyFrames.lua UpdateThreat)
+function UF.SetBorderGlow(border, r, g, b, steady)
     local pulse = border.FlareUI_Pulse
     -- (threat events come often in a fight: the same state again redraws nothing; border.fuiGlow is
     -- false at rest, true with the colour in fuiGlowR / G / B)
@@ -744,6 +745,11 @@ function UF.SetBorderGlow(border, r, g, b)
     if not (border.fuiGlow == true and border.fuiGlowR == r and border.fuiGlowG == g and border.fuiGlowB == b) then
         SetBorderTint(border, r, g, b)
         border.fuiGlow, border.fuiGlowR, border.fuiGlowG, border.fuiGlowB = true, r, g, b
+    end
+    if steady then
+        if pulse then pulse:Stop() end
+        border:SetAlpha(1)
+        return
     end
     if not pulse then
         pulse = border:CreateAnimationGroup()
@@ -5719,6 +5725,8 @@ local function LayoutFrame(f)
     LayoutIndicators(f)
     -- Smooth Animated Bars, when installed and on (ns.SAB)
     ns.SAB.UnitFrame(f)
+    -- the public API's portrait callback (a new size or style)
+    if UF.PortraitAPI then UF.PortraitAPI.Watch(f) end
 end
 
 --------------------------------------------------
@@ -6483,7 +6491,7 @@ function UF.ApplyPlayerCastMode()
 end
 
 --------------------------------------------------
--- Combat text on the portrait (Show Combat Text: player and pet, off; not in Addon Style). Blizzard's own hit numbers
+-- Combat text on the portrait (Show Combat Text: player, pet, target and focus, off; not in Addon Style). Blizzard's own hit numbers
 -- (CombatFeedback.lua: the same words, sizes, colours and timings), on FlareUI's frames: centred on
 -- the portrait, or on the health bar when the frame has none. UNIT_COMBAT's amount is secret in
 -- fights: it reaches the font string untouched, through BreakUpLargeNumbers (it takes secrets);
@@ -6491,7 +6499,9 @@ end
 -- with an Absorb / Block / Resist flag shows the word then (Blizzard shows a partial hit's number).
 --------------------------------------------------
 UF.CT = {
-    UNITS = { player = true, pet = true },
+    UNITS = { player = true, pet = true, target = true, focus = true },
+    -- a new target or focus clears the last one's numbers
+    CHANGED = { PLAYER_TARGET_CHANGED = "target", PLAYER_FOCUS_CHANGED = "focus" },
     FADE_IN = 0.2, HOLD = 0.7, FADE_OUT = 0.3,
     PORTRAIT_SIZE = 30 / 64,   -- Blizzard: a 30 high font on a 64 px portrait
     MIN_SIZE = 14, MAX_SIZE = 44,
@@ -6613,8 +6623,33 @@ function UF.CombatTextSync()
         end)
     end
     if ct.events then
-        if any then pcall(ct.events.RegisterUnitEvent, ct.events, "UNIT_COMBAT", "player", "pet")
-        else ct.events:UnregisterAllEvents() end
+        ct.events:UnregisterAllEvents()
+        if any then
+            pcall(ct.events.RegisterUnitEvent, ct.events, "UNIT_COMBAT", "player", "pet")
+            -- (11-29) the target and focus too: one RegisterUnitEvent takes two units, so they go through a
+            -- second frame
+            local target, focus = UF.CombatTextOn("target"), UF.CombatTextOn("focus")
+            if target or focus then
+                ct.targetEvents = ct.targetEvents or CreateFrame("Frame")
+                ct.targetEvents:SetScript("OnEvent", function(_, event, ...)
+                    local changed = ct.CHANGED[event]
+                    if changed then
+                        local f = frames[changed]
+                        if f and f.CombatText then f.CombatText:Hide() end
+                        return
+                    end
+                    ct.events:GetScript("OnEvent")(ct.events, event, ...)
+                end)
+                ct.targetEvents:UnregisterAllEvents()
+                pcall(ct.targetEvents.RegisterUnitEvent, ct.targetEvents, "UNIT_COMBAT", target and "target" or "focus",
+                    target and focus and "focus" or nil)
+                if target then ct.targetEvents:RegisterEvent("PLAYER_TARGET_CHANGED") end
+                if focus then ct.targetEvents:RegisterEvent("PLAYER_FOCUS_CHANGED") end
+            end
+        end
+        if ct.targetEvents and not (any and (UF.CombatTextOn("target") or UF.CombatTextOn("focus"))) then
+            ct.targetEvents:UnregisterAllEvents()
+        end
     end
     local preview = any and ns.EditPreviewing()
     if preview and not ct.ticker then
@@ -6917,7 +6952,7 @@ local function BuildSettings(unit)
           hidden = function() return not (ns.UFRing and ns.UFRing.Style() ~= "addon") or not (get("showLevel")() ~= false) end }
         return ret
     end)()
-    -- Show Combat Text (player and pet, off; FlareUI and Forever Style): the hits and heals taken, on the portrait
+    -- Show Combat Text (player, pet, target and focus, off; FlareUI and Forever Style): the hits and heals taken, on the portrait
     if UF.CT.UNITS[unit] then
         settings[#settings + 1] = { name = L["Show Combat Text"], kind = LEM.SettingType.Checkbox, default = false,
             desc = L["Damage and heals taken show on the portrait, as on Blizzard's frames. With no portrait, they show on the health bar."],
@@ -7585,8 +7620,69 @@ end
 -- For addons that put something on a unit frame's portrait (MiniAuras: CC and defensive icons over
 -- the portrait; it attaches to Blizzard's portraits, which FlareUI hides). Read-only lookups.
 --------------------------------------------------
+-- Portrait callbacks (Verubato, MiniAuras issue #24: resize its icons without a reload). A frame's
+-- portrait is watched from its first layout: a new size, shown or hidden, or a new mask (a style change)
+-- calls every callback once, on the next frame, with (unit, portrait, mask). Several changes in one
+-- layout: one call.
+UF.PortraitAPI = { callbacks = {}, due = {}, last = {}, UNITS = { player = true, target = true, focus = true } }
+do
+    local P = UF.PortraitAPI
+    local function Signature(unit)
+        local portrait, mask = FlareUI_UnitFramesAPI:GetPortrait(unit)
+        if not portrait then return "none" end
+        local w, h = portrait:GetSize()
+        if not (canaccessvalue(w) and canaccessvalue(h)) then return nil end
+        return ("%s:%.1f:%.1f:%s"):format(tostring(portrait), w or 0, h or 0, tostring(mask))
+    end
+    function P.Flush()
+        local due = P.due
+        P.due, P.pending = {}, nil
+        for unit in pairs(due) do
+            local sig = Signature(unit)
+            if sig and sig ~= P.last[unit] then
+                P.last[unit] = sig
+                local portrait, mask = FlareUI_UnitFramesAPI:GetPortrait(unit)
+                for _, callback in pairs(P.callbacks) do
+                    local ok, err = pcall(callback, unit, portrait, mask)
+                    if not ok then geterrorhandler()(err) end
+                end
+            end
+        end
+    end
+    function P.Queue(unit)
+        if not (next(P.callbacks) and P.UNITS[unit]) then return end
+        P.due[unit] = true
+        if not P.pending then
+            P.pending = true
+            C_Timer.After(0, P.Flush)
+        end
+    end
+    function P.Watch(f)
+        local unit = f and f.fuiUnit
+        if not (unit and P.UNITS[unit]) or f.fuiSample then return end
+        local portrait = f.Portrait
+        if portrait and not portrait.FlareUI_APIWatched then
+            portrait.FlareUI_APIWatched = true
+            local function Changed() P.Queue(unit) end
+            portrait:HookScript("OnSizeChanged", Changed)
+            portrait:HookScript("OnShow", Changed)
+            portrait:HookScript("OnHide", Changed)
+        end
+        P.Queue(unit)
+    end
+end
+
 FlareUI_UnitFramesAPI = {
     version = 1,
+    -- callback(unit, portrait, mask) whenever that portrait's size, shape or visibility changes (portrait
+    -- nil: none shows now). One callback per owner (any value of yours).
+    RegisterCallback = function(_, owner, callback)
+        if owner == nil or type(callback) ~= "function" then
+            error("usage: FlareUI_UnitFramesAPI:RegisterCallback(owner, function(unit, portrait, mask) end)", 2)
+        end
+        UF.PortraitAPI.callbacks[owner] = callback
+    end,
+    UnregisterCallback = function(_, owner) UF.PortraitAPI.callbacks[owner] = nil end,
     -- FlareUI's frame for "player", "target" or "focus", or nil (module off, or that frame off)
     GetFrame = function(_, unit)
         return type(unit) == "string" and frames[unit] or nil
@@ -7602,3 +7698,12 @@ FlareUI_UnitFramesAPI = {
         return portrait, mask
     end,
 }
+
+-- Total RP 3 sent new data: the names again (Core.lua ns.RP)
+if ns.RP then
+    ns.RP.OnChange(function()
+        for _, f in pairs(frames) do
+            if f.fuiUnit and UnitExists(f.fuiUnit) then UpdateName(f) end
+        end
+    end)
+end

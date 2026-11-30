@@ -167,7 +167,25 @@ do
     entries["Remove from the List/Stranger"]()
     tweaks.MailMenu(env.UIParent)
     assert(not entries["Old Alt"] and not entries["Stranger"] and not entries["Remove from the List"])
-    assert(old.mailHidden and old.other == 1 and guidDb.lastMailTo == nil)
+    assert(old.mailHidden and old.other == 1 and guidDb.lastMailTo == nil and #guidDb.recentMail == 0)
+    -- (11-29, capo) the last 5 recipients, newest first, and contacts added from To:, shared by the account
+    for i = 1, 7 do tweaks.MailSent(guidDb, "Friend " .. i) end
+    tweaks.MailSent(guidDb, "Friend 5")
+    assert(#guidDb.recentMail == 5 and guidDb.recentMail[1] == "Friend 5" and guidDb.recentMail[2] == "Friend 7")
+    env.SendMailNameEditBox:SetText("  Bob Smith ")
+    tweaks.MailMenu(env.UIParent)
+    assert(entries["Friend 7"] and entries["Add Bob Smith to Contacts"])
+    entries["Add Bob Smith to Contacts"]()
+    tweaks.MailMenu(env.UIParent)
+    assert(entries["Bob Smith"] and not entries["Add Bob Smith to Contacts"], "a contact is listed, not offered again")
+    assert(tweaks.MailContacts({ realm = guidDb.realm, faction = guidDb.faction })["Bob Smith"], "for every character here")
+    assert(not tweaks.MailContacts({ realm = "Elsewhere", faction = guidDb.faction })["Bob Smith"], "only on its realm")
+    entries["Remove from the List/Bob Smith"]()
+    entries["Remove from the List/Friend 7"]()
+    tweaks.MailMenu(env.UIParent)
+    assert(not entries["Bob Smith"] and not entries["Friend 7"] and entries["Friend 5"])
+    guidDb.recentMail, ns.db.global.mailContacts = nil, nil
+    env.SendMailNameEditBox:SetText("")
     ns.db.global.characters.Old, env.MenuUtil = nil, menuUtil
 end
 -- Quality of Life never touches which nameplates show (11-23): that is the Nameplates module's

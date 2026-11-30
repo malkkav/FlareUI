@@ -300,6 +300,19 @@ function TOT.UnitTimer(button)
     text:SetText(ns.FormatAuraTime(math.ceil(left), "unit"))
 end
 
+-- (11-29, johnivve: still "6s") Blizzard sets the button's script afresh on every new totem
+-- (TotemButtonMixin:Update: SetScript("OnUpdate", self.OnUpdate)), which threw a HookScript away. The
+-- button's own OnUpdate is hooked instead, so the script Blizzard sets carries the timer. A totem already
+-- running keeps its old script until then: that one takes a HookScript (dropped by the next SetScript, so
+-- the timer never runs twice).
+function TOT.HookTimer(button)
+    if button.FlareUI_TimerHooked or type(button.OnUpdate) ~= "function" then return end
+    button.FlareUI_TimerHooked = true
+    local running = button:GetScript("OnUpdate")
+    hooksecurefunc(button, "OnUpdate", TOT.UnitTimer)
+    if running then button:HookScript("OnUpdate", TOT.UnitTimer) end
+end
+
 -- After Blizzard's Layout the shown buttons go back into the grid
 local active = {}
 local function ArrangeTotems()
@@ -313,10 +326,7 @@ local function ArrangeTotems()
     table_sort(active, ByLayoutIndex)
     PlaceInGrid(active, frame, perRow)
     for _, button in ipairs(active) do
-        if not button.FlareUI_TimerHooked then
-            button.FlareUI_TimerHooked = true
-            button:HookScript("OnUpdate", TOT.UnitTimer)
-        end
+        TOT.HookTimer(button)
         local icon = button.Icon
         StyleTotem(button, icon and icon.Cooldown, button.Duration, button.Border, icon, icon and icon.Texture, icon and icon.TextureMask)
     end

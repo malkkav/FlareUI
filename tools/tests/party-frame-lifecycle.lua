@@ -400,4 +400,45 @@ do
     assert(at() and dragon() == nil)
     env.UnitClassification = classify
 end
+
+-- (11-29, Dutra + Malkkav) raid-style tiles: aggro held is a steady border; the health bar flashes when a
+-- tank is about to LOSE aggro (2) and anyone else is about to GET it (1)
+do
+    local style, threat = party.style, env.UnitThreatSituation
+    party.style = "raid"
+    ui.combat = false
+    pf:Refresh()
+    env.UnitThreatSituation = function(first, second) local u = unit[second or first]; return u and u.threat end
+    local function hit(tile, token, status)
+        unit[token].threat = status
+        ui:emit("UNIT_THREAT_SITUATION_UPDATE", token)
+        local flash, pulse = tile.FlareUI_ThreatFlash, tile.Border.FlareUI_Pulse
+        return flash ~= nil and flash.fuiOn == true, pulse ~= nil and pulse:IsPlaying()
+    end
+    -- a damage dealer (party1): flashes about to pull, steady once it has aggro
+    local flash, pulsing = hit(a, "party1", 1)
+    assert(flash, "damage dealer about to get aggro flashes")
+    flash, pulsing = hit(a, "party1", 3)
+    assert(not flash and not pulsing and a.Border.fuiGlow == true and a.Border:GetAlpha() == 1, "has aggro: steady")
+    -- the tank (party2): flashes about to lose it, never for about to get it
+    flash = hit(b, "party2", 2)
+    assert(flash, "tank about to lose aggro flashes")
+    flash, pulsing = hit(b, "party2", 3)
+    assert(not flash and not pulsing, "tank holding aggro: steady, no flash")
+    assert(not hit(b, "party2", 1), "a tank above the tank is not a warning")
+    -- no roles set: nobody is a tank
+    unit.party2.role = "NONE"
+    assert(hit(b, "party2", 1) and not hit(b, "party2", 2))
+    unit.party2.role = "TANK"
+    -- other styles keep the pulse and the status-1 flash only
+    party.style = "classic"
+    pf:Refresh()
+    flash, pulsing = hit(a, "party1", 3)
+    assert(not flash and pulsing, "classic style: aggro still pulses")
+    assert(hit(b, "party2", 1) and not hit(b, "party2", 2))
+    hit(a, "party1", nil)
+    hit(b, "party2", nil)
+    party.style, env.UnitThreatSituation = style, threat
+    pf:Refresh()
+end
 print("PASS: party frames live health, role/order, secure registration, pets, targets and Edit Mode")

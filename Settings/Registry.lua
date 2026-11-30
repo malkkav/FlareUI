@@ -52,6 +52,7 @@ Settings.NEW = {
     ["bl.bagItemIcons"] = "7.1",
     ["bl.lootFeedShow"] = "7.1",
     ["br.consumablesInBags"] = "7.1",
+    ["br.tooltip"] = "7.1",
     ["np.wholePlate"] = "7.1",
     ["ch.chatStyle"] = "7.1",
     ["dm.pullWarning"] = "7.1",

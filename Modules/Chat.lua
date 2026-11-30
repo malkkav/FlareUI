@@ -928,6 +928,14 @@ function Lines.Build(db, stamp, body, chatType, args, size, sayTag, icons, at)
     return stamp .. body
 end
 
+-- RECENT ALLY ICON (Darbii, 11-29; Icons > Recent Ally Icon, on = Blizzard's): Blizzard puts a small yellow
+-- figure after the name of a player you grouped with lately (ChatFrameOverrides.lua, " " .. CreateAtlasMarkup).
+-- Unticked, the stored line drops it with the space before it.
+Lines.ALLY_ATLAS = "friendslist-recentallies-yellow"
+function Lines.DropAllyIcon(body)
+    return (body:gsub(" ?|A:friendslist%-recentallies%-yellow[^|]*|a", ""))
+end
+
 -- The text a line gets, or nil where it stays as it is. at: when a revealed line first came.
 function Lines.Rewrite(chatFrame, db, message, event, eventArgs, at)
     local chatType = event:sub(10)
@@ -936,8 +944,9 @@ function Lines.Rewrite(chatFrame, db, message, event, eventArgs, at)
     local sayTag = chatType == "SAY" and db.formatPlayer and (db.shortChannels and SHORT_SAY_TAG or SAY_TAG)
     local senderIcons = db.raceIcons or db.classIcons
     local address = Lines.URL_TYPES[chatType] and Lines.HasAddress(message)
+    local dropAlly = db.allyIcon == false and message:find(Lines.ALLY_ATLAS, 1, true) ~= nil
     if not (sayTag or db.shortChannels or db.formatPlayer or db.formatNPC or db.betterTimestamps or senderIcons
-            or db.linkIcons or db.whisperMarkers or db.showLevel or address) then return end
+            or db.linkIcons or db.whisperMarkers or db.showLevel or address or dropAlly) then return end
     -- icons follow each window's font
     local size = (senderIcons or db.linkIcons) and Lines.IconSize(chatFrame) or 0
     -- the same line shown in several windows (General and a Guild tab, say) is worked out once
@@ -959,6 +968,7 @@ function Lines.Rewrite(chatFrame, db, message, event, eventArgs, at)
         if args and (db.formatPlayer or db.showLevel) and NAME_EVENTS[chatType] then
             body = Lines.DressLink(body, event, args)
         end
+        if dropAlly then body = Lines.DropAllyIcon(body) end
         line = Lines.Build(db, stamp, body, chatType, args, size, sayTag, nil, at)
         if address then line = Lines.LinkAddresses(line) end
         if not at then
@@ -4231,9 +4241,17 @@ Chat.windowHolds = {}   -- [window or "dock"] = GetTime() until which it stays u
 
 local function HoldKey(chatFrame) return IsPopped(chatFrame) and chatFrame or "dock" end
 
+-- How long a reason to show holds the chat: Fade Delay, and never less than HOLD_MIN. (11-29, Kalahan6: at
+-- Fade Delay 0 a hold ended the moment it began, so the pointer and every ticked condition never showed the
+-- chat. HOLD_MIN outlasts the fader's check, which renews it while the reason lasts.)
+Chat.HOLD_MIN = 0.2
+function Chat.HoldTime(least)
+    return math_max(Chat.FadeDelay(), least or Chat.HOLD_MIN)
+end
+
 local function HoldWindow(chatFrame, now, least)
     local key = HoldKey(chatFrame)
-    Chat.windowHolds[key] = math_max(Chat.windowHolds[key] or 0, now + math_max(Chat.FadeDelay(), least or 0))
+    Chat.windowHolds[key] = math_max(Chat.windowHolds[key] or 0, now + Chat.HoldTime(least))
 end
 
 -- The pointer on a shown chat window (its skin, its tab bar) holds that window; on a header button or
@@ -4249,7 +4267,7 @@ function Chat.HoldMouseWindows(now)
         end
     end
     if not any and Chat.MouseOverHeader() then
-        Chat.windowHolds.dock = math_max(Chat.windowHolds.dock or 0, now + Chat.FadeDelay())
+        Chat.windowHolds.dock = math_max(Chat.windowHolds.dock or 0, now + Chat.HoldTime())
         any = true
     end
     return any
@@ -4268,7 +4286,7 @@ function Chat.FadeHold(ruled, mouseOK)
     if not GetDb() then return true end
     local now = GetTime()
     if ruled or Chat.ChatWanted() then
-        Chat.holdUntil = math_max(Chat.holdUntil, now + Chat.FadeDelay())
+        Chat.holdUntil = math_max(Chat.holdUntil, now + Chat.HoldTime())
     end
     if mouseOK then Chat.HoldMouseWindows(now) end
     local held = now < Chat.holdUntil

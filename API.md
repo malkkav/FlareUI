@@ -78,6 +78,32 @@ end
   can set Portrait to None). The second value is the round mask
   texture the portrait uses in the ring styles (FlareUI Style and Forever Style), or nil when the
   portrait is square.
-- Ask again after a style change: the portrait moves with the frame's style and size. In the ring styles
+- `api:RegisterCallback(owner, callback)`: `callback(unit, portrait, mask)` runs when a portrait's size
+  or shape changes, or it shows or hides (`portrait` is nil when none shows now). That covers a new
+  frame style, a new frame size and Portrait turned on or off. It runs on the next frame, once per unit
+  however many changes came together. One callback per `owner` (any value of yours). The first time
+  each frame lays out after you register, it runs once with the current portrait; ask `GetPortrait`
+  yourself at the start too, as a frame may not lay out again soon.
+- `api:UnregisterCallback(owner)`: stops it.
+- The portrait moves with the frame's style and size, so re-read it in your callback. In the ring styles
   the ring's rim and FlareUI's combat text are drawn over the portrait; keep your icon's frame level
   close to the portrait's if you want them to stay on top.
+
+## Nameplates: `FlareUI_NameplatesAPI` (version 1)
+
+FlareUI draws its own nameplates over the game's. An addon that changes Blizzard's nameplates (their name
+text, colours or parts) changes plates nobody sees while FlareUI's are on, and can step aside then.
+
+```lua
+local api = FlareUI_NameplatesAPI
+if api and api.version >= 1 and api:IsActive() then
+    -- FlareUI's plates are showing: leave Blizzard's alone
+end
+```
+
+- `api:IsActive()`: `true` while FlareUI's nameplates are on and drawing. `false` when the player turned
+  them off, or FlareUI stepped aside for another nameplate addon (Plater, Platynator, ...). It can change
+  at a reload.
+
+Total RP 3: FlareUI already shows TRP3's roleplay names, titles, icons and colours on its plates, from
+TRP3's own nameplate data and settings (the same data TRP3 gives Platynator).

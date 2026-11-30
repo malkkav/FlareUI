@@ -1,3 +1,42 @@
+# FlareUI 7.1.9
+
+Total RP 3 names on your frames and nameplates, mail contacts for your friends' alts, and a fix for blinking buffs.
+
+## Heads up
+Some things change even if you change nothing:
+- **Total RP 3:** with Total RP 3 installed, unit frames and nameplates show roleplay names instead of game names. To get game names back, set Total RP 3's nameplate **Customize Names** to the original name.
+- **Party frames, Raid Style, aggro:** the border no longer pulses while a member has aggro. It stays lit in the threat colour.
+
+## New
+- **Total RP 3 support:**
+  - **Unit frames** (player, target, focus, party, raid): the roleplay name. Each frame's First, Full or Last Name choice picks that part of it.
+  - **Nameplates:** what Total RP 3's own nameplate settings ask for: the name, icon, OOC marker, colour, and the full title under a Name Only name.
+- **Party frames, Raid Style:** the health bar flashes before aggro changes, by role:
+  - Tanks: when they're about to lose aggro.
+  - Everyone else: when they're about to pull it.
+  - With no roles set, nobody counts as a tank.
+- **Mail Address Book** (Settings > Quality of Life):
+  - **Contacts:** type a name in "To:", open the list beside it and pick Add. Shared by all your characters on that realm and faction.
+  - **Recently Sent To:** your last 5 recipients, not only the last one.
+  - **Remove from the List** covers contacts and recent names too.
+- **Chat, Icons** (Settings > Chat > Tweaks): **Recent Ally Icon** (on). Untick it, or pick None, to remove the yellow figure after the name of someone you grouped with lately.
+- **Buff Reminders, Tooltips** (Always): **Never**, **Always** or **Hide in Combat**, on the When and Where tab. Hold Shift to see a hidden tooltip.
+- **Target and Focus, Show Combat Text** (off): hits and heals taken show on the portrait, as on the player frame. In Edit Mode, in Text.
+- **About:** a **Supporters** section to thank our Patreon supporters.
+- **For addon authors:**
+  - `FlareUI_UnitFramesAPI` can now tell you when a portrait changes size or shape, or shows or hides.
+  - `FlareUI_NameplatesAPI` says whether FlareUI's nameplates are on.
+  - See API.md.
+
+## Changed
+- **Settings window:** a little taller, so every page in the list fits without a scroll bar. It still shows at full size at 1080p with 125% UI scale and up.
+
+## Fixed
+- **Buffs & Debuffs:** buff and debuff icons blinked when you got hit, or when one buff replaced another. This started in 7.1.7.
+- **Chat, Visibility:** with **Fade Delay** at 0s, Mouseover and the other conditions never brought the chat back.
+- **Totem bar:** the timer showed "6s" again after your first totem. It now stays "6".
+- **French:** the 7.1.8 phrases are translated. By Brainc3ll.
+
 # FlareUI 7.1.8
 
 A clearer Nameplates page: pick the plate type in a list, and see which one you're editing above the settings. Each type gets its own Scale, Minor plates start smaller, and Name Only plates show only the name.
@@ -131,39 +170,3 @@ Some things change even if you change nothing:
 
 ### Translations
 - French updated for 7.1.4. By Brainc3ll.
-
-# FlareUI 7.1.4
-
-Your bags can now mark the gear in your equipment sets, and the Loot Feed shows how many of each item you already have. Auras above and below the unit frames go back to the corner.
-
-**We need your help testing:**
-- **Bags, Equipment Set Icon:** turn it on in **Item Icons**. Items in any of your equipment sets should show a small padlock in the top left corner, and nothing else should.
-- **Loot Feed, Owned Count:** loot an item you already carry. Its icon should show your new total.
-
-## Heads up
-Some things change even if you change nothing:
-- **Unit frames, auras Above the Frame and Below the Frame:** back in the corner, as before 7.1.3.
-- **Loot Feed:** item icons now show how many you have in your bags. Turn it off under **Show**.
-- **Bags & Looting, Item Slots:** six switches became one **Item Icons** dropdown, and **Plain Empty Slots** moved into **Skin Item Slots**. What you picked is kept.
-- **New players only:** **Chat Style** starts on **Classic Style**. Your setup stays as it is.
-
-## New
-
-### Bags & Looting
-- **Equipment Set Icon** (off): a small padlock on bag items in one of your equipment sets. It's only a marker: you can still sell the item.
-- **Loot Feed, Owned Count** (on): how many you have in your bags, on each item's icon.
-
-## Changed
-- **Bags & Looting, Item Icons:** one dropdown in place of **Junk Coin**, **Item Level**, **Uncollected Appearances**, **Pet Food Marker** and **BoE Text**, with the new **Equipment Set Icon**.
-- **Bags & Looting, Skin Item Slots:** **Plain Empty Slots** is now a choice here. It works with the skin **Off** too.
-- **Loot Feed, Show:** one dropdown in place of **Show Money** and **Show Skill-Ups**, with the new **Owned Count**.
-- **Chat Style:** **Reset** goes to **Classic Style**.
-
-## Fixed
-- **Proc glows:** Stormstrike and other spells with their own cooldown glowed as if their cooldown had reset.
-- **Nameplates, hunters below level 12:** plates out of range didn't fade.
-
-### Translations
-- French updated for 7.1.3. By Brainc3ll.
-- Simplified and Traditional Chinese updated for 7.1.3. By AreChen.
-

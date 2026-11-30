@@ -484,4 +484,18 @@ do
     assert(#said == 2, "once for each addon")
 end
 
+-- (11-29, Darbii) Icons > Recent Ally Icon: on keeps Blizzard's yellow figure, off drops it and its space
+do
+    local was = {}
+    for _, key in ipairs(options) do was[key], profile[key] = profile[key], nil end
+    local ally = say .. " |A:friendslist-recentallies-yellow:11:11|a: Welcome!"
+    profile.allyIcon = true
+    assert(add(general, ally, "GUILD", args) == ally, "on: Blizzard's line as it came")
+    profile.allyIcon = false
+    assert(add(general, ally, "GUILD", args) == say .. ": Welcome!", "off: the icon goes")
+    assert(add(general, "no icon here", "GUILD", args) == "no icon here")
+    profile.allyIcon = nil
+    for _, key in ipairs(options) do profile[key] = was[key] end
+end
+
 print("PASS: chat rewrites, safe link filters, saved conversations and CVar restoration")

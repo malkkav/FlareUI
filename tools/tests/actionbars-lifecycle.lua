@@ -141,6 +141,10 @@ local main = env.CreateFrame("Frame", "MainActionBar", env.UIParent)
 local caps = env.CreateFrame("Frame", nil, main)
 caps.LeftEndCap, caps.RightEndCap = env.CreateFrame("Frame", nil, caps), env.CreateFrame("Frame", nil, caps)
 main.EndCaps = caps
+caps:SetFrameLevel(100)
+local pageNumber = env.CreateFrame("Frame", nil, main)
+pageNumber:SetFrameLevel(100)
+main.ActionBarPageNumber = pageNumber
 function main:UpdateEndCaps() self.EndCaps:Hide() end
 env.MAIN_ACTION_BAR_MANAGE_END_CAPS = false
 local bag = env.CreateFrame("Frame", "BagsBar", env.UIParent)
@@ -167,7 +171,8 @@ assert(a:GetScale() == 1.2 and a.FlareUI_Border:IsShown() and a.FlareUI_Countdow
 assert(a.HotKey:GetText() == "SN+" and b.HotKey:GetText() == "M5")
 assert(a.FlareUI_Active:IsShown() and a.FlareUI_Active.pulse:IsPlaying() and not a:IsMouseEnabled())
 assert(b.FlareUI_EquipGlow:IsShown() and not a.FlareUI_EquipGlow)
--- (7.1.8) the gryphons' layer is Blizzard's: FlareUI leaves it alone
+-- (11-29) the gryphons draw over the keybind text (level 500), the page number over them
+assert(caps:GetFrameLevel() == 501 and pageNumber:GetFrameLevel() == 502)
 assert(db.noStancePaging and db.autoPagingBar == nil)
 local pager = ui:find(function(frame) return frame.template == "SecureHandlerStateTemplate" end)
 assert(pager and pager:GetAttribute("page"):find("bonusbar", 1, true) and pager.refs.b2 == b)

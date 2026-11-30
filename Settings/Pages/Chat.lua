@@ -128,21 +128,23 @@ S:Row{ key = "ch.channelNames", kind = "choice", tab = "tweaks", section = "ch.f
         S:SetPath("chat.shortChannels", mode ~= "full")
     end,
     apply = Refresh }
--- Icons: one dropdown of toggles over chat.linkIcons / raceIcons / classIcons
-local CHAT_ICONS = { "linkIcons", "raceIcons", "classIcons" }
+-- Icons: one dropdown of toggles over chat.linkIcons / raceIcons / classIcons / allyIcon (Blizzard's Recent
+-- Ally icon: ticked by default, so None or unticking it drops it)
+local CHAT_ICONS = { "linkIcons", "raceIcons", "classIcons", "allyIcon" }
 local ICON_SPEC = { exclusive = { "none" }, tokens = CHAT_ICONS, empty = "none" }
+local function IconsValue(read)
+    local on = {}
+    for _, key in ipairs(CHAT_ICONS) do if read("chat." .. key) then on[#on + 1] = key end end
+    return #on > 0 and table.concat(on, ",") or "none"
+end
 S:Row{ key = "ch.icons", kind = "dropdown", tab = "tweaks", section = "ch.formatting", toggles = ICON_SPEC, apply = Refresh,
-    choices = { "none", { divider = true }, "linkIcons", "raceIcons", "classIcons" },
-    get = function()
-        local on = {}
-        for _, key in ipairs(CHAT_ICONS) do if S:GetPath("chat." .. key) then on[#on + 1] = key end end
-        return #on > 0 and table.concat(on, ",") or "none"
-    end,
+    choices = { "none", { divider = true }, "linkIcons", "raceIcons", "classIcons", "allyIcon" },
+    get = function() return IconsValue(function(p) return S:GetPath(p) end) end,
     set = function(value)
         local set = ns.Conditions.Set(value, ICON_SPEC)
         for _, key in ipairs(CHAT_ICONS) do S:SetPath("chat." .. key, set[key] and true or false) end
     end,
-    resetValue = function() return "none" end }
+    resetValue = function() return IconsValue(function(p) return S:DefaultPath(p) end) end }
 -- Names: Better Player Names (formatPlayer), Better NPC Names (formatNPC) and Level Before Names
 -- (showLevel) as toggles, beside Icons; then Whisper Markers | Better Timestamps
 local NAMES = { { "player", "formatPlayer" }, { "npc", "formatNPC" }, { "level", "showLevel" } }

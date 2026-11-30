@@ -52,8 +52,12 @@ for i, layoutIndex in ipairs({ 3, 1, 2, 4 }) do
     button.Icon.Cooldown = env.CreateFrame("Cooldown", nil, button)
     button.Duration = button:CreateFontString()
     button.layoutIndex = layoutIndex
+    -- Blizzard's TotemButtonMixin: its timer text each frame, and a new script on every new totem
+    function button:OnUpdate() self.Duration:SetText(math.ceil(env.GetTotemTimeLeft(self.slot)) .. " s") end
+    function button:Update() self:SetScript("OnUpdate", self.OnUpdate) end
     all[i] = button
 end
+all[1]:SetScript("OnUpdate", all[1].OnUpdate)   -- (a totem already down when FlareUI hooks it)
 gameTotems.totemPool = { EnumerateActive = function()
     local index = 0
     return function() index = index + 1; return all[index] end
@@ -78,14 +82,22 @@ assert(font == "Fonts/Timer" and size == 10 and flags == "")
 -- (Malkkav 11-27, johnivve) the timer as the unit frames' and nameplates': no "s", only m and h
 do
     local left = 29.2
-    env.GetTotemTimeLeft = function(slot) assert(slot == 1); return left end
+    env.GetTotemTimeLeft = function(slot) assert(slot == 1 or slot == 2); return left end
     all[1].slot = 1
-    duration:SetText("30 s")   -- (Blizzard's, each frame)
     all[1]:RunScript("OnUpdate", 0)
     assert(duration:GetText() == "30", "bare seconds: " .. tostring(duration:GetText()))
     left = 150
     all[1]:RunScript("OnUpdate", 0)
     assert(duration:GetText() == "3m")
+    -- (11-29, johnivve) the next totem: Blizzard sets the script afresh, which dropped a HookScript
+    left = 6
+    all[1]:Update()
+    all[1]:RunScript("OnUpdate", 0)
+    assert(duration:GetText() == "6", "still bare after a new totem: " .. tostring(duration:GetText()))
+    all[2].slot = 2
+    all[2]:Update()   -- (a button first used after FlareUI hooked it)
+    all[2]:RunScript("OnUpdate", 0)
+    assert(all[2].Duration:GetText() == "6")
     env.GetTotemTimeLeft = nil
 end
 gameTotems:SetParent(parent)

@@ -31,6 +31,16 @@ local function GetDb()
     return db and db.reminder
 end
 
+-- Tooltips (veljavex 11-29): Never, Always or Hide in Combat; Shift shows a hidden one, as on the
+-- Tooltips page
+function BR.TooltipWanted()
+    local db = GetDb()
+    local mode = db and db.tooltip or "always"
+    if mode == "always" or IsShiftKeyDown() then return true end
+    if mode == "combat" then return not InCombatLockdown() end
+    return false
+end
+
 --------------------------------------------------
 -- 1. THE BUFFS
 -- cast: the spell the icon casts, highest rank first; buffs: every aura that counts (ranks, the
@@ -1897,6 +1907,7 @@ local function Icon(i)
     b:SetAttribute("macrotext2", "")
     b:HookScript("OnMouseUp", function(self, button) if button == "RightButton" then BR.Menu(self) end end)
     b:SetScript("OnEnter", function(self)
+        if not BR.TooltipWanted() then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         if self.tipItem then GameTooltip:SetItemByID(self.tipItem)
         elseif self.spellID or self.tipSpell then GameTooltip:SetSpellByID(self.spellID or self.tipSpell) end

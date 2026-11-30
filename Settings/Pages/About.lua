@@ -129,8 +129,12 @@ local function Build(host)
     text = text:gsub(GOLD .. "Celbrund|r", Link("Celbrund", CREDIT_LINKS.celbrund))
     text = text:gsub(GOLD .. "Kabaday|r", Link("Kabaday", CREDIT_LINKS.kabaday))
     text = text:gsub(GOLD .. "Bill|r", Link("Bill", CREDIT_LINKS.bill))
+    -- Supporters (Patreon, 11-29): full width, under the thanks
+    local supporters = Card(content, S:SectionText("about.supporters"), S:Text("about.supporters", "text", true))
+    supporters:SetPoint("TOPLEFT", thanks, "BOTTOMLEFT", 0, -CARD_GAP)
+
     local credits = Card(content, S:SectionText("about.credits"), text)
-    credits:SetPoint("TOPLEFT", thanks, "BOTTOMLEFT", 0, -CARD_GAP)
+    credits:SetPoint("TOPLEFT", supporters, "BOTTOMLEFT", 0, -CARD_GAP)
     -- the licences note: small, grey, always at the card's bottom
     local licences = credits:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     licences:SetJustifyH("LEFT")
@@ -153,6 +157,8 @@ local function Build(host)
         first:SetPoint("TOPLEFT", (width - buttonsWidth) / 2, y)
         local thanksHeight = -(y - 26) + CARD_PAD
         thanks:SetHeight(thanksHeight)
+        local supportersHeight = -LayoutCard(supporters, width) + CARD_PAD
+        supporters:SetHeight(supportersHeight)
 
         local half = math.floor((width - CARD_GAP) / 2)
         local creditsEnd = LayoutCard(credits, half)
@@ -169,7 +175,7 @@ local function Build(host)
 
         local commandsHeight = -LayoutCard(commands, width) + CARD_PAD
         commands:SetHeight(commandsHeight)
-        return thanksHeight + pairH + commandsHeight + 2 * (CARD_GAP + PAGE_PAD)
+        return thanksHeight + supportersHeight + pairH + commandsHeight + 3 * CARD_GAP + 2 * PAGE_PAD
     end
 
     panel.AttachScrollLine(scroll, host)
@@ -195,6 +201,7 @@ S:Module{
 
 S:Row{ key = "about.thanks", kind = "text" }
 S:Row{ key = "about.links", kind = "text" }
+S:Row{ key = "about.supporters", kind = "text" }
 S:Row{ key = "about.credits", kind = "text" }
 S:Row{ key = "about.commands", kind = "text" }
 S:Row{ key = "about.layout", kind = "text" }

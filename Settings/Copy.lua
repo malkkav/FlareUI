@@ -418,6 +418,12 @@ ns.Copy = {
             section = "about.yourFriendlyUiOverhowl",
             text = L["Click a button to copy its link"],
         },
+        ["about.supporters"] = {
+            kind = "text",
+            label = L["Supporters"],
+            section = "about.supporters",
+            text = L["Thank you to our Patreon supporters for helping keep FlareUI going:\n|cffffd100chriiiiiiiiisss|r · |cffffd100juneberri|r · |cffffd100kiwislop|r · |cffffd100seabeard|r"],
+        },
         ["about.thanks"] = {
             kind = "text",
             label = L["Thank You"],
@@ -951,6 +957,14 @@ ns.Copy = {
             label = L["Sound"],
             section = "br.alertsSection",
         },
+        ["br.tooltip"] = {
+            choices = { L["Never"], L["Always"], L["Hide in Combat"] },
+            desc = L["When a reminder shows its tooltip as you point at it."],
+            label = L["Tooltips"],
+            section = "br.tooltipsSection",
+            tags = { "tooltip", "hide tooltips", "mouseover" },
+            tip = L["Hold Shift to see a hidden tooltip."],
+        },
         ["br.upkeepPick"] = {
             choices = { L["None"], L["Weapon Oil / Stone"], L["Low Supplies"], L["Low Durability"], L["Worn Trinkets"], L["Camping and Rest"], L["Gathering Tracking"] },
             desc = L["Shows an icon when something needs looking after:\n* Weapon Oil / Stone: a weapon without one\n* Low Supplies: reagents (Soul Shards, Arcane Powder, candles…) or under 200 ammo\n* Low Durability: gear below 20%\n* Worn Trinkets: an Argent Dawn trinket or Carrot on a Stick on in a dungeon or raid\n* Camping and Rest: no Camp Benefits, or under 3 Well-Rested stacks with a Cozy Sleeping Bag\n* Gathering Tracking: Find Herbs or Find Minerals known but off"],
@@ -1207,11 +1221,11 @@ ns.Copy = {
             tip = L["Loot, money and system lines aren't kept. Old lines show the time they were said."],
         },
         ["ch.icons"] = {
-            choices = { L["None"], L["Item and Spell Icons"], L["Race Icons"], L["Class Icons"] },
-            desc = L["Icons in chat:\n* Item and Spell Icons: the item's or spell's icon inside its link\n* Race Icons: the sender's race icon before their name\n* Class Icons: the sender's class icon before their name"],
+            choices = { L["None"], L["Item and Spell Icons"], L["Race Icons"], L["Class Icons"], L["Recent Ally Icon"] },
+            desc = L["Icons in chat:\n* Item and Spell Icons: the item's or spell's icon inside its link\n* Race Icons: the sender's race icon before their name\n* Class Icons: the sender's class icon before their name\n* Recent Ally Icon: Blizzard's yellow figure after someone you grouped with lately"],
             label = L["Icons"],
             section = "ch.formatting",
-            tags = { "race icons", "class icons", "item icons", "spell icons", "link icons" },
+            tags = { "race icons", "class icons", "item icons", "spell icons", "link icons", "recent allies", "ally icon" },
         },
         ["ch.lineHeight"] = {
             desc = L["A little more space between chat lines."],
@@ -2329,10 +2343,10 @@ ns.Copy = {
             tip = L["Turning it off restores your own setting."],
         },
         ["qol.mailBook"] = {
-            desc = L["A button beside Send Mail's \"To:\" lists:\n* The last character you mailed\n* Your other characters here"],
+            desc = L["A button beside Send Mail's \"To:\" lists:\n* The last 5 characters you mailed\n* Your contacts, shared by all your characters\n* Your other characters here"],
             label = L["Mail Address Book"],
             section = "qol.mapMail",
-            tip = L["A character shows up once you've logged in on it."],
+            tip = L["To add a contact, type their name in \"To:\", open the list and pick Add. Your characters show up once you log in on them."],
         },
         ["qol.mapFade"] = {
             desc = L["The world map turns see-through while you move."],
@@ -3364,6 +3378,7 @@ ns.Copy = {
         ["ab.spellBehavior"] = L["Behaviour"],
         ["about.credits"] = L["Credits"],
         ["about.editModeLayout"] = L["FlareUI Edit Mode Layout"],
+        ["about.supporters"] = L["Supporters"],
         ["about.yourFriendlyUiOverhowl"] = L["Your friendly UI overhowl"],
         ["adv.addonReset"] = L["Addon Reset"],
         ["adv.profile"] = L["Profile"],
@@ -3391,6 +3406,7 @@ ns.Copy = {
         ["br.consumablesSection"] = L["Consumables & Upkeep"],
         ["br.fonts"] = L["Buff Reminders"],
         ["br.timing"] = L["Timing"],
+        ["br.tooltipsSection"] = L["Tooltips"],
         ["br.where"] = L["Where"],
         ["br.yourOwn"] = L["Your Own"],
         ["cdm.fontsBars"] = L["Tracked Bars"],

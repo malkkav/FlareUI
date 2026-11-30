@@ -936,15 +936,28 @@ local function UpdateThreat(f)
             end
         end
     end
+    local hostile = f.ctx and f.ctx.hostile
+    local raidTile = IsRaidStyle() and not hostile
     if status and status >= 1 and not OnPlate(f) then
-        K.SetBorderGlow(f.Border, K.ThreatColor(status))
+        -- (raid style: aggro held, 2-3, is a steady border, so a glance always tells who has it; Dutra)
+        local r, g, b = K.ThreatColor(status)
+        K.SetBorderGlow(f.Border, r, g, b, raidTile and status >= 2)
     else
         K.SetBorderGlow(f.Border)
     end
     if f.ringKind and ns.UFRing then ns.UFRing.UpdateThreat(f) end
-    -- status 1: this member is above the tank and about to pull aggro, so its health bar flashes as
-    -- well. Never on an enemy tile: there the status is your threat on the boss, not a warning.
-    PF.ThreatFlash(f, status == 1 and not (f.ctx and f.ctx.hostile))
+    -- Never on an enemy tile: there the status is your threat on the boss, not a warning.
+    PF.ThreatFlash(f, not hostile and PF.ThreatWarns(f, status, raidTile))
+end
+
+-- Whether the health bar flashes. Status 1: this member is above the tank and about to pull aggro.
+-- Raid style goes by the member's role (Malkkav 11-29): a tank flashes when about to LOSE aggro (2: it
+-- holds aggro but someone has more threat), everyone else when about to GET it (1). No roles set: no tank.
+function PF.ThreatWarns(f, status, raidTile)
+    if not raidTile then return status == 1 end
+    local role = UnitGroupRolesAssigned and readable(UnitGroupRolesAssigned(f.fuiUnit))
+    if role == "TANK" then return status == 2 end
+    return status == 1
 end
 
 -- The health bar flash for a member about to pull aggro: a red layer over the whole health
@@ -3785,7 +3798,8 @@ local function BuildSettings()
         K.DamageTrailSetting(getS("damageTrail"), setS("damageTrail")),
         -- Threat Glow: in Look, right after Class Colours (Core.lua order)
         { name = L["Threat Glow"], kind = LEM.SettingType.Checkbox, default = true,
-          desc = L["The border pulses in the threat colour while this member has aggro."],
+          -- (raid style: steady, and the health bar warns by role, PF.ThreatWarns)
+          desc = L["The border shows the threat colour while this member has aggro. Raid Style keeps it lit and flashes the health bar: tanks about to lose aggro, others about to pull it."],
           get = function() return getS("threatGlow")() ~= false end, set = setS("threatGlow") },
     })
     Section("Behaviour", behaviourItems)
@@ -3984,7 +3998,7 @@ end
 PF.Tile = {
     Build = BuildTile, SetUnit = SetTileUnit, Layout = LayoutMember, UpdateAll = UpdateAll,
     UpdateRange = UpdateRange, UpdateTarget = UpdateTarget, UpdateRaidIcon = UpdateRaidIcon,
-    UpdateLeader = UpdateLeader, UpdateRole = UpdateRole, UpdatePower = UpdatePower,
+    UpdateLeader = UpdateLeader, UpdateRole = UpdateRole, UpdatePower = UpdatePower, UpdateName = UpdateName,
     UpdateReadyCheck = UpdateReadyCheck, UpdateStatus = UpdateStatus,
     OnEnter = OnEnter, OnLeave = OnLeave, ICON_ORDER = ICON_ORDER, ICON_LABELS = ICON_LABELS,
     PlacesClash = PlacesClash, ABOVE_PLACES = ABOVE_PLACES, BELOW_PLACES = BELOW_PLACES,
@@ -4108,6 +4122,7 @@ function PF:OnGlobalEvent(event, ...)
             elseif event == "PLAYER_ROLES_ASSIGNED" then
                 UpdateRole(f)
                 UpdatePower(f)
+                UpdateThreat(f)   -- (raid style: who flashes for what follows the role)
             elseif event ~= "UNIT_PET" then
                 UpdateAll(f)
             end
@@ -4207,4 +4222,15 @@ function PF:Init()
     StartRangeTicker()
     Refresh()
     C_Timer.After(0, Refresh)
+end
+
+-- Total RP 3 sent new data: the names again (Core.lua ns.RP)
+if ns.RP then
+    ns.RP.OnChange(function()
+        for _, list in ipairs({ members, pets, targets }) do
+            for _, f in pairs(list) do
+                if f.fuiUnit and UnitExists(f.fuiUnit) then UpdateName(f) end
+            end
+        end
+    end)
 end

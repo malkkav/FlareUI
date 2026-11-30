@@ -176,6 +176,46 @@ do
     local portrait = api:GetPortrait("player")
     assert(portrait == (player.Portrait:IsShown() and player.Portrait or nil), "the portrait while one shows")
     assert(api:GetPortrait("focus") == nil and api:GetFrame(5) == nil)
+    -- (11-29, MiniAuras issue #24) a callback when a portrait changes size, shape or visibility
+    local calls = {}
+    -- (the player's calls only, in order: the target can be queued in the same flush)
+    local function last(unit)
+        local mine = {}
+        for _, c in ipairs(calls) do if c[1] == unit then mine[#mine + 1] = c end end
+        return mine[#mine], #mine
+    end
+    api:RegisterCallback("MiniAuras", function(unit, p, mask) calls[#calls + 1] = { unit, p, mask } end)
+    UF.PortraitAPI.Watch(player)
+    ui:flushTimers()
+    local first, n = last("player")
+    assert(first and first[2] == api:GetPortrait("player"), "first look: the current portrait (or nil)")
+    UF.PortraitAPI.Watch(player)
+    ui:flushTimers()
+    assert(select(2, last("player")) == n, "a layout that changed nothing calls nothing")
+    -- the portrait comes into view, then gets a new size: one call each, however many events
+    local wasShown = player.Portrait:IsShown()
+    player.Portrait:Hide()
+    player.Portrait:RunScript("OnHide")
+    ui:flushTimers()
+    n = select(2, last("player"))
+    player.Portrait:Show()
+    player.Portrait:RunScript("OnShow")
+    player.Portrait:RunScript("OnShow")
+    ui:flushTimers()
+    local shown, m = last("player")
+    assert(m == n + 1 and shown[2] == player.Portrait, "shown: one call with the portrait")
+    player.Portrait:SetSize(71, 71)
+    player.Portrait:RunScript("OnSizeChanged", 71, 71)
+    player.Portrait:RunScript("OnSizeChanged", 71, 71)
+    ui:flushTimers()
+    assert(select(2, last("player")) == m + 1, "a new size: one call")
+    api:UnregisterCallback("MiniAuras")
+    player.Portrait:SetSize(72, 72)
+    player.Portrait:RunScript("OnSizeChanged", 72, 72)
+    ui:flushTimers()
+    assert(select(2, last("player")) == m + 1, "unregistered: no more calls")
+    player.Portrait:SetShown(wasShown)
+    assert(not pcall(api.RegisterCallback, api, nil, print), "an owner is needed")
 end
 assert(not env.PlayerFrame:IsShown() and not env.TargetFrame:IsShown())
 assert(player:GetParent() == UF:GetFadeFrame("player") and env.ClickCastFrames[target])
@@ -761,5 +801,32 @@ do
     assert(f:GetAlpha() == 1, "in a group: in range")
     state.pet, UF.rangeKnown, env.IsInGroup, env.UnitInRange = nil, nil, nil, nil
     ns.db.profile.unitframes.units.pet = nil
+end
+-- (11-29) Show Combat Text on the target: its own UNIT_COMBAT listener; a new target clears the numbers
+do
+    local ring = ns.UFRing
+    ns.UFRing = setmetatable({ Style = function() return "flare" end }, { __index = ring })
+    env.BreakUpLargeNumbers = env.BreakUpLargeNumbers or function(v) return tostring(v) end
+    local target = env.FlareUI_UnitFramesAPI:GetFrame("target")
+    targetDb.combatText = true
+    UF.CombatTextSync()
+    local listen = assert(UF.CT.targetEvents, "the target gets its own listener")
+    assert(listen.events.UNIT_COMBAT and listen.events.PLAYER_TARGET_CHANGED)
+    target:Show()
+    listen:GetScript("OnEvent")(listen, "UNIT_COMBAT", "target", "WOUND", "", 250, 1)
+    assert(target.CombatText and target.CombatText:IsShown(), "a hit on the target shows on its portrait")
+    listen:GetScript("OnEvent")(listen, "PLAYER_TARGET_CHANGED")
+    assert(not target.CombatText:IsShown(), "a new target clears the last one's numbers")
+    -- the focus shares that listener, with its own change event
+    focusDb.combatText = true
+    UF.CombatTextSync()
+    assert(listen.events.UNIT_COMBAT and listen.events.PLAYER_FOCUS_CHANGED)
+    targetDb.combatText = nil
+    UF.CombatTextSync()
+    assert(next(listen.events) == nil, "target off and the focus frame off (focusDb.enabled): nothing listens")
+    focusDb.combatText = nil
+    UF.CombatTextSync()
+    assert(next(listen.events) == nil, "off: the target listener stops")
+    ns.UFRing = ring
 end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")
