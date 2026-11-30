@@ -1227,6 +1227,18 @@ ActionBars.RefreshStatus = RefreshButtonColor
 -- (a faint green by default, made full and coloured). Off: Blizzard's green. Blizzard's Update shows
 -- its border again: painted after it.
 ActionBars.EQUIP_GREEN = { 0, 1, 0, 0.5 }   -- Blizzard's (ActionButton.lua Update)
+-- An equipment set on this slot that you wear now (by its name, or its ID)
+function ActionBars.WornSet(slot)
+    local api = C_EquipmentSet
+    if not (api and api.GetEquipmentSetInfo) then return false end
+    local kind, id = GetActionInfo(slot)
+    if not (canaccessvalue(kind) and kind == "equipmentset" and canaccessvalue(id) and id) then return false end
+    local setID = id
+    if type(id) == "string" then setID = api.GetEquipmentSetID and api.GetEquipmentSetID(id) end
+    if type(setID) ~= "number" then return false end
+    local ok, _, _, _, isEquipped = pcall(api.GetEquipmentSetInfo, setID)
+    return ok and isEquipped == true
+end
 function ActionBars.PaintEquipped(button)
     local db = GetBarConfig()
     local on = db and db.enabled and db.equippedBorder
@@ -1234,6 +1246,9 @@ function ActionBars.PaintEquipped(button)
     local r, g, b
     if on and canaccessvalue(slot) and type(slot) == "number" then
         local worn = C_ActionBar.IsEquippedAction(slot)
+        -- (Tride 11-30) an equipment set's button: lit while you wear that set (the game never counts a
+        -- set as equipped, only items)
+        if not (canaccessvalue(worn) and worn) and ActionBars.WornSet(slot) then r, g, b = 0, 1, 0 end
         if canaccessvalue(worn) and worn then
             local kind, id = GetActionInfo(slot)
             if canaccessvalue(kind) and kind == "item" and canaccessvalue(id) and id then
@@ -1298,6 +1313,9 @@ do
     watch:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
     watch:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     watch:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+    -- (a set swapped to, saved or changed: its button lights or goes out)
+    watch:RegisterEvent("EQUIPMENT_SETS_CHANGED")
+    watch:RegisterEvent("EQUIPMENT_SWAP_FINISHED")
     -- (a stance or page change sends a slot change per button: one pass next frame for the lot)
     local queued = false
     local function PaintQueued()

@@ -539,7 +539,7 @@ AddCategory("professions", L["Professions"], function()
         local i = names[C_Spell.GetSpellName(spellID) or ""]
         if i and not found[i] then found[i] = spellID end
     end)
-    -- the professions themselves (the first nine), then their tools (Smelting, Disenchant, tracking...)
+    -- the professions themselves (RM.PROFESSION_SPELLS), then their tools (Smelting, Disenchant, tracking...)
     local tools = {}
     for i, ranks in ipairs(PROFESSION_SPELLS) do
         local id = found[i] or KnownProfessionSpell(ranks)

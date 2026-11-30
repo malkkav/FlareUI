@@ -178,10 +178,10 @@ ns.Copy = {
             tip = L["Edit Mode's Orientation and Direction for the bag bar turn the arrow too."],
         },
         ["ab.equippedBorder"] = {
-            desc = L["Buttons with an item you wear (a trinket, a helmet you use) get a border in the item's quality colour, instead of Blizzard's faint green."],
+            desc = L["Buttons with an item you wear (a trinket, a helmet you use) get a border in the item's quality colour, instead of Blizzard's faint green. The button of the equipment set you wear lights too."],
             label = L["Equipped Item Border"],
             section = "ab.buttonAppearance",
-            tags = { "equipped items", "trinkets", "quality colour", "rarity", "green border" },
+            tags = { "equipped items", "trinkets", "quality colour", "rarity", "green border", "equipment set", "gear set" },
         },
         ["ab.fcmBars"] = {
             choices = { L["None"], L["Action Bar 1"], L["Action Bar 2"], L["Action Bar 3"], L["Action Bar 4"], L["Action Bar 5"], L["Action Bar 6"], L["Action Bar 7"], L["Action Bar 8"] },
@@ -1832,6 +1832,12 @@ ns.Copy = {
             desc = L["Combo point gems under your target's plate, below its cast bar while it casts."],
             label = L["Combo Points"],
             section = "np.marks",
+        },
+        ["np.comboScale"] = {
+            desc = L["How big the combo points are. At 100% they follow the plate's Width."],
+            label = L["Combo Point Scale"],
+            section = "np.marks",
+            tags = { "combo point size", "combo size", "bigger combo points" },
         },
         ["np.debuffMax"] = {
             desc = L["The most debuff icons a plate shows, in two lines at most."],

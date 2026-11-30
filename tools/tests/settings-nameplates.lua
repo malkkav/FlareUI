@@ -198,7 +198,19 @@ assert(not row("questMarks"):IsHidden() and row("mobTypesWhere"):IsDisabled())
 set("questMarks", "icon")
 assert(row("questMarks"):Get() == "icon" and side.sample.states.quest and not side.sample.states.combo,
     "Quest Marks' Icon refreshes the pinned preview")
+set("comboPoints", false)
+assert(row("comboScale"):IsHidden() and row("comboScale"):Get() == 100, "hidden while Combo Points is off, 100% until set")
 set("comboPoints", true)
+assert(not row("comboScale"):IsHidden())
+-- (Malkkav 11-30) right after the Combo Points switch
+do
+    local order = {}
+    local section = row("comboScale").module and S.modules and S.modules[row("comboScale").module].sectionByKey["np.marks"]
+    for i, r in ipairs(S.SectionRows(section)) do order[r.key] = i end
+    assert(order["np.comboScale"] and order["np.comboScale"] == order["np.comboPoints"] + 1, "after the switch")
+end
+set("comboScale", 150)
+assert(row("comboScale"):Get() == 150)
 set("mobTypes", "boss,caster")
 assert(not row("mobTypesWhere"):IsDisabled() and row("mobTypes"):Get() == "boss,caster")
 assert(row("questMarks"):Get() == "icon" and side.sample.states.quest and side.sample.states.combo)

@@ -211,7 +211,7 @@ C.TYPE_KEYS = {
     -- (every row on the Plate, Extras, Cast Bar and Auras tabs is the type's own;
     -- Targeting, Visibility and Fonts stay shared. Role stays shared: it is yours, not the plate's;
     -- so do the colours, picked in their own window)
-    rarityIcon = true, factionIcon = true, combo = true, questIcon = true, questProgress = true,
+    rarityIcon = true, factionIcon = true, combo = true, comboScale = true, questIcon = true, questProgress = true,
     threat = true, threatGlow = true, aggroFlash = true, threatScale = true, threatPercent = true,
     execute = true, colorBoss = true, colorElite = true, colorCaster = true, colorTrivial = true, mobTypesWhere = true,
     groupColor = true, raidColor = true,
@@ -2658,7 +2658,7 @@ function NP.SetNameRGB(p, db, mode, player, r, g, b)
     if not pcall(p.name.SetTextColor, p.name, r, g, b) then p.name:SetTextColor(1, 1, 1) end
 end
 
-C.NAME_LIFT = 0.6   -- Colour Names by Class: how far towards white on a class-coloured bar
+C.NAME_LIFT = 0.6   -- Name Colour: how far towards white on a bar of the same colour
 
 -- The NPC title is the second tooltip line (one lower in Colourblind Mode), unless
 -- that line is its level. A pet's line names its owner, so only cache unowned NPCs by name.
@@ -4695,7 +4695,7 @@ function NP.DrawSample(f, kind)
         and db.combo ~= false and not p.nameOnly
         and (st.combo or type(kind) ~= "table")
     p.sampleCombo = p.sampleCombo or {}
-    local gemSize = 14 * (NP.ComboScale and NP.ComboScale(db.width) or 1)
+    local gemSize = 14 * (NP.ComboScale and NP.ComboScale(db.width, db.comboScale) or 1)
     local step = ns.ComboPointStep and ns.ComboPointStep(gemSize) or gemSize + 2
     for i = 1, 5 do
         local gem = p.sampleCombo[i]
@@ -4877,7 +4877,7 @@ function NP.TestIcons(p, tdb, n)
         -- once per test: placed, and set to 3 of 5
         p.testIcons = true
         if questOn then NP.PlaceSides(p) end
-        local gemSize = 14 * (NP.ComboScale and NP.ComboScale(PDB(p).width) or 1)
+        local gemSize = 14 * (NP.ComboScale and NP.ComboScale(PDB(p).width, PDB(p).comboScale) or 1)
         local step = ns.ComboPointStep and ns.ComboPointStep(gemSize) or 16
         for i, gem in ipairs(p.testCombo or {}) do
             gem:ClearAllPoints()

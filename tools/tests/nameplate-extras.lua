@@ -158,6 +158,11 @@ do
     NP.TypeDB = function(kind) assert(kind == "enemyNpc") return { width = 225 } end
     NP.ApplyCombo()
     assert(row:IsShown() and math.abs(row:GetScale() - 1.65) < 0.001)
+    -- (JANGIREY 11-30) Combo Point Scale: on top of the Width's size
+    assert(NP.ComboScale(150, 150) == 1.5 and NP.ComboScale(225, 50) == 0.75 and NP.ComboScale(nil, 200) == 2)
+    NP.TypeDB = function() return { width = 150, comboScale = 200 } end
+    NP.ApplyCombo()
+    assert(math.abs(row:GetScale() - 2.2) < 0.001, "twice the size: " .. row:GetScale())
     NP.TypeDB = nil
     ui:emit("PLAYER_TARGET_CHANGED")
     assert(math.abs(row:GetScale() - 1.1) < 0.001)

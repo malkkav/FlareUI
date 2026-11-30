@@ -160,9 +160,11 @@ local row, events
 -- the points keep their share of the plate: as much bigger or smaller as the plate is wider or narrower than
 -- the default one
 NP.COMBO_WIDTH = 150   -- (enemies' own default: Nameplates.lua C.ENEMY_BASE)
-function NP.ComboScale(width)
-    if type(width) ~= "number" then return 1 end
-    return math.max(0.6, math_min(2, width / NP.COMBO_WIDTH))
+-- pct: the type's Combo Point Scale (comboScale, 100 = as wide plates make them; JANGIREY 11-30)
+function NP.ComboScale(width, pct)
+    local k = (type(pct) == "number" and pct > 0) and pct / 100 or 1
+    if type(width) ~= "number" then return k end
+    return math.max(0.6, math_min(2, width / NP.COMBO_WIDTH)) * k
 end
 
 -- "flare", "blizzard" or nil: whose plates carry the points
@@ -249,7 +251,7 @@ local function UpdateCombo(_, event, _, powerToken)
         row:SetFrameLevel(anchor:GetFrameLevel() + 5)
     end
     local tdb = p and p.kind and NP.TypeDB and NP.TypeDB(p.kind, true)
-    local scale = SCALE * NP.ComboScale(tdb and tdb.width)
+    local scale = SCALE * NP.ComboScale(tdb and tdb.width, tdb and tdb.comboScale)
     if row.scaleNow ~= scale then
         row.scaleNow = scale
         row:SetScale(scale)

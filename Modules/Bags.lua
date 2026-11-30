@@ -335,7 +335,6 @@ end
 
 -- The native windows stay open so Blizzard can update their items.
 local parked = {}
-local openedForBackpack = {}
 
 function Bags:IsNativeBagWindowParked(frame)
     return parked[frame] ~= nil
@@ -430,9 +429,6 @@ local function ParkOne(frame)
     end
 end
 local function ParkExtraWindows()
-    for id, owned in pairs(openedForBackpack) do
-        if not owned:IsShown() or owned:GetID() ~= id then openedForBackpack[id] = nil end
-    end
     for i = 1, (NUM_CONTAINER_FRAMES or 13) do
         local frame = _G["ContainerFrame" .. i]
         if type(frame) == "table" and frame.GetID then
@@ -466,7 +462,7 @@ local function RefreshCloseKeys()
     local keys = ContainerFrameUtil_GetShownFrameForID(KeyringID())
     if not (ns.BagModuleOn() and Bags:IsCombined() and LayoutWanted() and openedBy() and ReagentWanted())
         or KeybindFrames_InQuickKeybindMode() or ContainerFrameUtil_GetShownFrameForID(ReagentID())
-        or (keys and keys ~= openedForBackpack[KeyringID()]) then
+        or keys then   -- (an open keyring window is the player's: FlareUI never opens one, 7.1.9 keyring fix)
         ReleaseCloseKeys()
         return
     end
@@ -658,9 +654,6 @@ local function SyncBackpackExtras()
     local backpack = Combined()
     if InCombatLockdown() or not backpack then return end
     local active = backpack:IsShown() and ns.BagModuleOn() and Bags:IsCombined() and LayoutWanted()
-    for id, owned in pairs(openedForBackpack) do
-        if not (active and ExtraWanted(id)) and ContainerFrameUtil_GetShownFrameForID(id) == owned then Bags.CloseWindow(id) end
-    end
     if not active then return end
     local folded = CategoryRows(GetDb()) and GetCollapsedSections()
     local bags = ExtraBags()
@@ -2490,16 +2483,7 @@ function Bags:Init()
         end
         combined:HookScript("OnShow", function() Bags:PlaceBagButtons() end)
         combined:HookScript("OnHide", ClearExtraNewItems)
-        combined:HookScript("OnHide", function()
-            SetExtraBagHighlight(nil)
-            -- ToggleAllBags checks the keyring immediately after hiding the backpack. A keyring
-            -- we opened for its grid must not count as a separate window opened by the player.
-            local id = KeyringID()
-            local keys = openedForBackpack[id]
-            if not combined:IsShown() and keys and keys:IsShown() and keys:GetID() == id
-                and not InCombatLockdown() then Bags.CloseWindow(id) end
-            if next(openedForBackpack) then QueueBackpackExtraSync() end
-        end)
+        combined:HookScript("OnHide", function() SetExtraBagHighlight(nil) end)
     end
     -- the bags move when they open or the screen changes: the buttons pick their side again
     hooksecurefunc("UpdateContainerFrameAnchors", function()
@@ -2650,7 +2634,6 @@ function Bags:Refresh()
     end
     self:PlaceBagButtons()
     ParkExtraWindows()
-    if next(openedForBackpack) then QueueBackpackExtraSync() end
     Bags.Bank.Refresh()
 end
 

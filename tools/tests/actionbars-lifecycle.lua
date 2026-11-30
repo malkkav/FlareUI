@@ -250,6 +250,23 @@ slot[1].cooldown, ui.time = nil, 140
 a.cooldown:RunScript("OnCooldownDone")
 assert(a:GetAlpha() == 1 and not a.FlareUI_ReadyHidden, "back when ready")
 a.FlareUI_ReadyBurst.ProcStartAnim:RunScript("OnFinished")
+-- (Tride 11-30) Equipped Item Border: an equipment set's button lights while you wear that set
+do
+    local was, sets = slot[1], env.C_EquipmentSet
+    local worn = true
+    slot[1] = { kind = "equipmentset", id = "Tank" }
+    env.C_EquipmentSet = {
+        GetEquipmentSetID = function(name) return name == "Tank" and 3 or nil end,
+        GetEquipmentSetInfo = function(id) assert(id == 3) return "Tank", 1, 3, worn end,
+    }
+    bars.PaintEquipped(a)
+    assert(a.FlareUI_EquipPainted, "the worn set lights")
+    worn = false
+    bars.PaintEquipped(a)
+    assert(not a.FlareUI_EquipPainted, "another set worn: dark")
+    slot[1], env.C_EquipmentSet = was, sets
+    bars.PaintEquipped(a)
+end
 -- (audit 11-30) a button faded one by one (another addon took the bar's buttons) comes back at the fade
 a.FlareUI_ReadyHidden, a.FlareUI_FadeAlpha = true, 0.3
 bars.PaintReady(a)

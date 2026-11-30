@@ -878,6 +878,14 @@ do
     local get, set = TypeSwitch("nameplates.comboPoints", "combo")
     Row{ key = "np.comboPoints", tab = "extras", section = "np.marks", half = true, apply = Refresh,
         get = get, set = set, resetValue = function() return false end }
+    -- Combo Point Scale (per type, 100%: the size the plate's Width gives; JANGIREY 11-30). Malkkav 11-30: right
+    -- after the Combo Points switch, and hidden (not greyed) while it is off. rank 3.5: after the switches (3),
+    -- of which Combo Points is the last added, as sliders (2) would otherwise go first
+    Row{ key = "np.comboScale", kind = "range", choices = Steps(50, 200, 10, function(v) return v .. "%" end),
+        tab = "extras", section = "np.marks", apply = Refresh, rank = 3.5, hidden = function() return not get() end,
+        get = function() return TV("comboScale") or 100 end,
+        set = function(v) local np = NP() if np then np.TypeSet(PIN.kind, "comboScale", v) end end,
+        resetValue = function() return 100 end }
 end
 -- Quest Marks: Icon (the saved quest switch, shared with Blizzard's plates, and the type's questIcon)
 -- and Progress (questProgress; never set, it follows the icon: NP.QuestParts) as toggles, each on its
