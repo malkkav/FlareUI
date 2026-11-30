@@ -1,3 +1,55 @@
+# FlareUI 7.1.10
+
+Name colours and faction crests for nameplates, equipment sets in the radial, a chat font size that stays put, and a long list of fixes.
+
+## Heads up
+Some things change even if you change nothing:
+- **Restart the game fully** after updating, not just /reload: this update adds a file.
+- **Nameplates, Colour Names by Class:** replaced by **Name Colour**. If you had it on, you start on **Class & Reaction**: players keep their class colour, and NPC names on full plates now show their reaction colour instead of white.
+- **Chat, Font Size:** each chat window's size is now saved per character. Your current sizes carry over.
+- **Bags, Junk Coin:** junk items worth money now also turn grey in your bags. The coin keeps its colour.
+- **Action Bars, Equipped Item Border:** the button of the equipment set you're wearing now lights up too.
+
+## New
+- **Nameplates, Name Colour** (Off), on the Plate tab, for each plate type:
+  - **Reaction:** red for enemies, yellow for neutral, green for friends.
+  - **Class & Reaction:** players by class, everyone else by reaction.
+  - **Same as Bar:** the health bar's colour.
+  - On a bar of the same colour, the name is drawn lighter so you can still read it.
+- **Nameplates, Faction Icon** (off), on the Extras tab: the Alliance or Horde crest on Friendly Player and Enemy Player plates, where the elite dragon sits on NPC plates. It replaces Elite & Rare on those two types.
+- **Nameplates, Combo Point Scale** (100%), on the Extras tab, for each plate type. Shown when **Combo Points** is on. At 100% the points still follow the plate's Width.
+- **Radial menus:**
+  - **Equipment Sets** in the editor's Items list: one click swaps to that set.
+  - **My Professions**, first in the editor's Professions list: one button that fills itself with every profession the character knows, at its current rank. Scroll the mouse wheel, or LB / RB, to pick one.
+
+## Changed
+- **Chat, Font Size:** right-click a chat tab > **Font Size** for FlareUI's own list: **Same as Chat Text** first, then 8 to 24. Whisper windows keep their size until you log out.
+- **Performance:**
+  - Faded frames no longer check for changes every frame when nothing on them reacts to the mouse.
+  - Party and raid frames do less work after group changes and after fights.
+  - Swing timer range, proc glows and the totem timer do less work while you play.
+
+## Fixed
+- **Bags:** with **Keyring in Backpack** on, items in your bags could be blocked from use after you visited the bank.
+- **Raid frames:** **Health Text** and **Power Text** choices didn't save. This started in 7.1.3.
+- **Raid frames:** **Copy Look to All Frames** skipped raid sizes that have their own settings.
+- **Chat:** window font sizes went back to 12 or 14 at login.
+- **Chat:** opening the chat box could cause an error.
+- **Chat:** a font size picked with a controller wasn't kept, and **Mute** didn't work on whisper windows.
+- **Buffs & Debuffs:** party and raid buff icons blinked after group changes and after fights.
+- **Buffs & Debuffs:** getting a second weapon enchant replayed the **Arrival Animation** on every buff.
+- **Party and raid frames:** in a fight, members the game can't measure (another zone, your own frame) faded as if out of range.
+- **Party, boss and flag carrier frames:** the name ran under health numbers placed in the centre.
+- **Party frames:** someone who joined during a ready check showed the last player's answer.
+- **Boss frames:** **High Level Skull** was ignored.
+- **Totem bar:** the timer showed "6s" again in fights. It now stays "6".
+- **Minimap:** some addon buttons lost their icons in the drawer or above the minimap.
+- **Radial menus:** profession buttons disappeared after you trained a new rank.
+- **Tooltips:** tooltips that follow the mouse could lose lines, such as money.
+- **Tooltips:** some units' health in instances could cause an error.
+- **Action Bars:** with another addon moving your bar buttons (such as ClassicUI), fading brought back buttons hidden by **Show Only When Ready**.
+- **French:** the 7.1.9 phrases are translated. By Brainc3ll.
+
 # FlareUI 7.1.9
 
 Total RP 3 names on your frames and nameplates, mail contacts for your friends' alts, and a fix for blinking buffs.
@@ -127,46 +179,6 @@ A quick fix for the damage meter's new **Beside the Meter**, and finer minimap s
 ## Fixed
 - **Damage Meter, Beside the Meter:** the threat window showed as a second box over the meter instead of next to it.
 
-# FlareUI 7.1.5
+---
 
-Smoother nameplates. FlareUI's plates do much less work when they appear and disappear as you turn the camera, and when you pick a target. Also new: an Ammo count on the minimap, a borderless minimap, and the threat meter next to your damage meter.
-
-**We need your help testing:**
-- **Nameplates:** turn the camera around near a group of mobs out of combat, then pick and clear targets. Does it feel smoother than before?
-- **Damage Meter, Threat Window: Beside the Meter:** does the threat column sit right next to the meter and resize with it?
-
-## Heads up
-Some things change even if you change nothing:
-- **Nameplates, Target Scale:** only the plate you target, and the one you stop targeting, grow or shrink smoothly. The other plates change size in one step.
-- **Game menu (ESC):** the FlareUI button shows in Gamepad mode again.
-
-## New
-
-### Minimap
-- **Info Bar, Ammo:** your arrows, bullets or thrown weapons, with their icon. Orange under 200, red under 50.
-- **Border, None:** no frame, only the map.
-
-### Damage Meter
-- **Threat Window, Beside the Meter:** threat as a second column on the meter's right. Damage on the left, threat on the right.
-- **Opacity** (100%) under **Faded Opacity**: how see-through the meter is when it shows.
-
-### Resource Bars
-- **Visibility**, new choices in each bar's **Fading** section in Edit Mode:
-  - Power bar: **Missing Power** (mana or energy below full) or **Not Empty** (rage above 0).
-  - Mana bar: **Missing Mana**.
-
-### Buffs & Debuffs
-- **Totem bar, Growth** (Right): which way the totems go. Right, Left, Down or Up. In the totem bar's Edit Mode window.
-- **Buff Reminders, Only Items in Your Bags** (off): Food and Flask remind you only while you carry one. Food counts the last buff food you ate.
-
-## Changed
-- **Nameplates:** less work each time a plate appears or disappears, and when you change target.
-- **Loot Feed:** lines fade in and out smoothly instead of vanishing at the top. By liarbeast.
-
-## Fixed
-- **Edit Mode:** an error ("Cannot anchor to a region dependent on it") when some frames' windows opened.
-- **Radial Menu:** an error from the world marker buttons.
-- **Damage Meter:** Blizzard's own **Transparency** (50% in Blizzard's Modern layout) kept the meter see-through, with no way to change it. FlareUI now warns you, and the setting shows in the meter's Edit Mode window until it's back at 100%.
-
-### Translations
-- French updated for 7.1.4. By Brainc3ll.
+Older versions (7.1.5 and before): [CHANGELOG-history.md](CHANGELOG-history.md).

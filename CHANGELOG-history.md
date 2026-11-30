@@ -1,6 +1,50 @@
 # FlareUI changelog history
 
-Versions 7.1.4 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.1.5 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.1.5
+
+Smoother nameplates. FlareUI's plates do much less work when they appear and disappear as you turn the camera, and when you pick a target. Also new: an Ammo count on the minimap, a borderless minimap, and the threat meter next to your damage meter.
+
+**We need your help testing:**
+- **Nameplates:** turn the camera around near a group of mobs out of combat, then pick and clear targets. Does it feel smoother than before?
+- **Damage Meter, Threat Window: Beside the Meter:** does the threat column sit right next to the meter and resize with it?
+
+## Heads up
+Some things change even if you change nothing:
+- **Nameplates, Target Scale:** only the plate you target, and the one you stop targeting, grow or shrink smoothly. The other plates change size in one step.
+- **Game menu (ESC):** the FlareUI button shows in Gamepad mode again.
+
+## New
+
+### Minimap
+- **Info Bar, Ammo:** your arrows, bullets or thrown weapons, with their icon. Orange under 200, red under 50.
+- **Border, None:** no frame, only the map.
+
+### Damage Meter
+- **Threat Window, Beside the Meter:** threat as a second column on the meter's right. Damage on the left, threat on the right.
+- **Opacity** (100%) under **Faded Opacity**: how see-through the meter is when it shows.
+
+### Resource Bars
+- **Visibility**, new choices in each bar's **Fading** section in Edit Mode:
+  - Power bar: **Missing Power** (mana or energy below full) or **Not Empty** (rage above 0).
+  - Mana bar: **Missing Mana**.
+
+### Buffs & Debuffs
+- **Totem bar, Growth** (Right): which way the totems go. Right, Left, Down or Up. In the totem bar's Edit Mode window.
+- **Buff Reminders, Only Items in Your Bags** (off): Food and Flask remind you only while you carry one. Food counts the last buff food you ate.
+
+## Changed
+- **Nameplates:** less work each time a plate appears or disappears, and when you change target.
+- **Loot Feed:** lines fade in and out smoothly instead of vanishing at the top. By liarbeast.
+
+## Fixed
+- **Edit Mode:** an error ("Cannot anchor to a region dependent on it") when some frames' windows opened.
+- **Radial Menu:** an error from the world marker buttons.
+- **Damage Meter:** Blizzard's own **Transparency** (50% in Blizzard's Modern layout) kept the meter see-through, with no way to change it. FlareUI now warns you, and the setting shows in the meter's Edit Mode window until it's back at 100%.
+
+### Translations
+- French updated for 7.1.4. By Brainc3ll.
 
 # FlareUI 7.1.4
 
