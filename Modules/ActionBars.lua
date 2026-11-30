@@ -43,19 +43,15 @@ local HOTKEY_X, HOTKEY_Y = -4, -4
 local COUNT_X, COUNT_Y = -4, 4
 local MACRO_X, MACRO_Y = 0, 4   -- centred under the icon, as Blizzard's
 
+-- bars 1-8 from Core.lua's ns.ACTION_BAR_PREFIXES (shared with Proc Glow and the Cooldown Manager), then the rest
 local BAR_DATA = {
-    { key = "bar1",    prefix = "ActionButton",              count = 12 },
-    { key = "bar2",    prefix = "MultiBarBottomLeftButton",  count = 12 },
-    { key = "bar3",    prefix = "MultiBarBottomRightButton", count = 12 },
-    { key = "bar4",    prefix = "MultiBarRightButton",       count = 12 },
-    { key = "bar5",    prefix = "MultiBarLeftButton",        count = 12 },
-    { key = "bar6",    prefix = "MultiBar5Button",           count = 12 },
-    { key = "bar7",    prefix = "MultiBar6Button",           count = 12 },
-    { key = "bar8",    prefix = "MultiBar7Button",           count = 12 },
     { key = "pet",     prefix = "PetActionButton",           count = 10 },
     { key = "stance",  prefix = "StanceButton",              count = 10 },
     { key = "possess", prefix = "PossessButton",             count = 2 },
 }
+for i = #ns.ACTION_BAR_PREFIXES, 1, -1 do
+    table.insert(BAR_DATA, 1, { key = "bar" .. i, prefix = ns.ACTION_BAR_PREFIXES[i], count = 12 })
+end
 
 --------------------------------------------------
 -- 4. FAKE COOLDOWN MANAGER (FCM) STATE
@@ -419,13 +415,12 @@ end
 -- Looks only: nothing secure is touched, so it works in a fight.
 --------------------------------------------------
 local ACTIVE_COLOR = { 1, 0.82, 0.25 }
-local QUEUED_SPELLS = { 78, 845, 6807, 2973 }   -- Heroic Strike, Cleave, Maul, Raptor Strike (every rank, by name)
 local queuedNames
 local function QueuedName(name)
     if not queuedNames then
         queuedNames = {}
-        for _, id in ipairs(QUEUED_SPELLS) do
-            local n = C_Spell.GetSpellName(id)
+        for _, attack in ipairs(ns.QUEUED_ATTACKS) do   -- (Core.lua: Heroic Strike, Cleave, Maul, Raptor Strike)
+            local n = C_Spell.GetSpellName(attack[1])
             if n then queuedNames[n] = true end
         end
     end
@@ -1472,7 +1467,7 @@ function ActionBars.IsGlobalLock(info)
     local duration, start = info.duration, info.startTime
     if not (canaccessvalue(duration) and canaccessvalue(start)) then return false end
     if type(duration) == "number" and duration > 0 and duration <= ActionBars.GCD_LOCK then return true end
-    local ok, gcd = pcall(C_Spell.GetSpellCooldown, 61304)   -- the global cooldown's own spell
+    local ok, gcd = pcall(C_Spell.GetSpellCooldown, ns.GCD_SPELL)   -- the global cooldown's own spell
     if ok and gcd and gcd.isActive and canaccessvalue(gcd.startTime) and gcd.startTime == start then return true end
     return false
 end

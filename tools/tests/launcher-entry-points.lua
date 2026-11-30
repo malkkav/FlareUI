@@ -22,7 +22,7 @@ ns.ToggleFCMSetupMode, ns.ToggleGamepadMode, ns.ShowTour, ns.Reload = record("fc
 ns.Perf, ns.TaintWatch, ns.SayLog = { Command = record("perf") }, { Command = record("taint") }, { Command = record("saylog") }
 ns.ErrorsCommand = record("errors")
 ns.Tweaks = { UIScale = { Reset = record("reset") } }
-ns.Visibility = { DebugPlayer = function() record("fade")() end }
+ns.Visibility = {}
 ns.Minimap = { DebugLayers = function() record("map")() end }
 ns.RadialMenu = { PadLogCommand = record("padlog") }
 ns.UnitFrames = { RangeReport = record("range"), ShiftManaTest = record("druidbar") }
@@ -104,7 +104,7 @@ assert(not E.SettingsPanel:IsShown())
 local command = E.SlashCmdList.FLAREUI
 local actions = {
     { " ", "toggle" }, { "CM", "fcm" }, { "gamepad", "pad" }, { "tour", "tour" }, { " BUFFS ", "open", "br" },
-    { "perf RecordA", "perf", " RecordA" }, { "fadedebug", "fade" }, { "mapdebug", "map" }, { "scale reset", "reset" },
+    { "perf RecordA", "perf", " RecordA" }, { "mapdebug", "map" }, { "scale reset", "reset" },
     { "errors CLEAR", "errors", "clear" }, { "taint START", "taint", " start" }, { "padlog", "padlog" },
     { "saylog SHOW", "saylog", " show" }, { "range", "range" }, { "plates", "plates" }, { "druidbar", "druidbar" },
 }

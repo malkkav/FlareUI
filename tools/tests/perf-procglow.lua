@@ -89,6 +89,7 @@ for slot = 1, 2 do
 end
 local db = { enabled = true, procGlow = true }
 local ns = { db = { profile = { actionbars = db } } }
+setfenv(assert(loadfile("Shared.lua")), env)("FlareUI", ns)   -- (the shared bar list and spell lookups)
 setfenv(assert(loadfile("Modules/ProcGlow.lua")), env)("FlareUI", ns)
 local function send(event, ...) F.state[events].scripts.OnEvent(events, event, ...) end
 local function shown(slot)

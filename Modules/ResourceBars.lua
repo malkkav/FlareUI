@@ -1586,12 +1586,7 @@ local AUTO_SHOT = 75
 -- takes that attack's colour (Bar Colours). Asked on CURRENT_SPELL_CAST_CHANGED /
 -- ACTIONBAR_UPDATE_STATE and when a main-hand swing starts, never per frame; asked by name, so
 -- every rank counts.
-RB.QUEUED_SPELLS = {
-    { 78,   "queueHeroic", "Heroic Strike", class = "WARRIOR" },
-    { 845,  "queueCleave", "Cleave",        class = "WARRIOR" },
-    { 6807, "queueMaul",   "Maul",          class = "DRUID" },
-    { 2973, "queueRaptor", "Raptor Strike", class = "HUNTER" },
-}
+RB.QUEUED_SPELLS = ns.QUEUED_ATTACKS   -- (Core.lua, shared with Action Bars' Active Highlight)
 RB.QUEUE_EVENTS = { CURRENT_SPELL_CAST_CHANGED = true, ACTIONBAR_UPDATE_STATE = true }
 -- whether your class has such an attack (the others' events aren't asked for)
 function RB.HasQueued()
@@ -1629,7 +1624,7 @@ end
 
 -- GCD Spark (power bar): the global cooldown, read from a spell that only has the GCD; only when
 -- its times can be read
-local GCD_SPELLS = { 29515, 61304 }
+local GCD_SPELLS = ns.GCD_SPELLS   -- (Core.lua)
 local function UpdateGcd()
     local power = bars.power
     local cfg = Cfg("power")

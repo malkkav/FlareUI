@@ -178,6 +178,7 @@ function bag:GetSettingValue(setting) assert(setting == 1); return 75 end
 function bag:UpdateSystemSettingSize() self:SetScale(0.75) end
 local totem = env.CreateFrame("Frame", "MultiCastActionBarFrame", env.UIParent)
 
+setfenv(assert(loadfile("Shared.lua")), ui.env)("FlareUI", ns)   -- (the shared bar list and spell lookups)
 ui:load("Modules/ActionBars.lua", ns)
 local bars = ns.ActionBars
 function bars:RegisterEvent(event, callback) moduleEvents[event] = callback end

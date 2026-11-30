@@ -81,10 +81,7 @@ local COOLDOWN_RESETS = {
 local CDM_VIEWERS = { "BuffIconCooldownViewer", "BuffBarCooldownViewer" }
 local CDM_INTERVAL = 1   -- a safety net: the reads follow aura changes, fights and the viewers themselves
 
-local BAR_PREFIXES = {
-    "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton",
-    "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button",
-}
+local BAR_PREFIXES = ns.ACTION_BAR_PREFIXES   -- (Core.lua)
 
 local GLOW_SCALE = 1.4      -- Blizzard's alert size around a button
 
@@ -111,11 +108,7 @@ local function Readable(v)
     return v ~= nil and canaccessvalue(v)
 end
 
-local function SpellName(id)
-    if not Readable(id) then return nil end
-    local ok, name = pcall(C_Spell.GetSpellName, id)
-    if ok and Readable(name) and type(name) == "string" then return name end
-end
+local SpellName = ns.SpellNameOf   -- (Core.lua)
 
 -- the spell in a button's slot (a spell, or a macro that casts one)
 local function ButtonSpell(button)
@@ -124,19 +117,16 @@ local function ButtonSpell(button)
     local cached = slotSpell[slot]
     if cached then return cached.id, cached.name, slot end
     if cached == false then return nil end
-    local ok, kind, id, subType = pcall(GetActionInfo, slot)
-    if not (ok and Readable(kind)) then
-        if ok and canaccessvalue(kind) then slotSpell[slot] = false end   -- an empty slot
-        return nil
-    end
-    if kind == "spell" or (kind == "macro" and Readable(subType) and subType == "spell") then
+    local id, kind = ns.SlotSpell(slot)   -- (Core.lua)
+    if id then
         local name = SpellName(id)
         if not name then return nil end
         -- a macro's spell changes with its conditions, without an event
         if kind == "spell" then slotSpell[slot] = { id = id, name = name } end
         return id, name, slot
     end
-    if kind ~= "macro" then slotSpell[slot] = false end
+    -- an empty slot or one with no spell (an item...) is kept; a macro or an unreadable slot is read again
+    if kind ~= "?" and kind ~= "macro" then slotSpell[slot] = false end
 end
 
 --------------------------------------------------

@@ -43,6 +43,7 @@ CreateFrame = function(_, _, parent)
 end
 
 local ns = { modules = {}, L = setmetatable({}, { __index = function(_, key) return key end }) }
+assert(loadfile("Shared.lua"))("FlareUI", ns)   -- (the shared bar list and spell lookups)
 assert(loadfile("Modules/CooldownManager.lua"))("FlareUI", ns)
 ns.IsGamepadUI = function() return false end
 ns.CooldownManager.initialized = true

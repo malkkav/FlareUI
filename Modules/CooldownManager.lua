@@ -721,31 +721,17 @@ end
 -- built again only after a bar or a binding changed. A spell on no bar, or bound without a bar, has
 -- no key to show.
 --------------------------------------------------
-local KEY_BARS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton",
-                   "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button" }
+local KEY_BARS = ns.ACTION_BAR_PREFIXES   -- (Core.lua)
 local KEY_EVENTS = { "UPDATE_BINDINGS", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
                      "UPDATE_SHAPESHIFT_FORM", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }
 local keys, keysStale, keyWatch, keysQueued = {}, true, nil, false
 
--- (kept: asked for every icon on each pass and each key press)
-local spellNames = {}
-local function SpellName(id)
-    local name = spellNames[id]
-    if not name then
-        local ok, got = pcall(C_Spell.GetSpellName, id)
-        name = ok and Readable(got) and got or nil
-        spellNames[id] = name
-    end
-    return name
-end
+-- (kept: asked for every icon on each pass and each key press; Core.lua)
+local SpellName = ns.SpellNameOf
 
--- the spell in a button's slot (a spell, or a macro that casts one)
+-- the spell in a button's slot (a spell, or a macro that casts one; Core.lua)
 local function ButtonSpell(button)
-    local slot = button.action
-    if not (Readable(slot) and type(slot) == "number") then return nil end
-    local ok, kind, id, subType = pcall(GetActionInfo, slot)
-    if not (ok and Readable(kind) and Readable(id) and type(id) == "number") then return nil end
-    if kind == "spell" or (kind == "macro" and Readable(subType) and subType == "spell") then return id end
+    return (ns.SlotSpell(button.action))
 end
 
 -- A bar's spell under every name an icon may know it by: the bar may hold another form or rank of

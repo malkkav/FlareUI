@@ -153,11 +153,12 @@ local function tick(dt)
 end
 local function near(value, expected) return math.abs(value - expected) < 0.001 end
 tick(0.25)
-assert(near(a:GetAlpha(), 0.2) and near(b:GetAlpha(), 0.2) and not aButton.cooldown:GetDrawBling())
+assert(near(a:GetAlpha(), 0.2) and near(b:GetAlpha(), 0.2))
+-- (11-30) a button's cooldown flash is its own: the fade never changes it
+assert(aButton.cooldown:GetDrawBling() and not bButton.cooldown:GetDrawBling())
 a.mouseOver = true
 tick(0.1)
 assert(near(a:GetAlpha(), 0.7) and near(cap:GetAlpha(), 0.7))
-assert(aButton.cooldown:GetDrawBling() and not bButton.cooldown:GetDrawBling())
 tick(0.1)
 assert(a:GetAlpha() == 1 and b:GetAlpha() == 1)
 a.mouseOver = false

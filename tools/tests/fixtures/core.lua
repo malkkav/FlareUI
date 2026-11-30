@@ -22,5 +22,6 @@ return function(profile, setup)
     env.NUM_CHAT_WINDOWS = 1
     if setup then setup(env, ns) end
     ui:load("Core.lua", ns)
+    ui:load("Shared.lua", ns)   -- (as the TOC: right after Core.lua)
     return ui, ns
 end

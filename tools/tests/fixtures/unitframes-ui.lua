@@ -79,6 +79,7 @@ return function(db)
     env.NUM_CHAT_WINDOWS = env.NUM_CHAT_WINDOWS or 1
     env.CopyTable = env.CopyTable or function(t) local c = {} for k, v in pairs(t) do c[k] = v end return c end
     ui:load("Core.lua", ns)
+    ui:load("Shared.lua", ns)   -- (as the TOC: right after Core.lua)
     for key, value in pairs(doubles) do ns[key] = value end
     ui:load("Modules/BarText.lua", ns)
     ui:load("Modules/UnitFramesRing.lua", ns)

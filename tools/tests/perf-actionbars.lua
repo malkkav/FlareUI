@@ -64,6 +64,7 @@ for i = 1, 2 do
     button.NormalTexture = button:CreateTexture()
     buttons[i] = button
 end
+setfenv(assert(loadfile("Shared.lua")), ui.env)("FlareUI", ns)   -- (the shared bar list and spell lookups)
 ui:load("Modules/ActionBars.lua", ns)
 local bars = ns.ActionBars
 bars.RegisterEvent, bars.SecureHook = noop, function(_, ...) return env.hooksecurefunc(...) end

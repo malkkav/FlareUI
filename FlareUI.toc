@@ -50,6 +50,7 @@ Locales\zhCN.lua
 Locales\zhTW.lua
 
 Core.lua
+Shared.lua
 Import.lua
 Dialog.lua
 ProfileLayout.lua

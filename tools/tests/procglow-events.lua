@@ -95,6 +95,7 @@ local function setup(class, slots)
     end
     local db = { enabled = true, procGlow = false }
     local ns = { db = { profile = { actionbars = db } } }
+    setfenv(assert(loadfile("Shared.lua")), env)("FlareUI", ns)   -- (the shared bar list and spell lookups)
     setfenv(assert(loadfile("Modules/ProcGlow.lua")), env)("FlareUI", ns)
     ns.ProcGlow:Refresh()
     assert(not events, "a disabled feature should not create its event driver")

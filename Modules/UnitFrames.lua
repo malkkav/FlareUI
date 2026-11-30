@@ -2267,7 +2267,7 @@ end
 -- in the queue: its time is not taken. A reading lasts a minute, then the average returns.
 UF.lag = {}
 do
-    local GCD_SPELL = 61304
+    local GCD_SPELL = ns.GCD_SPELL   -- (Core.lua)
     local function Queued()
         local cast = UnitCastingInfo("player") or UnitChannelInfo("player")
         if not canaccessvalue(cast) or cast ~= nil then return true end
@@ -3844,7 +3844,7 @@ end
 -- spark crosses the player frame's power bar during the global cooldown, any power type. The GCD is
 -- read from a spell that only has the GCD, only when its times can be read. Edit Mode: a still spark
 -- at 40%. Option "gcd" on the player frame, off; right after Five-Second Rule.
-UF.Gcd = { SPELLS = { 29515, 61304 }, COLOR = { 1, 0.85, 0.4 } }
+UF.Gcd = { SPELLS = ns.GCD_SPELLS, COLOR = { 1, 0.85, 0.4 } }   -- (Core.lua)
 function UF.Gcd.Create(f)
     local bar = f.Power
     local holder = CreateFrame("Frame", nil, bar)

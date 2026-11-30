@@ -247,28 +247,6 @@ if ToggleMinimap then
     end)
 end
 
--- The cooldown-finished flash draws at full strength whatever the bar's alpha: a bar faded below
--- half has it off on its buttons, set again only when the alpha crosses half. Back up, a button gets
--- its own setting back, never the flash forced on (Blizzard's action buttons have it off: forced on,
--- every button flashed as the global cooldown ended)
-local blingOn = setmetatable({}, { __mode = "k" })
-local ownBling = setmetatable({}, { __mode = "k" })   -- cooldown -> its setting before FlareUI's first change
-local function SetBarBling(frame, alpha)
-    local on = alpha > 0.5
-    if blingOn[frame] == on then return end
-    blingOn[frame] = on
-    for _, button in ipairs(frame.actionButtons or {}) do
-        local cd = button.cooldown
-        if cd and cd.SetDrawBling then
-            if ownBling[cd] == nil then
-                local own = cd.GetDrawBling and cd:GetDrawBling()
-                ownBling[cd] = own and true or false
-            end
-            cd:SetDrawBling(on and ownBling[cd])
-        end
-    end
-end
-
 -- Sharp Outline's letters (the SLUG flag) can stay faintly on screen with their bar faded right out (a report): the
 -- keybind, count, name and timer of each button go with it, and come back with the bar
 local textsGone = setmetatable({}, { __mode = "k" })
@@ -348,7 +326,6 @@ local function ApplyElementAlpha(frame, key, alpha)
     local e = ELEMENT_BY_KEY[key]
     if e and e.also and _G[e.also] then _G[e.also]:SetAlpha(alpha) end
     if frame.actionButtons then
-        SetBarBling(frame, alpha)
         SetBarTexts(frame, alpha)
     end
     if key == "minimap" then SetMinimapDrawn(alpha) end
@@ -929,7 +906,7 @@ local HEALTH_SPEC = { exclusive = SHOW_SPEC.exclusive, tokens = HEALTH_TOKENS, l
 local MANA_TOKENS = { unpack(HEALTH_TOKENS) }
 MANA_TOKENS[#MANA_TOKENS + 1] = "mana"
 -- Missing Health and Missing Mana can't be ticked together: Forever hides both values from
--- addons, and two hidden values can't be combined into "either is missing" (/fui fadedebug showed both
+-- addons, and two hidden values can't be combined into "either is missing" (a debug probe showed both
 -- hidden out of combat, so the frame stayed shown). Ticking one unticks the other.
 local MANA_SPEC = { exclusive = SHOW_SPEC.exclusive, tokens = MANA_TOKENS, legacy = SHOW_SPEC.legacy, empty = "always",
                     rivals = { health = "mana", mana = "health" } }
@@ -1767,25 +1744,6 @@ local function UnitApplier(data, unit, health, mana, power)
         elseif Readable(m) then holder:SetAlpha(m >= top - 0.001 and top or h)
         else holder:SetAlpha(top) end
     end
-end
-
--- /fui fadedebug: the player frame's Visibility, each condition, the health and mana answers (hidden
--- from addons or not) and the opacity it gets, for a report
-function Visibility:DebugPlayer()
-    local function S(x) if x == nil then return "nil" end; if issecretvalue and issecretvalue(x) then return "hidden" end; return tostring(x) end
-    local show = self:GetShow("uf_player")
-    print("|cffffd100FlareUI fade|r player frame, Visibility: " .. tostring(show))
-    print("  in combat " .. S(UnitAffectingCombat("player")) .. ", target " .. S(UnitExists("target")) .. ", group " .. S(IsInGroup())
-        .. ", mounted " .. S(IsMounted()))
-    local member
-    for _, data in ipairs(healthMembers) do if data.key == "uf_player" then member = data end end
-    if not member then print("  not on the health / mana watch") return end
-    print("  fader value " .. S(member.value) .. ", faded opacity " .. S(member.minAlpha) .. ", health " .. S(member.healthUnit)
-        .. ", mana " .. S(member.manaWatch) .. ", has mana " .. S(HasMana()))
-    local okH, h = pcall(UnitHealthPercent, "player", false, StepCurve(healthCurves, "dbgH", 0))
-    local okM, m = pcall(UnitPowerPercent, "player", MANA, false, StepCurve(manaCurves, "dbgM", 0))
-    print("  health curve " .. (okH and S(h) or "error") .. ", mana curve " .. (okM and S(m) or "error")
-        .. ", frame alpha " .. S(member.frame:GetAlpha()))
 end
 
 local healthWatch = CreateFrame("Frame")

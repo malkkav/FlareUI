@@ -86,6 +86,7 @@ local ordinary = Button("ActionButton1", 1)
 ordinary.action = 1
 env.PetActionBar = { actionButtons = { pet }, Update = noop }   -- (the second pet slot joins later)
 
+setfenv(assert(loadfile("Shared.lua")), ui.env)("FlareUI", ns)   -- (the shared bar list and spell lookups)
 ui:load("Modules/ActionBars.lua", ns)
 local bars, moduleEvents = ns.ActionBars, {}
 function bars:RegisterEvent(event, method) moduleEvents[event] = method end

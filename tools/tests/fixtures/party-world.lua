@@ -137,6 +137,7 @@ env.C_UIFileAsset = { IsKnownFile = function() return true end }
 local libEdit = env.LibStub:NewLibrary("FlareEditMode", 1)
 for key, value in pairs(edit) do libEdit[key] = value end
 ui:load("Core.lua", ns)
+ui:load("Shared.lua", ns)   -- (as the TOC: right after Core.lua)
 ui:emit("ADDON_LOADED", "FlareUI")
 local profile = ns.db.profile.unitframes
 profile.enabled, profile.foreverStyle, profile.plateStyle = true, false, false

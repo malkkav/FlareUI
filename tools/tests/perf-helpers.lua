@@ -33,6 +33,7 @@ function H.loadCore(env, ns)
     env.CopyTable = env.CopyTable or function(t) local c = {} for k, v in pairs(t) do c[k] = v end return c end
     env.ns = ns
     setfenv(assert(loadfile("Core.lua")), env)("FlareUI", ns)
+    setfenv(assert(loadfile("Shared.lua")), env)("FlareUI", ns)   -- (as the TOC: right after Core.lua)
     env.LibStub = libStub
     for key, value in pairs(doubles) do ns[key] = value end
 end

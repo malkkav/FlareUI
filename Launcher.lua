@@ -233,9 +233,6 @@ loader:SetScript("OnEvent", function(self)
             ns.ProfileCommand(raw:sub(9))   -- (the name's own case)
         elseif msg == "perf" or msg:find("^perf%s") then
             ns.Perf.Command(raw:sub(5))   -- keeps the recording name's case
-        elseif msg == "fadedebug" then
-            -- a developer's probe: the player frame's fading (Visibility.lua)
-            if ns.Visibility and ns.Visibility.DebugPlayer then ns.Visibility:DebugPlayer() end
         elseif msg == "mapdebug" then
             -- a developer's probe: the square map's border and every button around it (Minimap.lua)
             if ns.Minimap and ns.Minimap.DebugLayers then ns.Minimap.DebugLayers() end
