@@ -336,7 +336,6 @@ end
 -- The native windows stay open so Blizzard can update their items.
 local parked = {}
 local openedForBackpack = {}
-local openingForBackpack
 
 function Bags:IsNativeBagWindowParked(frame)
     return parked[frame] ~= nil
@@ -497,7 +496,8 @@ local function WatchBackpackClick(proxy, slotWanted)
         closeKeyOwner:SetScript("OnEvent", RefreshCloseKeys)
         combined:HookScript("OnHide", ReleaseCloseKeys)
         EventRegistry:RegisterCallback("ContainerFrame.OpenBag", function(_, frame)
-            if frame ~= combined and not (openingForBackpack == KeyringID() and frame:GetID() == openingForBackpack) then
+            -- (FlareUI never opens a bag window itself since 7.1.9's keyring fix: every other open is the player's)
+            if frame ~= combined then
                 ReleaseCloseKeys()
             end
         end, closeKeyOwner)
@@ -2683,7 +2683,6 @@ end
 
 -- A bag window has opened: one sort on the next frame (the other bags open in the same moment)
 function Sort.Opened()
-    if openingForBackpack then return end
     if Sort.queued or not Sort.On() then return end
     Sort.queued = true
     C_Timer.After(0, function()
