@@ -87,6 +87,8 @@ local view = setmetatable({}, { __index = function(_, key)
     if key == "icons" then
         ICONS.raidIcon.shown = db.raidIcon ~= false
         ICONS.classification.shown = db.classIcon ~= false
+        -- (11-30) High Level Skull: the switch saves under db.icons; the ring and level text read it here
+        ICONS.highSkull = db.icons and db.icons.highSkull or nil
         return ICONS
     end
     return db[key]

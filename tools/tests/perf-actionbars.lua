@@ -1,42 +1,117 @@
-local H = dofile('tools/tests/perf-helpers.lua')
-local path = 'Modules/ActionBars.lua'
-local scans, timers, formReads, broken = 0, {}, 0, false
-local function activeFormName()
-    formReads = formReads + 1
-    if broken then error('unreadable form') end
-    return 'Bear'
+-- Active Highlight refresh cost (#185: the whole ActionBars module, driven by its events and hooks).
+-- A burst of action bar events makes one pass next frame plus one later safety pass; each pass reads
+-- the active form once for every button, and an unreadable form leaves every button dark.
+local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
+local env = ui.env
+local noop = function() end
+local db = { enabled = true, activeHighlight = true }
+local ns = {
+    modules = {},
+    L = setmetatable({}, { __index = function(_, key) return key end }),
+    db = { profile = { actionbars = db, fcm = { bars = {} } }, global = {} },
+    BORDER_COLOR = { r = 0.6, g = 0.5, b = 0.3, a = 1 },
+    BorderEdgeSize = function(_, size) return size end,
+    FCMActive = function() return false end,
+    CharDB = function() return {} end,
+    IsGamepadUI = function() return false end,
+}
+function ns.db.RegisterCallback() end
+local ace = { Embed = noop }
+function env.LibStub(name)
+    if name == "LibSharedMedia-3.0" then return { Fetch = function(_, kind, file) return kind .. "/" .. file end } end
+    if name == "FlareEditMode" then return { SettingType = { Slider = 1 } } end
+    if name == "AceEvent-3.0" or name == "AceTimer-3.0" or name == "AceHook-3.0" then return ace end
+    error("unexpected library " .. name)
 end
-local env = setmetatable({
-    activeButtons = {[{}] = true, [{}] = true},
-    ActiveFormName = activeFormName,
-    UpdateActive = function(_, state)
-        assert(state.form == (not broken and 'Bear' or nil))
-        scans = scans + 1
-    end,
-    C_Timer = { After = function(delay, fn) timers[#timers + 1] = {delay, fn} end },
-}, { __index = _G })
-local onEvent = H.loadSections(path, {
-    {'local activeState =', 'local function UpdateActiveAll()'},
-}, env, 'OnActiveEvent')
-for _ = 1, 100 do onEvent() end
-assert(scans == 0 and #timers == 2)
-timers[1][2](); assert(scans == 2 and formReads == 1)
-onEvent(); assert(#timers == 3)
-timers[3][2](); assert(scans == 4 and formReads == 2)
-timers[2][2](); assert(scans == 6 and formReads == 3)
-broken = true; onEvent(); timers[4][2](); assert(scans == 8 and formReads == 4)
+-- (the timers this test counts: delay and callback, run by hand)
+local timers = {}
+env.C_Timer.After = function(delay, callback) timers[#timers + 1] = { delay = delay, fn = callback } end
 
-local function no() return false end
-env.C_ActionBar = { HasAction = function() return true end, IsAutoRepeatAction = no, IsCurrentAction = no }
-env.ActionSpellName = function() return 'Bear' end
-env.QueuedName = no
-local actionActive = H.loadSections(path, {
-    {'local function ActionActive(', 'local function IsActiveButton('},
-}, env, 'ActionActive')
-formReads, broken = 0, false
-assert(actionActive(1, {form = 'Bear'}))
-assert(not actionActive(1, {}))
-assert(formReads == 0)
-assert(actionActive(1))
-assert(formReads == 1)
-print('PASS: action event bursts coalesce, later frames refresh, delayed safety remains, form snapshot handles no form')
+-- Bear Form on both buttons; the form is read from the game on every pass
+local formReads, broken, form = 0, false, 1
+env.GetShapeshiftForm = function()
+    formReads = formReads + 1
+    if broken then error("unreadable form") end
+    return form
+end
+env.GetShapeshiftFormInfo = function() return nil, nil, nil, 5487 end
+local scans = 0
+env.C_ActionBar = {
+    HasAction = function() scans = scans + 1; return true end,
+    IsAutoRepeatAction = function() return false end,
+    IsCurrentAction = function() return false end,
+    IsAttackAction = function() return false end,
+}
+env.C_Spell = { GetSpellName = function(id) return id == 5487 and "Bear Form" or nil end }
+function env.GetActionInfo() return "spell", 5487 end
+env.EventUtil = { ContinueOnAddOnLoaded = noop }
+env.C_AddOns.IsAddOnLoaded = function() return false end
+env.C_CVar = { GetCVar = function() return "1" end, SetCVar = noop }
+env.UnitClass = function() return "Druid", "DRUID" end
+env.Enum = { EditModeBagsSetting = { Size = 1 } }
+env.RegisterStateDriver = noop
+local Widget = getmetatable(env.UIParent)
+function Widget:SetFrameRef() end
+function Widget:SetLooping() end
+env.print = noop
+env.canaccessvalue = function() return true end
+
+local buttons = {}
+for i = 1, 2 do
+    local button = env.CreateFrame("CheckButton", "ActionButton" .. i, env.UIParent)
+    button.action = i
+    button.icon = button:CreateTexture()
+    button.NormalTexture = button:CreateTexture()
+    buttons[i] = button
+end
+ui:load("Modules/ActionBars.lua", ns)
+local bars = ns.ActionBars
+bars.RegisterEvent, bars.SecureHook = noop, function(_, ...) return env.hooksecurefunc(...) end
+bars:Init()
+local function lit(i) return buttons[i].FlareUI_Active and buttons[i].FlareUI_Active:IsShown() or false end
+assert(lit(1) and lit(2), "Bear Form lights both buttons")
+local driver = assert(ui:find(function(frame) return frame.events.UPDATE_SHAPESHIFT_FORM and frame:GetScript("OnEvent") end))
+local function event(name) driver:RunScript("OnEvent", name) end
+timers, scans, formReads = {}, 0, 0
+
+-- 100 events in one frame: no work yet, one pass next frame and one safety pass later.
+for i = 1, 100 do event(i % 2 == 0 and "ACTIONBAR_UPDATE_STATE" or "UNIT_SPELLCAST_SUCCEEDED") end
+assert(scans == 0 and #timers == 2, "a burst is coalesced")
+assert(timers[1].delay == 0 and timers[2].delay > 0)
+timers[1].fn()
+assert(scans == 2 and formReads == 1, "one pass: every button, one form read")
+-- the safety pass still waits: a new event queues only the next frame's pass
+event("UPDATE_SHAPESHIFT_FORM")
+assert(#timers == 3 and timers[3].delay == 0, "the later pass is not queued twice")
+timers[3].fn()
+assert(scans == 4 and formReads == 2)
+timers[2].fn()
+assert(scans == 6 and formReads == 3, "the safety pass runs too")
+
+assert(lit(1) and lit(2))
+
+-- An unreadable form: the pass still runs, reads once (not again per button) and lights nothing.
+broken = true
+event("UPDATE_SHAPESHIFT_FORM")
+assert(#timers == 5)
+timers[4].fn()
+assert(scans == 8 and formReads == 4 and not lit(1) and not lit(2))
+timers[5].fn()
+assert(scans == 10 and formReads == 5)
+
+-- Back in the form, then out of it: the buttons follow on the next pass.
+broken = false
+event("UPDATE_SHAPESHIFT_FORM")
+timers[6].fn()
+assert(lit(1) and lit(2))
+form = 0
+event("UPDATE_SHAPESHIFT_FORM")
+timers[8].fn()
+assert(scans == 14 and formReads == 7 and not lit(1) and not lit(2))
+
+-- Outside a pass (Blizzard's SetChecked on one button), the form is read for that button alone.
+form, formReads = 1, 0
+buttons[1]:SetChecked(true)
+assert(formReads == 1 and lit(1) and not lit(2))
+
+print("PASS: action event bursts coalesce, later frames refresh, delayed safety remains, form snapshot handles no form")

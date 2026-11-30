@@ -130,14 +130,14 @@ local world, unitFrame = env.WorldFrame, env.CreateFrame("Frame", "PlayerFrame",
 unitFrame:SetAttribute("unit", "target")
 ui.world = true
 env.GameTooltip_SetDefaultAnchor(tip, world)
-assert(tip.anchor == "ANCHOR_CURSOR_RIGHT" and tip.anchorX == 6 and tip.anchorY == -4)
+assert(tip.anchorType and tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT" and tip.anchorType[2] == 6 and tip.anchorType[3] == -4)
 ui.world = false
 db.corner = "BOTTOMRIGHT"
 env.GameTooltip_SetDefaultAnchor(tip, unitFrame)
 assert(tip:GetPoint() == "BOTTOMRIGHT" and select(2, tip:GetPoint()) == env.GameTooltipDefaultContainer)
-tooltips.SetKindMouseover("frames", true)
+tooltips.SetKindMouseover("frames", true); tip.anchorType = nil
 env.GameTooltip_SetDefaultAnchor(tip, unitFrame)
-assert(tip.anchor == "ANCHOR_CURSOR_RIGHT" and db.mouseoverKinds.frames == nil)
+assert(tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT" and db.mouseoverKinds.frames == nil)
 tooltips.SetMouseover(false)
 assert(not tooltips.Mouseover("world"))
 local auraOwner = env.CreateFrame("Button", nil, unitFrame)

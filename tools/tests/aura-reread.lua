@@ -107,16 +107,19 @@ ui:flushTimers()
 assert(player.reads == 1 and target.reads == 0, "hidden containers are left alone")
 target.shown = true
 
--- a group change: in a group and out of a fight only
+-- containers that rebuild themselves at a fight's end (ProcessAura) are skipped then
+reset()
+target.FlareUI_SelfRefresh = true
+ui:emit("PLAYER_REGEN_ENABLED")
+ui:flushTimers()
+assert(player.reads == 1 and target.reads == 0, "no second rebuild of a ProcessAura container")
+target.FlareUI_SelfRefresh = nil
+
+-- a group change: no re-read (changed tiles rebuild in AP.UnitChanged; a raid sends it all the time)
 reset()
 ui:emit("GROUP_ROSTER_UPDATE")
 ui:flushTimers()
-assert(player.reads == 1 and target.reads == 1)
-reset()
-combat = true
-ui:emit("GROUP_ROSTER_UPDATE")
-ui:flushTimers()
-assert(player.reads == 0, "the re-read after the fight covers it")
+assert(player.reads == 0 and target.reads == 0)
 combat, inGroup = false, false
 
 -- in Edit Mode the samples stay

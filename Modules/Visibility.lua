@@ -3,7 +3,7 @@ local L = ns.L
 
 --------------------------------------------------
 -- VISIBILITY
--- Show conditions (always | mouseover | any of combat, hastarget, attackable, ingroup, unmounted), fade groups 1-5,
+-- Show conditions (always | never | mouseover | any of the ns.Conditions tokens), fade groups 1-5,
 -- Show Speed, Hide Speed and Faded Opacity for the action bars, bag bar, micro menu, XP bar, minimap, buffs, debuffs,
 -- quest tracker and the player, pet, target, focus and target-of unit frames (fade groups: the player and pet only), set in each element's Edit Mode dialog, plus the Blizzard pieces hidden for good. Fake CM bars follow profile.fcm.show and never the mouse.
 -- Also the chat (every chat window, with New Messages and a Fade Delay), the damage meter (which fades
@@ -328,12 +328,19 @@ local function ApplyElementAlpha(frame, key, alpha)
     if frame.actionButtons and ButtonsTaken(frame) then
         frame.FlareUI_FadeAlpha = alpha
         frame:SetAlpha(1)
-        for _, button in ipairs(frame.actionButtons) do button:SetAlpha(alpha) end
+        -- (a Fake CM button kept see-through by Show Only When Ready stays so; it comes back at this alpha)
+        for _, button in ipairs(frame.actionButtons) do
+            button.FlareUI_FadeAlpha = alpha
+            if not button.FlareUI_ReadyHidden then button:SetAlpha(alpha) end
+        end
     else
         if frame.FlareUI_FadeAlpha then
             -- the buttons came back (the other addon turned off): theirs back to full, the bar fades again
             frame.FlareUI_FadeAlpha = nil
-            for _, button in ipairs(frame.actionButtons or {}) do button:SetAlpha(1) end
+            for _, button in ipairs(frame.actionButtons or {}) do
+                button.FlareUI_FadeAlpha = nil
+                if not button.FlareUI_ReadyHidden then button:SetAlpha(1) end
+            end
         end
         frame:SetAlpha(alpha)
     end
@@ -935,28 +942,22 @@ Visibility.POWER_SPEC = { exclusive = SHOW_SPEC.exclusive, tokens = POWER_TOKENS
                           rivals = { power = "notempty", notempty = "power" } }
 -- a swing bar's Only When In Use clears the rest, as Always does
 local INUSE_SPEC = { exclusive = { "always", "inuse", "never" }, tokens = Conditions.MOUSE_TOKENS, legacy = SHOW_SPEC.legacy, empty = "always" }
--- the gryphons: as every frame
-local CAP_SPEC = { exclusive = { "always", "never" }, tokens = Conditions.MOUSE_TOKENS, legacy = SHOW_SPEC.legacy, empty = "always" }
--- Never (the totems) clears the rest too: out for good, outside Edit Mode
-local NEVER_SPEC = { exclusive = { "always", "never" }, tokens = Conditions.MOUSE_TOKENS, legacy = SHOW_SPEC.legacy, empty = "always" }
 -- the chat's New Messages (right under Mouseover); the meter's Never and In an Instance; the threat
 -- window's Same as Meter and In an Instance. Kept in table fields: the main chunk is near its limit.
 Visibility.CHAT_SPEC = { exclusive = { "always", "never" }, tokens = { "mouseover", "messages", "chatonly", "combat", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" },
                          legacy = SHOW_SPEC.legacy, empty = "always" }
-Visibility.METER_SPEC = { exclusive = { "always", "never" }, tokens = Conditions.MOUSE_TOKENS,
-                          legacy = SHOW_SPEC.legacy, empty = "always" }
+-- (the meter, the gryphons and the totems' Never take every frame's choices: SHOW_SPEC)
+Visibility.METER_SPEC = SHOW_SPEC
 Visibility.THREAT_SPEC = { exclusive = { "meter", "always", "never" }, tokens = Visibility.METER_SPEC.tokens, legacy = SHOW_SPEC.legacy, empty = "always" }
 local function SpecOf(key)
     local e = ELEMENT_BY_KEY[key]
     if e and e.chat then return Visibility.CHAT_SPEC end
     if e and e.external then return Visibility.METER_SPEC end
     if e and e.threat then return Visibility.THREAT_SPEC end
-    if e and e.cap then return CAP_SPEC end
     if e and e.power then return Visibility.POWER_SPEC end
     if e and e.mana then return MANA_SPEC end
     if e and e.health then return HEALTH_SPEC end
     if e and e.inuse then return INUSE_SPEC end
-    if e and e.never then return NEVER_SPEC end
     return SHOW_SPEC
 end
 Visibility.SpecOf = SpecOf
@@ -1049,6 +1050,14 @@ local function MarkAllDirty()
 end
 
 local CHECK_INTERVAL = 0.05  -- seconds between condition checks
+Fader.SAFETY = 0.2
+function Fader.SafetyTick()
+    if Fader.updateEnabled or not next(Fader.groups) then return end
+    Fader.updateTimer = CHECK_INTERVAL   -- (a check on the next frame; the loop stops again when idle)
+    Fader.repairTimer = Fader.repairTimer + Fader.SAFETY   -- (alphas changed behind our back: about once a second)
+    Fader:SetScript("OnUpdate", Fader.UpdateScript)
+    Fader.updateEnabled = true
+end
 -- A group whose members all reached its alpha isn't walked again until its show changes or an event
 -- marks it; this slower pass still walks every group, to put back an alpha changed behind our back
 local REPAIR_INTERVAL = 1
@@ -1685,6 +1694,7 @@ local function HasMana()
 end
 
 -- top below full (the frame's Opacity), alpha at full
+Visibility.curveSeen = {}   -- curve -> { alpha, top } it was last built with
 local function StepCurve(store, key, alpha, top)
     top = top or 1
     local curve = store[key]
@@ -1694,13 +1704,15 @@ local function StepCurve(store, key, alpha, top)
         store[key] = curve
     end
     -- rebuilt only when the alpha changes, not on every health tick
-    -- (the alpha kept in FlareUI's own table: the curve is Blizzard's object)
-    local seen, seenTop = key .. "_alpha", key .. "_top"
-    if store[seen] ~= alpha or store[seenTop] ~= top then
+    -- (the alpha kept in FlareUI's own table, Visibility.curveSeen: the curve is Blizzard's object. No key
+    -- strings built per call: this runs on every energy and mana tick)
+    local seen = Visibility.curveSeen[curve]
+    if not seen then seen = {} Visibility.curveSeen[curve] = seen end
+    if seen[1] ~= alpha or seen[2] ~= top then
         curve:ClearPoints()
         curve:AddPoint(0, top)
         curve:AddPoint(1, alpha)
-        store[seen], store[seenTop] = alpha, top
+        seen[1], seen[2] = alpha, top
     end
     return curve
 end
@@ -1714,11 +1726,13 @@ local function EmptyCurve(key, alpha, top)
         curve:SetType(Enum.LuaCurveType.Step)
         emptyCurves[key] = curve
     end
-    if emptyCurves[key .. "_alpha"] ~= alpha or emptyCurves[key .. "_top"] ~= top then
+    local seen = Visibility.curveSeen[curve]
+    if not seen then seen = {} Visibility.curveSeen[curve] = seen end
+    if seen[1] ~= alpha or seen[2] ~= top then
         curve:ClearPoints()
         curve:AddPoint(0, alpha)
         curve:AddPoint(0.001, top)
-        emptyCurves[key .. "_alpha"], emptyCurves[key .. "_top"] = alpha, top
+        seen[1], seen[2] = alpha, top
     end
     return curve
 end
@@ -2053,7 +2067,9 @@ function Visibility:Refresh()
                     -- through its mouse check) brings the whole group back
                     if e.keepAlpha then e.faded = true end
                     AddMember(group > 0 and ("group" .. group) or (linkPet and "uf_player") or key, data)
-                    Fader.watchesMouseover = true
+                    -- (per-frame polling only for what no event reports: the pointer and the chat's hold.
+                    -- The rest is woken by events and Fader.SafetyTick)
+                    if data.mouseOK or data.hold then Fader.watchesMouseover = true end
                 end
             end
         end
@@ -2081,6 +2097,21 @@ function Visibility:Init()
     self:RegisterEvent("GROUP_ROSTER_UPDATE", "OnVisibilityStateChange")
     -- In a Capital City: entering or leaving one
     self:RegisterEvent("ZONE_CHANGED_NEW_AREA", "OnVisibilityStateChange")
+    self:RegisterEvent("ZONE_CHANGED", "OnVisibilityStateChange")
+    self:RegisterEvent("ZONE_CHANGED_INDOORS", "OnVisibilityStateChange")
+    -- Not Mounted: a taxi and travel forms
+    self:RegisterEvent("PLAYER_CONTROL_LOST", "OnVisibilityStateChange")
+    self:RegisterEvent("PLAYER_CONTROL_GAINED", "OnVisibilityStateChange")
+    self:RegisterEvent("UPDATE_SHAPESHIFT_FORM", "OnVisibilityStateChange")
+    -- (the totem flyout stands above its bar)
+    if _G.MultiCastFlyoutFrame then
+        _G.MultiCastFlyoutFrame:HookScript("OnShow", MarkAllDirty)
+        _G.MultiCastFlyoutFrame:HookScript("OnHide", MarkAllDirty)
+    end
+    -- Conditions no event reports (a target dying, a settings page opening): one check every
+    -- Fader.SAFETY seconds while nothing else wakes the fader. Before, every faded element kept a
+    -- per-frame OnUpdate and 20 checks a second for the whole session.
+    C_Timer.NewTicker(Fader.SAFETY, Fader.SafetyTick)
     -- bars show while the spellbook is open (Blizzard_PlayerSpells loads on demand)
     EventUtil.ContinueOnAddOnLoaded("Blizzard_PlayerSpells", function()
         local book = _G.PlayerSpellsFrame and _G.PlayerSpellsFrame.SpellBookFrame

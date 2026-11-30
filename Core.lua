@@ -1591,6 +1591,16 @@ local function AuraTimerOptions(kind, coloured)
     return options
 end
 
+-- A time Lua may not read (secret in a fight) as text in a kind's style, formatted by the client (the same
+-- rules as the aura timers). nil when the client lacks the formatter.
+function ns.FormatSecretTime(seconds, kind)
+    local options = AuraTimerOptions(kind)
+    local formatter = options and options.textFormatter
+    if not formatter then return nil end
+    local ok, text = pcall(formatter.FormatNumber, formatter, seconds)
+    if ok then return text end
+end
+
 -- Hands an aura button its timer text. colorByTime: the timer colour follows the time left. kind: as
 -- ns.FormatAuraTime's
 function ns.SetAuraDurationText(button, fontString, colorByTime, kind)
@@ -2431,6 +2441,8 @@ do
     function AP.ApplyPolicy(container, policy)
         local P = _G.CustomAuraContainerAuraProcessingPolicy
         if not P then return end
+        -- (ProcessAura containers rebuild themselves at each fight's start and end: AP.Watch skips them then)
+        container.FlareUI_SelfRefresh = policy == "process" or policy == "processDispellable"
         if policy == "process" then
             pcall(container.SetAuraProcessingPolicy, container, P.ProcessAura, {})
         elseif policy == "processDispellable" then
@@ -2547,7 +2559,7 @@ do
     -- it is secret); else always.
     function AP.UnitChanged(f, unit, byGUID)
         AP.UpdateSide(f, unit)
-        AP.UpdateReach(f, unit)
+        if not (f.ctx and f.ctx.hostile) then AP.UpdateReach(f, unit) end   -- (noReach: enemy tiles keep Hide Buffs)
         if byGUID then
             local guid = unit and UnitGUID(unit)
             if not canaccessvalue(guid) then guid = nil end
@@ -2565,8 +2577,8 @@ do
     -- spell that goes and comes straight back under a new aura, out of a fight. Several in a row: one re-read.
     -- (11-29, Kohtas, capo: a re-read is Blizzard's full rebuild, which hides and re-hands every icon, so the
     -- icons blinked. 7.1.7 re-read after every removal, and in a fight, where the change can't be read, after
-    -- every aura change. Now never in a fight; once after it, and after a group change, only in a group,
-    -- where two casters of one buff can be.)
+    -- every aura change. Now never in a fight; once after it, only in a group, where two casters of one buff
+    -- can be, and only for containers that don't rebuild by themselves then (ProcessAura).)
     local watched = setmetatable({}, { __mode = "k" })
     local due, allDue = {}, false
     AP.REREAD = 0.3
@@ -2582,7 +2594,7 @@ do
         if ns.EditPreviewing and ns.EditPreviewing() then return end
         for container in pairs(watched) do
             local unit = container.GetUnit and container:GetUnit()
-            if container:IsShown() and (all or (unit and units[unit])) then
+            if container:IsShown() and ((all and not container.FlareUI_SelfRefresh) or (unit and units[unit])) then
                 pcall(container.UpdateAllAuras, container)
             end
         end
@@ -2592,9 +2604,9 @@ do
         if unit then due[unit] = true else allDue = true end
         if first then C_Timer.After(AP.REREAD, Flush) end
     end
-    AP.QueueReread = Queue
     local function Readable(v) return v ~= nil and canaccessvalue(v) end
     local function Watching(unit)
+        if unit:find("^nameplate") then return false end   -- (no watched container shows a nameplate unit)
         for container in pairs(watched) do
             if container.GetUnit and container:GetUnit() == unit then return true end
         end
@@ -2636,7 +2648,6 @@ do
         end
         return swap
     end
-    AP.Swapped = Swapped
     local function InGroup() return IsInGroup ~= nil and IsInGroup() or false end
     local watcher = CreateFrame("Frame")
     watcher:RegisterEvent("UNIT_AURA")
@@ -2645,9 +2656,9 @@ do
     watcher:SetScript("OnEvent", function(_, event, unit, info)
         if not next(watched) then return end
         if event == "GROUP_ROSTER_UPDATE" then
-            seen = {}   -- (party tokens point at other players now)
-            -- (in a fight: the re-read after it does this)
-            if InGroup() and not InCombatLockdown() then Queue(nil) end
+            -- (party tokens point at other players now. No re-read: a tile whose unit changed already rebuilds
+            -- in AP.UnitChanged, and a raid sends this event all the time - each re-read blinks every icon)
+            seen = {}
             return
         end
         if event == "PLAYER_REGEN_ENABLED" then
@@ -3450,6 +3461,25 @@ do
     local function Answer(v)
         if canaccessvalue(v) and type(v) == "boolean" then return v end
         return nil
+    end
+
+    -- A group member's range on a frame, from UnitInRange's two answers, as Blizzard's raid frames: faded only
+    -- when the client checked the range and found it out (a member it can't check - another zone, your own
+    -- tile - stays bright). Both answers are secret in a fight: the alpha is then chosen twice without reading
+    -- either (03-group-frames #7: before, only inRange decided, so unchecked members faded in a fight).
+    function ns.ApplyGroupRange(f, inRange, checked, outAlpha)
+        if canaccessvalue(checked) then
+            if not checked then f:SetAlpha(1) return end
+            if canaccessvalue(inRange) then f:SetAlpha(inRange and 1 or outAlpha) return end
+            if not (f.SetAlphaFromBoolean and pcall(f.SetAlphaFromBoolean, f, inRange, 1, outAlpha)) then f:SetAlpha(1) end
+            return
+        end
+        local Eval = C_CurveUtil and C_CurveUtil.EvaluateColorValueFromBoolean
+        if Eval and f.SetAlphaFromBoolean then
+            local ok, alpha = pcall(Eval, inRange, 1, outAlpha)
+            if ok and pcall(f.SetAlphaFromBoolean, f, checked, alpha, 1) then return end
+        end
+        if not (f.SetAlphaFromBoolean and pcall(f.SetAlphaFromBoolean, f, inRange, 1, outAlpha)) then f:SetAlpha(1) end
     end
 
     -- ranged: the ranged slot's reach (a hunter's bow, a caster's wand or spell), else melee

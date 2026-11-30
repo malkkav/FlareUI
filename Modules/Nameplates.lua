@@ -211,7 +211,7 @@ C.TYPE_KEYS = {
     -- (every row on the Plate, Extras, Cast Bar and Auras tabs is the type's own;
     -- Targeting, Visibility and Fonts stay shared. Role stays shared: it is yours, not the plate's;
     -- so do the colours, picked in their own window)
-    rarityIcon = true, combo = true, questIcon = true, questProgress = true,
+    rarityIcon = true, factionIcon = true, combo = true, questIcon = true, questProgress = true,
     threat = true, threatGlow = true, aggroFlash = true, threatScale = true, threatPercent = true,
     execute = true, colorBoss = true, colorElite = true, colorCaster = true, colorTrivial = true, mobTypesWhere = true,
     groupColor = true, raidColor = true,
@@ -220,7 +220,7 @@ C.TYPE_KEYS = {
     auraStyle = true, auraSwipe = true, auraTimer = true, auraTimerColor = true, auraRows = true, auraAlign = true, typeScale = true,
     nameAbove = true, nameOnlyFull = true, nameOnlyTarget = true, castGlow = true,
     -- the cast bar's own look; names by class on a full plate, guild colour, titles
-    castTexture = true, castBorder = true, nameClassColor = true, guildColor = true, showTitles = true, showGuild = true,
+    castTexture = true, castBorder = true, nameClassColor = true, nameColor = true, guildColor = true, showTitles = true, showGuild = true,
     -- Show Level in Name Only Mode: the level in front of the name, as Level: Follow Name
     nameOnlyLevel = true,
 }
@@ -260,7 +260,7 @@ C.OLD_ENEMY_BASE = {
     width = 150, height = 15, level = "box", levelSide = "left", healthColor = "class",
     barText = { health = { left = { firstname = 1 }, middle = {}, right = { percent = 1 } } },
     hideTextAtFull = true, texture = "FlareUI Dark", border = "FlareUI Frames",
-    smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, questProgress = false,
+    smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, factionIcon = false, questProgress = false,
     execute = "auto", raidColor = false,
     castbar = true, castHeight = 12, castIcon = false, castTarget = false,
     kickReady = true, castKickMark = true, castTargetedFlash = true,
@@ -274,7 +274,7 @@ C.OLD_TYPE_BASE = {
     minor = {
         width = 100, height = 13, level = "off", levelSide = "left",   -- (Colour By: Core's default)
         hideTextAtFull = false, texture = "FlareUI Dark", border = "FlareUI Frames",
-        smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, questProgress = false,
+        smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, factionIcon = false, questProgress = false,
         execute = "auto", raidColor = false, combo = false,
         castbar = false, castHeight = 10, castIcon = false, castTarget = false,
         kickReady = true, castKickMark = true, castTargetedFlash = true,
@@ -292,7 +292,7 @@ C.ENEMY_BASE = {
     width = 150, height = 15, level = "box", levelSide = "left", healthColor = "class",
     barText = { health = { left = { firstname = 1 }, middle = {}, right = { percent = 1 } } },
     hideTextAtFull = true, texture = "FlareUI Dark", border = "FlareUI Frames",
-    smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, questProgress = false,
+    smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, factionIcon = false, questProgress = false,
     execute = "auto", raidColor = false, aggroFlash = true, showTitles = false,
     castbar = true, castHeight = 12, castIcon = false, castTarget = false,
     kickReady = true, castKickMark = true, castTargetedFlash = true, castImportant = true,
@@ -2269,6 +2269,14 @@ function NP.BarColor(p, r, g, b)
     p.barR, p.barG, p.barB = r, g, b
     p.barKnown, p.barSet = known, true
     if p.targetGlow:IsShown() then ApplyVisual(p, "PaintGlow") end
+    -- Name Colour: Same as Bar follows it (the name above too)
+    if p.nameFollowsBar and p.unit then
+        NP.PaintNameColour(p, PDB(p), p.unit, Readable(UnitIsPlayer(p.unit)))
+        local fs = p.aboveName
+        if fs and p.aboveKind and fs:IsShown() then
+            if p.aboveColor then fs:SetTextColor(p.aboveColor:GetRGB()) else pcall(fs.SetTextColor, fs, p.name:GetTextColor()) end
+        end
+    end
 end
 
 function NP.PaintGlow(p)
@@ -2560,7 +2568,7 @@ function NP.UpdateBarName(p)
     -- the colour even with no name in the bar: Names Above Plate takes it, and it kept
     -- the colour of whichever unit the plate had shown before
     if not (p.nameSlot or p.aboveKind) then return end
-    p.aboveColor = nil
+    p.aboveColor, p.nameFollowsBar = nil, nil
     -- the first name, or the surname too when Bar Text picks Full Name; Follow Name puts the level in
     -- front, in its colour
     if p.nameSlot then
@@ -2601,35 +2609,53 @@ function NP.UpdateBarName(p)
         p.name:SetTextColor(g and g.r or 0.25, g and g.g or 1, g and g.b or 0.25)
         return
     end
-    -- the class colour on a Name Only plate: on a full plate the bar already carries
-    -- it, and a class-coloured name on a class-coloured bar was hard to read (white instead).
-    -- (Ha'Beebs) Colour Names by Class (off) gives full plates their class colour too
-    if player and (p.nameOnly or db.nameClassColor) then
-        local _, class = UnitClass(unit)
-        local ok, color = pcall(C_ClassColor.GetClassColor, class)
-        if ok and color then
-            -- on a bar of the same colour: a lighter shade, or the name is lost in it (the name above keeps it)
-            local mode = db.healthColor
-            local r, g, b = color:GetRGB()
-            if not p.nameOnly and p.nameSlot and mode ~= "health" and mode ~= "reaction" and mode ~= "off" then
-                p.aboveColor = color
-                if canaccessvalue(r) and canaccessvalue(g) and canaccessvalue(b) then
-                    local k = C.NAME_LIFT
-                    r, g, b = r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k
-                else
-                    r, g, b = 1, 1, 1
-                end
-            end
-            p.name:SetTextColor(r, g, b)
-            return
+    NP.PaintNameColour(p, db, unit, player)
+end
+
+-- Name Colour (per type, nameColor; off): Off · Reaction · Class & Reaction · Same as Bar. Off keeps the old
+-- look: white on a full plate, and on a Name Only plate players by class, the rest by reaction. The old
+-- Colour Names by Class switch (nameClassColor) reads as Class & Reaction.
+function NP.NameColorMode(db)
+    local mode = db and db.nameColor
+    if mode then return mode end
+    return db and db.nameClassColor and "class" or "off"
+end
+-- A colour Lua can read: lifted towards white when the name sits on a bar of that same colour, or it is
+-- lost in it (Names Above Plate keeps the full colour, p.aboveColor)
+function NP.PaintNameColour(p, db, unit, player, r, g, b)
+    local mode = NP.NameColorMode(db)
+    p.nameFollowsBar = mode == "bar" or nil
+    if mode == "bar" then
+        if p.barSet then r, g, b = p.barR, p.barG, p.barB end
+    elseif mode == "reaction" then
+        r, g, b = ReactionRGB(unit)
+    elseif mode == "class" or p.nameOnly then
+        if player then
+            local _, class = UnitClass(unit)
+            local ok, color = pcall(C_ClassColor.GetClassColor, class)
+            if ok and color then r, g, b = color:GetRGB() end
+        end
+        if r == nil then r, g, b = ReactionRGB(unit) end
+    end
+    NP.SetNameRGB(p, db, mode, player, r, g, b)
+end
+-- (the live plates' and the settings preview's)
+function NP.SetNameRGB(p, db, mode, player, r, g, b)
+    if r == nil then p.name:SetTextColor(1, 1, 1) return end
+    local readable = canaccessvalue(r) and canaccessvalue(g) and canaccessvalue(b)
+    if not p.nameOnly and p.nameSlot then
+        local bars = db.healthColor
+        local sameAsBar = mode == "bar"
+            or (readable and p.barKnown and p.barR == r and p.barG == g and p.barB == b)
+            or (mode == "class" and player and bars ~= "health" and bars ~= "reaction" and bars ~= "off")
+        if sameAsBar then
+            if not readable then p.name:SetTextColor(1, 1, 1) return end
+            p.aboveColor = CreateColor(r, g, b)
+            local k = C.NAME_LIFT
+            r, g, b = r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k
         end
     end
-    -- a name with no bar under it carries the reaction colour itself
-    if p.nameOnly then
-        local r, g, b = ReactionRGB(unit)
-        if r then p.name:SetTextColor(r, g, b) return end
-    end
-    p.name:SetTextColor(1, 1, 1)
+    if not pcall(p.name.SetTextColor, p.name, r, g, b) then p.name:SetTextColor(1, 1, 1) end
 end
 
 C.NAME_LIFT = 0.6   -- Colour Names by Class: how far towards white on a class-coloured bar
@@ -2673,7 +2699,7 @@ end
 -- a player's title: their PvP name ("Corporal Bob Smith") less their name; nil without one
 function NP.PlayerTitle(unit)
     local pvp = UnitPVPName and UnitPVPName(unit)
-    local name = ns.UnitDisplayName(unit, nil, true)
+    local name = ns.UnitDisplayName(unit, nil, true, true)   -- (the game's name: the PvP name holds that one)
     if not (canaccessvalue(pvp) and canaccessvalue(name) and type(pvp) == "string" and type(name) == "string") then return nil end
     if name == "" or pvp == name then return nil end
     local a, b = pvp:find(name, 1, true)
@@ -2721,9 +2747,33 @@ function NP.UpdateTitleLine(p)
     fs:Show()
 end
 
+-- FACTION ICON (konoderu 11-30; Friendly and Enemy Player, off): the player's faction crest where the
+-- elite dragon sits on NPC plates. The PvP crest FlareUI's unit frames use (atlas, or the old file).
+C.FACTION_ART = {
+    Horde = { "UI-HUD-UnitFrame-SmallCircle-Horde", "Interface\\TargetingFrame\\UI-PVP-Horde" },
+    Alliance = { "UI-HUD-UnitFrame-SmallCircle-Alliance", "Interface\\TargetingFrame\\UI-PVP-Alliance" },
+}
+function NP.PlayerKind(kind) return kind == "friendlyPlayer" or kind == "enemyPlayer" end
+-- the crest on the icon (faction nil or neutral: hidden)
+function NP.PaintFaction(icon, faction)
+    local art = type(faction) == "string" and C.FACTION_ART[faction]
+    if not art then icon:Hide() return end
+    -- (the unit frames' helper: the atlas when the client has it, its lookup cached, else the file)
+    if K and K.SetIconArt then
+        K.SetIconArt(icon, art[1], art[2])
+    elseif C_Texture.GetAtlasInfo(art[1]) then
+        icon:SetAtlas(art[1], false)
+    else
+        icon:SetTexture(art[2])
+    end
+    icon:Show()
+end
+
 function NP.UpdateLevel(p)
     local db, unit = PDB(p), p.unit
-    local showRarity = not p.nameOnly and db.rarityIcon ~= false
+    -- player plates: Faction Icon in the dragon's place (players are never elite or rare)
+    local playerKind = NP.PlayerKind(p.kind)
+    local showRarity = not p.nameOnly and not playerKind and db.rarityIcon ~= false
     local classification
     if showRarity or (p.levelShown and not p.levelFollow) then classification = Readable(UnitClassification(unit)) end
     -- elite gold, rare silver
@@ -2732,7 +2782,9 @@ function NP.UpdateLevel(p)
         if classification == "elite" or classification == "worldboss" then atlas = C.ELITE_GOLD
         elseif classification == "rare" or classification == "rareelite" then atlas = C.ELITE_SILVER end
     end
-    if atlas and C_Texture.GetAtlasInfo(atlas) then p.elite:SetAtlas(atlas) p.elite:Show() else p.elite:Hide() end
+    if playerKind and not p.nameOnly and db.factionIcon then
+        NP.PaintFaction(p.elite, Readable(UnitFactionGroup(unit)))
+    elseif atlas and C_Texture.GetAtlasInfo(atlas) then p.elite:SetAtlas(atlas) p.elite:Show() else p.elite:Hide() end
     if p.levelFollow then NP.UpdateName(p) return end
     if not p.levelShown then return end
     local level = ns.UnitShownLevel(unit)
@@ -3944,7 +3996,6 @@ function Release(p)
     pcall(NP.ReturnQuestie, p)
     if p.gamePlate and byPlate[p.gamePlate] == p then byPlate[p.gamePlate] = nil end
     if p.unit and NP.byUnit[p.unit] == p then NP.byUnit[p.unit] = nil end
-    if p.unit and NP.RP then NP.RP.info[p.unit] = nil end
     -- (moving the whole plate off the game plate and back takes
     -- about 0.5 ms each way, and turning the camera out of a fight adds and removes plates all the time):
     -- the plate stays on its game plate, hidden. The game hands the same plate out again for the next
@@ -4026,6 +4077,7 @@ function NP.StandDown()
     queue.driver:Hide()
     NP:UnregisterAllEvents()
     NP.ListenAll(false)
+    if NP.RP and NP.RP.Stop then NP.RP.Stop() end   -- (Total RP 3 needn't build plate text for nobody)
     -- Blizzard's own plate size back (the other addon sets its own if it wants)
     if state.blizzW and not InCombatLockdown() then pcall(C_NamePlate.SetNamePlateSize, state.blizzW, state.blizzH) end
     NP.RestoreZoom()
@@ -4184,6 +4236,9 @@ function NP:OnEvent(event, unit)
         NP.Claim(unit)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
         NP.ReleaseUnit(unit)
+        -- (TRP3's plate text goes with the game's plate, not with a release: a plate re-claimed for the same
+        -- unit (a target change, a fight, a settings change) keeps its roleplay name)
+        if NP.RP and unit then NP.RP.info[unit] = nil end
     elseif event == "PLAYER_TARGET_CHANGED" then
         QueueWorld(D.TARGET)
         if NP.AnyTargetFull() then NP.Relayout() end
@@ -4531,6 +4586,21 @@ function NP.DrawSample(f, kind)
         -- (as the real plates: the class colour only on a Name Only plate)
         if cc and p.nameOnly then p.name:SetTextColor(cc:GetRGB()) end
     end
+    -- Name Colour on the sample (a hostile spider, or you on the friendly types)
+    do
+        local mode = NP.NameColorMode(db)
+        local you = db.kind == "friendlyPlayer"
+        local reaction = NP.Color(C.FRIENDLY[db.kind] and "friendly" or "hostile", true)
+        local nr, ng, nb
+        if mode == "bar" then nr, ng, nb = p.barR, p.barG, p.barB
+        elseif mode == "reaction" then nr, ng, nb = reaction[1], reaction[2], reaction[3]
+        elseif mode == "class" then
+            local _, class = UnitClass("player")
+            local cc = you and class and C_ClassColor.GetClassColor(class)
+            if cc then nr, ng, nb = cc:GetRGB() else nr, ng, nb = reaction[1], reaction[2], reaction[3] end
+        end
+        if nr ~= nil then NP.SetNameRGB(p, db, mode, you, nr, ng, nb) end
+    end
     p.sampleName = (db.kind == "friendlyPlayer") and ns.UnitDisplayName("player", nil, BT.FullOf(p.aboveKind)) or L["Forest Spider"]
     NP.UpdateNameAbove(p)
     local questOn = NP.QuestOn(true) and (st.quest or type(kind) ~= "table")
@@ -4541,8 +4611,13 @@ function NP.DrawSample(f, kind)
     NP.PlaceSides(p)
     p.level:SetText("12")
     p.level:SetTextColor(color.r, color.g, color.b)
-    if C_Texture.GetAtlasInfo(C.ELITE_GOLD) then p.elite:SetAtlas(C.ELITE_GOLD) end
-    p.elite:SetShown(db.rarityIcon ~= false and not p.nameOnly)
+    if NP.PlayerKind(p.kind) then
+        -- (Faction Icon: your own faction's crest on the sample)
+        NP.PaintFaction(p.elite, db.factionIcon and not p.nameOnly and UnitFactionGroup("player") or nil)
+    else
+        if C_Texture.GetAtlasInfo(C.ELITE_GOLD) then p.elite:SetAtlas(C.ELITE_GOLD) end
+        p.elite:SetShown(db.rarityIcon ~= false and not p.nameOnly)
+    end
     if p.textOn then
         local src = { cur = math_floor(share * 1840), max = 1840, percent = share * 100, lost = math_floor((1 - share) * 1840) }
         BT.FillAll(p.texts, p.slots, src)
@@ -4690,7 +4765,6 @@ end
 --------------------------------------------------
 -- 10. CVARS, DIAGNOSTICS, REFRESH, INIT
 --------------------------------------------------
-function NP.GetCVar(name) return GetCVarBool(name) end
 function NP.SetCVar(name, on)
     if InCombatLockdown() then return end
     SetCVar(name, on and "1" or "0")
@@ -4765,7 +4839,9 @@ function NP.TestIcons(p, tdb, n)
         p.testAuras = nil
         return
     end
-    if tdb.rarityIcon ~= false then
+    if NP.PlayerKind(p.kind) then
+        if tdb.factionIcon then NP.PaintFaction(p.elite, (n or 1) % 2 == 0 and "Horde" or "Alliance") end
+    elseif tdb.rarityIcon ~= false then
         local atlas = (n or 1) % 2 == 0 and C.ELITE_SILVER or C.ELITE_GOLD
         if C_Texture.GetAtlasInfo(atlas) then p.elite:SetAtlas(atlas) end
         p.elite:Show()
@@ -5170,21 +5246,21 @@ function NP.RP.Module()
     end
     if type(mod) == "table" and type(mod.RegisterCallback) == "function" then return mod end
 end
--- TRP3 calls this for each plate it decorates (its CallbackHandler passes the event name first)
-function NP.RP:OnNamePlateDataUpdated(...)
-    local unit, info
-    for i = 1, select("#", ...) do
-        local v = select(i, ...)
-        if type(v) == "string" and v:find("^nameplate%d+$") then unit = v
-        elseif type(v) == "table" and (v.name ~= nil or v.shouldHide ~= nil or v.isRoleplayUnit ~= nil) then info = v end
-    end
-    if not unit then return end
-    NP.RP.info[unit] = info
+-- TRP3 calls this for each plate it decorates: its CallbackHandler passes (event, nameplate, unitToken,
+-- displayInfo). The plate is redrawn on the next frame (name and the line under it, once however many
+-- passes came, under the queue's error guard)
+function NP.RP:OnNamePlateDataUpdated(_, _, unit, info)
+    if type(unit) ~= "string" then return end
+    NP.RP.info[unit] = type(info) == "table" and info or nil
     local p = NP.byUnit[unit]
-    if p and p.unit == unit then
-        NP.UpdateName(p)
-        NP.UpdateTitle(p)
-    end
+    if p and p.unit == unit then NP.QueuePlate(p, D.NAME) end
+end
+function NP.RP.Stop()
+    if not NP.RP.active then return end
+    local mod = NP.RP.Module()
+    if mod and type(mod.UnregisterCallback) == "function" then pcall(mod.UnregisterCallback, NP.RP, "OnNamePlateDataUpdated") end
+    NP.RP.active = false
+    wipe(NP.RP.info)
 end
 function NP.RP.Start()
     if NP.RP.active then return end
@@ -5199,7 +5275,7 @@ function NP.RP.Start()
                 local got, info = pcall(mod.GetUnitDisplayInfo, mod, unit)
                 if got and type(info) == "table" then NP.RP.info[unit] = info end
             end
-            NP.UpdateName(p)
+            NP.QueuePlate(p, D.NAME)
         end
     end
 end

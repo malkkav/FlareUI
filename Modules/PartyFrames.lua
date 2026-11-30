@@ -862,15 +862,7 @@ local function UpdateRange(f)
     end
     -- a range the client could not check is not out of range (as Blizzard's raid frames)
     local inRange, checkedRange = UnitInRange(f.fuiUnit)
-    if readable(checkedRange) == false then
-        f:SetAlpha(1)
-        return
-    end
-    if f.SetAlphaFromBoolean then
-        if not pcall(f.SetAlphaFromBoolean, f, inRange, 1, RANGE_ALPHA) then f:SetAlpha(1) end
-    elseif canaccessvalue(inRange) then
-        f:SetAlpha(inRange and 1 or RANGE_ALPHA)
-    end
+    ns.ApplyGroupRange(f, inRange, checkedRange, RANGE_ALPHA)
 end
 
 -- the Gamepad UI doubles the target highlight
@@ -1077,7 +1069,11 @@ local function UpdateAll(f)
     if not UnitExists(f.fuiUnit) then return end
     -- (who is drawn: the raid frames' roster pass checks it)
     local guid = UnitGUID(f.fuiUnit)
-    f.paintedGUID = canaccessvalue(guid) and guid or nil
+    guid = canaccessvalue(guid) and guid or nil
+    -- (03-group-frames #8, party side) someone else behind the same token within the ready check's hold:
+    -- the last player's answer goes (the raid clears it in SetTileUnit; party tokens don't change)
+    if guid and f.paintedGUID and guid ~= f.paintedGUID then f.lastReady = nil end
+    f.paintedGUID = guid
     RefreshAurasOnNewUnit(f)
     UpdateName(f)
     UpdateLevel(f)
@@ -1241,6 +1237,7 @@ local function PrecreateAuraContainers(f)
         if ok and container then
             pcall(container.SetUnit, container, f.fuiUnit or "none")
             if policy then pcall(container.SetAuraProcessingPolicy, container, policy.ProcessAura, {}) end
+            container.FlareUI_SelfRefresh = policy and true or nil   -- (as AP.ApplyPolicy)
             container:SetFrameLevel(f:GetFrameLevel() + 6)
             container:Hide()
             f.AuraPos[pos] = { container = container, policy = "process" }
@@ -1270,8 +1267,8 @@ local function PassClicks(button)
 end
 
 -- Party and raid tiles' aura tooltips: Tooltips > On Party/Raid Auras (tooltips.visibility.groupAuras).
--- Never (the default): hovering an icon falls through to the tile (its unit tooltip, mouseover
--- healing). Always: the icons take the mouse. Hide in Combat: only out of a fight, switched as one
+-- Never: hovering an icon falls through to the tile (its unit tooltip, mouseover
+-- healing). Always (the default): the icons take the mouse. Hide in Combat: only out of a fight, switched as one
 -- starts (PLAYER_REGEN_DISABLED, the last moment before lockdown) and ends, so mouseover healing
 -- works in it. Clicks reach the tile either way. Boss tiles keep theirs.
 local groupAuraButtons = setmetatable({}, { __mode = "k" })
@@ -1610,6 +1607,7 @@ local function ConfigurePosition(f, pos, lanes, extra)
     if portrait then container:SetFrameLevel(f:GetFrameLevel() + (f.ringKind and 10 or 7)) end
     pcall(container.SetEnabled, container, true)
     pcall(container.SetEditModePreviewEnabled, container, IsEditing())
+    pcall(container.SetUnit, container, f.fuiUnit or "none")   -- (SetTileUnit skips hidden containers)
     container:Show()
     if ns.AuraPolicy and ns.AuraPolicy.Watch then ns.AuraPolicy.Watch(container) end   -- (re-read after a removal: Core.lua AP.Watch)
     pcall(container.UpdateAllAuras, container)
@@ -1710,9 +1708,17 @@ end
 -- which tiles show is looked up four times a second, once per tile, not for every piece
 -- on every beat.
 PF.DISPEL_PULSE = { 0.3, 1, 0.2 }   -- low alpha, high alpha, seconds each way
-PF.dispelPulsing = {}
+PF.dispelPulsing = setmetatable({}, { __mode = "k" })   -- (weak: an old look's pieces go with their button)
 PF.dispelLive = { wait = 0, EVERY = 0.25, seen = {} }   -- [1..n]: the pieces on screen; seen: tile -> shown, while looking
 PF.dispelSetAlpha = CreateFrame("Frame").SetAlpha   -- the method, called through pcall (a locked piece can't be indexed safely)
+-- (05-auras #9) a piece Blizzard keeps hidden (no dispellable debuff, or an old look's disabled slot) isn't
+-- pulsed: before, every piece of every shown tile took a pcall 30 times a second. Unreadable counts as shown.
+PF.dispelVisible = function(piece) return piece:IsVisible() end   -- (one function, not a closure per piece)
+function PF.DispelPieceShown(piece)
+    local ok, shown = pcall(PF.dispelVisible, piece)
+    if ok and canaccessvalue(shown) and not shown then return false end
+    return true
+end
 function PF.DispelPulse(frame, tile)
     if not frame then return end
     PF.dispelPulsing[frame] = tile or false
@@ -1740,7 +1746,7 @@ function PF.DispelPulse(frame, tile)
                         live.seen[owner] = shown
                     end
                 end
-                if shown then live[#live + 1] = piece end
+                if shown and PF.DispelPieceShown(piece) then live[#live + 1] = piece end
             end
         end
         if not live[1] then return end
@@ -2245,7 +2251,8 @@ function PF.LayoutSlotTexts(f)
     else
         f.Name:SetPoint(at, f.Health, at, Inset(at), 0)
     end
-    local across = texts[nameSlot == "left" and "right" or "left"]
+    -- (Knödel 11-30) the next text across the bar: numbers in the middle first, as the unit frames' (UF.PlaceSlots)
+    local across = (BT.HasNumbers(slots.middle) and texts.middle) or texts[nameSlot == "left" and "right" or "left"]
     f.Name:SetPoint(other, across, at, -dir * 4, 0)
 end
 -- the numbers, or Dead / Offline / Ghost in the slot that has them
@@ -3403,7 +3410,13 @@ local function SetTileUnit(f, unit)
     end
     SetRangeEvent(f, f:IsVisible())
     local token = unit or "none"   -- no unit: the containers' own null token
-    if f.AuraPos then for _, entry in pairs(f.AuraPos) do pcall(entry.container.SetUnit, entry.container, token) end end
+    -- (perf 11-30) only the containers in use: a hidden one listens to nothing, and takes the unit as it is
+    -- shown (ConfigurePosition). A raid reshuffle re-pointed all ten per tile.
+    if f.AuraPos then
+        for _, entry in pairs(f.AuraPos) do
+            if entry.container:IsShown() then pcall(entry.container.SetUnit, entry.container, token) end
+        end
+    end
     if f.AuraHighlight then pcall(f.AuraHighlight.container.SetUnit, f.AuraHighlight.container, token) end
     if unit and f:IsVisible() then UpdateAll(f) end
 end

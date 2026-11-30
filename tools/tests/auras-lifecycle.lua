@@ -124,6 +124,24 @@ do
 end
 assert(ns.auraTipKind[debuff] == "solo" and buff.FlareUI_Cooldown.drawEdge)
 
+-- (05-auras #8) a second enchant: the lead group only grows (each other call rebuilt the container and
+-- replayed Arrival Animation on every buff)
+do
+    local c = buffs.container
+    local calls = {}
+    for _, name in ipairs({ "SetAuraGroupCandidateFilters", "SetAuraGroupEnabled", "SetAuraGroupLayout", "SetAuraGroupFilterString" }) do
+        local orig = c[name]
+        c[name] = function(...) calls[name] = (calls[name] or 0) + 1; return orig(...) end
+    end
+    local getInfo = env.C_Item.GetWeaponEnchantInfo
+    env.C_Item.GetWeaponEnchantInfo = function(slot) return slot == 0 and { weapon, weapon } or {} end
+    ui:emit("UNIT_INVENTORY_CHANGED", "player")
+    assert(calls.SetAuraGroupLayout == 1 and not calls.SetAuraGroupCandidateFilters and not calls.SetAuraGroupEnabled
+        and not calls.SetAuraGroupFilterString, "only the width changes")
+    env.C_Item.GetWeaponEnchantInfo = getInfo
+    ui:emit("UNIT_INVENTORY_CHANGED", "player")
+    for _, name in ipairs({ "SetAuraGroupCandidateFilters", "SetAuraGroupEnabled", "SetAuraGroupLayout", "SetAuraGroupFilterString" }) do c[name] = nil end
+end
 weapon.timeLeft, weapon.charges = 15000, 1
 ui:emit("WEAPON_ENCHANT_CHANGED")
 assert(buffs.enchants[1].FlareUI_Duration:GetText() == "15s" and buffs.enchants[1].FlareUI_Count:GetText() == "")

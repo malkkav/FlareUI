@@ -19,6 +19,7 @@ local function setup(class, slots)
     end
     function env.canaccessvalue(value) return value ~= SECRET end
     function env.GetTime() return now end
+    function env.InCombatLockdown() return facts.combat or false end
     function env.GetCVarBool(key) return key == "cooldownViewerEnabled" end
     function env.UnitClass() return class, class end
     function env.GetActionInfo(slot)
@@ -114,6 +115,11 @@ local function setup(class, slots)
     return {
         facts = facts, env = env, buttons = buttons, enable = enable, advance = advance,
         send = send, shown = shown, registered = function(key) return F.state[events].events[key] end,
+        tickers = function()
+            local n = 0
+            for _, entry in ipairs(timers) do if entry.repeating and not entry.cancelled then n = n + 1 end end
+            return n
+        end,
     }
 end
 
@@ -186,6 +192,13 @@ local function mage()
     assert(t.shown(1) and t.shown(2) and not t.registered("UNIT_HEALTH"))
     t.advance(3.1)
     assert(not t.shown(1) and t.shown(2), "only the timed proc expires")
+    -- (perf 11-30) the Cooldown Manager safety read runs in a fight only
+    local outside = t.tickers()
+    t.send("PLAYER_REGEN_DISABLED")
+    assert(t.tickers() == outside + 1, "a fight starts the safety read")
+    t.send("PLAYER_REGEN_ENABLED")
+    t.advance(0)
+    assert(t.tickers() == outside, "and its end stops it")
 
     t.facts.locked = true
     t.send("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 5143)

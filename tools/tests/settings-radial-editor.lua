@@ -14,6 +14,11 @@ local RM = {
     MICRO_PANELS = { Character = { order = 2 }, Bags = { order = 1 } },
 }
 ns.RadialMenu = RM
+-- (the real module's profession list and lookup: RadialMenu.lua)
+RM.PROFESSION_SPELLS, RM.PROFESSIONS_ICON = { { 11611, 3464 }, { 12180, 3910 } }, 4202228
+function RM.KnownProfession(ranks)
+    for _, id in ipairs(ranks) do if ns.IsPlayerSpell(id) then return id end end
+end
 ns.KeyText = function(key) return key ~= "" and key or "Unbound" end
 ns.ParsePadCombo = function() return nil end
 ns.CharDB = function() return character end
@@ -231,6 +236,8 @@ category("party")
 assert(catalogCount("partycast") == 1 and list:CellFor(1).Text:GetText():find("Heal", 1, true))
 category("professions")
 assert(catalogCount("spell") == 3 and list:CellFor(1).Text:GetText() == "Professions", "Alchemy, Basic Campfire and Tanning")
+-- (NumberThree 11-30) My Professions comes first, the button that fills itself on each character
+assert(catalogCount("myprofessions") == 1)
 category("items")
 assert(catalogCount("item") == 1 and list:CellFor(1).Text:GetText():find("(1)", 1, true), "bag items deduplicate and the quest item slot shows the count")
 category("macros")

@@ -732,7 +732,10 @@ do
     ui.combat = true
     assert(not UF.CopyLookToAll("player"), "not in a fight")
     ui.combat = false
+    db.raid = db.raid or {}
+    db.raid.sizes = { [25] = { texture = "Old", width = 80 } }
     assert(UF.CopyLookToAll("player"))
+    assert(db.raid.sizes[25].texture == nil and db.raid.sizes[25].width == 80, "a raid size's own look copy goes; its size stays")
     assert(targetDb.texture == "Test Texture" and targetDb.border == "Test Border" and targetDb.bgOpacity == 40)
     assert(db.party.classic.texture == "Test Texture" and db.party.raid.texture == "Test Texture")
     assert(db.raid.texture == "Test Texture" and db.boss.border == "Test Border" and db.flagCarriers.bgOpacity == 40)

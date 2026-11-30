@@ -646,10 +646,18 @@ Row{ key = "np.barText", kind = "dropdown", tab = "style", section = "np.health"
         local right = np and np.BlizzardHealthDefault and np.BlizzardHealthDefault() or {}
         return EncodeSlots({ left = { firstname = true }, middle = {}, right = right })
     end }
--- Colour Names by Class (off): players' names on full plates in their class
--- colour (Name Only plates already are); beside Hide Value at Full Health
-Row{ key = "np.nameClassColor", path = "nameClassColor", tab = "style", section = "np.health", half = true }
-Row{ key = "np.hideTextAtFull", path = "hideTextAtFull", tab = "style", section = "np.health", half = true }
+-- Name Colour (per type, Off): Off · Reaction · Class & Reaction · Same as Bar (Knödel 11-30). It replaced
+-- Colour Names by Class: that switch on reads as Class & Reaction (NP.NameColorMode), and is cleared on a pick
+Row{ key = "np.nameColor", kind = "choice", choices = { "off", "reaction", "class", "bar" }, tab = "style", section = "np.health",
+    get = function() local np = NP() return np and np.NameColorMode(np.TypeDB(PIN.kind)) or "off" end,
+    set = function(v)
+        local np = NP()
+        if not np then return end
+        np.TypeSet(PIN.kind, "nameColor", v)
+        np.TypeSet(PIN.kind, "nameClassColor", nil)
+    end,
+    resetValue = function() return "off" end }
+Row{ key = "np.hideTextAtFull", path = "hideTextAtFull", tab = "style", section = "np.health" }
 -- NAMES ABOVE PLATE: as the unit frames' Name Above Frames, per type (Nameplates.lua
 -- NP.LayoutNameAbove); saved as "<slot>:<firstname|fullname|lastname>", nothing for Off
 Row{ key = "np.nameAbove", kind = "choice", tab = "style", section = "np.health",
@@ -850,7 +858,11 @@ Row{ key = "np.mouseoverHighlight", kind = "dropdown", tab = "targeting", sectio
     resetValue = function() return "border,bar" end }
 
 -- EXTRAS: what sits on top of the plate - icons, bar effects, threat and the special colours
-Row{ key = "np.rarityIcon", path = "rarityIcon", tab = "extras", section = "np.marks", half = true }
+-- Elite & Rare on the NPC types; Faction Icon in its place on Friendly and Enemy Player (konoderu 11-30)
+local function OnPlayerType() return PIN.kind == "enemyPlayer" or PIN.kind == "friendlyPlayer" end
+Row{ key = "np.rarityIcon", path = "rarityIcon", tab = "extras", section = "np.marks", half = true, hidden = OnPlayerType }
+Row{ key = "np.factionIcon", path = "factionIcon", tab = "extras", section = "np.marks", half = true,
+    hidden = function() return not OnPlayerType() end }
 -- Combo Points and Objective Icon (per type): the shared switch (nameplates.comboPoints, questMarks)
 -- and the type's own; ticking one on turns the shared one on as well
 local function TypeSwitch(path, key)

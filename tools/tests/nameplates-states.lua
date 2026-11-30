@@ -1831,6 +1831,18 @@ do
     live.tdb.nameClassColor, live.tdb.healthColor = false, "class"
     plates.UpdateBarName(live)
     assert(set[1] == 1 and set[2] == 1)
+    -- (Knödel 11-30) Name Colour: Same as Bar follows the bar's colour as it changes, lighter inside it
+    live.tdb.nameColor = "bar"
+    plates.BarColor(live, 0, 1, 0)
+    plates.UpdateBarName(live)
+    assert(set[2] == 1 and set[1] > 0 and live.aboveColor:GetRGB() == 0, "the bar's green, lighter")
+    plates.BarColor(live, 1, 0, 0)
+    assert(set[1] == 1 and set[2] > 0 and set[2] < 1, "a new bar colour: the name follows")
+    -- Reaction: on a full plate, in the reaction colour
+    live.tdb.nameColor = "reaction"
+    plates.UpdateBarName(live)
+    assert(set[1] ~= 1 or set[2] ~= 1 or set[3] ~= 1, "no longer white")
+    live.tdb.nameColor = nil
     live.name.SetTextColor, env.C_ClassColor.GetClassColor = oldSet, oldClass
     units[token].player = player
     live.tdb, live.nameSlot, live.aboveKind, live.nameOnly = tdb, slot, kind, only
@@ -1990,6 +2002,30 @@ do
     db.fightingPlates, env.UnitAffectingCombat = was, combat
 end
 
+-- (11-30, konoderu) Faction Icon: player plates show the faction crest where NPC plates show the elite dragon
+do
+    local kind, only, faction, tdb = live.kind, live.nameOnly, env.UnitFactionGroup, live.tdb
+    local db = { factionIcon = true, rarityIcon = true }
+    live.tdb = db
+    env.UnitFactionGroup = function() return "Horde" end
+    local unitWas = live.unit
+    live.kind, live.nameOnly, live.unit = "enemyPlayer", false, token
+    live.elite:Hide()
+    plates.UpdateLevel(live)
+    local tex = live.elite:GetAtlas() or live.elite:GetTexture()
+    assert(live.elite:IsShown() and tostring(tex):find("Horde", 1, true), "the crest: " .. tostring(tex))
+    db.factionIcon = false
+    plates.UpdateLevel(live)
+    assert(not live.elite:IsShown(), "off: no crest, and never the elite dragon on a player")
+    db.factionIcon = true
+    live.nameOnly = true
+    plates.UpdateLevel(live)
+    assert(not live.elite:IsShown(), "not on a Name Only plate")
+    live.nameOnly, live.kind = false, "enemyNpc"
+    assert(not plates.PlayerKind("enemyNpc") and plates.PlayerKind("friendlyPlayer"))
+    live.kind, live.nameOnly, env.UnitFactionGroup, live.tdb, live.unit = kind, only, faction, tdb, unitWas
+end
+
 -- (11-29, Darbii) Total RP 3: FlareUI's plates take TRP3's plate data, as Platynator does
 do
     local owner, event
@@ -2007,12 +2043,14 @@ do
                    shouldColorName = true, color = color }
     -- (CallbackHandler passes the event name first)
     plates.RP:OnNamePlateDataUpdated("OnNamePlateDataUpdated", gamePlate, token, info)
+    nextFrame()   -- (redrawn on the next frame)
     assert(live.name:GetText():find("Kaldalar Rainmist", 1, true) and live.name:GetText():find("inv_misc_map", 1, true),
         "TRP3's name with its icon: " .. tostring(live.name:GetText()))
     assert(select(1, live.name:GetTextColor()) == 0.1, "TRP3's colour when its settings colour names")
     assert(plates.RPTitle(live) == "Root Mapper")
     info.shouldHide = true
     plates.RP:OnNamePlateDataUpdated("OnNamePlateDataUpdated", gamePlate, token, info)
+    nextFrame()   -- (redrawn on the next frame)
     assert(live.name:GetText() == "", "TRP3 hides this name")
     assert(plates.RPTitle(live) == nil)
     -- not a roleplay unit, or no data: the game's name (never the frames' roleplay name)

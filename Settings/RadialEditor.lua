@@ -210,6 +210,12 @@ local function EntryDisplay(entry)
             return name .. RankText(entry, info) .. " |cff9d8462" .. CHEVRON .. L["party"] .. "|r", { texture = C_Spell.GetSpellTexture(entry.id) or FALLBACK_ICON }
         end
     end
+    -- My Professions: its own name and mark, with how many professions it holds on this character
+    if entry and entry.kind == "myprofessions" then
+        local info = RM():ResolveEntry(entry)
+        local count = info and info.children and #info.children or 0
+        return L["My Professions"] .. " |cff9d8462(" .. count .. ")|r", { texture = RM().PROFESSIONS_ICON }
+    end
     -- Quest Items keeps its own name and mark, with how many items it holds now
     if entry and entry.kind == "questitems" then
         local info = RM():ResolveEntry(entry)
@@ -241,6 +247,9 @@ local function EntryDisplay(entry)
     if entry and entry.kind == "toy" and entry.id and C_ToyBox then
         local _, name, icon = C_ToyBox.GetToyInfo(entry.id)
         if name then return "|cff808080" .. name .. " (" .. L["unavailable"] .. ")|r", { texture = icon or FALLBACK_ICON } end
+    end
+    if entry and entry.kind == "equipset" and entry.name then
+        return "|cff808080" .. entry.name .. " (" .. L["unavailable"] .. ")|r", { texture = 132627 }
     end
     if entry and entry.kind == "mount" and entry.id and C_MountJournal then
         local name, _, icon = C_MountJournal.GetMountInfoByID(entry.id)
@@ -486,23 +495,16 @@ AddCategory("items", L["Items"], function()
             end
         end
     end
-    return out
+    -- (Tride 11-30) then your equipment sets, each swapped to in one click (/equipset)
+    local sets = RM() and RM().EquipmentSets and RM().EquipmentSets() or {}
+    return Grouped({ { L["Items"], out }, { L["Equipment Sets"], sets } })
 end)
 
 -- Professions: every profession you know, at its best rank (each opens its window),
 -- then the profession spells around them: Smelting, Disenchant, the tracking, a campfire, Pick Lock.
 -- Ranks highest first; a spell you don't know is left out.
-local PROFESSION_COUNT = 9   -- the first nine rows: the professions; the rest their spells
-local PROFESSION_SPELLS = {
-    { 11611, 3464, 3101, 2259 },     -- Alchemy
-    { 9785, 3538, 3100, 2018 },      -- Blacksmithing
-    { 13920, 7413, 7412, 7411 },     -- Enchanting
-    { 12656, 4038, 4037, 4036 },     -- Engineering
-    { 10662, 3811, 3104, 2108 },     -- Leatherworking
-    { 12180, 3910, 3909, 3908 },     -- Tailoring
-    { 18260, 3413, 3102, 2550 },     -- Cooking
-    { 10846, 7924, 3274, 3273 },     -- First Aid
-    { 18248, 7732, 7731, 7620 },     -- Fishing
+-- (the professions themselves are RadialMenu.lua RM.PROFESSION_SPELLS, shared with My Professions)
+local PROFESSION_TOOLS = {
     { 2656 },                        -- Smelting (Mining)
     { 13262 },                       -- Disenchant
     { 2580 },                        -- Find Minerals
@@ -513,20 +515,20 @@ local PROFESSION_SPELLS = {
     { 1278068 },                     -- Tanning
     { 1278067 },                     -- Bait and Tackle
 }
--- (the IDs alone find nothing on Forever, whose profession spells can carry other IDs: each one is
--- also looked up by its name in your spellbook, which answers with the rank you have)
-local function KnownProfessionSpell(ranks)
-    for _, id in ipairs(ranks) do
-        if ns.IsPlayerSpell(id) then return id end
-    end
-    local name = C_Spell.GetSpellName(ranks[1])
-    local info = name and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(name)
-    local id = info and info.spellID
-    if id and C_SpellBook.FindSpellBookSlotForSpell and C_SpellBook.FindSpellBookSlotForSpell(id) then return id end
-    if id and ns.IsPlayerSpell(id) then return id end
+local function ProfessionSpells()
+    local list = {}
+    for _, ranks in ipairs(RM().PROFESSION_SPELLS or {}) do list[#list + 1] = ranks end
+    local count = #list
+    for _, ranks in ipairs(PROFESSION_TOOLS) do list[#list + 1] = ranks end
+    return list, count
 end
+-- (the IDs alone find nothing on Forever, whose profession spells can carry other IDs: RM.KnownProfession also
+-- asks by name, which answers with the rank you have)
+local function KnownProfessionSpell(ranks) return RM().KnownProfession(ranks) end
 AddCategory("professions", L["Professions"], function()
-    local out = {}
+    -- first: the button that fills itself with this character's professions (NumberThree 11-30)
+    local out = { { kind = "myprofessions" } }
+    local PROFESSION_SPELLS, PROFESSION_COUNT = ProfessionSpells()
     -- by name too: every spell in your book whose name is one of these (any rank, any ID)
     local names, found = {}, {}
     for i, ranks in ipairs(PROFESSION_SPELLS) do

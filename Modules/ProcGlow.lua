@@ -427,16 +427,27 @@ function BP.ScheduleCDM()
     end)
 end
 
+-- (perf 11-30) the safety net runs in a fight only: out of one, the buffs are readable and UNIT_AURA
+-- covers every change
+function BP.Tick(on)
+    if on and #BP.procs > 0 and not BP.ticker then
+        BP.ticker = C_Timer.NewTicker(CDM_INTERVAL, BP.ReadCDM)
+    elseif not on and BP.ticker then
+        BP.ticker:Cancel()
+        BP.ticker = nil
+    end
+end
+
 function BP.Start()
-    if #BP.procs == 0 or BP.ticker then return end
-    BP.ticker = C_Timer.NewTicker(CDM_INTERVAL, BP.ReadCDM)
+    if #BP.procs == 0 then return end
+    BP.Tick(InCombatLockdown())
     BP.ScheduleCDM()
 end
 
 function BP.Stop()
     if BP.expiryTimer then BP.expiryTimer:Cancel(); BP.expiryTimer = nil end
     BP.expiryAt = nil
-    if BP.ticker then BP.ticker:Cancel(); BP.ticker = nil end
+    BP.Tick(false)
     for _, proc in ipairs(BP.procs) do
         proc.overlay, proc.cdm, proc.cdmSeen, proc.auraUntil = false, false, false, nil
     end
@@ -637,11 +648,13 @@ local function OnEvent(_, event, a1, a2, a3)
         return
     end
     if event == "UNIT_AURA" or event == "PLAYER_REGEN_ENABLED" then
+        if event == "PLAYER_REGEN_ENABLED" then BP.Tick(false) end
         BP.ReadAuras()
         BP.ScheduleCDM()
         return
     end
     if event == "PLAYER_REGEN_DISABLED" then
+        BP.Tick(true)
         BP.ScheduleCDM()   -- buffs lock: the watched procs follow their icons now
         return
     end

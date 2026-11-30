@@ -135,6 +135,7 @@ env.MenuUtil = { CreateContextMenu = function(owner, build)
             assert(text)
             local entry = { action = action, enabled = true }
             function entry:SetEnabled(enabled) self.enabled = enabled end
+            entry.CreateDivider = noop
             function entry:CreateRadio(label, selected, pick, value)
                 self.radios = self.radios or {}
                 self.radios[#self.radios + 1] = { label = label, selected = selected, pick = pick, value = value }
@@ -229,6 +230,7 @@ local ns = {
     BORDER_COLOR = env.CreateColor(0.6, 0.5, 0.4, 1),
     IsGamepadUI = function() return ui.gamepad == true end,
     CharDB = function() return char end,
+    PlayerGUID = function() return "Player-1" end,
     GetFontPath = function(face) return "Fonts/" .. face end,
     SetFont = function(widget, ...) widget:SetFont(...) end,
     ApplyShadow = noop,
@@ -448,6 +450,16 @@ env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusGained", eb)
 assert(select(5, trade.visibleLines[1]:GetPoint()) == 32)
 env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusLost", eb)
 assert(select(5, trade.visibleLines[1]:GetPoint()) == 0)
+-- (GitHub #239) the box's offset comes back secret: no error, FlareUI's own inside spot is used
+do
+    local access, getPoint = env.canaccessvalue, eb.GetPoint
+    env.canaccessvalue = function(v) return v ~= "SECRET" end
+    eb.GetPoint = function() return "TOPLEFT", trade, "BOTTOMLEFT", -2, "SECRET" end
+    env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusGained", eb)
+    assert(select(5, trade.visibleLines[1]:GetPoint()) == 32, "the inside spot (30) plus the gap")
+    env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusLost", eb)
+    env.canaccessvalue, eb.GetPoint = access, getPoint
+end
 -- the idle IM box: hidden under the window's lines when Inside; Above or Below, Blizzard's faint
 -- clickable box stays (GitHub #199), also after the box moves out
 chat.IdleIMBox(eb, db)
@@ -672,56 +684,74 @@ do
     header:SetText("Say:")
     assert(header:GetFont() == chosen, "the next header goes back to the chosen font")
 end
--- (inflowon, 11-27) a tab's Font Size menu: that window keeps its own size, the others the Fonts tab's;
--- picking the Fonts tab's size again makes it follow that one
-do
-    chat.WindowFontSizePicked(general, 10)
-    assert(select(2, general:GetFont()) == 10 and db.windowFontSize[general:GetID()] == 10)
-    assert(select(2, trade:GetFont()) == 16, "the other windows keep the Fonts tab's size")
-    general:SetFont("Fonts/Other", 20, "")   -- anything else setting it gets the window's size back
-    assert(select(2, general:GetFont()) == 10)
-    chat.WindowFontSizePicked(general, 16)
-    assert(db.windowFontSize == nil and select(2, general:GetFont()) == 16, "the shared size again: follows it")
-    -- (pkecerski) Blizzard copying a window's settings (a new or whisper window) is no pick: the copy
-    -- takes the source's own size, or follows the Fonts tab
-    chat.WindowFontSizePicked(trade, 12)          -- Blizzard copies DEFAULT_CHAT_FRAME's 12 to it...
-    chat.WindowFontSizeCopied(trade, general)     -- ...as part of FCF_CopyChatSettings
-    assert(db.windowFontSize == nil and select(2, trade:GetFont()) == 16, "a copy follows the Fonts tab")
-    chat.WindowFontSizePicked(general, 10)
-    chat.WindowFontSizeCopied(trade, general)
-    assert(db.windowFontSize[trade:GetID()] == 10 and select(2, trade:GetFont()) == 10, "a copy of a picked size keeps it")
-    chat.WindowFontSizePicked(general, 16)
-    chat.WindowFontSizeCopied(trade)               -- a reset
-    assert(db.windowFontSize == nil and select(2, trade:GetFont()) == 16)
-    -- (sheet.ghost) a new size in the Fonts tab reaches every window, one with its own size too; a pick
-    -- made after that sticks again
-    chat.FollowFontsTab(db)                         -- (the size last seen: 16)
-    chat.WindowFontSizePicked(general, 10)
-    local was = db.chatFont.size
-    db.chatFont.size = 18
-    chat:RefreshAll()
-    assert(db.windowFontSize == nil and select(2, general:GetFont()) == 18, "the Fonts tab's new size wins")
-    chat.WindowFontSizePicked(general, 10)
-    chat:RefreshAll()
-    assert(db.windowFontSize[general:GetID()] == 10, "an unchanged Fonts size keeps the pick")
-    db.chatFont.size = was
-    db.windowFontSize = nil
-    chat:RefreshAll()
-end
--- (pkecerski) FlareUI's own tab menu has Blizzard's Font Size too
+-- (Malkkav 11-30) FlareUI owns each chat window's font size: its own tab menu, kept per character and window
+-- (ns.CharDB().chatWindowFont), never through Blizzard's FCF_SetChatWindowFontSize; Blizzard's writes are undone
 do
     ui.gamepad = false   -- (no tab menu in the Gamepad UI)
-    env.CHAT_FONT_HEIGHTS, env.FONT_SIZE, env.FONT_SIZE_TEMPLATE = { 12, 14, 16 }, "Font Size", "%d pt"
-    local picked
+    local shared = db.chatFont.size
+    -- the menu: Same as Chat Text first, then the Fonts tab's sizes; Blizzard's font size call is never made
+    local called = false
     local was = env.FCF_SetChatWindowFontSize
-    env.FCF_SetChatWindowFontSize = function(_, frame, size) picked = { frame, size } end
+    env.FCF_SetChatWindowFontSize = function() called = true end
     chat:OpenContextMenu(bar.buttons[1], trade)
     local radios = menu["Font Size"] and menu["Font Size"].radios
-    assert(radios and #radios == 3 and radios[2].label == "14 pt", "the sizes, as Blizzard's menu")
-    assert(radios[3].selected(radios[3].value), "the window's size is ticked")
-    radios[1].pick(radios[1].value)
-    assert(picked and picked[1] == trade and picked[2] == 12, "a pick goes through Blizzard's font size call")
+    assert(radios and radios[1].label:find("Same as Chat Text", 1, true) and radios[1].label:find(tostring(shared), 1, true))
+    assert(#radios == 1 + #chat.FONT_SIZES and radios[2].value == 8 and radios[#radios].value == 24, "8 to 24, as the Fonts tab")
+    assert(radios[1].selected(radios[1].value), "no size of its own: following the Fonts tab is ticked")
+    -- a pick: this window only, kept for this character
+    for _, r in ipairs(radios) do if r.value == 10 then r.pick(r.value) end end
+    assert(char.chatWindowFont[trade:GetID()] == 10 and select(2, trade:GetFont()) == 10)
+    assert(select(2, general:GetFont()) == shared, "the other windows keep the Fonts tab's size")
+    assert(not called, "never Blizzard's FCF_SetChatWindowFontSize")
     env.FCF_SetChatWindowFontSize = was
+    -- Blizzard setting the font (its stored size at login, a copy, a reset) gets the window's size back
+    trade:SetFont("Fonts/Other", 18, "")
+    assert(select(2, trade:GetFont()) == 10, "Blizzard's write undone")
+    -- a new Fonts tab size reaches the windows that follow it, and never wipes a pick (the old FollowFontsTab did)
+    db.chatFont.size = 18
+    chat:RefreshAll()
+    assert(select(2, general:GetFont()) == 18 and select(2, trade:GetFont()) == 10, "the pick stays")
+    db.chatFont.size = shared
+    -- Same as Chat Text: follows the Fonts tab again
+    chat.SetWindowFont(trade, nil)
+    assert(char.chatWindowFont[trade:GetID()] == nil)
+    chat:RefreshAll()
+    assert(select(2, trade:GetFont()) == shared)
+    -- a temporary (whisper) window keeps its pick for the session only
+    local temp = { GetID = function() return 12 end }
+    assert(chat.IsTemporaryWindow(12) and not chat.IsTemporaryWindow(2))
+    -- once per character: the picks the profile kept (db.windowFontSize) move over; a whisper window's don't
+    char.chatWindowFontV1, char.chatWindowFont = nil, nil
+    db.windowFontSize = { [general:GetID()] = 16, [12] = 20 }
+    chat.MigrateWindowFonts(db)
+    assert(char.chatWindowFont[general:GetID()] == 16 and char.chatWindowFont[12] == nil and char.chatWindowFontV1)
+    char.chatWindowFont[general:GetID()] = 11
+    chat.MigrateWindowFonts(db)
+    assert(char.chatWindowFont[general:GetID()] == 11, "once only")
+    db.windowFontSize, char.chatWindowFont = nil, nil
+    chat:RefreshAll()
+    assert(temp)
+    -- a closed window forgets its size (Blizzard gives the ID to the next new window)
+    chat.SetWindowFont(trade, 14)
+    chat.ForgetWindowFont(trade)
+    assert(char.chatWindowFont[trade:GetID()] == nil)
+    chat:RefreshAll()
+    -- the Gamepad UI: Blizzard's Tab Settings > Font Size is kept as a pick, not undone
+    ui.gamepad = true
+    trade.IsGamepadMenuOpen = function() return true end
+    trade:SetFont("Fonts/Blizzard", 16, "")
+    assert(char.chatWindowFont[trade:GetID()] == 16 and select(1, trade:GetFont()) ~= "Fonts/Blizzard", "kept, in FlareUI's face")
+    trade.IsGamepadMenuOpen = function() return false end
+    trade:SetFont("Fonts/Blizzard", 20, "")
+    assert(select(2, trade:GetFont()) == 16, "outside the menu: undone as before")
+    trade.IsGamepadMenuOpen, ui.gamepad = nil, false
+    chat.SetWindowFont(trade, nil)
+    -- a whisper window's Mute lasts the session only (its ID is the next session's first whisper)
+    local whisper = { GetID = function() return 11 end }
+    chat.SetTabMuted(whisper, true)
+    assert(chat.TabMuted(whisper) and not (db.mutedTabs and db.mutedTabs[11]))
+    chat.SetTabMuted(whisper, false)
+    assert(not chat.TabMuted(whisper))
 end
 
 -- (11-29, Kalahan6) Fade Delay 0: the pointer and a ticked condition still show the chat while they last

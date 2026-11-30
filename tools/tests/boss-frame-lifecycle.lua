@@ -73,4 +73,15 @@ unit.boss3.name, unit.boss3.guid, unit.boss3.health = "New Guardian", "Boss-GUID
 ui:flushTimers()
 assert(c.Name:GetText() == "New Guardian" and c.Health:GetValue() == 68, "the next-frame refresh tracks a slot reassignment")
 
+-- (11-30) High Level Skull: the switch's saved value reaches the tiles through their settings view
+do
+    local was = db.icons
+    db.icons = { highSkull = { shown = false } }
+    local icons = ns.BossFrames.PreviewCtx.Settings().icons
+    assert(icons.highSkull and icons.highSkull.shown == false, "the switch is seen")
+    db.icons = nil
+    assert(ns.BossFrames.PreviewCtx.Settings().icons.highSkull == nil, "none saved: the default (shown)")
+    db.icons = was
+end
+
 print("PASS: boss frames watch units, stack slots and defer layout in combat")

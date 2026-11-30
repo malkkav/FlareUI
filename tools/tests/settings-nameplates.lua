@@ -37,6 +37,7 @@ local NP = { C = {
     ARROW_ORDER = { "arrow" }, ARROWS = { arrow = { "TestArrow", "left", "Arrow" } }, ARROW_ANGLE = { left = 1.5 },
 } }
 ns.Nameplates = NP
+function NP.NameColorMode(tdb) return tdb.nameColor or (tdb.nameClassColor and "class") or "off" end
 function NP.TypeStore(kind)
     db.types[kind] = db.types[kind] or {}
     return db.types[kind]
@@ -226,7 +227,14 @@ assert(row("nameOnlyFull"):IsHidden(), "an NPC type has no full name")
 -- (11-23) the new rows: guild colour only for Friendly Player, titles on for NPC types, the cast bar's
 -- own texture and border with their defaults, class-coloured names off
 assert(row("guildColor"):IsHidden() and row("underName"):Get() == "title")
-assert(not row("nameClassColor"):Get())
+-- (Knödel 11-30) Name Colour replaced Colour Names by Class: Off first; a pick clears the old switch
+assert(row("nameColor"):Get() == "off")
+assert(row("nameColor"):Choices()[1].value == "off")
+NP.TypeSet("enemyNpc", "nameClassColor", true)
+assert(row("nameColor"):Get() == "class", "the old switch on reads as Class & Reaction")
+row("nameColor"):Set("bar")
+assert(row("nameColor"):Get() == "bar" and NP.TypeDB("enemyNpc").nameClassColor == nil)
+row("nameColor"):Set("off")
 do
     local values = {}
     for _, c in ipairs(row("underName"):Choices()) do if c.value then values[#values + 1] = c.value end end

@@ -41,7 +41,7 @@ function Widget:GetID() return self.id end
 function Widget:SetHasItem(hasItem) self.hasItem = hasItem end
 function Widget:SetBagID(id) self.bagID = id end
 function Widget:Initialize(container, bag, slot)
-    assert(self.fallbackSlot and bag == 5)
+    assert(self.fallbackSlot and (bag == 5 or bag == -1))   -- (11-30: the keyring has stand-in slots too)
     self.container = container
     self:SetBagID(bag)
     self:SetID(slot)
@@ -355,7 +355,9 @@ do
         env.UpdateContainerFrameAnchors()
     end
     function env.OpenBag(id, force)
-        assert(id ~= 5, 'FlareUI must not OpenBag(5): the next bank open can taint bankType')
+        -- (11-30, jusles) never: a bag window opened from FlareUI's code makes its size and item list
+        -- FlareUI's, the next bank opening reads them, and item use is blocked after it
+        error('FlareUI must never OpenBag(' .. tostring(id) .. '): the next bank open can taint bankType')
         assert(windows[id] and not env.InCombatLockdown())
         opens[id] = opens[id] + 1
         if id == -1 and force then
@@ -399,9 +401,13 @@ do
             if b.itemSlot then
                 local id, slot = b:GetBagID(), b:GetID()
                 if b.fallbackSlot then
-                    assert(id == 5 and b.container == combined and not fallback[slot] and slot <= bagSizes[5])
-                    fallback[slot] = true
-                    assert(b:IsVisible() == (reagentVisible and not windows[5]:IsShown()), 'duplicate or missing fallback slot')
+                    local limit = id == -1 and env.GetKeyRingSize() or bagSizes[5]
+                    fallback[id] = fallback[id] or {}
+                    assert((id == 5 or id == -1) and b.container == combined and not fallback[id][slot])
+                    fallback[id][slot] = true
+                    local want = (id == 5 and reagentVisible or id == -1 and keyringVisible) and not windows[id]:IsShown()
+                        and slot <= limit
+                    assert(b:IsVisible() == want, ('duplicate or missing fallback slot %d:%d'):format(id, slot))
                     assert(not b.BattlepayItemTexture:IsShown(), 'default blue overlay leaked into reagent slots')
                 elseif id == -1 and not native[id][slot] and keyPool[slot] == b then
                     assert(not b:IsShown() and b:GetParent() == windows[id], 'released key slot still in use')
@@ -411,10 +417,10 @@ do
                 end
             end
         end
-        for slot = 1, bagSizes[5] do assert(fallback[slot], 'missing template reagent slot ' .. slot) end
+        for slot = 1, bagSizes[5] do assert(fallback[5] and fallback[5][slot], 'missing template reagent slot ' .. slot) end
         for id = -1, 5 do
             local window = windows[id]
-            local expected = id == -1 and keyringVisible or id == 5 and reagentVisible and windows[5]:IsShown()
+            local expected = (id == -1 and keyringVisible or id == 5 and reagentVisible) and windows[id] and windows[id]:IsShown()
             assert(#native[id] > 0, 'missing native fixture for bag ' .. id)
             for slot, b in ipairs(native[id]) do
                 local parent = b:GetParent()
@@ -436,15 +442,15 @@ do
     for i = 1, 2 do
         closeBags()
         openBackpack()
-        checkSlots(false, true)
+        checkSlots(true, true)
         nextFrame()
         checkSlots(true, true)
-        assert(opens[5] == 0 and opens[-1] == i, 'ordinary open must never open native bag 5')
+        assert(opens[5] == 0 and opens[-1] == 0, 'an ordinary open never opens a native bag window')
     end
     -- (11-24) the fallback slots are dressed as the others: Blizzard's parts, then FlareUI's overlay
     do
         local slots, decorated, qualities, removed = {}, {}, {}, {}
-        for _, b in ipairs(frames) do if b.fallbackSlot and b:IsVisible() then slots[b:GetID()] = b end end
+        for _, b in ipairs(frames) do if b.fallbackSlot and b:IsVisible() and b:GetBagID() == 5 then slots[b:GetID()] = b end end
         local first, decorate, remove = slots[1], Bags.DecorateButton, env.C_NewItems.RemoveNewItem
         local quest, cooldown, glow
         function first:UpdateQuestItem(isQuest, id) quest = isQuest and id end
@@ -458,7 +464,7 @@ do
         end
         env.C_Container.GetContainerItemQuestInfo = function() return {isQuestItem = true, questID = 9} end
         env.SetItemButtonQuality = function(b, quality, link) qualities[b] = {quality, link} end
-        Bags.DecorateButton = function(b, config, info, bagID, slot) decorated[slot] = {b, config, info, bagID} end
+        Bags.DecorateButton = function(b, config, info, bagID, slot) if bagID == 5 then decorated[slot] = {b, config, info, bagID} end end
         for _, event in ipairs({'BAG_NEW_ITEMS_UPDATED', 'INVENTORY_SEARCH_UPDATE'}) do
             decorated, cooldown = {}, nil
             fireBagEvent(event)
@@ -489,7 +495,7 @@ do
         combined:SetItemsMatchingBagHighlighted(5, highlight)
         for _, b in ipairs(frames) do
             if b.fallbackSlot and b:IsVisible() then
-                assert(b.BagIndicator:IsShown() == highlight, 'hover highlight must follow the reagent bag')
+                assert(b.BagIndicator:IsShown() == (highlight and b:GetBagID() == 5), 'hover highlight must follow the reagent bag')
             end
         end
     end
@@ -541,17 +547,15 @@ do
     nextFrame()
     checkSlots(true, true)
 
-    -- Only the native bag API can rebuild the open keyring's pool after its contents change.
+    -- (11-30) a keyring that grows or shrinks: its stand-in slots follow, and its native window is never
+    -- opened to rebuild it (checkSlots holds the slots to GetKeyRingSize)
     local keyring = windows[-1]
-    assert(#keyring.Items == 4)
     for _, last in ipairs({9, 1}) do
         lastKeySlot = last
-        local before = opens[-1]
         fireBagEvent('BAG_UPDATE_DELAYED')
         nextFrame()
         nextFrame()
-        assert(#keyring.Items == env.GetKeyRingSize(), 'native keyring did not resize after a bag update')
-        assert(opens[-1] == before + 1, 'resizing should rebuild the native keyring once')
+        assert(opens[-1] == 0, 'never opened to resize')
         checkSlots(true, true)
     end
 
@@ -564,13 +568,14 @@ do
     env.InCombatLockdown = yes
     openBackpack()
     nextFrame()
-    checkSlots(false, true)
+    checkSlots(true, true)   -- (11-30: the keyring's stand-in slots show in a fight too)
     env.InCombatLockdown = no
     fireBagEvent('PLAYER_REGEN_ENABLED')
     nextFrame()
     checkSlots(true, true)
 
     openNative(5)
+    openNative(-1)   -- (the player opens the keyring: only then are its own buttons borrowed)
     native[5][1].IsProtected, native[-1][1].IsProtected = yes, yes
     env.InCombatLockdown = yes
     closeBags()

@@ -41,7 +41,13 @@ ui:emit("PLAYER_LOGIN")
 assert(volumes.Sound_MusicVolume == "0.7" and not global.fishingSounds)
 local button = env.FlareUI_FishingCast
 assert(button:GetAttribute("type") == "spell" and button:GetAttribute("useOnKeyDown") == false)
-assert(driver:GetAttribute("_onstate-combat"):find("ClearBindings", 1, true))
+-- the binding owner's secure state handler, run with a stand-in for the restricted environment: its
+-- ClearBindings drops the override bindings it owns
+local function combatState(newstate)
+    local chunk = assert(loadstring("local self, stateid, newstate = ... " .. driver:GetAttribute("_onstate-combat")))
+    setfenv(chunk, {})
+    chunk({ ClearBindings = function() bound = nil end }, "combat", newstate)
+end
 
 local function click()
     ui:emit("GLOBAL_MOUSE_DOWN", "RightButton")
@@ -79,6 +85,15 @@ ui.time = 102
 click()
 ui:flushTimers()
 assert(not bound, "an unused binding expires")
+-- a fight starting drops an armed binding at once (secure: plain code can't in a fight); peace keeps it
+ui.time = 110
+click()
+assert(bound == "FlareUI_FishingCast")
+combatState("peace")
+assert(bound == "FlareUI_FishingCast", "peace leaves the binding alone")
+combatState("combat")
+assert(not bound, "combat clears the temporary binding")
+ui:flushTimers()
 
 ui:emit("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-1", 999)
 assert(volumes.Sound_MusicVolume == "0.7")

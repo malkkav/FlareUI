@@ -29,6 +29,7 @@ local C = {
     SKIP = { "^Minimap", "^MiniMap", "^GameTime", "^TimeManager", "^QueueStatus", "^Expansion",
              "^GarrisonLandingPage", "^AddonCompartment", "^FlareUI", "^HybridMinimap", "^ExternalEventURL" },
     -- map pins other addons draw on the minimap: small named buttons, but never shortcuts
+    -- (also read by Minimap.lua: MM.IsPinByName, through Bag.PIN_NAMES)
     PINS = { "^Questie", "^HandyNotes", "^GatherMate", "^GatherNote", "^TomTom", "^Archy", "^ZGV",
              "^DugisArrow", "^poiMinimap", "^Spy_Map", "^RareTracker", "^Routes", "^WestPointer",
              "^MapNote", "^Carbonite", "^NxMinimap", "Pin%d*$", "^HereBeDragons" },
@@ -36,6 +37,7 @@ local C = {
     BUTTON_BORDER_FILE = 136430,   -- Interface\Minimap\MiniMap-TrackingBorder
 }
 
+Bag.PIN_NAMES = C.PINS
 local panel, badgeButton
 local hiddenParent = CreateFrame("Frame")
 hiddenParent:Hide()
@@ -801,8 +803,17 @@ function Bag:Layout()
             if frame.HasFixedFrameStrata and frame:HasFixedFrameStrata() then frame:SetFixedFrameStrata(false) end
             if frame.HasFixedFrameLevel and frame:HasFixedFrameLevel() then frame:SetFixedFrameLevel(false) end
             -- its own strata or a lower level would put it under the panel
+            local oldStrata = frame.GetFrameStrata and frame:GetFrameStrata()
+            local oldLevel = frame.GetFrameLevel and frame:GetFrameLevel()
+            -- (the map's lift hooks on this button would start a full map pass for a button it no longer holds)
+            local MMx = ns.Minimap
+            if MMx then MMx.holdLift = true end
             ns.CopyStrata(frame, panel)
             frame:SetFrameLevel(panel:GetFrameLevel() + 2)
+            if MMx then MMx.holdLift = nil end
+            -- (Br41n 11-30) its child frames too, by as much: an icon on one stayed under the panel
+            -- (Minimap.lua MM.RaiseChildren)
+            if ns.Minimap and ns.Minimap.RaiseChildren then ns.Minimap.RaiseChildren(frame, oldStrata, oldLevel) end
             -- another addon's button keeps its own art: scaled with Drawer Button Size, and its
             -- cell's centre given in its own (scaled) units
             if scale ~= 1 or frame.FlareUI_BagScale then

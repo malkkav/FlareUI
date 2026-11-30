@@ -5996,11 +5996,7 @@ function UF.ApplyRangeAlpha(f, unit)
     if not (canaccessvalue(inGroup) and inGroup) then inGroup = UnitInRaid(unit) end
     if canaccessvalue(inGroup) and inGroup then
         local inRange, checked = UnitInRange(unit)
-        if not (canaccessvalue(checked) and checked == false) and f.SetAlphaFromBoolean
-            and pcall(f.SetAlphaFromBoolean, f, inRange, 1, UF.RANGE_ALPHA) then
-            return
-        end
-        f:SetAlpha(1)
+        ns.ApplyGroupRange(f, inRange, checked, UF.RANGE_ALPHA)
         return
     end
     local canAttack = UnitCanAttack("player", unit)
@@ -7344,6 +7340,11 @@ function UF.CopyLookToAll(fromUnit)
         if target ~= from then
             for _, key in ipairs(UF.LOOK_KEYS) do target[key] = from[key] end
         end
+    end
+    -- (raid sizes with their own copy of a look key read it first: drop it, or 11-25 keeps the old look)
+    local sizes = GetDb().raid and GetDb().raid.sizes
+    for _, own in pairs(sizes or {}) do
+        for _, key in ipairs(UF.LOOK_KEYS) do own[key] = nil end
     end
     UF:Refresh()
     for _, m in ipairs({ ns.PartyFrames, ns.RaidFrames, ns.BossFrames, ns.FlagCarriers, ns.ResourceBars }) do

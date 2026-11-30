@@ -2589,6 +2589,8 @@ local function MarkPetFood(container)
     local hasPet = db and db.petFood and ns.BagModuleOn() and UnitExists("pet") and select(2, UnitClass("player")) == "HUNTER"
     -- nothing to mark, and no mark to take back
     if not hasPet and not Tweaks.petFoodMarked then return end
+    -- (only a window Blizzard has sized: Bags.lua Bags.Sized)
+    if ns.Bags and ns.Bags.Sized and not ns.Bags.Sized(container) then return end
     for _, button in container:EnumerateValidItems() do
         local mark = button.FlareUI_PetFood
         local itemID = hasPet and C_Container.GetContainerItemID(button:GetBagID(), button:GetID())

@@ -106,7 +106,6 @@ local function GridSize(perRow)
     if grow == "DOWN" or grow == "UP" then return lines, perRow end
     return perRow, lines
 end
-TOT.GridSize = GridSize
 
 local function SlotOffset(n, perRow)
     local along = (n - 1) % perRow
@@ -120,7 +119,6 @@ local function SlotOffset(n, perRow)
     else col, row = along, across end
     return col * COL_STEP, -row * RowStep()
 end
-TOT.SlotOffset = SlotOffset
 
 local function PlaceInGrid(buttons, parent, perRow)
     for n, button in ipairs(buttons) do
@@ -291,13 +289,24 @@ end
 
 -- The timer as the unit frames' and nameplates' (johnivve): bare seconds, then m and h.
 -- Blizzard writes its buff frame style ("30 s") on every frame (TotemButtonMixin:OnUpdate); this runs right
--- after it. The time left isn't secret (Blizzard rounds it itself).
+-- after it. Out of a fight the time is read here; in one it is secret, and the client formats it.
 function TOT.UnitTimer(button)
     local text, slot = button.Duration, button.slot
     if not (text and slot and GetTotemTimeLeft and text:IsShown()) then return end
     local left = GetTotemTimeLeft(slot)
-    if not (canaccessvalue(left) and type(left) == "number" and left > 0) then return end
-    text:SetText(ns.FormatAuraTime(math.ceil(left), "unit"))
+    if not canaccessvalue(left) then
+        -- (johnivve 11-30: "s" back in a fight) the time is secret there: the client formats it
+        local formatted = ns.FormatSecretTime and ns.FormatSecretTime(left, "unit")
+        if formatted then text:SetText(formatted) end
+        return
+    end
+    if not (type(left) == "number" and left > 0) then return end
+    -- (Blizzard rewrites it every frame, so it is set every frame; formatted only when the second changes)
+    local secs = math.ceil(left)
+    if button.FlareUI_TimerSecs ~= secs then
+        button.FlareUI_TimerSecs, button.FlareUI_TimerText = secs, ns.FormatAuraTime(secs, "unit")
+    end
+    text:SetText(button.FlareUI_TimerText)
 end
 
 -- (11-29, johnivve: still "6s") Blizzard sets the button's script afresh on every new totem

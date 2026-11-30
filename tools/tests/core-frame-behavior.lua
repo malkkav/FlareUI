@@ -134,17 +134,41 @@ assert(bar.interpolation == nil)
 
 local protected = frame()
 protected.protected, protected.explicit = true, true
-local wraps = 0
+local wraps, wrapped = 0, nil
 env.SecureHandlerWrapScript = function(target, script, header, before, after)
     assert(target == protected and script == "OnShow" and header.template == "SecureHandlerBaseTemplate")
-    assert(before:find("flareui-hide", 1, true) and after:find("self:Hide()", 1, true))
+    wrapped = { before = before, after = after }
     wraps = wraps + 1
+end
+-- the wrapped OnShow, run with a stand-in for the restricted environment: self is the frame
+local function secureShow(part, self)
+    local chunk = assert(loadstring("local self = ... " .. wrapped[part]))
+    setfenv(chunk, {})
+    return chunk(self)
 end
 ui.combat = true
 assert(ns.HideFrameSecurely(protected, true) and protected:IsShown())
 ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(not protected:IsShown() and protected:GetAttribute("flareui-hide") and wraps == 1)
+-- while the flag is set the secure OnShow re-hides the frame (in a fight too: the engine runs it)
+do
+    -- (a plain frame with the flag: the snippet itself must do the hiding)
+    local flagged = frame()
+    flagged:SetAttribute("flareui-hide", true)
+    flagged:Show()
+    local _, message = secureShow("before", flagged)
+    assert(message == "hide", "the flagged frame's own OnShow is skipped")
+    assert(flagged:IsShown())
+    secureShow("after", flagged)
+    assert(not flagged:IsShown(), "and the frame is hidden again")
+    -- an unflagged frame is left alone
+    local other = frame()
+    other:Show()
+    assert(select("#", secureShow("before", other)) == 0)
+    secureShow("after", other)
+    assert(other:IsShown(), "only a frame with the flag is hidden")
+end
 protected:Show()
 assert(not protected:IsShown(), "A native show should re-hide an explicitly hidden frame")
 ns.HideFrameSecurely(protected, false)
@@ -282,6 +306,32 @@ env.C_SwingTimer.IsTargetWithinSwingRange = function(kind) return kind == 2 end
 assert(ns.TargetInRange(true) and not ns.TargetInRange(false))
 dead = true
 eq(ns.TargetInRange(true), nil)
+
+-- (03-group-frames #7) a group member's range: faded only when checked and out, secret answers too
+do
+    local f = { alpha = nil }
+    function f:SetAlpha(a) self.alpha = a end
+    function f:SetAlphaFromBoolean(v, yes, no)
+        if v == "unreadable" then v = self.secretTruth[v] or false end
+        if type(v) == "table" then v = v[1] end
+        self.alpha = v and yes or no
+    end
+    ns.ApplyGroupRange(f, false, true, 0.45); eq(f.alpha, 0.45)
+    ns.ApplyGroupRange(f, false, false, 0.45); eq(f.alpha, 1)
+    ns.ApplyGroupRange(f, true, true, 0.45); eq(f.alpha, 1)
+    -- secret in a fight: unchecked (another zone) stays bright, checked and out fades
+    local was = env.C_CurveUtil
+    local picked
+    env.C_CurveUtil = { EvaluateColorValueFromBoolean = function(b, yes, no) picked = b; return no end }
+    f.secretTruth = { unreadable = false }
+    ns.ApplyGroupRange(f, "unreadable", "unreadable", 0.45)
+    eq(f.alpha, 1)
+    eq(picked, "unreadable")
+    f.secretTruth = { unreadable = true }
+    ns.ApplyGroupRange(f, "unreadable", "unreadable", 0.45)
+    eq(f.alpha, 0.45)
+    env.C_CurveUtil = was
+end
 
 ui.time = 100
 ns.WindowOpenSound()

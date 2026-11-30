@@ -648,7 +648,7 @@ ns.Copy = {
         },
         ["bl.bagItemIcons"] = {
             choices = { L["None"], L["Junk Coin"], L["Item Level"], L["Uncollected Appearances"], L["Pet Food Marker"], L["BoE Text"], L["Equipment Set Icon"] },
-            desc = L["Marks on your bag items:\n* Junk Coin: a coin on grey items worth money, not only at a vendor\n* Item Level: on gear, in its quality colour\n* Uncollected Appearances: an eye on gear you can still learn\n* Pet Food Marker: a paw on food your hunter pet eats\n* BoE Text: on items that bind when equipped\n* Equipment Set Icon: a padlock on items in an equipment set. It's only a marker: you can still sell them"],
+            desc = L["Marks on your bag items:\n* Junk Coin: junk worth money turns grey and shows a coin, not only at a vendor\n* Item Level: on gear, in its quality colour\n* Uncollected Appearances: an eye on gear you can still learn\n* Pet Food Marker: a paw on food your hunter pet eats\n* BoE Text: on items that bind when equipped\n* Equipment Set Icon: a padlock on items in an equipment set. It's only a marker: you can still sell them"],
             label = L["Item Icons"],
             section = "bl.itemSlots",
             tags = { "junk coin", "ilvl", "item level", "gear score", "uncollected appearances", "transmog", "pet food", "bind on equip", "boe", "soulbound", "equipment set", "gear set", "equipment manager", "lock", "padlock" },
@@ -1880,6 +1880,12 @@ ns.Copy = {
             tags = { "execute", "low health", "kill range", "hammer of wrath" },
             tip = L["Outside dungeons and raids only."],
         },
+        ["np.factionIcon"] = {
+            desc = L["Shows the player's faction crest, Alliance or Horde, on the plate's top right corner."],
+            label = L["Faction Icon"],
+            section = "np.marks",
+            tags = { "faction", "alliance", "horde", "crest", "pvp icon" },
+        },
         ["np.font.cast"] = {
             desc = L["The spell name, its time and its target."],
             label = L["Cast Bar"],
@@ -2010,11 +2016,13 @@ ns.Copy = {
             tags = { "name above", "name on top", "name outside bar" },
             tip = L["Take the name out of Bar Text if you only want it above."],
         },
-        ["np.nameClassColor"] = {
-            desc = L["Players' names on full plates in their class colour. Name Only plates always colour them."],
-            label = L["Colour Names by Class"],
+        ["np.nameColor"] = {
+            choices = { L["Off"], L["Reaction"], L["Class & Reaction"], L["Same as Bar"] },
+            desc = L["The colour of the name on the plate:\n* Off: white, and Name Only plates by class or reaction\n* Reaction: red for enemies, yellow for neutral, green for friends\n* Class & Reaction: players by class, everyone else by reaction\n* Same as Bar: whatever colour the health bar has"],
+            label = L["Name Colour"],
             section = "np.health",
-            tags = { "class colour name", "class color name", "coloured names" },
+            tags = { "class colour name", "class color name", "coloured names", "colour names by class", "name color", "reaction name" },
+            tip = L["On a bar of the same colour, the name is drawn lighter so you can still read it."],
         },
         ["np.nameOnlyFull"] = {
             choices = { L["First Name"], L["Last Name"], L["Full Name"] },

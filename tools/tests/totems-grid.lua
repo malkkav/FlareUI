@@ -98,6 +98,24 @@ do
     all[2]:Update()   -- (a button first used after FlareUI hooked it)
     all[2]:RunScript("OnUpdate", 0)
     assert(all[2].Duration:GetText() == "6")
+    -- (perf 11-30) formatted once per second, still set on every frame over Blizzard's text
+    local formats, format = 0, ns.FormatAuraTime
+    ns.FormatAuraTime = function(...) formats = formats + 1; return format(...) end
+    left = 4.5
+    all[1]:RunScript("OnUpdate", 0)
+    left = 4.2
+    all[1]:RunScript("OnUpdate", 0)
+    assert(formats == 1 and duration:GetText() == "5", "one format for the same second")
+    ns.FormatAuraTime = format
+    -- (johnivve 11-30) in a fight the time is secret: the client's formatter writes it, still with no "s"
+    local access = env.canaccessvalue
+    env.canaccessvalue = function(v) return v ~= "SECRET" end
+    env.GetTotemTimeLeft = function() return "SECRET" end
+    ns.FormatSecretTime = function(v, kind) assert(v == "SECRET" and kind == "unit"); return "7" end
+    duration:SetText("7 s")   -- (as Blizzard's OnUpdate writes it)
+    ns.Totems.UnitTimer(all[1])
+    assert(duration:GetText() == "7", "secret time: " .. tostring(duration:GetText()))
+    env.canaccessvalue, ns.FormatSecretTime = access, nil
     env.GetTotemTimeLeft = nil
 end
 gameTotems:SetParent(parent)

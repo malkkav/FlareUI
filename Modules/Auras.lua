@@ -881,12 +881,28 @@ function AU.UpdateLead(holder, kdb)
         })
         if not ok then return end
         holder.leadMade = true
+        holder.leadFilter, holder.leadCandidates, holder.leadWidth = lane.filter, lane.candidates, layout.elementWidth
+        holder.leadSpacing = spacing
     else
-        pcall(container.SetAuraGroupFilterString, container, "lead", lane.filter)
-        pcall(container.SetAuraGroupCandidateFilters, container, "lead", lane.candidates)
-        pcall(container.SetAuraGroupLayout, container, "lead", layout)
+        -- (05-auras #8) only what changed: each call rebuilds the whole container, which replays Arrival
+        -- Animation on every buff (a weapon enchant coming or going)
+        if holder.leadFilter ~= lane.filter then
+            holder.leadFilter = lane.filter
+            pcall(container.SetAuraGroupFilterString, container, "lead", lane.filter)
+        end
+        if holder.leadCandidates ~= lane.candidates then
+            holder.leadCandidates = lane.candidates
+            pcall(container.SetAuraGroupCandidateFilters, container, "lead", lane.candidates)
+        end
+        if holder.leadWidth ~= layout.elementWidth or holder.leadSpacing ~= spacing then
+            holder.leadWidth, holder.leadSpacing = layout.elementWidth, spacing
+            pcall(container.SetAuraGroupLayout, container, "lead", layout)
+        end
     end
-    pcall(container.SetAuraGroupEnabled, container, "lead", n > 0)
+    if holder.leadOn ~= (n > 0) then
+        holder.leadOn = n > 0
+        pcall(container.SetAuraGroupEnabled, container, "lead", n > 0)
+    end
 end
 
 -- Each enchant shown takes one place from Max Icons, so the grid keeps its size

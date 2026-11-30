@@ -171,7 +171,10 @@ end
 -- picked), writes from Edit Mode go to the picked size. These stay one for all sizes: the positions, the
 -- main tank frames (their own Edit Mode box), the icons (a table of switches), the size store and flags.
 RF.SHARED = { enabled = true, layouts = true, tankLayouts = true, sizes = true, mainTanks = true, icons = true,
-              barSpacing = true, hidePlayerInRaid = true }
+              barSpacing = true, hidePlayerInRaid = true,
+              -- (11-30, shuhala, JANGIREY) Health / Power Text: one for every size. BarText.lua reads its table
+              -- raw, which through this view found nothing: every pick was saved and never read back (7.1.3)
+              barText = true, healthText = true, powerText = true }
 local sizeView = setmetatable({}, {
     __index = function(_, key)
         local db = RawDb()
@@ -194,6 +197,22 @@ local sizeView = setmetatable({}, {
 local function GetDb()
     return RawDb() and sizeView or nil
 end
+-- (11-30) Health / Power Text picked while a Raid Size was being edited went into that size (7.1.3 to
+-- 7.1.9), where nothing reads it: back into the raid table once, the size picked last winning a clash
+function RF.MergeSizeText(db)
+    db = db or RawDb()
+    if not (db and type(db.sizes) == "table") then return end
+    for _, own in pairs(db.sizes) do
+        if type(own) == "table" then
+            for _, key in ipairs({ "barText", "healthText", "powerText" }) do
+                if own[key] ~= nil then
+                    if rawget(db, key) == nil then db[key] = own[key] end
+                    own[key] = nil
+                end
+            end
+        end
+    end
+end
 
 -- Edit Mode, unless a fight ended its previews (ns.OnEditFight)
 local function IsEditing()
@@ -208,7 +227,6 @@ end
 -- sample) picks which size the Size section sets. A size takes its own copy (db.sizes[tier]) only once
 -- changed; until then it uses the shared values, so nobody's frames change. In a raid the size in use comes
 -- from the group (up to 10, up to 25, more); a change of size lays the frames out again, after a fight.
-RF.SIZE_KEYS = { width = true, height = true, powerHeight = true }
 function RF.SizeTier()
     if IsEditing() then return sampleRaid end
     local n = GetNumGroupMembers and GetNumGroupMembers() or 0
@@ -255,6 +273,11 @@ local function View(sizeFn, own)
         if FIXED[key] ~= nil then return FIXED[key] end
         if own and own[key] and db.mainTanks and db.mainTanks[key] ~= nil then return db.mainTanks[key] end
         return db[key]
+    end, __newindex = function(_, key, value)
+        -- (writes land in the saved settings, as BossFrames' view: a raw write on the view kept the old
+        -- profile's table after a profile change, e.g. PF's `st.icons = st.icons or {}`)
+        local db = GetDb()
+        if db then db[key] = value end
     end })
 end
 local raidView = View(TileSize)
@@ -265,14 +288,14 @@ local raidCtx = {
     PreviewData = function(f) return f.sample or SAMPLES[1] end,
     ReadyHold = function() return readyHold end,
     fontKey = "raid",   -- the raid frames' fonts (PartyFrames.lua PF.FontKey)
-    TextDb = GetDb,     -- where Health / Power Text are kept (PartyFrames.lua PF.MidDb)
+    TextDb = RawDb,     -- where Health / Power Text are kept (PartyFrames.lua PF.MidDb): the raid table itself
 }
 local tankCtx = {
     Settings = function() return tankView end,
     PreviewData = function(f) return f.sample or SAMPLES[1] end,
     ReadyHold = function() return readyHold end,
     fontKey = "raid",
-    TextDb = GetDb,
+    TextDb = RawDb,
 }
 -- for the settings previews' sample tiles
 RF.PreviewCtx, RF.PreviewSamples = raidCtx, SAMPLES
@@ -926,8 +949,18 @@ local function Refresh()
     -- live tiles are hidden in Edit Mode: laid out on exit, not on every change
     if not editing then
         for _, f in ipairs(tiles) do
-            local ok, err = pcall(Tile.Layout, f)
-            if not ok then geterrorhandler()(err) end
+            -- (perf 11-30) the other Group Order's header is hidden and stops updating its tiles: they let go
+            -- of their unit (17 unit events, 10 aura containers each) and aren't laid out; shown again,
+            -- they take the unit their header kept
+            local header = f:GetParent()
+            if header and not header:IsShown() then
+                if f.fuiUnit then Tile.SetUnit(f, nil) end
+            else
+                local unit = f:GetAttribute("unit")
+                if f.fuiUnit ~= unit then Tile.SetUnit(f, unit) end
+                local ok, err = pcall(Tile.Layout, f)
+                if not ok then geterrorhandler()(err) end
+            end
         end
     end
     ApplyPosition()
@@ -1121,9 +1154,9 @@ local function BuildSettings()
           get = sizeGet("powerHeight", 4), set = sizeSet("powerHeight"), formatter = function(value) return value == 0 and _G.OFF or value end },
         -- the unit frames picker with the Centre slot only, as the party Raid Style
         -- (PartyFrames.lua PF.MidOn); the old Health / Power Text choice converts once
-        ns.BarText.Setting({ name = L["Health Text"], bar = "health", unit = "raid", db = GetDb, changed = function() Refresh() end,
+        ns.BarText.Setting({ name = L["Health Text"], bar = "health", unit = "raid", db = RawDb, changed = function() Refresh() end,
             style = function() return "tile" end, desc = ns.PartyFrames.MID_DESC }),
-        ns.BarText.Setting({ name = L["Power Text"], bar = "power", unit = "raid", db = GetDb, changed = function() Refresh() end,
+        ns.BarText.Setting({ name = L["Power Text"], bar = "power", unit = "raid", db = RawDb, changed = function() Refresh() end,
             style = function() return "tile" end, desc = ns.PartyFrames.MID_DESC }),
         ns.BarText.ShowNameSetting({ db = GetDb, changed = function() Refresh() end, first = ns.BarText.OldFirstOnly }),
         ns.UnitFrames.Kit.ValuesOnHoverSetting(get("valuesOnHover"), set("valuesOnHover")),
@@ -1413,6 +1446,7 @@ function RF:Init()
         return
     end
     self.initialized = true
+    RF.MergeSizeText()   -- (Health / Power Text kept under a Raid Size by 7.1.3 to 7.1.9: back once)
     -- its Fading (Visibility.lua): the holder exists now
     if ns.Visibility and ns.Visibility.Refresh then C_Timer.After(0, function() ns.Visibility:Refresh() end) end
 

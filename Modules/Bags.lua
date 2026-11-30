@@ -91,9 +91,11 @@ function Bags.CleanFlags()
     ns.CleanField(manager, "bagsShown")
 end
 
-function Bags.OpenWindow(id, force)
-    OpenBag(id, force)
-    Bags.CleanFlags()
+-- (11-30) Whether Blizzard has sized this bag window itself. Its GetBagSize writes the size when it is empty,
+-- and a write from FlareUI's code made the window FlareUI's: the next bank opening then ran as FlareUI and
+-- item use was blocked. Blizzard's own layout and item walk are only called from here on a sized window.
+function Bags.Sized(frame)
+    return frame ~= nil and (frame == _G.ContainerFrameCombinedBags or rawget(frame, "size") ~= nil)
 end
 
 function Bags.CloseWindow(id)
@@ -170,7 +172,7 @@ local function ExtraWanted(id)
 end
 
 local function ShownSlots(bagID)
-    if bagID == KeyringID() then return GetKeyRingSize() end
+    if bagID == KeyringID() and GetKeyRingSize then return GetKeyRingSize() end
     return C_Container.GetContainerNumSlots(bagID)
 end
 
@@ -193,7 +195,8 @@ local function WarmExtraSections()
     if not frame then return end
     for _, bagID in ipairs(ExtraBags()) do
         local e = Extra(bagID, frame)
-        if bagID == ReagentID() then Bags.WarmReagentProbe(e, frame, bagID) end
+        -- (both: the keyring too since 11-30, jusles - FlareUI never opens Blizzard's bag windows)
+        Bags.WarmReagentProbe(e, frame, bagID)
     end
 end
 
@@ -210,7 +213,8 @@ function Bags.WarmReagentProbe(e, frame, bagID)
     e.probe = e.probe or {}
     for slot = 1, ShownSlots(bagID) do
         if not e.probe[slot] then
-            local b = CreateFrame("ItemButton", "FlareUIReagentProbeSlot" .. slot, e.holder, "ContainerFrameItemButtonTemplate")
+            local name = (bagID == ReagentID() and "FlareUIReagentProbeSlot" or "FlareUIKeyringProbeSlot") .. slot
+            local b = CreateFrame("ItemButton", name, e.holder, "ContainerFrameItemButtonTemplate")
             b:Hide()
             if not (b.Initialize and b.SetBagID) then return end
             b:Initialize(frame, bagID, slot)
@@ -410,7 +414,7 @@ local function UnparkWindow(frame)
     frame:SetClampedToScreen(parked[frame])
     parked[frame] = nil
     frame:SetAlpha(1)
-    if Bags.ReturnExtraButtons(frame) and frame:IsShown() and not InCombatLockdown() then frame:UpdateItemLayout() end
+    if Bags.ReturnExtraButtons(frame) and frame:IsShown() and not InCombatLockdown() and Bags.Sized(frame) then frame:UpdateItemLayout() end
 end
 
 local function ParkOne(frame)
@@ -663,21 +667,13 @@ local function SyncBackpackExtras()
     for i = #bags, 1, -1 do
         local id = bags[i]
         local native = ContainerFrameUtil_GetShownFrameForID(id)
-        if native then
-            if id == KeyringID() and native:GetBagSize() ~= GetKeyRingSize() then
-                Bags.OpenWindow(id, true)
-            elseif parked[native] == nil or not (extras[id] and extras[id].window == native) then
-                -- (also one kept off screen whose buttons went back to it: its section stayed empty)
-                ParkExtraWindows()
-            end
-        -- Do not open the reagent window here. Opening bag 5 from a deferred addon callback
-        -- can taint the next bank open and block item use after the bank has closed.
-        -- The combined backpack instead uses its own template buttons until Blizzard opens bag 5.
-        elseif id ~= ReagentID() and not (folded and folded[id]) then
-            openingForBackpack = id
-            Bags.OpenWindow(id)
-            openingForBackpack = nil
-            openedForBackpack[id] = ContainerFrameUtil_GetShownFrameForID(id)
+        -- Never open (or re-open) a bag window here: opening one from a deferred addon callback makes its
+        -- size and item list FlareUI's, the next bank opening reads them and runs as FlareUI, and every
+        -- item use after it is blocked (reagent bag 11-25; the keyring too, jusles 11-30). The combined
+        -- backpack uses its own template buttons until Blizzard opens the window itself.
+        if native and (parked[native] == nil or not (extras[id] and extras[id].window == native)) then
+            -- (also one kept off screen whose buttons went back to it: its section stayed empty)
+            ParkExtraWindows()
         end
     end
 end
@@ -1000,9 +996,9 @@ local function Relayout(frame)
                     and not (InCombatLockdown() and b:IsProtected()) then b:Hide() end
             end
         end
-        if (expanded and not e.window and bagID ~= ReagentID()) or (e.window and e.window:GetBagSize() ~= shown) then
-            QueueBackpackExtraSync()
-        end
+        -- (a window Blizzard opened: its size read raw. GetBagSize writes it when empty, and a write from
+        -- here made the whole window FlareUI's: the bank then opened as FlareUI, item use blocked after it)
+        if e.window and (rawget(e.window, "size") or shown) ~= shown then QueueBackpackExtraSync() end
         if expanded then
             -- The same order as Blizzard's bags: the last slot bottom right.
             for slot = shown, 1, -1 do
@@ -1542,7 +1538,7 @@ end
 -- Slot borders, always on: FlareUI Thin round each slot in place of Blizzard's glow; Thicker
 -- borders swaps it for FlareUI Thick. Bronze, or with Rarity colours the item's exact quality colour
 -- (grey to orange; empty slots and items dimmed by a filter stay bronze).
--- Junk coin: grey items worth money show Blizzard's coin always, not only at a vendor.
+-- Junk coin: grey items worth money show Blizzard's coin always, not only at a vendor, and their icon in grey.
 --------------------------------------------------
 -- edge size and outset per border: each art's bright band lands on the slot's edge
 local BORDERS = { thin = { "FlareUI Thin", 8, 3 }, thick = { "FlareUI Thick", 16, 2 } }
@@ -1966,6 +1962,23 @@ function Bags.LiftCountdown(button, cooldown, fs)
     if fs:GetParent() ~= lift then fs:SetParent(lift) end
 end
 
+-- Junk Coin: a junk item's icon in grey (Bags.greyIcons). Blizzard sets the icon's grey itself when a slot
+-- locks or unlocks: put back after it, as the category filter's dimming.
+Bags.greyIcons = setmetatable({}, { __mode = "k" })
+function Bags.GreyJunk(button, grey, info)
+    local was = Bags.greyIcons[button]
+    if not (grey or was) then return end
+    Bags.greyIcons[button] = grey or nil
+    if not Bags.greyHooked then
+        Bags.greyHooked = true
+        hooksecurefunc("SetItemButtonDesaturated", function(b, locked)
+            if not locked and Bags.greyIcons[b] then b:GetItemButtonIconTexture():SetDesaturated(true) end
+        end)
+    end
+    local icon = button.GetItemButtonIconTexture and button:GetItemButtonIconTexture()
+    if icon then icon:SetDesaturated(grey or dimmedIcons[button] or (info and info.isLocked) or false) end
+end
+
 -- info: the slot's item (C_Container's, or a settings preview's made-up one)
 function Bags.DecorateButton(button, db, info, bagID, slotID)
     Bags.StyleIconTexts(button, db)
@@ -2002,8 +2015,11 @@ function Bags.DecorateButton(button, db, info, bagID, slotID)
         if button.IconBorder then button.IconBorder:SetAlpha(1) end
     end
 
+    -- (Oath 11-30) Junk Coin greys the junk's icon too; the coin keeps its colour
+    local isJunk = junk and info and quality == Enum.ItemQuality.Poor and not info.hasNoValue or false
+    Bags.GreyJunk(button, isJunk, info)   -- (the settings preview too)
     if not info then return end
-    if junk and quality == Enum.ItemQuality.Poor and not info.hasNoValue then ov.junk:Show() end
+    if isJunk then ov.junk:Show() end
     if db.bagSetIcon and (button.fuiSample and info.sampleInSet or not button.fuiSample and Bags.InEquipmentSet(bagID, slotID)) then
         ov.set:Show()
     end
@@ -2040,6 +2056,7 @@ end
 local function UpdateFrameItems(frame)
     local db = GetDb()
     if not db or Bags:GetOtherBagAddon() or not frame.EnumerateValidItems then return end
+    if not Bags.Sized(frame) then return end
     for _, button in frame:EnumerateValidItems() do UpdateButton(button, db) end
 end
 
@@ -2525,8 +2542,7 @@ function Bags:Init()
         end
         if event == "ITEM_LOCK_CHANGED" or event == "INVENTORY_SEARCH_UPDATE"
             or event == "BAG_UPDATE_COOLDOWN" or event == "BAG_NEW_ITEMS_UPDATED" then
-            local id = ReagentID()
-            local e = id and extras[id]
+            for id, e in pairs(extras) do
             if e and e.probe and next(e.probe) and not e.window and e.holder:IsVisible() then
                 if event == "BAG_UPDATE_COOLDOWN" then   -- (often in a fight: the cooldowns alone)
                     for slot, b in pairs(e.probe) do
@@ -2542,6 +2558,7 @@ function Bags:Init()
                     and bagID == id and slotID and e.probe[slotID] and e.probe[slotID]:IsShown() then
                     Bags.UpdateReagentProbe(e.probe[slotID], id, slotID)
                 end
+            end
             end
             return
         end
@@ -2567,16 +2584,16 @@ function Bags:Init()
             ParkExtraWindows()
             -- A hidden or reused window may still own buttons that could not be returned in combat.
             for _, owner in pairs(Bags.adopted) do
-                if parked[owner] == nil and Bags.ReturnExtraButtons(owner) and owner:IsShown() then owner:UpdateItemLayout() end
+                if parked[owner] == nil and Bags.ReturnExtraButtons(owner) and owner:IsShown() and Bags.Sized(owner) then owner:UpdateItemLayout() end
             end
             QueueBackpackExtraSync()
         end
         if contentsChanged then
-            local id = ReagentID()
-            local e = id and extras[id]
-            if e and e.probe and next(e.probe) and not e.window and e.holder:IsVisible() then
-                for slot, b in pairs(e.probe) do
-                    if b:IsShown() then Bags.UpdateReagentProbe(b, id, slot) end
+            for id, e in pairs(extras) do
+                if e.probe and next(e.probe) and not e.window and e.holder:IsVisible() then
+                    for slot, b in pairs(e.probe) do
+                        if b:IsShown() then Bags.UpdateReagentProbe(b, id, slot) end
+                    end
                 end
             end
         end

@@ -1,188 +1,174 @@
-local H = dofile('tools/tests/perf-helpers.lua')
-local source = H.read('Modules/ActionBars.lua')
+-- FlareUI Borders on the pet bar (#185: the whole ActionBars module, driven by Refresh, Blizzard's
+-- UpdateButtonArt / SetChecked and the end of combat). The skin keeps Blizzard's checked texture on its
+-- button and shows the pet's command over the border and over the optional Active Highlight.
+local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
+local env = ui.env
+local noop = function() end
+local db = { enabled = true, flareBorders = true, activeHighlight = true }
+local ns = {
+    modules = {},
+    L = setmetatable({}, { __index = function(_, key) return key end }),
+    db = { profile = { actionbars = db, fcm = { bars = {} } }, global = {} },
+    BORDER_COLOR = { r = 1, g = 1, b = 1 },
+    BorderEdgeSize = function(_, size) return size end,
+    FCMActive = function() return false end,
+    CharDB = function() return {} end,
+    IsGamepadUI = function() return false end,
+}
+function ns.db.RegisterCallback() end
+local ace = { Embed = noop }
+function env.LibStub(name)
+    if name == "LibSharedMedia-3.0" then return { Fetch = function() return "border" end } end
+    if name == "FlareEditMode" then return { SettingType = { Slider = 1 } } end
+    if name == "AceEvent-3.0" or name == "AceTimer-3.0" or name == "AceHook-3.0" then return ace end
+    error("unexpected library " .. name)
+end
+env.C_ActionBar = {
+    HasAction = function() return false end,
+    IsAutoRepeatAction = function() return false end,
+    IsCurrentAction = function() return false end,
+}
+env.C_Spell = { GetSpellName = function() return nil end }
+function env.GetActionInfo() return nil end
+env.EventUtil = { ContinueOnAddOnLoaded = noop }
+env.C_AddOns.IsAddOnLoaded = function() return false end
+env.C_CVar = { GetCVar = function() return "1" end, SetCVar = noop }
+env.UnitClass = function() return "Warlock", "WARLOCK" end
+env.Enum = { EditModeBagsSetting = { Size = 1 } }
+env.RegisterStateDriver = noop
+env.canaccessvalue = function() return true end
+env.print = noop
+local Widget = getmetatable(env.UIParent)
+function Widget:SetFrameRef() end
+function Widget:SetLooping() end
 
-H.load([[
-local combat = false
-local function InCombatLockdown() return combat end
-local ActionBars = { LiftCountdown = function() end }
-local FLARE_BORDER_OUT, FLARE_BORDER_EDGE = 0, 16
-local ns = { BORDER_COLOR = { r = 1, g = 1, b = 1 }, BorderEdgeSize = function(_, size) return size end }
-local function LibStub() return { Fetch = function() return 'border' end } end
+-- Nothing may be created on a pet button in combat.
+local petButtons = {}
+local function onPetButton(frame)
+    while frame do
+        if petButtons[frame] then return true end
+        frame = frame:GetParent()
+    end
+    return false
+end
+local createFrame, createTexture = env.CreateFrame, Widget.CreateTexture
+function env.CreateFrame(kind, name, parent, template)
+    assert(not (ui.combat and onPetButton(parent)), "pet indicator frames must be created outside combat")
+    return createFrame(kind, name, parent, template)
+end
+function Widget:CreateTexture(...)
+    assert(not (ui.combat and onPetButton(self)), "pet indicators must be created outside combat")
+    return createTexture(self, ...)
+end
 
-local function Texture(parent)
-    local texture = { parent = parent, shown = false, alpha = 1 }
-    function texture:GetParent() return self.parent end
-    function texture:SetParent(frame) self.parent = frame end
-    function texture:SetAlpha(alpha) self.alpha = alpha end
-    function texture:GetAlpha() return self.alpha end
-    function texture:SetShown(shown) self.shown = not not shown end
-    function texture:Show() self.shown = true end
-    function texture:Hide() self.shown = false end
-    function texture:SetAtlas(atlas) self.atlas = atlas end
-    function texture:SetTexture(path) self.path = path end
-    function texture:SetBlendMode(mode) self.blend = mode end
-    function texture:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
-    function texture:SetAllPoints() end
-    return texture
-end
-local function Frame(parent)
-    local frame = { parent = parent, level = parent and parent.level + 1 or 70, shown = true, textures = {} }
-    function frame:GetFrameLevel() return self.level end
-    function frame:SetFrameLevel(level) self.level = level end
-    function frame:IsShown() return self.shown end
-    function frame:Show() self.shown = true end
-    function frame:Hide() self.shown = false end
-    function frame:SetAlpha(alpha) self.alpha = alpha end
-    function frame:ClearAllPoints() end
-    function frame:SetAllPoints() end
-    function frame:SetPoint() end
-    function frame:SetBackdrop() end
-    function frame:SetBackdropBorderColor() end
-    function frame:CreateTexture()
-        assert(not combat, 'pet indicators must be created outside combat')
-        local texture = Texture(self)
-        self.textures[#self.textures + 1] = texture
-        return texture
-    end
-    function frame:CreateAnimationGroup()
-        local group = { playing = false }
-        function group:SetLooping() end
-        function group:Stop() self.playing = false end
-        function group:Play() self.playing = true end
-        function group:IsPlaying() return self.playing end
-        function group:CreateAnimation()
-            return { SetFromAlpha = function() end, SetToAlpha = function() end,
-                SetDuration = function() end, SetSmoothing = function() end }
-        end
-        return group
-    end
-    return frame
-end
-local function CreateFrame(_, _, parent)
-    assert(not combat, 'pet indicator frames must be created outside combat')
-    return Frame(parent)
-end
-local function hooksecurefunc(object, name, callback)
-    local original = object[name]
-    object[name] = function(self, ...)
-        original(self, ...)
-        callback(self, ...)
-    end
-end
-local function Button(id)
-    local button = Frame()
-    button.id, button.checked = id, false
-    button.icon = {}
-    button.NormalTexture = Texture(button)
-    button.CheckedTexture = Texture(button)
-    button.Flash = Texture(button)
+local function Button(name, id)
+    local button = env.CreateFrame("CheckButton", name, env.UIParent)
+    button.id = id
+    button.icon = button:CreateTexture()
+    button.icon:SetSize(30, 30)
+    button.NormalTexture, button.CheckedTexture, button.Flash = button:CreateTexture(), button:CreateTexture(), button:CreateTexture()
     function button:GetID() return self.id end
     -- The reported client loses the association when this native texture is reparented.
     function button:GetCheckedTexture()
         return self.CheckedTexture:GetParent() == self and self.CheckedTexture or nil
     end
-    function button:GetChecked() return self.checked end
-    function button:SetChecked(checked) self.checked = not not checked end
     -- The relevant operations in Blizzard's UpdateButtonState, including its alpha change.
     function button:UpdatePetState(active, attack)
         if active then self:GetCheckedTexture():SetAlpha(attack and 0.5 or 1) end
         self:SetChecked(active)
     end
+    button.UpdateButtonArt = noop   -- (Blizzard's art refresh: FlareUI skins again after it)
     return button
 end
-local pet = Button(1)
-_G.PetActionBar = { actionButtons = { pet } }
-]] .. H.section(source, 'function ActionBars.UpdatePetChecked(button)', '\n-- every bar\'s buttons:') .. [[
-local db = { enabled = true, activeHighlight = true }
-local ACTIVE_COLOR = { 1, 0.82, 0.25 }
-local function GetBarConfig() return db end
-local function IsActiveButton(button) return button:GetChecked() end
-local function HoldsQueuedAttack() return false end
-]] .. H.section(source, 'local function ActiveOverlay(button)', '\nlocal activeButtons =') .. [[
-local function visibleIndicator(button)
+local pet, pet2 = Button("PetActionButton1", 1), Button("PetActionButton2", 2)
+petButtons[pet], petButtons[pet2] = true, true
+local ordinary = Button("ActionButton1", 1)
+ordinary.action = 1
+env.PetActionBar = { actionButtons = { pet }, Update = noop }   -- (the second pet slot joins later)
+
+ui:load("Modules/ActionBars.lua", ns)
+local bars, moduleEvents = ns.ActionBars, {}
+function bars:RegisterEvent(event, method) moduleEvents[event] = method end
+function bars:SecureHook(...) return env.hooksecurefunc(...) end
+local function send(event) bars[moduleEvents[event]](bars, event) end
+
+-- the pet command's indicator: its own textures above the border, shown and not see-through
+local function indicators(button)
     local border = button.FlareUI_Border
-    if not border or not border.shown then return false end
-    local indicator = button.FlareUI_PetState or border
-    for _, texture in ipairs(indicator.textures) do
-        if texture.shown and texture.alpha > 0 then return true end
-    end
-    return false
-end
-local function visibleIndicatorCount(button)
-    local border = button.FlareUI_Border
-    if not border or not border.shown then return 0 end
-    local indicator = button.FlareUI_PetState or border
+    if not border or not border:IsShown() then return 0 end
     local count = 0
-    for _, texture in ipairs(indicator.textures) do
-        if texture.shown and texture.alpha > 0 then count = count + 1 end
+    for _, texture in ipairs({ (button.FlareUI_PetState or border):GetRegions() }) do
+        if texture:IsShown() and texture:GetAlpha() > 0 then count = count + 1 end
     end
     return count
 end
+local function visibleIndicator(button) return indicators(button) > 0 end
 local function indicatorAlpha(button)
-    local indicator = button.FlareUI_PetState or button.FlareUI_Border
-    for _, texture in ipairs(indicator.textures) do
-        if texture.shown then return texture.alpha end
+    for _, texture in ipairs({ button.FlareUI_PetState:GetRegions() }) do
+        if texture:IsShown() then return texture:GetAlpha() end
     end
 end
 
 pet:UpdatePetState(true, false)
-SkinBorder(pet, true)
+bars:Init()
 local ok, err = pcall(pet.UpdatePetState, pet, true, false)
-assert(ok, 'skinning must not break Blizzard GetCheckedTexture: ' .. tostring(err))
-assert(pet:GetCheckedTexture() == pet.CheckedTexture, 'the native checked texture must stay associated with its button')
-assert(pet.Flash:GetParent() == pet, 'the native attack flash must remain on its button')
-assert(visibleIndicator(pet), 'a selected pet command must remain visible over the skin')
-assert(visibleIndicatorCount(pet) >= 2, 'a selected pet command needs an icon light as well as an outline')
-UpdateActive(pet)
+assert(ok, "skinning must not break Blizzard GetCheckedTexture: " .. tostring(err))
+assert(pet:GetCheckedTexture() == pet.CheckedTexture, "the native checked texture must stay associated with its button")
+assert(pet.Flash:GetParent() == pet, "the native attack flash must remain on its button")
+assert(visibleIndicator(pet), "a selected pet command must remain visible over the skin")
+assert(indicators(pet) >= 2, "a selected pet command needs an icon light as well as an outline")
 local activeHighlight = pet.FlareUI_Active
-assert(activeHighlight and activeHighlight:IsShown(), 'the optional active highlight should be shown when enabled')
+assert(activeHighlight and activeHighlight:IsShown(), "the optional active highlight should be shown when enabled")
 assert(pet.FlareUI_PetState and pet.FlareUI_PetState:GetFrameLevel() > activeHighlight:GetFrameLevel(),
-    'pet command state must be above the optional active highlight when it is enabled')
+    "pet command state must be above the optional active highlight when it is enabled")
 db.activeHighlight = false
-UpdateActive(pet)
+bars:Refresh()
 assert(not activeHighlight:IsShown() and visibleIndicator(pet),
-    'turning the optional active highlight off must leave the pet command state visible')
+    "turning the optional active highlight off must leave the pet command state visible")
 db.activeHighlight = true
-UpdateActive(pet)
+bars:Refresh()
 assert(activeHighlight:IsShown() and visibleIndicator(pet),
-    'turning the optional active highlight back on must leave the pet command state visible')
+    "turning the optional active highlight back on must leave the pet command state visible")
 
 pet:UpdatePetState(false, false)
-assert(not visibleIndicator(pet), 'an unselected command must not stay highlighted')
+assert(not visibleIndicator(pet) and not activeHighlight:IsShown(), "an unselected command must not stay highlighted")
 pet:UpdatePetState(true, true)
-assert(visibleIndicator(pet) and pet:GetCheckedTexture():GetAlpha() == 0.5, 'pet attack must remain visible with Blizzard alpha intact')
-assert(indicatorAlpha(pet) == 0.5, 'the new indicator must follow Blizzard attack alpha')
+assert(visibleIndicator(pet) and pet:GetCheckedTexture():GetAlpha() == 0.5, "pet attack must remain visible with Blizzard alpha intact")
+assert(indicatorAlpha(pet) == 0.5, "the new indicator must follow Blizzard attack alpha")
 pet:UpdatePetState(true, false)
-assert(indicatorAlpha(pet) == 1, 'the indicator must brighten again for a non-attack command')
-SkinBorder(pet, true) -- Blizzard may refresh button art repeatedly.
-SkinBorder(pet, false)
-assert(not visibleIndicator(pet) and pet:GetCheckedTexture() == pet.CheckedTexture, 'disabling the skin must leave the native state intact')
+assert(indicatorAlpha(pet) == 1, "the indicator must brighten again for a non-attack command")
+pet:UpdateButtonArt()   -- Blizzard may refresh button art repeatedly.
+assert(visibleIndicator(pet) and pet:GetCheckedTexture() == pet.CheckedTexture)
+db.flareBorders = false
+bars:Refresh()
+assert(not visibleIndicator(pet) and pet:GetCheckedTexture() == pet.CheckedTexture, "disabling the skin must leave the native state intact")
 pet:UpdatePetState(false, false)
 pet:UpdatePetState(true, false)
-SkinBorder(pet, true)
-assert(visibleIndicator(pet), 're-enabling the skin must reflect the current pet command')
-combat = true
+db.flareBorders = true
+bars:Refresh()
+assert(visibleIndicator(pet), "re-enabling the skin must reflect the current pet command")
+ui.combat = true
 pet:UpdatePetState(false, false)
-assert(not visibleIndicator(pet), 'the indicator must clear when the pet state changes in combat')
+assert(not visibleIndicator(pet), "the indicator must clear when the pet state changes in combat")
 pet:UpdatePetState(true, true)
-SkinBorder(pet, true)
-assert(visibleIndicator(pet), 'an existing indicator must continue to update in combat')
-combat = false
+pet:UpdateButtonArt()
+assert(visibleIndicator(pet), "an existing indicator must continue to update in combat")
+ui.combat = false
 
-local ordinary = Button(1)
-SkinBorder(ordinary, true)
-assert(not visibleIndicator(ordinary), 'ordinary action buttons must not receive pet command indicators')
+assert(ordinary.FlareUI_Border and ordinary.FlareUI_Border:IsShown(), "ordinary buttons get the border")
+assert(not ordinary.FlareUI_PetState and not visibleIndicator(ordinary), "ordinary action buttons must not receive pet command indicators")
 
-local pet2 = Button(2)
-_G.PetActionBar.actionButtons[2] = pet2
-combat = true
-SkinBorder(pet2, true)
-assert(ActionBars._pendingRefresh, 'creating the pet indicator in combat must wait until combat ends')
-assert(pet2:GetCheckedTexture() == pet2.CheckedTexture, 'combat must preserve the native checked texture')
-combat = false
-SkinBorder(pet2, true)
+-- A pet slot that appears in combat: its indicator waits for the end of the fight.
+assert(not pet2.FlareUI_PetState and not bars._pendingRefresh)
+env.PetActionBar.actionButtons[2] = pet2
+ui.combat = true
+pet2:UpdateButtonArt()
+assert(bars._pendingRefresh, "creating the pet indicator in combat must wait until combat ends")
+assert(pet2:GetCheckedTexture() == pet2.CheckedTexture, "combat must preserve the native checked texture")
+ui.combat = false
+send("PLAYER_REGEN_ENABLED")
+assert(not bars._pendingRefresh and pet2.FlareUI_PetState)
 pet2:UpdatePetState(true, false)
-assert(visibleIndicator(pet2), 'the deferred update must restore the pet command indicator')
-]])
+assert(visibleIndicator(pet2), "the deferred update must restore the pet command indicator")
 
-print('PASS: pet skin preserves the native checked texture and shows command state across toggles and combat deferral')
+print("PASS: pet skin preserves the native checked texture and shows command state across toggles and combat deferral")

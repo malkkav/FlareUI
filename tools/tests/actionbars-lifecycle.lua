@@ -106,6 +106,31 @@ function Widget:SetSmoothing(value) self.smoothing = value end
 function Widget:SetFrameRef(key, frame) self.refs = self.refs or {}; self.refs[key] = frame end
 function Widget:IsProtected() return self.protected == true end
 function env.RegisterStateDriver(frame, key, value) frame:SetAttribute(key, value) end
+-- The page a state driver picks in a game state, read as the client's SecureCmdOptionParse does: the
+-- first clause with a [group] whose conditions all hold (or no group at all). "name:a/b" holds when the
+-- state's value is one of them, a bare name when the state has it.
+local function PageFor(rule, state)
+    for clause in (rule .. ";"):gmatch("([^;]*);") do
+        local value = clause:gsub("%[[^%]]*%]", ""):match("^%s*(.-)%s*$")
+        local any, matched = false, false
+        for group in clause:gmatch("%[([^%]]*)%]") do
+            any = true
+            local all = true
+            for cond in group:gmatch("[^,]+") do
+                local name, args = cond:match("^%s*([%w]+):?([%w/]*)%s*$")
+                local have = state[name]
+                local holds = have and true or false
+                if args ~= "" then
+                    holds = false
+                    for arg in args:gmatch("[^/]+") do if tostring(have) == arg then holds = true end end
+                end
+                if not holds then all = false end
+            end
+            if all then matched = true end
+        end
+        if matched or not any then return tonumber(value) or value end
+    end
+end
 
 local create = env.CreateFrame
 function env.CreateFrame(kind, name, parent, template)
@@ -175,7 +200,13 @@ assert(b.FlareUI_EquipGlow:IsShown() and not a.FlareUI_EquipGlow)
 assert(caps:GetFrameLevel() == 501 and pageNumber:GetFrameLevel() == 502)
 assert(db.noStancePaging and db.autoPagingBar == nil)
 local pager = ui:find(function(frame) return frame.template == "SecureHandlerStateTemplate" end)
-assert(pager and pager:GetAttribute("page"):find("bonusbar", 1, true) and pager.refs.b2 == b)
+assert(pager and pager.refs.b2 == b)
+do -- Keep Bar 1 in Stances: a stance holds page 1, other pages and a vehicle stay the game's
+    local rule = pager:GetAttribute("page")
+    assert(PageFor(rule, { actionbar = 1, bonusbar = 1 }) == 1 and PageFor(rule, { actionbar = 1, bonusbar = 3 }) == 1, rule)
+    assert(PageFor(rule, { actionbar = 2, bonusbar = 1 }) == "default" and PageFor(rule, { actionbar = 1 }) == "default")
+    assert(PageFor(rule, { actionbar = 1, bonusbar = 1, vehicleui = true }) == "default")
+end
 -- (7.1.8) Blizzard's own end cap handling: FlareUI no longer shows them again after it
 main:UpdateEndCaps()
 assert(not caps:IsShown())
@@ -219,6 +250,12 @@ slot[1].cooldown, ui.time = nil, 140
 a.cooldown:RunScript("OnCooldownDone")
 assert(a:GetAlpha() == 1 and not a.FlareUI_ReadyHidden, "back when ready")
 a.FlareUI_ReadyBurst.ProcStartAnim:RunScript("OnFinished")
+-- (audit 11-30) a button faded one by one (another addon took the bar's buttons) comes back at the fade
+a.FlareUI_ReadyHidden, a.FlareUI_FadeAlpha = true, 0.3
+bars.PaintReady(a)
+assert(math.abs(a:GetAlpha() - 0.3) < 0.01 and not a.FlareUI_ReadyHidden)
+a.FlareUI_FadeAlpha = nil
+a:SetAlpha(1)
 fcm.onlyReady = nil
 slot[1].range = false
 a:UpdateAction()
@@ -273,7 +310,12 @@ do
     end
     db.keepStealthPage = true
     bars:Refresh()
-    assert(drivers[1]:find("bonusbar:2] 7", 1, true), drivers[1])
+    -- Prowl (Cat Form in stealth, or the game's own prowl bar) keeps Cat Form's page 7; Shadowmeld in
+    -- caster form page 1; Cat Form out of stealth and other pages stay the game's
+    local prowl, cat = { actionbar = 1, bonusbar = 1, stealth = true, form = 1 }, { actionbar = 1, bonusbar = 1, form = 1 }
+    assert(PageFor(drivers[1], prowl) == 7 and PageFor(drivers[1], { actionbar = 1, bonusbar = 2, form = 1 }) == 7, drivers[1])
+    assert(PageFor(drivers[1], { actionbar = 1, stealth = true }) == 1 and PageFor(drivers[1], cat) == "default")
+    assert(PageFor(drivers[1], { actionbar = 2, bonusbar = 2, stealth = true, form = 1 }) == "default")
     assert(bars.pageCheck)
     a:SetAttribute("actionpage", 8)
     bars.CheckClassPage()
@@ -285,10 +327,14 @@ do
     -- (11-26) Keep Page 1 On Shapeshift: Cat and Bear stay on page 1; with In Stealth, Prowl too
     db.keepFormPage = true
     bars:Refresh()
-    assert(drivers[#drivers]:find("bonusbar:1/2/3] 1", 1, true), drivers[#drivers])
+    local bear = { actionbar = 1, bonusbar = 3, form = 1 }
+    assert(PageFor(drivers[#drivers], cat) == 1 and PageFor(drivers[#drivers], bear) == 1, drivers[#drivers])
+    assert(PageFor(drivers[#drivers], prowl) == 1 and PageFor(drivers[#drivers], { actionbar = 1, bonusbar = 2, form = 1 }) == 1)
     db.keepStealthPage = false
     bars:Refresh()
-    assert(drivers[#drivers]:find("bonusbar:1/3] 1", 1, true) and drivers[#drivers]:find("stealth,form] 8", 1, true), drivers[#drivers])
+    -- On Shapeshift alone: Cat and Bear stay on page 1, Prowl turns to the prowl page (8)
+    assert(PageFor(drivers[#drivers], cat) == 1 and PageFor(drivers[#drivers], bear) == 1, drivers[#drivers])
+    assert(PageFor(drivers[#drivers], prowl) == 8 and PageFor(drivers[#drivers], { actionbar = 1 }) == "default")
     db.keepFormPage = nil
     env.UnitClass, env.RegisterStateDriver = class, register
     db.keepStealthPage = false

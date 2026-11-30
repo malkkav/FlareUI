@@ -373,6 +373,16 @@ function RM.MarkRank(entry, added)
     entry.rankChecked = true
 end
 
+-- The rank of a spell this character has, asked by its name: the game answers with the rank you know
+-- (Forever's profession spells can carry IDs no rank list holds). nil when you don't know it.
+function RM.KnownByName(name)
+    local info = name and C_Spell.GetSpellInfo(name)
+    local id = info and info.spellID
+    if not id then return nil end
+    if C_SpellBook.FindSpellBookSlotForSpell and C_SpellBook.FindSpellBookSlotForSpell(id) then return id end
+    if Known(id) then return id end
+end
+
 -- the lookup APIs raise an error on a nil id, so id-based resolvers bail out first
 ACTIONS.spell = function(entry)
     if not entry.id then return nil end
@@ -388,7 +398,10 @@ ACTIONS.spell = function(entry)
     if best and ((FollowsRanks() and not entry.pinned) or not Known(spellID)) then
         spellID = best
     elseif not Known(spellID) then
-        return nil
+        -- (NumberThree 11-30) a profession trained to its next rank: the saved rank is gone, and the new one
+        -- can carry another ID that the rank list above misses. Asked by name, as the editor finds it.
+        spellID = RM.KnownByName(info.name)
+        if not spellID then return nil end
     end
     return info.name, { texture = info.iconID }, { type = "spell", spell = spellID }
 end
@@ -412,6 +425,28 @@ ACTIONS.toy = function(entry)
     local _, name, icon = C_ToyBox.GetToyInfo(entry.id)
     if not name then return nil end
     return name, { texture = icon }, { type = "toy", toy = entry.id }
+end
+
+-- an equipment set (Tride 11-30): Blizzard's secure /equipset, by the set's name; a set this character
+-- doesn't have (renamed, deleted, another character's radial) is left out
+ACTIONS.equipset = function(entry)
+    local api = C_EquipmentSet
+    if not (entry.name and api and api.GetEquipmentSetID and api.GetEquipmentSetInfo) then return nil end
+    local id = api.GetEquipmentSetID(entry.name)
+    if not id then return nil end
+    local name, icon = api.GetEquipmentSetInfo(id)
+    if not name then return nil end
+    return name, { texture = icon or 132627 }, { type = "macro", macrotext = "/equipset " .. name }
+end
+-- this character's equipment sets, in Blizzard's order (the radial editor's Items category)
+function RM.EquipmentSets()
+    local api, out = C_EquipmentSet, {}
+    if not (api and api.GetEquipmentSetIDs and api.GetEquipmentSetInfo) then return out end
+    for _, id in ipairs(api.GetEquipmentSetIDs() or {}) do
+        local name = api.GetEquipmentSetInfo(id)
+        if name then out[#out + 1] = { kind = "equipset", name = name } end
+    end
+    return out
 end
 
 -- Blizzard's "item" action needs a NAME (an ID parses as a bag slot); an uncached name leaves the
@@ -1021,6 +1056,43 @@ ACTIONS.questitems = function(entry)
     for logIndex = 1, C_QuestLog.GetNumQuestLogEntries() do
         local info = C_QuestLog.GetInfo(logIndex)
         if info and not info.isHeader then Add(logIndex) end
+    end
+    if #children == 0 then return nil end
+    local first = children[1]
+    return first.name, first.icon, first.attributes, { children = children, childIndex = 1 }
+end
+
+-- My Professions (NumberThree 11-30): every profession this character knows, at the rank it has now, as one
+-- button whose choices are the professions (LB / RB or the mouse wheel, as Quest Items). Set up once on a shared
+-- radial, it fits every character and keeps working after training (SPELLS_CHANGED reads it again).
+-- Ranks highest first; Forever's IDs can differ, so each is also asked by name (RM.KnownByName).
+RM.PROFESSION_SPELLS = {
+    { 11611, 3464, 3101, 2259 },     -- Alchemy
+    { 9785, 3538, 3100, 2018 },      -- Blacksmithing
+    { 13920, 7413, 7412, 7411 },     -- Enchanting
+    { 12656, 4038, 4037, 4036 },     -- Engineering
+    { 10662, 3811, 3104, 2108 },     -- Leatherworking
+    { 12180, 3910, 3909, 3908 },     -- Tailoring
+    { 18260, 3413, 3102, 2550 },     -- Cooking
+    { 10846, 7924, 3274, 3273 },     -- First Aid
+    { 18248, 7732, 7731, 7620 },     -- Fishing
+}
+RM.PROFESSIONS_ICON = 4202228   -- (the Professions micro button's)
+function RM.KnownProfession(ranks)
+    for _, id in ipairs(ranks) do
+        if Known(id) then return id end
+    end
+    return RM.KnownByName(C_Spell.GetSpellName(ranks[1]))
+end
+ACTIONS.myprofessions = function()
+    local children = {}
+    for _, ranks in ipairs(RM.PROFESSION_SPELLS) do
+        local id = RM.KnownProfession(ranks)
+        local name, icon, attributes
+        if id then name, icon, attributes = ACTIONS.spell({ kind = "spell", id = id }) end
+        if attributes and #children < MAX_BUTTONS then
+            children[#children + 1] = { name = name, icon = icon, entry = { kind = "spell", id = id }, attributes = attributes }
+        end
     end
     if #children == 0 then return nil end
     local first = children[1]
@@ -4189,7 +4261,8 @@ local dirtyEvents = CreateFrame("Frame")
 for _, event in ipairs({ "SPELLS_CHANGED", "UPDATE_MACROS", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
                          "NEW_MOUNT_ADDED", "TOYS_UPDATED", "COMPANION_LEARNED", "COMPANION_UNLEARNED", "PLAYER_GUILD_UPDATE",
                          "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_TALENT_UPDATE", "UPDATE_SHAPESHIFT_FORMS", "UNIT_PET",
-                         "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_WATCH_LIST_CHANGED", "GROUP_ROSTER_UPDATE" }) do
+                         "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_WATCH_LIST_CHANGED", "GROUP_ROSTER_UPDATE",
+                         "EQUIPMENT_SETS_CHANGED" }) do   -- (an equipment set renamed, deleted or given a new icon)
     pcall(dirtyEvents.RegisterEvent, dirtyEvents, event)
 end
 dirtyEvents:SetScript("OnEvent", function(_, event)

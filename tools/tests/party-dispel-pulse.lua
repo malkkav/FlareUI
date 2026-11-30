@@ -86,4 +86,17 @@ local steady, other = first.alphaUpdates, second.alphaUpdates
 tick()
 assert(first.alphaUpdates == steady and second.alphaUpdates > other)
 
+-- (05-auras #9) a piece Blizzard keeps hidden (no dispellable debuff) isn't pulsed; shown again, it is
+local pieceShown = false
+local hidden = setmetatable({ alphaUpdates = 0 }, { __index = function(_, key)
+    if key == 'SetAlpha' then return setAlpha end
+    if key == 'IsVisible' then return function() return pieceShown end end
+end })
+partyFrames.DispelPulse(hidden, owner)
+for _ = 1, 6 do tick() end
+assert(hidden.alphaUpdates == 0, 'a hidden piece takes no beat')
+pieceShown = true
+for _ = 1, 6 do tick() end
+assert(hidden.alphaUpdates > 0, 'shown: it pulses')
+
 print('PASS: Dispel Highlight skips a locked aura region and resumes after it unlocks')

@@ -132,6 +132,8 @@ assert(not tank.TankTarget.unitWatched and not tank.TankTarget:IsShown())
 
 option(holder, "Group Order").set("Modern", "ROLE")
 assert(E.FlareUI_RaidAll:GetAttribute("groupBy") == "ASSIGNEDROLE" and not group1:IsShown())
+-- (perf 11-30) the hidden header's tiles let go of their unit; they take it back when it shows
+assert(group1[1].fuiUnit == nil and group1[1]:GetAttribute("unit") == "raid1", "a hidden header's tile drops its unit")
 option(holder, "Group Order").set("Modern", "CLASS")
 assert(E.FlareUI_RaidAll:GetAttribute("groupBy") == "CLASS" and option(holder, "Group Numbers").hidden())
 option(holder, "Orientation").set("Modern", "COLUMNS")
@@ -140,6 +142,7 @@ option(holder, "Growth").set("Modern", "UP")
 assert(E.FlareUI_RaidAll:GetAttribute("columnAnchorPoint") == "RIGHT")
 option(holder, "Group Order").set("Modern", "GROUP")
 assert(not E.FlareUI_RaidAll:IsShown() and group1:IsShown())
+assert(group1[1].fuiUnit == "raid1" and group1[1].Name:GetText() == "Ari", "back with its header's unit")
 
 holder.moved(holder, "Modern", "TOPLEFT", 19.6, -101.2)
 tanks.moved(tanks, "Modern", "LEFT", 20, -10)
@@ -214,6 +217,33 @@ do
     assert(ns.RaidFrames.SHARED.layouts and ns.RaidFrames.SHARED.mainTanks)
     E.GetNumGroupMembers = function() return 8 end
     db.sizes.large.orientation = nil
+end
+
+-- (11-30, shuhala, JANGIREY) Health / Power Text read back what was picked, for every Raid Size: BarText.lua
+-- reads its table raw, and the per-size view gave it nothing (7.1.3 to 7.1.9)
+do
+    local RF, BT = ns.RaidFrames, ns.BarText
+    local was, wasSizes = db.barText, db.sizes
+    db.barText = { health = { middle = { percent = true } } }
+    local text = RF.PreviewCtx.TextDb()
+    assert(text == db, "the raid table itself, not the per-size view")
+    assert(BT.Slots(text, "health", "tile").middle.percent, "a saved pick reads back")
+    -- a pick made while a Raid Size was being edited went into that size: merged back once
+    db.barText = nil
+    db.sizes = { large = { barText = { power = { middle = { value = true } } }, width = 70 } }
+    RF.MergeSizeText(db)
+    assert(db.barText and db.barText.power.middle.value and db.sizes.large.barText == nil and db.sizes.large.width == 70)
+    assert(RF.SHARED.barText and RF.SHARED.healthText and RF.SHARED.powerText)
+    db.barText, db.sizes = was, wasSizes
+end
+
+-- (audit 11-30) a write on the settings view lands in the saved settings, not on the view
+do
+    local view = rf.PreviewCtx.Settings()
+    local was = rawget(db, "auditProbe")
+    view.auditProbe = { 1 }
+    assert(rawget(view, "auditProbe") == nil and db.auditProbe and db.auditProbe[1] == 1)
+    db.auditProbe = was
 end
 
 print("PASS: raid lifecycle, headers, tank targets, Edit Mode and combat deferral")

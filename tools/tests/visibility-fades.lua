@@ -493,4 +493,17 @@ do
     profile.actionbars.enabled = wasOn
     vis:Refresh()
 end
+-- (perf 11-30) nothing to poll (no Mouseover, no chat hold): the fader sleeps once settled, and the
+-- safety tick wakes it for one check
+do
+    ui:flushTimers()
+    driver.watchesMouseover = false
+    driver.SafetyTick()
+    for _ = 1, 40 do tick(0.1) end
+    assert(driver:GetScript("OnUpdate") == nil and math.abs(cap:GetAlpha() - 0.2) < 0.001, "faded, then asleep")
+    driver.SafetyTick()
+    assert(driver:GetScript("OnUpdate"), "the safety tick wakes it")
+    tick(0.05)
+    assert(driver:GetScript("OnUpdate") == nil, "asleep again after its check")
+end
 print("PASS: visibility migrates fades, groups bars, handles mouse and combat, and restores native opacity")

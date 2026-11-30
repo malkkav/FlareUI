@@ -86,32 +86,93 @@ system.system = VIEWER + 1
 open(0, 100)
 assert(visible.shown and opacity.shown and layouts == 0, "another system's dialog is left alone")
 
--- Always after a fade (Visibility.lua, the fader's rebuild)
-local giveBack = H.load([[
-local applied
-local function ApplyElementAlpha(_, _, alpha) applied = alpha end
-return function(e, frame, key)
-    applied = nil
-    if not e.keepAlpha then
-        applied = "reset"
-    elseif e.faded then
-]] .. H.section(H.read("Modules/Visibility.lua"), "-- Blizzard's own Opacity back", "if e.own then unitValues[key] = 1 end") .. [[
-    return applied
-end
-]])
-local asked
-local function Viewer(value)
-    return { GetSettingValue = function(_, setting)
-        asked = setting
-        if value == "error" then error("no value") end
-        return value
-    end }
-end
+-- Always after a fade: Visibility.lua, loaded whole in its own client double, gives Blizzard's Opacity back
+do
+    local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
+    local env = ui.env
+    local noop = function() end
+    local vdb = { elements = { cdm_buffs = { show = "never" } }, groups = { {}, {}, {}, {}, {} } }
+    local vns = {
+        L = setmetatable({}, { __index = function(_, key) return key end }),
+        db = { profile = { visibility = vdb } },
+        modules = {},
+        RawHide = function(frame) frame:Hide() end,
+        HideFrameSecurely = function(frame, on) frame.FlareUI_Hidden = on or nil end,
+    }
+    env.UnitExists = function(unit) return unit == "player" end
+    env.UnitAffectingCombat = function() return false end
+    env.IsInGroup = function() return false end
+    env.IsInInstance = function() return false end
+    env.IsMounted = function() return false end
+    env.UnitOnTaxi = function() return false end
+    env.canaccessvalue = function() return true end
+    env.Enum = {
+        PowerType = { Mana = 0 }, LuaCurveType = { Step = 1 },
+        EditModeCooldownViewerSetting = { Opacity = OPACITY },
+        EditModeSystem = { CooldownViewer = VIEWER },
+        EditModeCooldownViewerSystemIndices = { BuffIcon = 3 },
+    }
+    env.C_AddOns.IsAddOnLoaded = function() return false end
+    env.tContains = function(values, want)
+        for _, value in ipairs(values) do if value == want then return true end end
+        return false
+    end
+    H.loadCore(env, vns)
+    vns.OrderEditSettings = noop
+    local edit = { SettingType = { Dropdown = 1, Slider = 2, Checkbox = 3, Expander = 4 } }
+    function edit:RegisterCallback() end
+    function edit:Defer() return false end
+    function edit:RefreshOpenSettings() end
+    function edit:AddSystemSettings() end
+    function env.LibStub(name)
+        if name == "FlareEditMode" then return edit end
+        if name == "AceEvent-3.0" then return { Embed = noop } end
+        error("unexpected library " .. name)
+    end
+    env.HelpTip = { Show = noop, framePool = { EnumerateActive = function() return function() end end } }
+    env.EventUtil = { ContinueOnAddOnLoaded = noop }
+    env.CompactRaidFrameManager_UpdateShown = noop
+    env.QuickKeybindFrame = env.CreateFrame("Frame", nil, env.UIParent)
+    env.QuickKeybindFrame:Hide()
+    env.EditModeManagerFrame = env.CreateFrame("Frame", nil, env.UIParent)
+    env.EditModeManagerFrame:Hide()
+    local Widget = getmetatable(env.UIParent)
+    function Widget:SetIgnoreParentAlpha(on) self.ignoreParentAlpha = on end
 
-local e = { keepAlpha = true, faded = true }
-assert(giveBack(e, Viewer(60), "cdm_buffs") == 0.6, "Blizzard's Opacity is given back")
-assert(asked == OPACITY and e.faded == nil, "once, from Blizzard's own setting")
-assert(giveBack(e, Viewer(60), "cdm_buffs") == nil, "a viewer FlareUI never faded keeps the alpha it has")
-assert(giveBack({ keepAlpha = true, faded = true }, Viewer("error"), "cdm_buffs") == 1, "no value: fully shown")
-assert(giveBack({ keepAlpha = true, faded = true }, Viewer(0), "cdm_buffs") == 1, "never left invisible")
+    -- Blizzard's Buff Icon viewer and its own Opacity setting; what it was asked
+    local viewer = env.CreateFrame("Frame", "BuffIconCooldownViewer", env.UIParent)
+    local opacity, asked = 60, nil
+    function viewer:GetSettingValue(setting)
+        asked = setting
+        if opacity == "error" then error("no value") end
+        return opacity
+    end
+    vns.CooldownManager = { Started = function() return true end, Enabled = function() return true end }
+    ui:load("Modules/Visibility.lua", vns)
+    local vis = vns.Visibility
+    function vis:RegisterEvent() end
+    assert(vis:ShouldLoad())
+    vis:Init()
+    ui:flushTimers()
+    assert(viewer:GetAlpha() == 0, "Never: faded by FlareUI")
+
+    asked = nil
+    vis:SetShow("cdm_buffs", "always")
+    assert(viewer:GetAlpha() == 0.6, "Blizzard's Opacity is given back")
+    assert(asked == OPACITY, "from Blizzard's own setting")
+    -- not faded since: the alpha it has stays, and the setting isn't asked again
+    asked = nil
+    viewer:SetAlpha(0.3)
+    vis:SetShow("cdm_buffs", "always")
+    assert(viewer:GetAlpha() == 0.3 and asked == nil, "a viewer FlareUI never faded keeps the alpha it has")
+
+    opacity = "error"
+    vis:SetShow("cdm_buffs", "never")
+    vis:SetShow("cdm_buffs", "always")
+    assert(viewer:GetAlpha() == 1, "no value: fully shown")
+    opacity = 0
+    vis:SetShow("cdm_buffs", "never")
+    vis:SetShow("cdm_buffs", "always")
+    assert(viewer:GetAlpha() == 1, "never left invisible")
+end
 print("PASS: Cooldown Manager Edit Mode rows and Opacity given back")

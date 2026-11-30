@@ -1306,8 +1306,9 @@ do
     end
     watch:SetScript("OnEvent", function(_, event)
         local db = GetBarConfig()
-        -- (an item's quality arriving late only matters while the border is on)
-        if event == "GET_ITEM_INFO_RECEIVED" and not (db and db.equippedBorder) then return end
+        -- (nothing to paint while the border is off: turning it off clears the glows itself. A raid of slot
+        -- changes no longer walks ~100 buttons for nothing)
+        if not (db and db.enabled and db.equippedBorder) then return end
         if queued then return end
         queued = true
         C_Timer.After(0, PaintQueued)
@@ -1498,14 +1499,15 @@ end
 -- Mode, to arrange the bars.
 function ActionBars.PaintReady(button)
     local fcm = ns.db and ns.db.profile and ns.db.profile.fcm
-    local LEM = LibStub("FlareEditMode")
+    local LEM = ActionBars.LEM or LibStub("FlareEditMode", true)
+    ActionBars.LEM = LEM
     local hide = fcmButtons[button] and fcm and fcm.onlyReady and button.FlareUI_OnCD
         and not ActionBars.fcm.unlockMode and not (LEM and LEM.IsInEditMode and LEM:IsInEditMode()) and true or false
     if hide then
         button:SetAlpha(0)
         button.FlareUI_ReadyHidden = true
     elseif button.FlareUI_ReadyHidden then
-        button:SetAlpha(1)
+        button:SetAlpha(button.FlareUI_FadeAlpha or 1)   -- (a bar whose buttons another addon took fades them one by one: Visibility.lua)
         button.FlareUI_ReadyHidden = nil
     end
 end

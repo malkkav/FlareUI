@@ -660,4 +660,39 @@ do
     assert(MMx.CustomBorderSpec("thin") == nil and MMx.CustomBorderSpec("Not There") == nil)
     assert(MMx.CustomBorderSpec("Pixel Edge") == spec, "made once")
 end
+-- (11-30, Br41n) a lifted button's child frames go with it, by as much as the button moved: an icon on a
+-- child stayed under the border or the drawer, and a backdrop meant to sit under the icon keeps sitting under it
+do
+    local MMx = round.ns.Minimap
+    local button = renv.CreateFrame("Button", nil, renv.UIParent)
+    button:SetFrameStrata("MEDIUM")
+    button:SetFrameLevel(5)
+    local backdrop = renv.CreateFrame("Frame", nil, button)   -- one level under the icon, on purpose
+    backdrop:SetFrameStrata("MEDIUM")
+    backdrop:SetFrameLevel(4)
+    local iconFrame = renv.CreateFrame("Frame", nil, button)
+    iconFrame:SetFrameStrata("MEDIUM")
+    iconFrame:SetFrameLevel(7)
+    local inner = renv.CreateFrame("Frame", nil, iconFrame)
+    inner:SetFrameStrata("MEDIUM")
+    inner:SetFrameLevel(8)
+    local above = renv.CreateFrame("Frame", nil, button)
+    above:SetFrameStrata("DIALOG")
+    above:SetFrameLevel(3)
+    -- the lift: MEDIUM 5 to HIGH 20
+    button:SetFrameStrata("HIGH")
+    button:SetFrameLevel(20)
+    MMx.RaiseChildren(button, "MEDIUM", 5)
+    assert(backdrop:GetFrameStrata() == "HIGH" and backdrop:GetFrameLevel() == 19, "the backdrop stays under the button")
+    assert(iconFrame:GetFrameStrata() == "HIGH" and iconFrame:GetFrameLevel() == 22, "the icon frame stays over it")
+    assert(inner:GetFrameStrata() == "HIGH" and inner:GetFrameLevel() == 23, "and its own child, by as much")
+    assert(above:GetFrameStrata() == "DIALOG" and above:GetFrameLevel() == 3, "a child already above is left alone")
+    -- nothing moved: nothing happens (the lift runs again on every pass)
+    MMx.RaiseChildren(button, "HIGH", 20)
+    assert(backdrop:GetFrameLevel() == 19 and iconFrame:GetFrameLevel() == 22)
+    -- (Questie's pins by name: never lifted or hooked)
+    round.ns.MinimapBag = round.ns.MinimapBag or { PIN_NAMES = { "^Questie" } }   -- (the drawer's list)
+    local pin = renv.CreateFrame("Button", "QuestieFrame12", renv.UIParent)
+    assert(MMx.IsPinByName(pin) and not MMx.IsPinByName(button))
+end
 print("PASS: minimap borders, info bar, pings, scanning, HUD handoff and edge icons")

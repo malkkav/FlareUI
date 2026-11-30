@@ -38,8 +38,9 @@ local function HasRoomFor(itemID)
     local reagentBag = Enum.BagIndex and Enum.BagIndex.ReagentBag
     local keyring = Enum.BagIndex and Enum.BagIndex.Keyring
     if reagentBag and C_Container.GetContainerNumSlots(reagentBag) > 0
-        and (C_Container.GetContainerNumFreeSlots(reagentBag) or 0) > 0 and select(17, C_Item.GetItemInfo(itemID)) then
-        return true
+        and (C_Container.GetContainerNumFreeSlots(reagentBag) or 0) > 0 then
+        -- (an item the client hasn't loaded yet may be a reagent: counted as room, so no grey item goes for it)
+        if not C_Item.GetItemInfo(itemID) or select(17, C_Item.GetItemInfo(itemID)) then return true end
     end
     if keyring and family and bit.band(family, KEY_FAMILY) ~= 0 and (C_Container.GetContainerNumFreeSlots(keyring) or 0) > 0 then
         return true

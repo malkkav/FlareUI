@@ -327,4 +327,18 @@ do
     assert(rb.OffHandWeapon() == true, "a weapon")
     env.GetInventoryItemID, env.C_Item = inv, item
 end
+-- (perf 11-30) the swing range poll: one answer per kind per poll, none without a target
+do
+    local asked, exists = 0, true
+    local was, wasExists = ns.TargetInRange, env.UnitExists
+    ns.TargetInRange = function(isRanged) asked = asked + 1; return not isRanged end
+    env.UnitExists = function() return exists end
+    main:Show(); ranged:Show()
+    rb.PollSwingRange()
+    assert(asked == 2 and ranged.outOfRange and not main.outOfRange)
+    exists = false
+    rb.PollSwingRange()
+    assert(asked == 2 and not ranged.outOfRange, "no target: nothing asked, back to in range")
+    ns.TargetInRange, env.UnitExists = was, wasExists
+end
 print("PASS: resource health, shapeshift power, swing timing, mirror timers and Edit Mode")

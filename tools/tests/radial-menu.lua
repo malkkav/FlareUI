@@ -195,25 +195,124 @@ ui:flushTimers()
 assert(rm:ResolveEntry({ kind = "item", id = 500 }).name == "Healing Potion")
 assert(not rm:ResolveEntry({ kind = "item", id = 599 }))
 assert(rm:ResolveEntry({ kind = "toy", id = 501 }).attributes.toy == 501)
--- every attribute an action sets reaches the secure button (11-23: "toy" didn't, so toys did nothing)
-local copied = {}
-for key in rm.ACTION_KEYS:gmatch("%S+") do copied[key] = true end
+-- (11-30, Tride) an equipment set: Blizzard's secure /equipset by name; a set this character lacks is left out
 do
-    local source = assert(io.open("Modules/RadialMenu.lua")):read("*a")
-    local checked = 0
-    for body in source:gmatch("{ (type = \"%a+\"[^}]*)}") do
-        for key in (", " .. body):gmatch(", (%a+) = ") do
-            assert(copied[key], "the secure button never gets the attribute " .. key)
-            checked = checked + 1
+    local was = env.C_EquipmentSet
+    env.C_EquipmentSet = {
+        GetEquipmentSetIDs = function() return { 3, 7 } end,
+        GetEquipmentSetID = function(name) return name == "Tank" and 3 or name == "Heals" and 7 or nil end,
+        GetEquipmentSetInfo = function(id) if id == 3 then return "Tank", 135 elseif id == 7 then return "Heals", 136 end end,
+    }
+    local set = rm:ResolveEntry({ kind = "equipset", name = "Tank" })
+    assert(set and set.name == "Tank" and set.attributes.type == "macro" and set.attributes.macrotext == "/equipset Tank")
+    assert(not rm:ResolveEntry({ kind = "equipset", name = "Old Set" }), "a set this character doesn't have")
+    local sets = rm.EquipmentSets()
+    assert(#sets == 2 and sets[1].kind == "equipset" and sets[2].name == "Heals", "the catalog's list, Blizzard's order")
+    env.C_EquipmentSet = was
+end
+-- The secure snippets the module wrapped onto its buttons, run with a stand-in for the restricted
+-- environment. self records what the snippet writes onto the button; control reads the header.
+local function secureGlobals(state)
+    local globals = { gmatch = string.gmatch, strlower = string.lower, math = math, next = next, tostring = tostring,
+        newtable = function() return {} end, UnitExists = function(...) return env.UnitExists(...) end,
+        SecureCmdOptionParse = function(...) return env.SecureCmdOptionParse(...) end,
+        GetGamePadState = function() return state.pad end }
+    for key, value in pairs(state) do globals[key] = value end
+    return globals
+end
+local function secureControl(read, run)
+    local frameRef = { Show = noop, Hide = noop }
+    return {
+        GetAttribute = function(_, key) return read(key) end,
+        GetFrameRef = function() return frameRef end,
+        RunAttribute = function(_, name, ...) if run then return run(name, ...) end end,
+        CallMethod = noop, ClearBindings = noop, SetBindingClick = noop,
+    }
+end
+-- one click through a frame's OnClick snippet: what it wrote onto the button, and its message
+local function secureClick(frame, globals, control, button, down)
+    local wrote = {}
+    local chunk = assert(loadstring("local self, control, button, down = ... " .. frame.secureScripts.OnClick[2]))
+    setfenv(chunk, globals)
+    local _, message = chunk({ SetAttribute = function(_, key, value) wrote[key] = value end }, control, button, down)
+    return wrote, message
+end
+
+-- every attribute an action sets reaches the secure button (11-23: "toy" didn't, so toys did nothing):
+-- each kind of button is synced onto the real header, then fired by the caster's own click snippet
+do
+    local actionKeys, seen = {}, {}
+    for key in rm.ACTION_KEYS:gmatch("%S+") do actionKeys[key] = true end
+    local sets, kept = env.C_EquipmentSet, main.buttons
+    env.C_EquipmentSet = {
+        GetEquipmentSetIDs = function() return { 3 } end,
+        GetEquipmentSetID = function(name) return name == "Tank" and 3 or nil end,
+        GetEquipmentSetInfo = function(id) if id == 3 then return "Tank", 135 end end,
+    }
+    local samples = {
+        { kind = "spell", id = 201 }, { kind = "spell", id = 101 }, { kind = "mount", id = 1 }, { kind = "toy", id = 501 },
+        { kind = "equipset", name = "Tank" }, { kind = "item", id = 500 }, { kind = "questitems" },
+        { kind = "macro", name = "Blink Macro" }, { kind = "macro", name = "Gone Macro", text = "/dance" },
+        { kind = "targetmarker", marker = 0 }, { kind = "targetmarker", marker = -1 }, { kind = "targetmarker", marker = 3 },
+        { kind = "worldmarker", marker = 0 }, { kind = "worldmarker", marker = 2 },
+        { kind = "micromenu", panel = "character" }, { kind = "emote", emote = "WAVE" },
+        { kind = "partycast", id = 201 }, { kind = "subradial", radial = "r2" },
+    }
+    for _, entry in ipairs(samples) do
+        main.buttons = { entry }
+        rm:RadialChanged()
+        local resolved = assert(rm:ResolveEntry(entry), "resolves: " .. entry.kind)
+        for slot, info in ipairs(resolved.spread or { resolved }) do
+            for c, child in ipairs(info.children or { info }) do
+                local prefix = "r1-s" .. slot .. "-" .. c .. "-"
+                local control = secureControl(function(key) return header:GetAttribute(key) end)
+                local wrote, message = secureClick(caster, secureGlobals({ FIRE = prefix }), control, "LeftButton", false)
+                assert(message == "fired", entry.kind)
+                for key, value in pairs(child.attributes) do
+                    assert(wrote[key] == value, ("%s: the secure button never gets %s"):format(entry.kind, key))
+                    seen[key] = true
+                end
+                for key in pairs(actionKeys) do
+                    assert(child.attributes[key] ~= nil or wrote[key] == nil, entry.kind .. ": a stale " .. key)
+                end
+            end
         end
     end
-    assert(checked > 20)
+    for key in pairs(actionKeys) do assert(seen[key], "no sample action uses " .. key) end
+    main.buttons = kept
+    rm:RadialChanged()
+    env.C_EquipmentSet = sets
 end
 assert(not rm:ResolveEntry({ kind = "mount", id = 2 }))
 assert(rm:ResolveEntry({ kind = "mount", id = 1 }).attributes.spell == "Summon Horse")
 assert(rm:ResolveEntry({ kind = "spell", id = 101 }).attributes.spell == 101, "deliberate lower rank stays pinned")
 assert(rm:ResolveEntry({ kind = "spell", id = 103 }).attributes.spell == 102, "unknown saved rank uses highest known")
 assert(not rm:ResolveEntry({ kind = "spell", id = 999 }))
+-- (NumberThree 11-30) a profession trained to its next rank under another ID: found by its name
+do
+    local info, find = env.C_Spell.GetSpellInfo, env.C_SpellBook.FindSpellBookSlotForSpell
+    spells[3908], spells[1278100] = "Tailoring", "Tailoring"
+    env.C_Spell.GetSpellInfo = function(v)
+        if v == "Tailoring" then return { name = "Tailoring", iconID = 1, spellID = 1278100 } end
+        return info(v)
+    end
+    env.C_SpellBook.FindSpellBookSlotForSpell = function(id) return id == 1278100 and 7 or nil end
+    local slice = rm:ResolveEntry({ kind = "spell", id = 3908 })
+    assert(slice and slice.attributes.spell == 1278100, "the rank this character has now")
+    env.C_SpellBook.FindSpellBookSlotForSpell = function() return nil end
+    assert(not rm:ResolveEntry({ kind = "spell", id = 3908 }), "a profession this character doesn't have")
+    env.C_Spell.GetSpellInfo, env.C_SpellBook.FindSpellBookSlotForSpell = info, find
+    spells[3908], spells[1278100] = nil, nil
+end
+-- My Professions: the professions this character knows, each a choice of one button; none, no button
+do
+    assert(not rm:ResolveEntry({ kind = "myprofessions" }), "no profession: the button is left out")
+    spells[11611], spells[3909] = "Alchemy", "Tailoring"
+    known[11611], known[3909] = true, true
+    local slice = rm:ResolveEntry({ kind = "myprofessions" })
+    assert(slice and #slice.children == 2 and slice.attributes.spell == 11611 and slice.children[2].attributes.spell == 3909)
+    spells[11611], spells[3909], known[11611], known[3909] = nil, nil, nil, nil
+end
 -- a party spell keeps the rank it was added at (11-24); one saved before follows the best rank
 do
     local picked, before = { kind = "partycast", id = 101 }, { kind = "partycast", id = 101 }
@@ -346,8 +445,32 @@ do
     assert(out.unit == "player")
     load("q-")
     assert(out.unit == "party1" and out.type == nil)
-    local source = assert(io.open("Modules/RadialMenu.lua")):read("*a")
-    assert(not source:find("self:SetAttribute(key, control:GetAttribute(prefix .. key))", 1, true))
+    -- every secure snippet that fires a button: a party spell alone goes to the friendly target there too
+    do
+        local was = answer
+        answer = "target"
+        local slot = { ["flare-keys"] = rm.ACTION_KEYS, ["p-type"] = "spell", ["p-spell"] = 201, ["p-unit"] = rm.HELP,
+            ["r-count"] = 4, ["flare-assigned"] = "r", ["flare-padrelease"] = true, ["flare-padrepeat"] = true }
+        local function aimed(name) if name == "flare-aimed" then return "p-" end end
+        local control = secureControl(function(key) return slot[key] end, aimed)
+        local stick = { x = 0, y = 1, len = 1 }
+        local pad = { sticks = { {}, stick } }
+        local function fires(label, frame, state, button, downFirst)
+            local globals = secureGlobals(state)
+            if downFirst then secureClick(frame, globals, control, button, true) end
+            if frame == env.FlareUI_RadialAimUp then stick.len = 0.1 end
+            local wrote, message = secureClick(frame, globals, control, button, false)
+            assert(message == "fired", label .. " fires")
+            assert(wrote.type == "spell" and wrote.spell == 201 and wrote.unit == "target", label .. ": the unit is resolved")
+        end
+        fires("hold release", caster, { MODE = "hold", HOLD = "r", ACTIVE = "r" }, "LeftButton")
+        fires("click on the radial", caster, { FIRE = "p-" }, "LeftButton")
+        fires("catcher click", env.FlareUI_RadialCatcher, { MODE = "click", ACTIVE = "r" }, "LeftButton")
+        fires("pad R3", env.FlareUI_RadialPad, { MODE = "pad", ACTIVE = "r", LAST = {} }, "MiddleButton")
+        fires("pad repeat", env.FlareUI_RadialPad, { MODE = "pad", ACTIVE = "r", LAST = { r = "p-" } }, "r")
+        fires("stick release", env.FlareUI_RadialAimUp, { MODE = "pad", ACTIVE = "r", HELD = {}, LAST = {}, pad = pad }, "AimUp", true)
+        answer = was
+    end
 
     -- what the button shows: the target's name, class coloured for a player, and that unit's range
     local asked
@@ -594,9 +717,26 @@ do
 end
 -- what is lit is what a release uses: the secure layer gets the lit button, out of a fight
 stickLen = 1
-header.OnSecurePadOpen(header, "r1")
-radial:RunScript("OnUpdate", 0.02)
-assert(type(header:GetAttribute("flare-lit")) == "number" and secureWrites[#secureWrites]:find("flare-lit", 1, true))
+do
+    local before = #secureWrites
+    header.OnSecurePadOpen(header, "r1")
+    radial:RunScript("OnUpdate", 0.02)
+    local lit = header:GetAttribute("flare-lit")
+    assert(type(lit) == "number" and #secureWrites > before)
+    -- the snippets the art handed the secure layer, run in its stand-in: the pad's kept aim becomes the lit
+    -- button (and only while the controller holds the radial)
+    local function run(state)
+        local globals = secureGlobals(state)
+        for i = before + 1, #secureWrites do
+            local chunk = assert(loadstring("local self = ... " .. secureWrites[i]))
+            setfenv(chunk, globals)
+            chunk(header)
+        end
+        return globals
+    end
+    assert(run({ MODE = "pad", STICKY = 0 }).STICKY == lit, "a release uses the lit button")
+    assert(run({ MODE = "click", STICKY = 0 }).STICKY == 0, "the mouse's radial keeps no stick aim")
+end
 stickLen = 0
 header.OnSecureClose(header)
 header.OnSecureOpen(header, "r1")

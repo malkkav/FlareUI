@@ -44,3 +44,13 @@ simulation of the client's taint engine.
    Expect `true, nil`. Close the bank and use a normal item with right-click.
 4. Repeat with Open All Bags, keyring enabled, and after combat. Also move
    a reagent into and out of a bank slot with the banker open.
+
+## The keyring too (11-30, jusles, FlareUI 7.1.9)
+
+The blocked item use came back with **Keyring in Backpack** on. FlareUI's error log showed, at each
+blocked `UseContainerItem`: `ContainerFrame2 Items`, `ContainerFrame2 size`, `ContainerFrame6 Items`,
+`ContainerFrame6 size` and `bankType`, all written by FlareUI. FlareUI still opened the keyring's native
+window from its deferred sync (and re-opened it to resize), and read `GetBagSize()` on native windows,
+which writes `size` when it is empty. Now FlareUI never calls `OpenBag` at all: the keyring uses the
+same template stand-in slots as the crafting bag, native windows' sizes are read with `rawget`, and the
+test's `OpenBag` double fails on any call.

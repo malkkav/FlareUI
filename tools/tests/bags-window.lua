@@ -247,6 +247,15 @@ do
     assert(green())
 end
 assert(junk.junk:IsShown() and not junk.ilvl:IsShown() and empty.plain:IsShown())
+-- (Oath 11-30) Junk Coin greys the junk's icon, and keeps it grey after Blizzard unlocks the slot
+assert(items[2].Icon.desaturated == true and not items[1].Icon.desaturated, "junk in grey, gear in colour")
+env.SetItemButtonDesaturated(items[2], false)
+assert(items[2].Icon.desaturated == true, "still grey after an unlock")
+db.bagJunkIcon = false
+bags:Refresh()
+assert(not items[2].Icon.desaturated, "Junk Coin off: in colour again")
+db.bagJunkIcon = true
+bags:Refresh()
 -- (11-24) ... and a locked slot keeps its padlock
 do
     local secured, extended = env.IsAccountSecured, items[5].IsExtended

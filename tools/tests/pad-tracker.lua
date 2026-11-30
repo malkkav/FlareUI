@@ -194,8 +194,39 @@ local w = assert(PT.watcher)
 assert(w:GetParent() == bar and PT.button:GetAttribute("macrotext") == "/click QuestLogMicroButton")
 assert(PT.button:GetAttribute("type") == "macro" and PT.button:GetAttribute("useOnKeyDown") == true)
 assert(PT.buttonA:GetAttribute("useOnKeyDown") == false)
-for _, snippet in ipairs({ PT.SHOW_SNIPPET, PT.HIDE_SNIPPET, PT.NAV_SNIPPET }) do
-    assert(not snippet:find("function", 1, true) and not snippet:find("[{}]"), "neither may appear in restricted Lua")
+-- Restricted Lua refuses function definitions and table constructors. Each snippet is compiled and its
+-- bytecode read (LuaJIT's jit.util), so a comment or a string that only names them doesn't count.
+do
+    local util = require("jit.util")
+    local function ops(code)
+        local fn, found = assert(loadstring(code)), {}
+        local pc = 1
+        while true do
+            local ins = util.funcbc(fn, pc)
+            if not ins then break end
+            found[bit.band(ins, 0xff)] = true
+            pc = pc + 1
+        end
+        return found, util.funcinfo(fn).children
+    end
+    -- the table constructors' opcodes, learnt from LuaJIT itself (TNEW, TDUP)
+    local plain, tableOps = ops("local t = 1"), {}
+    for _, code in ipairs({ "local t = {}", "local t = { 1, 2 }" }) do
+        for op in pairs(ops(code)) do if not plain[op] then tableOps[op] = true end end
+    end
+    assert(next(tableOps), "table constructors found in bytecode")
+    local function refused(code)
+        local found, children = ops(code)
+        if children then return "function definitions" end
+        for op in pairs(tableOps) do if found[op] then return "table constructors" end end
+    end
+    -- (the check itself: it sees both, and only real ones)
+    assert(refused("local f = function() end") and refused("local t = { x = 1 }"))
+    assert(not refused("-- function() {}\nlocal t = 'function {}'"), "a comment or string naming them is not a use")
+    for name, snippet in pairs({ show = PT.SHOW_SNIPPET, hide = PT.HIDE_SNIPPET, nav = PT.NAV_SNIPPET }) do
+        local bad = refused(snippet)
+        assert(not bad, name .. ": restricted Lua has no " .. tostring(bad))
+    end
 end
 local function holdBumpers() runSecure(w:GetAttribute("_onshow"), "self", w) end
 local function releaseBumpers() runSecure(w:GetAttribute("_onhide"), "self", w) end

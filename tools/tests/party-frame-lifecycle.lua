@@ -177,6 +177,12 @@ assert(a.ReadyIcon:IsShown())
 ui:emit("READY_CHECK_FINISHED")
 assert(a.ReadyIcon:IsShown())
 unit.party1.ready = nil
+-- (03-group-frames #8) someone else in party1 during the hold: the last player's answer goes
+unit.party1.guid = "GUID-newcomer"
+pf.Tile.UpdateAll(a)
+assert(not a.ReadyIcon:IsShown(), "a newcomer has no answer")
+unit.party1.guid = nil
+pf.Tile.UpdateAll(a)
 ui:flushTimers()
 assert(not a.ReadyIcon:IsShown())
 a:RunScript("OnEnter")
@@ -439,6 +445,34 @@ do
     hit(a, "party1", nil)
     hit(b, "party2", nil)
     party.style, env.UnitThreatSituation = style, threat
+    pf:Refresh()
+end
+-- (perf 11-30) a new unit re-points only the containers in use; a hidden one takes it when shown
+do
+    local shownC, hiddenC
+    for _, entry in pairs(a.AuraPos) do
+        if entry.container:IsShown() then shownC = shownC or entry.container else hiddenC = hiddenC or entry.container end
+    end
+    assert(shownC and hiddenC)
+    local old, before = a.fuiUnit, hiddenC.unit
+    pf.Tile.SetUnit(a, "party4")
+    assert(shownC.unit[1] == "party4" and hiddenC.unit == before, "hidden containers are left alone")
+    pf.Tile.SetUnit(a, old)
+end
+-- (Knödel 11-30) classic tiles: the name stops short of numbers in the middle, as on the unit frames
+do
+    local style, text = party.style, party.classic.barText
+    party.style = "classic"
+    party.classic.barText = { health = { left = { firstname = 1 }, middle = { percent = 1 }, right = {} } }
+    pf:Refresh()
+    local middle = a.btTexts and a.btTexts.health and a.btTexts.health.middle
+    local stops
+    for i = 1, a.Name:GetNumPoints() do
+        local p, anchor = a.Name:GetPoint(i)
+        if p == "RIGHT" and anchor == middle then stops = true end
+    end
+    assert(middle and stops, "the name ends before the centred numbers")
+    party.style, party.classic.barText = style, text
     pf:Refresh()
 end
 print("PASS: party frames live health, role/order, secure registration, pets, targets and Edit Mode")

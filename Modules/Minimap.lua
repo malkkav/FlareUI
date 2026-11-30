@@ -2328,11 +2328,47 @@ end
 local STRATA_RANK = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6,
     FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
 local liftHooked = setmetatable({}, { __mode = "k" })
+-- (Br41n 11-30) An addon's button whose icon sits on a child frame of its own strata or level: lifting the
+-- button (above the border, into the drawer) left that child underneath, so only the button's dark
+-- backdrop showed. Its children move up by as much as the button just did (from oldStrata / oldLevel),
+-- so they keep their order around it: a backdrop meant to sit under the icon stays under it. Two
+-- levels deep; protected ones are left alone in a fight. Nothing moved: nothing to do.
+function MM.RaiseChildren(button, oldStrata, oldLevel, depth)
+    if not (button and button.GetChildren and oldStrata and oldLevel) then return end
+    depth = depth or 1
+    local strata, level = button:GetFrameStrata(), button:GetFrameLevel()
+    local rank, oldRank = STRATA_RANK[strata] or 0, STRATA_RANK[oldStrata] or 0
+    local delta = level - oldLevel
+    if rank <= oldRank and delta <= 0 then return end
+    local combat = InCombatLockdown()
+    for _, child in ipairs({ button:GetChildren() }) do
+        if child and not (child.IsForbidden and child:IsForbidden()) and not (combat and child:IsProtected()) then
+            local childStrata, childLevel = child:GetFrameStrata(), child:GetFrameLevel()
+            -- (one that already sat above the button's old strata keeps its own)
+            if (STRATA_RANK[childStrata] or 0) <= oldRank then
+                if (STRATA_RANK[childStrata] or 0) < rank then child:SetFrameStrata(strata) end
+                if delta > 0 then child:SetFrameLevel(childLevel + delta) end
+                if depth < 2 then MM.RaiseChildren(child, childStrata, childLevel, depth + 1) end
+            end
+        end
+    end
+end
 -- Map pins are left alone: gathering and quest addons (HereBeDragons) put hundreds or thousands of
 -- pins on the map and show / hide them every frame while you move, so hooking and re-levelling each
 -- one costs a full pass per show. The map draws its children with itself anyway (see LiftMapButtons),
 -- so lifting them would do nothing.
 MM.PIN_LIBS = { "HereBeDragons-Pins-2.0", "HereBeDragons-Pins-1.0" }
+-- map pins other addons draw on the minimap, by name (the drawer's list, MinimapBag.lua C.PINS). Questie's
+-- come from its own copy of the pin library, which the lookup above can't see
+function MM.IsPinByName(frame)
+    local name = frame and frame.GetName and frame:GetName()
+    if type(name) ~= "string" then return false end
+    local list = ns.MinimapBag and ns.MinimapBag.PIN_NAMES or {}
+    for i = 1, #list do
+        if name:find(list[i]) then return true end
+    end
+    return false
+end
 -- the pin libraries' lookup tables, read once per pass rather than once per child
 function MM.PinSets()
     local sets = {}
@@ -2353,7 +2389,8 @@ function MM.IsMapPin(frame, sets)
     return false
 end
 local function LiftButton(child, strata, want, sets)
-    if MM.IsMapPin(child, sets) then return end
+    -- (Questie's pins by name: hooking each one cost a full lift pass whenever pins showed and hid)
+    if MM.IsMapPin(child, sets) or MM.IsPinByName(child) then return end
     if not (child and child.IsObjectType and child:IsObjectType("Button")) or (child.IsForbidden and child:IsForbidden())
             or (InCombatLockdown() and child:IsProtected()) then
         return
@@ -2364,10 +2401,11 @@ local function LiftButton(child, strata, want, sets)
         hooksecurefunc(child, "SetFrameStrata", MM.LiftSoon)
         child:HookScript("OnShow", MM.LiftSoon)
     end
-    local mine = child:GetFrameStrata()
+    local mine, oldLevel = child:GetFrameStrata(), child:GetFrameLevel()
     local below = (STRATA_RANK[mine] or 0) < (STRATA_RANK[strata] or 0)
     if below then child:SetFrameStrata(strata) end
     if (below or mine == strata) and child:GetFrameLevel() <= want then child:SetFrameLevel(want + 1) end
+    MM.RaiseChildren(child, mine, oldLevel)   -- (its icon may be a child frame: moved by as much)
 end
 
 local lifting = false
@@ -2378,7 +2416,8 @@ local lifting = false
 local liftPending, placePending = false, false
 function MM.LiftSoon()
     -- (a pass's own re-layering fires the hooks: no second pass for frames it just handled)
-    if liftPending or lifting then return end
+    -- (the drawer re-levelling the buttons it holds: MM.holdLift, MinimapBag.lua Layout)
+    if liftPending or lifting or MM.holdLift then return end
     liftPending = true
     C_Timer.After(0, function() liftPending = false; MM.LiftMapButtons() end)
 end

@@ -1805,16 +1805,20 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
             end)
         end
 
-        -- (inflowon, pkecerski) Font Size, as in Blizzard's menu: this window keeps the size picked
-        -- (Chat.WindowFontSizePicked, through Blizzard's FCF_SetChatWindowFontSize)
-        if CHAT_FONT_HEIGHTS and FCF_SetChatWindowFontSize then
+        -- Font Size (FlareUI's own, Malkkav 11-30): this window's size, kept by FlareUI for this character
+        -- (Chat.SetWindowFont). Never Blizzard's FCF_SetChatWindowFontSize or CHAT_FONT_HEIGHTS: Blizzard put its
+        -- own stored sizes back at login. First choice: follow Settings > Chat > Fonts (Chat Text).
+        do
             local sizes = rootDescription:CreateButton(FONT_SIZE or L["Font Size"])
-            local _, current = chatFrame:GetFont()
-            current = current and math.floor(current + 0.5)
-            for _, height in ipairs(CHAT_FONT_HEIGHTS) do
-                local text = FONT_SIZE_TEMPLATE and FONT_SIZE_TEMPLATE:format(height) or tostring(height)
-                sizes:CreateRadio(text, function(h) return h == current end, function(h)
-                    FCF_SetChatWindowFontSize(nil, chatFrame, h)
+            local chatDb = GetDb()
+            local _, shared = GetFontData(chatDb and chatDb.chatFont)
+            local own = Chat.WindowFont(chatFrame)
+            sizes:CreateRadio(L["Same as Chat Text"] .. " (" .. tostring(shared) .. ")", function() return own == nil end,
+                function() Chat.SetWindowFont(chatFrame, nil) end, 0)
+            sizes:CreateDivider()
+            for _, height in ipairs(Chat.FONT_SIZES) do
+                sizes:CreateRadio(tostring(height), function(h) return h == own end, function(h)
+                    Chat.SetWindowFont(chatFrame, h)
                 end, height)
             end
         end
@@ -2274,6 +2278,7 @@ function Chat.GlowKindOn(db, kind)
 end
 
 function Chat.TabMuted(frame, db)
+    if frame and frame.GetID and Chat.IsTemporaryWindow(frame:GetID()) then return frame.FlareUI_Muted == true end
     db = db or GetDb()
     local muted = db and db.mutedTabs
     return muted ~= nil and frame ~= nil and muted[frame:GetID()] == true
@@ -2283,6 +2288,16 @@ end
 function Chat.SetTabMuted(frame, on)
     local db = GetDb()
     if not (db and frame) then return end
+    -- (11-30) a whisper window's Mute is for this session only: its ID is the next session's first whisper
+    if Chat.IsTemporaryWindow(frame:GetID()) then
+        frame.FlareUI_Muted = on and true or nil
+        if on then
+            Chat.unread[frame] = nil
+            if Chat.ClearMeterUnread then Chat.ClearMeterUnread(frame) end
+        end
+        Chat.UnreadChangedSoon()
+        return
+    end
     if on then
         db.mutedTabs = db.mutedTabs or {}
         db.mutedTabs[frame:GetID()] = true
@@ -3286,15 +3301,19 @@ function EditExtras.Target(eb)
 end
 
 -- Edit Box Position "inside": the shown window's lines move up over the open box
+Chat.EDIT_INSIDE_Y = 30   -- the Inside edit box's top, above the window's bottom (StyleEditBox)
 function EditExtras.PushFor(eb)
     local db = GetDb()
     if not (db and (db.editBoxPosition or "inside") == "inside") then return end
     local frame = EditExtras.Target(eb)
     if not frame or frame == eb.FlareUI_PushedFrame then return end
     if eb.FlareUI_PushedFrame then EditExtras.Push(eb.FlareUI_PushedFrame, 0) end
+    -- (GitHub #239, dvdstelt) the offset can come back secret (the box anchored by something else): then
+    -- FlareUI's own inside spot (Chat.EDIT_INSIDE_Y, StyleEditBox), which is what it normally is
     local top = select(5, eb:GetPoint(1))
+    if not (canaccessvalue(top) and type(top) == "number") then top = Chat.EDIT_INSIDE_Y end
     eb.FlareUI_PushedFrame = frame
-    EditExtras.Push(frame, (top or 30) + EditExtras.PUSH_GAP)
+    EditExtras.Push(frame, top + EditExtras.PUSH_GAP)
 end
 
 -- A tab picked while the box is open: the push moves to the window now shown
@@ -3535,8 +3554,8 @@ function Chat:StyleEditBox(chatFrame, db)
         eb:SetPoint("BOTTOMRIGHT", skin, "TOPRIGHT", -2, EDIT_BOX_GAP - edgeIn)
     else
         -- over the window's last lines
-        eb:SetPoint("TOPLEFT", chatFrame, "BOTTOMLEFT", -2, 30)
-        eb:SetPoint("TOPRIGHT", chatFrame, "BOTTOMRIGHT", 2, 30)
+        eb:SetPoint("TOPLEFT", chatFrame, "BOTTOMLEFT", -2, Chat.EDIT_INSIDE_Y)
+        eb:SetPoint("TOPRIGHT", chatFrame, "BOTTOMRIGHT", 2, Chat.EDIT_INSIDE_Y)
     end
 
     local bg = eb.FlareUI_Backdrop
@@ -3804,50 +3823,77 @@ local function CreateOrGetSkinFrame(chatFrame)
 end
 
 -- A window's message font: FlareUI's chat font (Settings > Chat > Fonts), at the window's own size when
--- one was picked from its tab's Font Size menu (db.windowFontSize, by window ID; inflowon)
+-- one was picked from its tab's Font Size menu (Chat.WindowFont)
 function Chat:MessageFont(chatFrame, db)
     local path, size, flags = GetFontData(db.chatFont)
-    local id = chatFrame and chatFrame.GetID and chatFrame:GetID()
-    local own = id and db.windowFontSize and db.windowFontSize[id]
-    return path, own or size, flags
+    return path, Chat.WindowFont(chatFrame) or size, flags
 end
 
--- Blizzard's Font Size (a tab's right-click menu): that window keeps the size picked; picking the Fonts
--- tab's size again makes it follow that one. (Before, FlareUI put its own size back at once.)
-function Chat.WindowFontSizePicked(chatFrame, size)
-    local db = GetDb()
-    if not (db and db.enabled and chatFrame and chatFrame.GetID and type(size) == "number") then return end
-    local id = chatFrame:GetID()
-    local _, shared = GetFontData(db.chatFont)
-    db.windowFontSize = db.windowFontSize or {}
-    db.windowFontSize[id] = math_abs(size - shared) > 0.1 and size or nil
-    if not next(db.windowFontSize) then db.windowFontSize = nil end
-    Chat:ApplyMessageFont(chatFrame, db)
+-- WINDOW FONT SIZES (Malkkav 11-30: FlareUI owns them). A tab's Font Size menu keeps a size per chat window
+-- and per character (chat windows are each character's own): ns.CharDB().chatWindowFont[window ID]. None:
+-- the window follows Settings > Chat > Fonts. Whisper and other temporary windows (IDs past
+-- NUM_CHAT_WINDOWS) keep a pick for the session only. Blizzard's own size writes (its stored sizes at login,
+-- a copy for a new window, a reset) are undone by the window's SetFont guard (Chat:StyleChatFrame).
+-- Before 11-30 the menu went through Blizzard's FCF_SetChatWindowFontSize into the profile's
+-- windowFontSize, and two silent wipes (windowFontSizeV2, FollowFontsTab) lost players' picks.
+Chat.FONT_SIZES = {}
+for i = 8, 24 do Chat.FONT_SIZES[#Chat.FONT_SIZES + 1] = i end   -- (the Fonts tab's sizes)
+function Chat.WindowFonts()
+    local me = ns.CharDB and ns.CharDB()
+    if not me then return nil end
+    me.chatWindowFont = me.chatWindowFont or {}
+    return me.chatWindowFont
 end
--- (sheet.ghost) A new size in Settings > Chat > Fonts reaches every window, the ones with a size of
--- their own too: the change of the Fonts tab's size clears their picks (db.windowFontBase: the size last seen).
--- A tab's Font Size picked after that still sticks for its window.
-function Chat.FollowFontsTab(db)
-    if not db then return end
-    local _, shared = GetFontData(db.chatFont)
-    if type(shared) ~= "number" then return end
-    local base = db.windowFontBase
-    if base ~= nil and math_abs(base - shared) > 0.1 then db.windowFontSize = nil end
-    db.windowFontBase = shared
+function Chat.IsTemporaryWindow(id) return id > (NUM_CHAT_WINDOWS or 10) end
+-- this window's own size, or nil (it follows the Fonts tab)
+function Chat.WindowFont(chatFrame)
+    local id = chatFrame and chatFrame.GetID and chatFrame:GetID()
+    if type(id) ~= "number" then return nil end
+    local size
+    if Chat.IsTemporaryWindow(id) then size = chatFrame.FlareUI_FontSize
+    else
+        local list = Chat.WindowFonts()
+        size = list and list[id]
+    end
+    return type(size) == "number" and size or nil
 end
--- (pkecerski) Blizzard sets a size itself too: a new or whisper window copies another's
--- settings (FCF_CopyChatSettings), and a reset puts the default back. Those are no pick: the window
--- takes the source's own size, or none, and follows the Fonts tab again.
-function Chat.WindowFontSizeCopied(chatFrame, fromFrame)
+-- a pick from the tab's menu (nil: follow the Fonts tab again)
+function Chat.SetWindowFont(chatFrame, size)
     local db = GetDb()
     if not (db and db.enabled and chatFrame and chatFrame.GetID) then return end
-    local from = fromFrame and fromFrame.GetID and db.windowFontSize and db.windowFontSize[fromFrame:GetID()]
-    if db.windowFontSize or from then
-        db.windowFontSize = db.windowFontSize or {}
-        db.windowFontSize[chatFrame:GetID()] = from
-        if not next(db.windowFontSize) then db.windowFontSize = nil end
+    if size ~= nil and type(size) ~= "number" then return end
+    local id = chatFrame:GetID()
+    if Chat.IsTemporaryWindow(id) then
+        chatFrame.FlareUI_FontSize = size
+    else
+        local list = Chat.WindowFonts()
+        if list then list[id] = size end
     end
     Chat:ApplyMessageFont(chatFrame, db)
+end
+-- a window closed: its own size goes (a whisper window's frame is reused for the next whisper)
+function Chat.ForgetWindowFont(chatFrame)
+    local id = chatFrame and chatFrame.GetID and chatFrame:GetID()
+    if type(id) ~= "number" then return end
+    chatFrame.FlareUI_FontSize = nil
+    if not Chat.IsTemporaryWindow(id) then
+        local list = Chat.WindowFonts()
+        if list then list[id] = nil end
+    end
+end
+-- once per character: the picks FlareUI kept in the profile (db.windowFontSize) move to this character
+function Chat.MigrateWindowFonts(db)
+    local me = ns.CharDB and ns.CharDB()
+    if not (db and me) or me.chatWindowFontV1 or not (ns.PlayerGUID and ns.PlayerGUID()) then return end
+    me.chatWindowFontV1 = true
+    local old = db.windowFontSize
+    if type(old) ~= "table" then return end
+    local list = Chat.WindowFonts()
+    for id, size in pairs(old) do
+        if type(id) == "number" and not Chat.IsTemporaryWindow(id) and type(size) == "number" and list[id] == nil then
+            list[id] = size
+        end
+    end
 end
 
 -- Increase Line Height: this much over the window's own spacing. Off never touches a window it didn't change.
@@ -3872,9 +3918,14 @@ end
 
 function Chat:ApplyMessageFont(chatFrame, db)
     local path, size, flags = self:MessageFont(chatFrame, db)
-    chatFrame.FlareUI_SettingFont = true
-    chatFrame:SetFont(path, size, flags)
-    chatFrame.FlareUI_SettingFont = false
+    -- (only when something changed: every SetFont lays out all of the window's lines again, and each
+    -- Chat settings click reaches every window)
+    local nowPath, nowSize, nowFlags = chatFrame:GetFont()
+    if not (nowPath == path and nowSize and size and math_abs(nowSize - size) < 0.1 and (nowFlags or "") == (flags or "")) then
+        chatFrame.FlareUI_SettingFont = true
+        chatFrame:SetFont(path, size, flags)
+        chatFrame.FlareUI_SettingFont = false
+    end
     -- redrawn after loading screens like every FlareUI font (Core.lua ns.FontRedraw)
     local R = ns.FontRedraw
     if R and size and R.Wanted(path) then
@@ -3935,6 +3986,13 @@ function Chat:StyleChatFrame(chatFrame, db)
             if frameParam.FlareUI_SettingFont then return end
             local chatDb = GetDb()
             if not (chatDb and chatDb.enabled) then return end
+            -- (11-30) the Gamepad UI has no FlareUI tab menu: Blizzard's Tab Settings > Font Size is a pick, kept
+            -- as FlareUI's own (Chat.SetWindowFont) rather than undone
+            if ns.IsGamepadUI() and frameParam.IsGamepadMenuOpen and frameParam:IsGamepadMenuOpen()
+                    and type(size) == "number" then
+                Chat.SetWindowFont(frameParam, math.floor(size + 0.5))
+                return
+            end
             local myPath, mySize = Chat:MessageFont(frameParam, chatDb)
             if not size or math_abs(size - mySize) > 0.1 or font ~= myPath then Chat:ApplyMessageFont(frameParam, chatDb) end
         end)
@@ -4827,36 +4885,8 @@ function Chat:Init()
     Chat:SecureHook("FCF_SelectDockFrame", function(view)
         Chat:StyleHeaderButtons(view)
     end)
-    -- a tab's Font Size menu: that window keeps its own size (Chat.WindowFontSizePicked)
-    if _G.FCF_SetChatWindowFontSize then
-        hooksecurefunc("FCF_SetChatWindowFontSize", function(menu, chatFrame, size)
-            chatFrame = chatFrame or (FCF_GetCurrentChatFrame and FCF_GetCurrentChatFrame())
-            Chat.WindowFontSizePicked(chatFrame, size or (menu and menu.value))
-        end)
-        -- (Blizzard's own size changes are no pick: Chat.WindowFontSizeCopied)
-        if _G.FCF_CopyChatSettings then hooksecurefunc("FCF_CopyChatSettings", Chat.WindowFontSizeCopied) end
-        if _G.FCF_ResetChatWindow then
-            hooksecurefunc("FCF_ResetChatWindow", function(chatFrame) Chat.WindowFontSizeCopied(chatFrame) end)
-        end
-        if _G.FCF_ResetChatWindows then
-            hooksecurefunc("FCF_ResetChatWindows", function()
-                local db = GetDb()
-                if not (db and db.enabled) then return end
-                db.windowFontSize = nil
-                for i = 1, NUM_CHAT_WINDOWS do
-                    local chatFrame = _G["ChatFrame" .. i]
-                    if chatFrame then Chat:ApplyMessageFont(chatFrame, db) end
-                end
-            end)
-        end
-        -- Blizzard's copied sizes saved as picks before windowFontSizeV2: every window follows the Fonts
-        -- tab again, once
-        local db = GetDb()
-        if db and not db.windowFontSizeV2 then
-            db.windowFontSizeV2 = true
-            db.windowFontSize = nil
-        end
-    end
+    -- (11-30: no hooks on Blizzard's FCF_SetChatWindowFontSize, FCF_CopyChatSettings or FCF_ResetChatWindow(s)
+    -- any more: FlareUI keeps the sizes itself, Chat.SetWindowFont)
     -- a tab switch shows the new window as the old one was
     hooksecurefunc("FCFDock_SelectWindow", function(dock, chatFrame)
         if dock == _G.GENERAL_CHAT_DOCK then
@@ -4939,7 +4969,10 @@ function Chat:Init()
         Chat:SecureHook("FCF_Close", function(frame, fallback)
             -- a closed window's Mute Tab goes with it: Blizzard gives its ID to the next new window
             local closed = fallback or frame
-            if closed and closed ~= _G.DEFAULT_CHAT_FRAME and closed.GetID then Chat.SetTabMuted(closed, false) end
+            if closed and closed ~= _G.DEFAULT_CHAT_FRAME and closed.GetID then
+                Chat.SetTabMuted(closed, false)
+                Chat.ForgetWindowFont(closed)   -- (and its Font Size: the next window opened there starts fresh)
+            end
             C_Timer.After(0.2, function()
                 local db = GetDb()
                 if not db then return end
@@ -5259,7 +5292,7 @@ end
 function Chat:RefreshAll()
     local db = GetDb()
     if not db or not db.enabled then return end
-    Chat.FollowFontsTab(db)
+    Chat.MigrateWindowFonts(db)
     Chat:Apply(db)
     HandleCombatLog(db)
     Chat:SetupImprovements()

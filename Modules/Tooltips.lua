@@ -290,10 +290,16 @@ local function SetupHealthOverlay()
         -- post-call); without it, Below for this tooltip, so it never covers a line
         if mode == "inside" and not SetInsidePadding(tip, true) then mode = "below" end
         if mode ~= lastMode then lastMode = mode; TIP.PlaceHealthBar(bar, tip, mode) end
+        -- (the health can be secret in restricted content: never compared then, only handed to the bar.
+        -- A truth test is allowed on a secret, a comparison is not)
         local value = UnitPercentHealthFromGUID and UnitPercentHealthFromGUID(guid)
-        if value ~= nil then
+        if canaccessvalue(value) then
+            if value ~= nil then
+                pcall(bar.SetValue, bar, value)
+                bar:SetStatusBarColor(HealthColor(value))
+            end
+        elseif value then
             pcall(bar.SetValue, bar, value)
-            bar:SetStatusBarColor(HealthColor(value))
         end
         local c = borderColorOf[tip]
         if c and c ~= lastColor and bar.fuiBorder then
@@ -311,7 +317,7 @@ local function HideHealthBar(isUnit)
     local bar, tip = _G.GameTooltipStatusBar, _G.GameTooltip
     if not (db and bar and tip) then return end
     bar:Hide()
-    SetInsidePadding(tip, isUnit and TIP.HealthBarMode(db) == "inside" and bar:GetAttribute("guid") ~= nil or false)
+    SetInsidePadding(tip, isUnit and TIP.HealthBarMode(db) == "inside" and (bar:GetAttribute("guid") and true) or false)
 end
 
 --------------------------------------------------
@@ -805,7 +811,9 @@ local function ApplyAnchor(tooltip, parent)
 
     -- the Gamepad UI has no cursor to follow
     if not ns.IsGamepadUI() and TIP.Mouseover(kind) then
-        tooltip:SetOwner(parent, "ANCHOR_CURSOR_RIGHT", TIP.CursorOffset())
+        -- (the anchor alone, as for aura tooltips above: a second SetOwner clears the tooltip again, and that
+        -- clearing - its money, inserted frames, style - then ran as FlareUI)
+        pcall(tooltip.SetAnchorType, tooltip, "ANCHOR_CURSOR_RIGHT", TIP.CursorOffset())
         return
     end
     -- Tooltip Corner: Blizzard grows the tooltip from the HUD Tooltip box's

@@ -1488,17 +1488,28 @@ local SWING_KEYS = { "swingMain", "swingOff", "swingRanged" }
 -- the range has no event that comes (PLAYER_SWING_RANGE_UPDATE never fires on Forever): asked again
 -- four times a second for each swing bar on screen, recoloured only when it changes
 local swingRangeTicker
+-- (each answer is asked once per poll: the main and off hand share theirs; no target, no range asked)
+local swingAnswer = {}
 local function PollSwingRange()
+    local exists = UnitExists("target")
+    local noTarget = not (canaccessvalue(exists) and exists)
+    swingAnswer.melee, swingAnswer.ranged = nil, nil
     for _, key in ipairs(SWING_KEYS) do
         local holder = bars[key]
         if holder and holder:IsShown() and not IsEditing() then
             local cfg = Cfg(key)
-            local out = not (cfg and cfg.rangeCheck == false)
-                and ns.TargetInRange(BARS[key].swingType == (SWING and SWING.Ranged)) == false
+            local out = false
+            if not noTarget and not (cfg and cfg.rangeCheck == false) then
+                local ranged = BARS[key].swingType == (SWING and SWING.Ranged)
+                local kind = ranged and "ranged" or "melee"
+                if swingAnswer[kind] == nil then swingAnswer[kind] = ns.TargetInRange(ranged) == false end
+                out = swingAnswer[kind]
+            end
             if out ~= (holder.outOfRange or false) then SetSwingRange(holder, out) end
         end
     end
 end
+RB.PollSwingRange = PollSwingRange
 
 local function EnableSwingRange()
     if not swingRangeTicker and (bars.swingMain or bars.swingOff or bars.swingRanged) then
