@@ -76,13 +76,7 @@ L["70%"] = "70 %"
 L["80%"] = "80 %"
 L["90%"] = "90 %"
 L["A bar while you're on a flight path: where you're going and the time left."] = "Une barre pendant un trajet aérien : votre destination et le temps restant."
-L[ [=[A button beside Send Mail's "To:" lists:
-* The last character you mailed
-* Your other characters here]=] ] = [=[Un bouton à côté du champ « À : » de l'envoi de courrier liste :
-* Le dernier personnage à qui vous avez écrit
-* Vos autres personnages ici]=]
 L["A button for you and each party member: aim at a person to cast on them."] = "Un bouton pour vous et chaque membre du groupe : visez une personne pour lui lancer le sort."
-L["A character shows up once you've logged in on it."] = "Un personnage apparaît une fois que vous vous y êtes connecté."
 L["A clash means two radials share a key. The first in the list wins."] = "Un conflit signifie que deux radiaux partagent une touche. Le premier de la liste l'emporte."
 L["A green \">\" before whispers you get and a red \"<\" before ones you send, instead of \"whispers:\" and \"To\"."] = "Un « > » vert avant les chuchotements reçus et un « < » rouge avant ceux que vous envoyez, au lieu de « chuchote : » et « À »."
 L["A key that minimizes or opens the tracker."] = "Une touche qui réduit ou rouvre le suivi."
@@ -632,7 +626,6 @@ L["Kobold Camp Cleanup"] = "Nettoyage du camp kobold"
 L["Kobold Tunneler"] = "Tunnelier kobold"
 L["Kobolds defeated"] = "Kobolds vaincus"
 L["Language"] = "Langue"
-L["Last Sent To"] = "Dernier destinataire"
 L["Last Used"] = "Dernier utilisé"
 L["Latency (Home)"] = "Latence (domicile)"
 L["Latency (World)"] = "Latence (monde)"
@@ -1985,7 +1978,6 @@ L["How tall each plate's health bar is."] = "La hauteur de la barre de vie de ch
 L["How tall the cast bar is."] = "La hauteur de la barre d'incantation."
 L["How wide each plate's health bar is."] = "La largeur de la barre de vie de chaque barre d'info."
 L["Icon Alerts"] = "Alertes à icône"
-L["Icons in chat:\n* Item and Spell Icons: the item's or spell's icon inside its link\n* Race Icons: the sender's race icon before their name\n* Class Icons: the sender's class icon before their name"] = "Icônes dans le chat :\n* Icônes d'objets et de sorts : l'icône de l'objet ou du sort dans son lien\n* Icônes de race : l'icône de race de l'expéditeur avant son nom\n* Icônes de classe : l'icône de classe de l'expéditeur avant son nom"
 L["Important Cast Glow"] = "Lueur des incantations importantes"
 L["In Instances"] = "En instance"
 L["Interactive"] = "Interactives"
@@ -2755,3 +2747,17 @@ L["The size of this type's whole plate: bar, text and auras."] = "La taille de l
 L["These tabs change every plate type."] = "Ces onglets modifient tous les types de barre d'info."
 L["You're editing this plate type."] = "Vous modifiez ce type de barre d'info."
 L["Your interface reloads when this fight ends."] = "Votre interface se recharge à la fin de ce combat."
+
+-- phrases added by Braincell1980
+L["A button beside Send Mail's \"To:\" lists:\n* The last 5 characters you mailed\n* Your contacts, shared by all your characters\n* Your other characters here"] = "Un bouton à côté du champ « À : » de l'envoi de courrier liste :\n* Les 5 derniers personnages à qui vous avez écrit\n* Vos contacts, partagés par tous vos personnages\n* Vos autres personnages ici"
+L["Add %s to Contacts"] = "Ajouter %s aux contacts"
+L["Contacts"] = "Contacts"
+L["Icons in chat:\n* Item and Spell Icons: the item's or spell's icon inside its link\n* Race Icons: the sender's race icon before their name\n* Class Icons: the sender's class icon before their name\n* Recent Ally Icon: Blizzard's yellow figure after someone you grouped with lately"] = "Icônes dans le chat :\n* Icônes d'objets et de sorts : l'icône de l'objet ou du sort dans son lien\n* Icônes de race : l'icône de race de l'expéditeur avant son nom\n* Icônes de classe : l'icône de classe de l'expéditeur avant son nom\n* Icône d'allié récent : la figure jaune de Blizzard après quelqu'un avec qui vous avez groupé récemment"
+L["Recent Ally Icon"] = "Icône d'allié récent"
+L["Recently Sent To"] = "Derniers destinataires"
+L["Supporters"] = "Soutiens"
+L["Thank you to our Patreon supporters for helping keep FlareUI going:\n|cffffd100chriiiiiiiiisss|r · |cffffd100juneberri|r · |cffffd100kiwislop|r · |cffffd100seabeard|r"] = "Merci à nos soutiens sur Patreon qui aident FlareUI à continuer :\n|cffffd100chriiiiiiiiisss|r · |cffffd100juneberri|r · |cffffd100kiwislop|r · |cffffd100seabeard|r"
+L["The border shows the threat colour while this member has aggro. Raid Style keeps it lit and flashes the health bar: tanks about to lose aggro, others about to pull it."] = "La bordure affiche la couleur de menace tant que ce membre a l'aggro. Le Style raid la garde allumée et fait clignoter la barre de vie : tanks sur le point de perdre l'aggro, autres sur le point de la prendre."
+L["To add a contact, type their name in \"To:\", open the list and pick Add. Your characters show up once you log in on them."] = "Pour ajouter un contact, tapez son nom dans « À : », ouvrez la liste et choisissez Ajouter. Vos personnages apparaissent une fois que vous vous y êtes connecté."
+L["Type a name in To: and pick Add."] = "Tapez un nom dans À : et choisissez Ajouter."
+L["When a reminder shows its tooltip as you point at it."] = "Quand un rappel affiche son infobulle au survol."
