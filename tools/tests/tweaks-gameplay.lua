@@ -336,6 +336,15 @@ ui:flushTimers()
 assert(ns.db.global.uiScale == nil and cv.useUiScale == "0" and cv.uiscale == "0.75")
 ns.db.global.uiScale, ns.db.global.uiScaleCustom = "custom", 0.2
 assert(scale.Value() == scale.CUSTOM_MIN)
+-- (12-01 audit CO-3) at login only the scale on screen: Blizzard's two settings untouched and no backup taken
+-- before the game has loaded them
+do
+    local use, size = cv.useUiScale, cv.uiscale
+    ns.db.global.uiScaleBack = nil
+    scale.ParentOnly()
+    assert(math.abs(env.UIParent:GetScale() - scale.CUSTOM_MIN) < 0.00001, "the picked scale is on screen")
+    assert(cv.useUiScale == use and cv.uiscale == size and ns.db.global.uiScaleBack == nil, "no Blizzard setting read or written")
+end
 
 db.cameraZoomSpeed, db.cameraMaxZoom, db.hideTips, db.hidePortraitNumbers = nil, nil, false, false
 db.hideLootAlerts, db.mapFade, db.keyDown = false, false, false

@@ -1115,10 +1115,11 @@ end
 
 local function AddThreat(unit)
     local s = threatScratch
-    -- once the client hides a value the whole list is dropped: no need to read the rest
-    if s.secret or not UnitExists(unit) then return end
+    if not UnitExists(unit) then return end
     local tanking, _, scaled, _, value = UnitDetailedThreatSituation(unit, s.mob)
-    if not canaccessallvalues(value, scaled, tanking) then s.secret = true; return end
+    -- (12-01 audit DM-2) a member whose values the game hides is left out, the rest still listed; "hidden" only
+    -- when every member is (before, the first hidden one blanked the whole list)
+    if not canaccessallvalues(value, scaled, tanking) then s.hidden = s.hidden + 1; return end
     -- no row for a member with no threat on the mob
     if value == nil or value <= 0 then return end
     local owner = PetOwner(unit)
@@ -1158,7 +1159,7 @@ local function CollectThreat(mob)
     local s = threatScratch
     local list = s.list
     wipe(list)
-    s.mob, s.secret = mob, false
+    s.mob, s.hidden = mob, 0
     if IsInRaid() then
         for i = 1, math_min(GetNumGroupMembers(), 40) do AddThreat(s.raid[i]); AddThreat(s.raidpet[i]) end
     else
@@ -1167,7 +1168,8 @@ local function CollectThreat(mob)
     end
     table.sort(list, ByThreat)
     for i, data in ipairs(list) do data.rank = i end
-    return list, s.secret
+    -- hidden: no row could be read, and some member's values were hidden
+    return list, #list == 0 and s.hidden > 0
 end
 
 local function ColorTab(fontString, active)
@@ -1539,14 +1541,22 @@ local GROUP_TOKENS = { player = true, pet = true }
 for i = 1, 4 do GROUP_TOKENS["party" .. i] = true; GROUP_TOKENS["partypet" .. i] = true end
 for i = 1, 40 do GROUP_TOKENS["raid" .. i] = true; GROUP_TOKENS["raidpet" .. i] = true end
 
+-- Whether a threat list event may be the shown mob's. (12-01 audit DM-1) Only a readable "no" is another mob: a
+-- pair the game can't compare answers nil, and that dropped the event (a healer's target's-target list froze
+-- until they fought themselves).
+function DamageMeter.ThreatEventForMob(unit, mob)
+    local same = UnitIsUnit(unit, mob)
+    return not (canaccessvalue(same) and same == false)
+end
+DamageMeter.CollectThreat = CollectThreat   -- (tests)
+
 -- In a raid threat events come for every mob and member nearby: only the shown mob's list and the
 -- group's own situation mark the list for a redraw
 threatDriver:SetScript("OnEvent", function(_, event, unit)
     if event == "UNIT_THREAT_LIST_UPDATE" then
         local mob = threatScratch.mob
         if not (mob and unit) then return end
-        local same = UnitIsUnit(unit, mob)
-        if canaccessvalue(same) and not same then return end
+        if not DamageMeter.ThreatEventForMob(unit, mob) then return end
     elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
         if not GROUP_TOKENS[unit] then return end
     elseif event == "GROUP_ROSTER_UPDATE" or event == "UNIT_PET" then
@@ -1566,7 +1576,15 @@ threatDriver:SetScript("OnUpdate", function(self, elapsed)
     -- of its own: in a fight its list is redrawn twice a second anyway
     if threatSafety >= 0.5 then
         threatSafety = 0
-        if not threatDirty and InCombatLockdown() and ThreatMob() == "targettarget" then threatDirty = true end
+        -- (DM-1) also while that mob fights and you don't yet (a healer before the first heal)
+        if not threatDirty and ThreatMob() == "targettarget" then
+            local fighting = InCombatLockdown()
+            if not fighting then
+                local mobFights = UnitAffectingCombat("targettarget")
+                fighting = canaccessvalue(mobFights) and mobFights and true or false
+            end
+            if fighting then threatDirty = true end
+        end
     end
     if threatDirty then
         threatDirty = false
@@ -3477,7 +3495,7 @@ function Dock.AddEntries(root, window, divider)
     if window == _G.DamageMeterSessionWindow1 or not window:IsShown() then return end
     local free = Dock.IsFree(window)
     if not free and not Dock.Row(window) then return end
-    if divider then root:CreateDivider() end
+    if divider then ns.MenuDivider(root) end
     local label = free and L["Dock as a Tab"] or L["Move to Own Window"]
     local button = root:CreateButton(label, function()
         if free then Dock.MoveIn(window) else Dock.MoveOut(window) end
@@ -3723,7 +3741,7 @@ end
 -- the submenu: channels (only those usable now), Whisper Target, and Lines
 function DamageMeter.Report.AddMenu(root, window)
     if not (window and window.GetDamageMeterType and C_DamageMeter) then return end
-    root:CreateDivider()
+    ns.MenuDivider(root)
     local sub = root:CreateButton(L["Report to Chat"])
     local blocked = DamageMeter.Report.Blocked()
     if blocked then
@@ -3762,8 +3780,8 @@ function DamageMeter.Report.AddMenu(root, window)
         if who then DamageMeter.Report.Send(window, "WHISPER", who) end
     end)
     if not DamageMeter.Report.WhisperTarget() then whisper:SetEnabled(false) end
-    sub:CreateDivider()
-    sub:CreateTitle(L["Lines"])
+    ns.MenuDivider(sub)
+    ns.MenuTitle(sub, L["Lines"])
     for _, n in ipairs(DamageMeter.Report.LINES) do
         sub:CreateRadio(L["Top %d"]:format(n), function() return DamageMeter.Report.Lines() == n end, function()
             local db = GetDb()
@@ -4025,11 +4043,11 @@ function DamageMeter:Init()
             -- (not in the chat, where it is a tab); it comes back when you join another group, or after
             -- a reload. Its Visibility stays as set.
             if not DamageMeter:ChatTabAvailable() then
-                rootDescription:CreateDivider()
+                ns.MenuDivider(rootDescription)
                 rootDescription:CreateButton(L["Hide Until Next Group"], function() DamageMeter.HideUntilGroup() end)
             end
             if not ns.SettingsPanel then return end
-            rootDescription:CreateDivider()
+            ns.MenuDivider(rootDescription)
             rootDescription:CreateButton(L["FlareUI Settings"], function() ns.SettingsPanel:Open("dm") end)
         end)
     end

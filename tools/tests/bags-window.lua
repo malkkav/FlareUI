@@ -376,17 +376,8 @@ local headLabel = ui:find(function(w) return w:GetParent() == head and w:GetText
 assert(headLabel and headLabel:IsShown())
 character:Hide()
 ui:flushTimers()
--- CleanFlags (after FlareUI's own keyring window): Blizzard's notes emptied, a flag that is up stays
-local cleaned = {}
-env.ContainerFrameSettingsManager = { bagSetupDirty = false, bagsShown = {} }
-ns.CleanField = function(t, key) assert(t == env.ContainerFrameSettingsManager) cleaned[key] = true end
-bags.CleanFlags()
-assert(cleaned.bagSetupDirty and cleaned.bagsShown)
-cleaned, env.ContainerFrameSettingsManager.bagSetupDirty = {}, true
-bags.CleanFlags()
-assert(not cleaned.bagSetupDirty and cleaned.bagsShown)
 env.OpenAllBags, env.CloseBackpack, env.IsAnyBagOpen = openAll, closeBackpack, anyOpen
-env.ContainerFrameSettingsManager, ns.CleanField = nil, nil
+env.ContainerFrameSettingsManager = nil
 addonLoaded.Blizzard_InspectUI()
 ui:emit("INSPECT_READY")
 ui:flushTimers()

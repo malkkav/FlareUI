@@ -111,12 +111,36 @@ do
     local access = env.canaccessvalue
     env.canaccessvalue = function(v) return v ~= "SECRET" end
     env.GetTotemTimeLeft = function() return "SECRET" end
-    ns.FormatSecretTime = function(v, kind) assert(v == "SECRET" and kind == "unit"); return "7" end
+    -- the client's route: the totem's duration object through a text binding with the unit formatter
+    local unitFormatter, totemDuration = {}, {}
+    ns.AuraTimerFormatter = function(kind) assert(kind == "unit"); return unitFormatter end
+    env.GetTotemDuration = function(slot) assert(slot == 1); return totemDuration end
+    local bindings = 0
+    env.C_DurationUtil = { CreateDurationTextBinding = function()
+        bindings = bindings + 1
+        local b = {}
+        function b:SetFormatter(f) assert(f == unitFormatter); self.formatter = f end
+        function b:SetEnabled(on) self.enabled = on end
+        function b:SetDuration(d) assert(d == totemDuration); self.duration = d end
+        function b:GetFormattedText() assert(self.formatter and self.duration); return "7" end
+        return b
+    end }
+    ns.FormatSecretTime = function() error("the binding comes first") end
     duration:SetText("7 s")   -- (as Blizzard's OnUpdate writes it)
     ns.Totems.UnitTimer(all[1])
     assert(duration:GetText() == "7", "secret time: " .. tostring(duration:GetText()))
-    env.canaccessvalue, ns.FormatSecretTime = access, nil
-    env.GetTotemTimeLeft = nil
+    assert(all[1].FlareUI_TimeBinding.enabled == false, "the binding never writes on its own: set after Blizzard's write")
+    ns.Totems.UnitTimer(all[1])
+    assert(bindings == 1, "one binding per button")
+    -- a client without the binding: the formatter on the hidden number, as before
+    env.C_DurationUtil, all[2].FlareUI_TimeBinding = nil, nil
+    ns.FormatSecretTime = function(v, kind) assert(v == "SECRET" and kind == "unit"); return "8" end
+    all[2].Duration:SetText("8 s")
+    env.GetTotemDuration = function() return totemDuration end
+    ns.Totems.UnitTimer(all[2])
+    assert(all[2].Duration:GetText() == "8", "fallback: " .. tostring(all[2].Duration:GetText()))
+    env.canaccessvalue, ns.FormatSecretTime, ns.AuraTimerFormatter = access, nil, nil
+    env.GetTotemTimeLeft, env.GetTotemDuration = nil, nil
 end
 gameTotems:SetParent(parent)
 gameTotems:SetPoint("BOTTOM", parent, "BOTTOM", 10, 20)

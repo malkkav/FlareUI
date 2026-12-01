@@ -764,7 +764,8 @@ end
 local function HideEditModeMover(key) ForEachFrameOfKey(key, HideMoverOfFrame) end
 local function RestoreEditModeMover(key) ForEachFrameOfKey(key, RestoreMoverOfFrame) end
 -- the engine hide: Edit Mode's HideOverride would re-anchor snapped frames under FlareUI's taint
-local function HideFrame(frame) ns.RawHide(frame) end
+-- (a bar parked under Core's hidden parent is out of sight already: no engine hide from here, 12-01 audit AB-1)
+local function HideFrame(frame) if not frame.FlareUI_HomeParent then ns.RawHide(frame) end end
 
 -- in Edit Mode Blizzard re-shows some hidden bars itself (the stance bar)
 local editHideHooked = {}
@@ -775,7 +776,7 @@ local function KeepHiddenInEditMode(frame, settingKey)
         local db = GetDb()
         local editing = _G.EditModeManagerFrame and _G.EditModeManagerFrame:IsShown()
         -- only while FlareUI still hides it: not after Action Bars went off without a reload
-        if db and db[editHideHooked[f]] and f.FlareUI_Hidden and Visibility.HidesOn(editHideHooked[f]) and editing and not InCombatLockdown() then ns.RawHide(f) end
+        if db and db[editHideHooked[f]] and f.FlareUI_Hidden and Visibility.HidesOn(editHideHooked[f]) and editing and not InCombatLockdown() then HideFrame(f) end
     end)
 end
 

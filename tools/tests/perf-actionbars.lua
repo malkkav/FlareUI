@@ -110,9 +110,13 @@ event("UPDATE_SHAPESHIFT_FORM")
 timers[8].fn()
 assert(scans == 14 and formReads == 7 and not lit(1) and not lit(2))
 
--- Outside a pass (Blizzard's SetChecked on one button), the form is read for that button alone.
-form, formReads = 1, 0
-buttons[1]:SetChecked(true)
-assert(formReads == 1 and lit(1) and not lit(2))
+-- (12-01 audit AB-5) Blizzard's SetChecked on action buttons (every button, on each cast) only queues the
+-- shared pass: no work per button, one form read for all next frame.
+form, formReads, scans = 1, 0, 0
+local before = #timers
+for i = 1, 2 do buttons[i]:SetChecked(true) end
+assert(formReads == 0 and scans == 0 and #timers == before + 1, "SetChecked queues one pass")
+timers[before + 1].fn()
+assert(formReads == 1 and lit(1) and lit(2), "the pass lights both buttons")
 
 print("PASS: action event bursts coalesce, later frames refresh, delayed safety remains, form snapshot handles no form")

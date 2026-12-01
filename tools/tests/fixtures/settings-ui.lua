@@ -300,6 +300,11 @@ function UI:load(path, ns)
         ns.AfterSettingsLoaded = function(fn) fn() end
         ns.SettingsReady = function() return true end
     end
+    -- (Core.lua's menu lines, out of a fight, for a test without Core)
+    if ns and ns.MenuDivider == nil then
+        ns.MenuDivider = function(description) return description:CreateDivider() end
+        ns.MenuTitle = function(description, text, ...) return description:CreateTitle(text, ...) end
+    end
     local results = { setfenv(assert(loadfile(path)), self.env)("FlareUI", ns) }
     -- Core.lua's gate closed as at a real login: open, unless the test checks the gate itself
     if path == "Core.lua" and ns and ns.SettingsLoadedNow and not ns.keepSettingsHeld then ns.SettingsLoadedNow() end

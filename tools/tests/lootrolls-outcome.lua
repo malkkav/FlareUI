@@ -163,4 +163,20 @@ done = Roll(3, 1, true)
 done.winner = done.rollInfos[1]
 won, lost = Outcome(done)
 assert(won and not lost, "the game named you the winner")
+-- (12-01 audit BG-6) a roll found running after a /reload binds its own history entry, which began before the
+-- reload (before, a "since" mark of the reload dropped it: no leader, "No result")
+do
+    local id = 900
+    env.GetActiveLootRollIDs = function() return { id } end
+    ui:emit("PLAYER_ENTERING_WORLD")
+    env.GetActiveLootRollIDs = function() return {} end
+    local drop = Lead(NEED, 90, false, NEED, 20)
+    drop.lootListKey, drop.itemHyperlink, drop.startTime = id + 5000, env.GetLootRollItemLink(id), 900   -- (matched by its item, as in game)
+    drops[#drops + 1] = drop
+    ui:emit("LOOT_HISTORY_UPDATE_DROP", 5, #drops)
+    ui:emit("CANCEL_LOOT_ROLL", id)
+    local row = assert(find(id, false), "a row for the resumed roll")
+    assert(row:GetAlpha() == 0.6, "its history bound: the leader beats you, so it shows lost")
+    row.close:Click()
+end
 print("PASS: loot roll rows know a lost roll and a decided win before the roll ends")

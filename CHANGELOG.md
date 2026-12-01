@@ -1,3 +1,57 @@
+# FlareUI 7.2
+
+This update is about stability. We are putting a lot of work into making FlareUI steadier, faster and cleaner. We checked the whole addon against the best addons out there, and wherever FlareUI did something its own way while a proven way existed, we switched to the proven way. FlareUI should feel smoother now, with fewer bugs.
+
+We're sorry for the problems many of you ran into after the last updates. Thank you for your patience, and for your reports: most of the fixes below started with one.
+
+Please tell us on Discord whether these are fixed for you:
+- Nameplates behind walls showing in full while you have a target.
+- Druid bar 1 not changing in Cat Form or Bear Form.
+- Quest marks missing on mobs that only drop a quest item.
+- A white health bar on tooltips, and tooltips jumping around.
+- The totem timer showing "6s" in fights.
+- Raid settings from Edit Mode not reaching 40-player raids.
+
+## Heads up
+Some things change even if you change nothing:
+- **Raid frames, Raid Size** (Edit Mode): new first choice **All Sizes**, now the default. Changes made with it reach every raid size. Pick a size to change only that size.
+- **Party and raid frames, Only My Buffs:** now shows every buff you cast, totem buffs included. Your own frame also shows the buffs you cast on yourself.
+- **Chat, Alt+Up:** now uses Blizzard's own message history. A half-typed line is no longer kept, and /cast lines aren't saved between sessions.
+- **Menus:** in a fight, FlareUI's right-click menus show no divider lines or headings. This stops the "Interface action failed" message.
+- **Quest Tracker:** clicking a quest with no row in the tracker opens its details window instead of the map.
+- **Action Bars, Hide Bars:** hiding Blizzard's pet bar can leave an empty gap where it sat.
+
+## Changed
+- **Error log** (`/fui errors`): catches every FlareUI error, including errors while loading. Keeps the last 50 (was 20).
+- **Updates:** FlareUI tells you to restart the game when an update needs it and you only reloaded.
+- **Login popups:** FlareUI's popups wait their turn instead of replacing each other.
+- **UI Scale:** set at login only after the game has loaded its own settings.
+- **Performance:**
+  - Action Bars: **Active Highlight** no longer checks every button twice on each cast.
+  - Nameplates: plate size is set only when it changes, and never in a fight.
+  - Nameplates: quest marks remember NPCs with no quest for you until your quest log changes.
+
+## Fixed
+- **Nameplates:** plates behind walls showed in full while you had a target. They now fade like Blizzard's.
+- **Nameplates:** mobs that only drop a quest item had no quest mark. The target frame's quest icon had the same problem.
+- **Nameplates:** the game could put back its own click area, so **Click-Through** and hidden plates took clicks again.
+- **Action Bars:** druid bar 1 could stay on the caster page after shifting into Cat Form or Bear Form.
+- **Action Bars, Hide Bars:** hidden bars were also hidden a second way that could block actions in a fight.
+- **Tooltips:** the health bar was white instead of green.
+- **Tooltips:** tooltips at the mouse jumped around, and recipe tooltips glitched.
+- **Tooltips:** item and spell tooltips could flicker.
+- **Totem bar:** the timer showed "6s" again in fights. It now follows the game's own timer.
+- **Raid frames:** since 7.1.3, Edit Mode changes went to one raid size only, so settings such as Buffs Off didn't reach big raids.
+- **Party and raid frames, Only My Buffs:** totem buffs were missing.
+- **Damage Meter, Threat:** a healer targeting the tank saw a frozen threat list until they joined the fight.
+- **Damage Meter, Threat:** one group member the game hides blanked the whole threat list.
+- **Loot rolls:** a roll running during a /reload or loading screen never showed who won.
+- **Chat:** Alt+Up stopped working in some fights and instances.
+- **Bags:** closing the backpack after opening all bags could cause errors later.
+- **Profiles:** after a profile switch, FlareUI could offer a keyboard Edit Mode layout while you used the Gamepad UI, or the reverse.
+- **Gamepad UI:** the target frame could stay on screen with no target.
+- **French:** the 7.1.10 phrases are translated. By Brainc3ll.
+
 # FlareUI 7.1.10
 
 Name colours and faction crests for nameplates, equipment sets in the radial, a chat font size that stays put, and a long list of fixes.
@@ -166,19 +220,3 @@ Some things change even if you change nothing:
 ### Translations
 - French updated for 7.1.6. By Brainc3ll.
 
-# FlareUI 7.1.6
-
-A quick fix for the damage meter's new **Beside the Meter**, and finer minimap sizes.
-
-## Heads up
-- **Damage Meter, Threat Window: Beside the Meter:** now splits the meter in two, damage on the left and threat on the right, in one window. If you picked it in 7.1.5, your meter switches over by itself.
-
-## New
-- **Minimap, Scale** (your current size): in the minimap's Edit Mode window, in 5% steps from 50% to 200%, saved per Edit Mode layout. It replaces Blizzard's **Size** row, which only had 10% steps. Square minimap only.
-
-## Fixed
-- **Damage Meter, Beside the Meter:** the threat window showed as a second box over the meter instead of next to it.
-
----
-
-Older versions (7.1.5 and before): [CHANGELOG-history.md](CHANGELOG-history.md).

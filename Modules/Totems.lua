@@ -287,6 +287,30 @@ local function ApplyMouse()
     end
 end
 
+-- The totem's time left as text in the unit frames' style, from its duration object (GetTotemDuration) through
+-- a duration text binding: the client samples and formats it, so a hidden time works too. Automatic updates
+-- off: the text is set after Blizzard's own write, each frame. nil when the client can't.
+function TOT.BoundTime(button, slot)
+    local util = C_DurationUtil
+    if not (util and util.CreateDurationTextBinding and GetTotemDuration and ns.AuraTimerFormatter) then return nil end
+    local binding = button.FlareUI_TimeBinding
+    if binding == nil then
+        local formatter = ns.AuraTimerFormatter("unit")
+        local ok, made = pcall(util.CreateDurationTextBinding)
+        binding = false
+        if formatter and ok and made and pcall(made.SetFormatter, made, formatter) then
+            pcall(made.SetEnabled, made, false)
+            binding = made
+        end
+        button.FlareUI_TimeBinding = binding
+    end
+    if not binding then return nil end
+    local okD, duration = pcall(GetTotemDuration, slot)
+    if not (okD and duration and pcall(binding.SetDuration, binding, duration)) then return nil end
+    local okT, text = pcall(binding.GetFormattedText, binding)
+    if okT then return text end
+end
+
 -- The timer as the unit frames' and nameplates' (johnivve): bare seconds, then m and h.
 -- Blizzard writes its buff frame style ("30 s") on every frame (TotemButtonMixin:OnUpdate); this runs right
 -- after it. Out of a fight the time is read here; in one it is secret, and the client formats it.
@@ -295,8 +319,12 @@ function TOT.UnitTimer(button)
     if not (text and slot and GetTotemTimeLeft and text:IsShown()) then return end
     local left = GetTotemTimeLeft(slot)
     if not canaccessvalue(left) then
-        -- (johnivve 11-30: "s" back in a fight) the time is secret there: the client formats it
-        local formatted = ns.FormatSecretTime and ns.FormatSecretTime(left, "unit")
+        -- (johnivve 11-30: "s" back in a fight) the time is secret there: the client formats it. 7.1.10 handed
+        -- the hidden number to the formatter, which the client refused in game ("s" stayed): now the totem's
+        -- duration object goes into a text binding, the client's own route for hidden times
+        -- (a truth test only: the text may be secret, and a secret can't be compared, even with nil)
+        local formatted = TOT.BoundTime(button, slot)
+        if not formatted and ns.FormatSecretTime then formatted = ns.FormatSecretTime(left, "unit") end
         if formatted then text:SetText(formatted) end
         return
     end

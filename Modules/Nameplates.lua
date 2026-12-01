@@ -3112,7 +3112,7 @@ end
 
 -- Mob type colours (Boss, Elite, Caster, Trivial; each its own switch), in instances only unless set
 -- otherwise. A caster is an NPC with mana: how much is hidden in dungeons, whether it has any is not
--- (UnitHasPowerType, the idea after EllesmereUI).
+-- (UnitHasPowerType).
 function NP.MobRGB(unit, db)
     if not (db.colorBoss or db.colorElite or db.colorCaster or db.colorTrivial) then return nil end
     if db.mobTypesWhere ~= "everywhere" then
@@ -3143,10 +3143,44 @@ end
 function NP.QuestProgress(unit)
     local related = C_QuestLog.UnitIsRelatedToActiveQuest and C_QuestLog.UnitIsRelatedToActiveQuest(unit)
     if not canaccessvalue(related) then return false end
-    if not related then return nil end
+    -- (BearAE 12-01) the game answers "no" for mobs that only drop a quest item (Hillsbrad's turtles for
+    -- Turtle Meat), though their tooltip lists the quest and its count. So the tooltip is read for every
+    -- NPC too, and marks only an open objective of yours
+    if not related then return NP.QuestLines(unit, true) end
     if IsInInstance() then return "" end
-    local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
-    if not (ok and data and data.lines) then return "" end
+    return NP.QuestLines(unit, false)
+end
+-- The unit's tooltip quest lines: what is left of the first open objective of yours, nil when all are done.
+-- strict (the game said the unit isn't related): only an open objective counts, never a bare quest; players,
+-- instances and an empty quest log are skipped.
+-- (12-01 audit NP-3) An NPC kind with no open objective of yours is remembered (by its NPC ID) until your own quest
+-- log changes (a quest taken, dropped or handed in), so the tooltip isn't read again for every such plate on each
+-- quest update. Plates that are quest mobs are always read afresh: their count moves.
+NP.questNone = {}
+function NP.NpcKey(unit)
+    local guid = UnitGUID(unit)
+    if not (canaccessvalue(guid) and type(guid) == "string") then return nil end
+    return guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+end
+function NP.QuestLines(unit, strict)
+    local key = strict and NP.NpcKey(unit)
+    if key and NP.questNone[key] then return nil end
+    local result = NP.ReadQuestLines(unit, strict)
+    if key and result == nil then NP.questNone[key] = true end
+    return result
+end
+function NP.ReadQuestLines(unit, strict)
+    if strict then
+        if IsInInstance() then return nil end
+        local isPlayer = UnitIsPlayer(unit)
+        if not canaccessvalue(isPlayer) or isPlayer then return nil end
+        local count = C_QuestLog.GetNumQuestLogEntries and select(2, C_QuestLog.GetNumQuestLogEntries())
+        if canaccessvalue(count) and count == 0 then return nil end
+    end
+    local tips = C_TooltipInfo
+    local ok, data = false, nil
+    if tips and tips.GetUnit then ok, data = pcall(tips.GetUnit, unit) end
+    if not (ok and data and data.lines) then return (not strict) and "" or nil end
     local T = Enum.TooltipDataLineType
     local me = UnitName("player")
     local mine, objectives = false, 0
@@ -3169,7 +3203,7 @@ function NP.QuestProgress(unit)
         end
     end
     -- objectives listed and all done: nothing left to do on this unit
-    if objectives > 0 then return nil end
+    if objectives > 0 or strict then return nil end
     return ""
 end
 
@@ -3803,6 +3837,21 @@ local function SetClickArea(plate, none)
     if none then pcall(plate.ClearAllHitTestPoints, plate) else pcall(plate.SetAllHitTestPoints, plate, plate) end
 end
 
+-- (12-01 audit NP-1) Blizzard writes its own click area back on a plate (UpdateHitTestArea: nameplate option and
+-- display changes, the friendly plates' widget and name-only settings, which Show Friendly Plates: In Combat
+-- flips at each fight's start), so a Click-Through or hidden plate became clickable again. Right after
+-- Blizzard's write, in the same moment the game allows a change, ours goes back on a plate we still hold.
+NP.clickWatched = setmetatable({}, { __mode = "k" })
+function NP.WatchClickArea(unitFrame)
+    if not unitFrame or NP.clickWatched[unitFrame] or type(unitFrame.UpdateHitTestArea) ~= "function" then return end
+    NP.clickWatched[unitFrame] = true
+    hooksecurefunc(unitFrame, "UpdateHitTestArea", function(frame)
+        local plate = frame:GetParent()
+        local p = plate and byPlate[plate]
+        if p and p.unit then SetClickArea(plate, p.hiddenPlate or p.unitHidden or (p.tdb and p.tdb.clickThrough)) end
+    end)
+end
+
 -- DOESITDIE: DoesItDie draws its marker and kill icon on nameplates itself, on the
 -- health bar it finds on the game's plate: Blizzard's (hidden under ours) or a field named like
 -- "health". Each game plate we hold gets an invisible bar under that name, laid over our health bar,
@@ -3921,6 +3970,7 @@ function NP.Claim(unit)
         end
         p.holder:Show()
         SetClickArea(plate, p.hiddenPlate or p.unitHidden or p.tdb.clickThrough)
+        NP.WatchClickArea(unitFrame)
         -- the check: our frame must be usable on this plate
         -- (nothing is measured here: the game refuses measuring nameplate parts under restrictions)
         if p.root:IsForbidden() then error("forbidden after attach") end
@@ -4272,6 +4322,8 @@ function NP:OnEvent(event, unit)
         NP.UpdateRole()
         NP.Sync()
     elseif event == "QUEST_LOG_UPDATE" or event == "UNIT_QUEST_LOG_CHANGED" then
+        -- (your own quest log changed: NPC kinds with no objective of yours are read again, NP-3)
+        if event == "UNIT_QUEST_LOG_CHANGED" and unit == "player" then wipe(NP.questNone) end
         -- Once scheduled, finish the pass even if quest marks were turned off:
         -- UpdateQuest also removes marks that are already on screen.
         if band(queue.world, D.QUEST) == 0 and NP.QuestOn() then QueueWorld(D.QUEST) end
@@ -4913,35 +4965,59 @@ end
 -- The game plate's box (stacking and clicks) sized to our plate: the bar, its border and the name
 -- above, with a little room to click. Blizzard's friendly plates share the box (the game has one size
 -- for all); Blizzard builds them up from the box's bottom, so a shorter box leaves them as they look.
--- Refused in a fight: done when it ends. Blizzard sets its own size again on display and option changes; the hook
--- on its driver notes Blizzard's size and puts ours back.
+-- Refused in a fight: done when it ends.
+-- (12-01) Written only when the size changed: the game keeps the size it was given, and every
+-- write makes it lay its plates out again. force: the game has just put its own size back (its option
+-- CVars, the aura CVars, a display change: NP.WatchSize), so ours goes on again. Never from inside
+-- Blizzard's own size update: SetNamePlateSize is known to disturb Edit Mode on Forever ("breaks Edit
+-- Mode"); before, a hook on NamePlateDriverFrame.UpdateNamePlateSize called it there.
 C.CLICK_ROOM = 4
-function NP.ApplySize()
+function NP.ApplySize(force)
     if not NP.ready or NP.standDown then return end
-    if InCombatLockdown() then state.sizePending = true return end
+    if InCombatLockdown() then state.sizePending = force and "force" or state.sizePending or true return end
+    force = force or state.sizePending == "force"
     state.sizePending = nil
     local db = NP.TypeDB("enemyNpc", true)
     local _, _, pad = NP.Edge(db)
     local w = db.width + 2 * pad + 2 * C.CLICK_ROOM
     local h = db.height + 2 * pad + NP.NameRoom(db) + 2 * C.CLICK_ROOM
-    state.ourW, state.ourH = w, h
-    pcall(C_NamePlate.SetNamePlateSize, w, h)
+    if not force and w == state.ourW and h == state.ourH then return end
+    if force then NP.NoteBlizzardSize() end   -- (the game's own, for standing down)
+    if pcall(C_NamePlate.SetNamePlateSize, w, h) then state.ourW, state.ourH = w, h end
 end
-local function NoteBlizzardSize()
+function NP.NoteBlizzardSize()
     local ok, w, h = pcall(C_NamePlate.GetNamePlateSize)
     if ok and type(w) == "number" and type(h) == "number" and not (w == state.ourW and h == state.ourH) then
         state.blizzW, state.blizzH = w, h
     end
 end
-function NP.HookDriver()
-    local driver = _G.NamePlateDriverFrame
-    if state.driverHooked or not (driver and driver.UpdateNamePlateSize) then return end
-    state.driverHooked = true
-    hooksecurefunc(driver, "UpdateNamePlateSize", function()
-        if NP.standDown then return end
-        NoteBlizzardSize()
-        NP.ApplySize()
-    end)
+
+-- When the game puts its own plate size back (Blizzard_NamePlates: its option CVars, the aura scale and
+-- debuff padding CVars, DISPLAY_SIZE_CHANGED and VARIABLES_LOADED run UpdateNamePlateOptions /
+-- UpdateNamePlateSize), ours goes on again a frame later, after Blizzard's own handler.
+-- A UI scale change only needs ours checked.
+C.SIZE_CVARS = { nameplateaurascale = true, nameplatedebuffpadding = true }
+function NP.SizeEvent(event, name)
+    if NP.standDown then return end
+    if event == "UI_SCALE_CHANGED" then NP.ApplySize() return end
+    if event == "CVAR_UPDATE" then
+        if type(name) ~= "string" then return end
+        local driver = _G.NamePlateDriverFrame
+        local lower, mine = name:lower(), C.SIZE_CVARS[name:lower()]
+        for option in pairs(driver and driver.optionCVars or {}) do
+            if type(option) == "string" and option:lower() == lower then mine = true end
+        end
+        if not mine then return end
+    end
+    C_Timer.After(0, function() NP.ApplySize(true) end)
+end
+function NP.WatchSize()
+    if state.sizeWatch then return end
+    state.sizeWatch = CreateFrame("Frame")
+    for _, event in ipairs({ "CVAR_UPDATE", "DISPLAY_SIZE_CHANGED", "VARIABLES_LOADED", "UI_SCALE_CHANGED" }) do
+        state.sizeWatch:RegisterEvent(event)
+    end
+    state.sizeWatch:SetScript("OnEvent", function(_, event, name) NP.SizeEvent(event, name) end)
 end
 
 -- A settings change: every plate comes off its nameplate, is laid out while parked (a plate on a
@@ -4983,6 +5059,11 @@ end
 -- (at the next login: ShouldLoad runs either way) or stands down.
 C.ZOOM_CVARS = { "nameplateSelectedScale", "nameplateMinScale", "nameplateMaxScale", "nameplateLargerScale",
     "nameplateMinAlpha", "nameplateMaxAlpha", "nameplateSelectedAlpha", "nameplateNotSelectedAlpha" }
+-- What each is set to when not 1. Not Targeted opacity: -1 switches the game's override off (Forever's default,
+-- as on Retail). Any other value REPLACES Out of Sight on every plate but your target's while you have one, so
+-- plates behind walls showed in full (Zombirk 11-30, confirmed in game 12-01; a known engine bug). -1 is
+-- Forever's own default.
+C.ZOOM_VALUES = { nameplateNotSelectedAlpha = "-1" }
 -- Keep Target on Screen: the game's own setting (its name differs between game versions)
 C.CLAMP_CVARS = { "nameplateTargetRadialPosition", "clampTargetNameplateToScreen" }
 function NP.ClampCVar()
@@ -4999,7 +5080,7 @@ function NP.PinZoom()
     if InCombatLockdown() or not (ns.db and ns.db.global) then return end
     local db = SharedSettings() or {}
     local want = {}
-    for _, name in ipairs(C.ZOOM_CVARS) do want[name] = "1" end
+    for _, name in ipairs(C.ZOOM_CVARS) do want[name] = C.ZOOM_VALUES[name] or "1" end
     if db.obscuredAlpha then want.nameplateOccludedAlphaMult = string.format("%.2f", db.obscuredAlpha) end
     local clamp = NP.ClampCVar()
     if clamp and db.clampTarget then want[clamp] = "1" end
@@ -5202,12 +5283,12 @@ function NP:Init()
     end
     -- Musician: out of a fight it swaps a friendly player's plate for its own name frame, which
     -- showed next to ours. Its API for nameplate addons turns that off, as its
-    -- own Plater and ElvUI modules do (NP.Claim hides a frame it already made)
+    -- own nameplate-addon support does (NP.Claim hides a frame it already made)
     local musician = _G.Musician and _G.Musician.NamePlates
     if musician and musician.ForbidHideHealthBars then pcall(musician.ForbidHideHealthBars) end
     NP.PinZoom()
-    NoteBlizzardSize()
-    NP.HookDriver()
+    NP.NoteBlizzardSize()
+    NP.WatchSize()
     NP.ApplySize()
     pcall(NP.UpdateGroup)
     pcall(NP.UpdateRole)
@@ -5230,7 +5311,7 @@ end
 --------------------------------------------------
 -- TOTAL RP 3 (Darbii 11-29; Apache-2.0). TRP3 builds each plate's roleplay text from the player's own TRP3
 -- nameplate settings (names, titles, icons, the OOC marker, colours, hiding non-RP units, off in combat or
--- instances) and hands it to nameplate addons through its NamePlates module, as it does for Platynator.
+-- instances) and hands it to nameplate addons through its NamePlates module.
 -- FlareUI subscribes while its plates are on and draws that text; with no data for a plate, the game name.
 -- NP.RP.info[unitToken] = TRP3's display info for that plate.
 --------------------------------------------------

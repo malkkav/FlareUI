@@ -832,4 +832,37 @@ do
     assert(next(listen.events) == nil, "off: the target listener stops")
     ns.UFRing = ring
 end
+-- (12-01 audit UF-3) Gamepad UI: Blizzard's TargetFrame stays the target menu's owner, shown and hidden by the
+-- game's secure unit watch, never by Show calls from addon code (a Hide no longer brings it back)
+do
+    local watched
+    local blizz = env.CreateFrame("Button", "FlareTestTargetFrame", env.UIParent)
+    blizz:Hide()
+    env.RegisterUnitWatch = function(frame) watched = frame end
+    UF.KeepAsMenuOwner("FlareTestTargetFrame", target)
+    assert(watched == blizz, "the game's unit watch shows and hides it")
+    assert(not blizz:IsShown(), "not shown from addon code")
+    blizz:Show()
+    blizz:Hide()
+    assert(not blizz:IsShown(), "a Hide is not undone from addon code")
+    assert(blizz:GetAlpha() == 0)
+    env.RegisterUnitWatch = nil
+end
+-- (BearAE 12-01) the target's quest mark: a mob the game calls unrelated, with an open objective of yours in its
+-- tooltip (one that only drops a quest item), is marked too, through the nameplates' tooltip reader
+do
+    local boss, attack, related, plates = env.UnitIsQuestBoss, env.UnitCanAttack, env.C_QuestLog.UnitIsRelatedToActiveQuest, ns.Nameplates
+    env.UnitIsQuestBoss = function() return false end
+    env.UnitCanAttack = function() return true end
+    env.C_QuestLog.UnitIsRelatedToActiveQuest = function() return false end
+    local answer
+    ns.Nameplates = { QuestLines = function(unit, strict) assert(unit == "target" and strict == true); return answer end }
+    answer = "3/10"
+    assert(UF.QuestShown("target") == true, "item-drop mob: marked")
+    answer = nil
+    assert(UF.QuestShown("target") == false, "nothing open: no mark")
+    answer = false   -- (unreadable now)
+    assert(UF.QuestShown("target") == false)
+    env.UnitIsQuestBoss, env.UnitCanAttack, env.C_QuestLog.UnitIsRelatedToActiveQuest, ns.Nameplates = boss, attack, related, plates
+end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")

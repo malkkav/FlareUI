@@ -41,6 +41,7 @@ load("Libs/AceDB-3.0/AceDB-3.0.lua")
 env.LibStub:NewLibrary("FlareEditMode", 1).IsInEditMode = function() return false end
 
 load("Core.lua")
+load("Shared.lua")   -- (right after Core.lua, as in the TOC: LoadCheck looks for it)
 local oldLayout = { point = "CENTER", x = 10, y = -4 }
 local old = {
     global = { characters = { ["Player-1"] = { profileName = "Imported" } }, uiSync = { value = 12 }, junk = true },
@@ -109,8 +110,8 @@ assert(#ns.db.global.errors == 2 and #messages == 2 and env.SlashCmdList.FLAREUI
 
 local results = { ns.SafeCall("sample", function() return nil, 17 end) }
 assert(results[1] and results[2] == nil and results[3] == 17)
-for i = 1, 24 do ns.SafeCall("case", function() error("line one\nline two " .. i, 0) end) end
-assert(#ns.db.global.errors == 20 and ns.db.global.errors[1]:find("line one line two 5", 1, true))
+for i = 1, ns.ERRORS_KEPT + 4 do ns.SafeCall("case", function() error("line one\nline two " .. i, 0) end) end
+assert(#ns.db.global.errors == ns.ERRORS_KEPT and ns.db.global.errors[1]:find("line one line two 5", 1, true))
 local logTitle, logText
 ns.Perf = { ShowText = function(title, text) logTitle, logText = title, text end }
 ns.ErrorsCommand()
@@ -134,6 +135,31 @@ ui.combat = false
 assert(#blocked == 2 and blocked[2]:find("action blocked | Frame:Hide(), in a fight", 1, true))
 ui:emit("ADDON_ACTION_BLOCKED", "FlareUI", "hidden-guid")
 assert(#blocked == 3 and blocked[3]:find("action blocked | ?, no fight", 1, true), "a value it can't read")
+-- (12-01) menu divider and title lines are left out while the Combat restriction is on: Blizzard's navigation
+-- mark on them is refused in a fight and prints "Interface action failed"; the entries are unaffected
+do
+    local api, enum, active = env.C_RestrictedActions, env.Enum, false
+    env.Enum = setmetatable({ AddOnRestrictionType = { Combat = 0 } }, { __index = enum })
+    env.C_RestrictedActions = { IsAddOnRestrictionActive = function(kind) assert(kind == 0) return active end }
+    local made = {}
+    local root = { CreateDivider = function() made[#made + 1] = "divider" return "d" end,
+                   CreateTitle = function(_, text) made[#made + 1] = text return "t" end }
+    assert(ns.MenuDivider(root) == "d" and ns.MenuTitle(root, "Contacts") == "t" and #made == 2, "out of a fight: as before")
+    active = true
+    assert(ns.MenuDivider(root) == nil and ns.MenuTitle(root, "Contacts") == nil and #made == 2, "in a fight: no lines")
+    env.C_RestrictedActions, env.Enum = api, enum
+end
+-- (12-01) blamed on another addon, with FlareUI's code on the stack: logged, the blame noted; without it: not ours
+do
+    local stack = env.debugstack
+    env.debugstack = function() return "[Interface/AddOns/FlareUI/Modules/Chat.lua]:1764: in function 'OpenContextMenu'" end
+    ui:emit("ADDON_ACTION_BLOCKED", "OtherAddon", "Frame:SetPropagateKeyboardInput()")
+    assert(#blocked == 4 and blocked[4]:find("SetPropagateKeyboardInput() (blamed on OtherAddon)", 1, true), blocked[4])
+    env.debugstack = function() return "[Interface/AddOns/OtherAddon/Main.lua]:3: in main chunk" end
+    ui:emit("ADDON_ACTION_BLOCKED", "OtherAddon", "Other:Thing()")
+    assert(#blocked == 4, "another addon's block, FlareUI nowhere on the stack: not logged")
+    env.debugstack = stack
+end
 ns.ErrorsCommand("clear")
 -- and what in the bag and item-use code isn't Blizzard's own any more
 do
@@ -169,24 +195,6 @@ do
         assert(text:find(name .. " by FlareUI", 1, true), text)
     end
     env.issecurevariable, env.ContainerFrameSettingsManager, env.ContainerFrameCombinedBags, env.BankFrame = secure, nil, nil, nil
-end
--- (11-24) a field is emptied and made Blizzard's again: the mark goes once the table is rebuilt
-do
-    local secure, writes, marked = env.issecurevariable, 0, true
-    local t = setmetatable({}, { __newindex = function(_, key) if key ~= "bankType" then writes = writes + 1 end end })
-    rawset(t, "bankType", 1)
-    env.issecurevariable = function(target, key)
-        assert(target == t and key == "bankType")
-        if writes >= 20 and rawget(t, "bankType") == nil then marked = false end
-        return not marked
-    end
-    assert(ns.CleanField(t, "bankType") and rawget(t, "bankType") == nil and writes == 20)
-    rawset(t, "bankType", 2)
-    assert(ns.CleanField(t, "bankType") and rawget(t, "bankType") == 2, "clean: left alone")
-    -- a mark that never goes: gives up; not a table: nothing
-    env.issecurevariable = function() return false end
-    assert(ns.CleanField({}, "x") == false and ns.CleanField(nil, "x") == false)
-    env.issecurevariable = secure
 end
 -- an error that comes again raises its own line's count, and pushes nothing out
 do
@@ -297,6 +305,26 @@ ns.CharDB().offerLayout = true
 ui:emit("EDIT_MODE_LAYOUTS_UPDATED")
 ui:flushTimers()
 assert(dialogs[#dialogs].key == "FLAREUI_PROFILE_LAYOUT_MISSING")
+-- (12-01 audit CO-1) a home layout made for the other input mode is never switched to: Blizzard's menu greys it
+do
+    env.Enum.InputDeviceInterfaceType = { Mkb = 0, Gamepad = 1 }
+    local layouts = env.EditModeManagerFrame.layoutInfo.layouts
+    layouts[4] = { layoutName = "PadHome", layoutType = 0, interfaceStyle = 1 }
+    ns.db.profile.homeLayout = "PadHome"
+    ns.CharDB().offerLayout = true
+    ui:emit("EDIT_MODE_LAYOUTS_UPDATED")
+    ui:flushTimers()
+    assert(dialogs[#dialogs].key == "FLAREUI_PROFILE_LAYOUT_MISSING", "keyboard UI: a gamepad layout is not offered")
+    -- in the Gamepad UI it is, and a keyboard (no style) layout is not
+    local pad = ns.IsGamepadUI
+    ns.IsGamepadUI = function() return true end
+    ns.CharDB().offerLayout = true
+    ui:emit("EDIT_MODE_LAYOUTS_UPDATED")
+    ui:flushTimers()
+    assert(dialogs[#dialogs].key == "FLAREUI_PROFILE_LAYOUT" and dialogs[#dialogs].data.index == 4)
+    assert(not ns.LayoutForThisMode(layouts[3]) and ns.LayoutForThisMode(layouts[4]))
+    ns.IsGamepadUI, layouts[4], env.Enum.InputDeviceInterfaceType = pad, nil, nil
+end
 
 ns.db:SetProfile("Another")
 assert(ns.CharDB().profileName == "Another" and ns.CharDB().offerLayout)

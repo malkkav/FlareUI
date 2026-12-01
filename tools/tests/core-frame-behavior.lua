@@ -182,7 +182,11 @@ pet.ShowBase, pet.SetShownBase = pet.Show, pet.SetShown
 ns.HideFrameSecurely(pet, true)
 assert(pet:GetParent() == env.FlareUI_HiddenBarParent and not pet:IsVisible())
 pet:ShowBase()
-assert(not pet:IsShown())
+-- (12-01 audit AB-1) Blizzard's own show is left alone: no hide from addon code after it; the hidden parent keeps
+-- the bar out of sight
+assert(pet:IsShown() and not pet:IsVisible(), "parked: Blizzard's show not undone, nothing drawn")
+pet:Show()
+assert(pet:IsShown() and not pet:IsVisible(), "its OnShow doesn't hide a parked bar either")
 pet.isShownExternal = false
 ns.HideFrameSecurely(pet, false)
 assert(pet:GetParent() == container and not pet:IsShown())

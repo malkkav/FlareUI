@@ -35,6 +35,10 @@ local BUTTON_H  = 24
 local BUTTON_GAP = 12
 
 local frame, current, currentData
+-- (12-01 audit CO-2) dialogs asked for while another is up wait here, oldest first: { key, textArg, data }.
+-- Before, the new one replaced the old with no answer: two layout switches at login fought, and "Keep this
+-- scale?" lost its revert.
+local queue = {}
 
 local function PadLabel(key, label, padInput)
     -- in the gamepad UI a pad button's binding text is its glyph
@@ -298,6 +302,8 @@ local function Build()
             -- hidden from outside: no answer, no callback
             current, currentData = nil, nil
         end
+        -- the next waiting dialog, a frame later (after this answer's own callback ran)
+        if queue[1] then C_Timer.After(0, ns.ShowNextDialog) end
     end)
 end
 
@@ -366,6 +372,14 @@ end
 function ns.ShowDialog(key, textArg, data)
     local def = ns.Dialogs[key]
     if not def then return end
+    -- another dialog is up: this one waits its turn (asked again while waiting: the newest text and data)
+    if frame and frame:IsShown() and current and current ~= def then
+        for _, waiting in ipairs(queue) do
+            if waiting.key == key then waiting.textArg, waiting.data = textArg, data return end
+        end
+        queue[#queue + 1] = { key = key, textArg = textArg, data = data }
+        return
+    end
     if not frame then Build() end
     current, currentData = def, data
     -- readable: counters a tiny UIParent (0.71 is 768 / 1080)
@@ -427,9 +441,28 @@ function ns.ShowDialog(key, textArg, data)
     end
 end
 
--- answers no for the player when that dialog is still up (a timer running out)
+-- answers no for the player when that dialog is still up (a timer running out); one still waiting its turn
+-- is dropped with no answer (a summon that ran out)
 function ns.CancelDialog(key)
-    if frame and frame:IsShown() and current and current == ns.Dialogs[key] then Answer(false) end
+    if frame and frame:IsShown() and current and current == ns.Dialogs[key] then Answer(false) return end
+    for i = #queue, 1, -1 do
+        if queue[i].key == key then table.remove(queue, i) end
+    end
+end
+
+-- whether that dialog is waiting its turn behind another
+function ns.DialogQueued(key)
+    for _, waiting in ipairs(queue) do
+        if waiting.key == key then return true end
+    end
+    return false
+end
+
+-- the oldest waiting dialog, once none is up
+function ns.ShowNextDialog()
+    if frame and frame:IsShown() then return end
+    local waiting = table.remove(queue, 1)
+    if waiting then ns.ShowDialog(waiting.key, waiting.textArg, waiting.data) end
 end
 
 function ns.AnyDialogShown()

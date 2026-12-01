@@ -227,6 +227,16 @@ assert(lineContains("(Complete)") and not lineContains("Ready to turn in"))
 assert(lineContains("Clean up the camp (75%)") and lineContains("Investigate the inn"))
 assert(lineContains("50c / 100c") and lineContains("2/3 Linen Cloth"))
 assert(holder.ScrollThumb:IsShown())
+-- (12-01 audit QT-1) a quest with no Blizzard header opens its details popup, never the world map from addon code
+do
+    local opened, map, popup, util = nil, env.QuestMapFrame_OpenToQuestDetails, env.QuestLogPopupDetailFrame, env.QuestUtil
+    env.QuestUtil = setmetatable({ OpenQuestDetails = function(id) opened = id end }, { __index = util })
+    env.QuestLogPopupDetailFrame = {}
+    env.QuestMapFrame_OpenToQuestDetails = function() error("the world map was opened from addon code") end
+    click("Patrol Moonbrook", "LeftButton")
+    assert(type(opened) == "number", "the quest's details popup opened")
+    env.QuestUtil, env.QuestLogPopupDetailFrame, env.QuestMapFrame_OpenToQuestDetails = util, popup, map
+end
 scroll:RunScript("OnMouseWheel", -1)
 assert(scroll:GetVerticalScroll() == 40)
 scroll:RunScript("OnMouseWheel", 1)

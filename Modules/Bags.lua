@@ -81,26 +81,11 @@ local function Combined()
     return _G.ContainerFrameCombinedBags
 end
 
--- Blizzard's bag windows opened and closed from here leave its setup flag ours, and the bank reads that
--- flag as it opens: its whole opening then ran as FlareUI. Both fields are only notes Blizzard
--- makes again (no flag: nothing to set up), so they are emptied; a flag that is up stays.
-function Bags.CleanFlags()
-    local manager = _G.ContainerFrameSettingsManager
-    if type(manager) ~= "table" or not ns.CleanField then return end
-    if not manager.bagSetupDirty then ns.CleanField(manager, "bagSetupDirty") end
-    ns.CleanField(manager, "bagsShown")
-end
-
 -- (11-30) Whether Blizzard has sized this bag window itself. Its GetBagSize writes the size when it is empty,
 -- and a write from FlareUI's code made the window FlareUI's: the next bank opening then ran as FlareUI and
 -- item use was blocked. Blizzard's own layout and item walk are only called from here on a sized window.
 function Bags.Sized(frame)
     return frame ~= nil and (frame == _G.ContainerFrameCombinedBags or rawget(frame, "size") ~= nil)
-end
-
-function Bags.CloseWindow(id)
-    CloseBag(id)
-    Bags.CleanFlags()
 end
 
 local function GamepadUI()
@@ -437,12 +422,6 @@ local function ParkExtraWindows()
             if not ok then ns.LogError("Bags extra window " .. i, err) end
         end
     end
-end
-
-local function CloseParkedReagentWindow()
-    local reagentID = ReagentID()
-    local reagent = reagentID and ContainerFrameUtil_GetShownFrameForID(reagentID)
-    if reagent and parked[reagent] ~= nil and ReagentWanted() then Bags.CloseWindow(reagentID) end
 end
 
 -- A native backpack click opens only the combined frame. With bag 5 equipped,
@@ -2490,16 +2469,9 @@ function Bags:Init()
         Bags:PlaceBagButtons()
         ParkExtraWindows()
     end)
-    if combined and ToggleBackpack_Combined then
-        -- ToggleAllBags closes and counts the reagent bag itself.
-        hooksecurefunc("ToggleBackpack_Combined", function()
-            -- Let the deferred sync close our window after combat.
-            if InCombatLockdown() then return end
-            if not combined:IsShown() and Bags:IsCombined() and LayoutWanted() then
-                CloseParkedReagentWindow()
-            end
-        end)
-    end
+    -- (12-01 audit BG-1) No close of Blizzard's reagent window from here any more: a close from addon code ran
+    -- Blizzard's hide as FlareUI and left its bag notes FlareUI's (item use blocked after the bank). A window
+    -- left open off screen is Blizzard's: its Open All Bags key counts it and closes it itself.
     -- Blizzard's Use Combined Bags switched: it closes and reopens the bags with its own layout, so
     -- FlareUI's goes back on a frame later
     local combinedSwitch = CreateFrame("Frame")

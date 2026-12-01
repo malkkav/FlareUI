@@ -554,4 +554,40 @@ do
     if shown == 1 then assert(ns.Dialogs.FLAREUI_METER_VISIBILITY.text:find("Transparency: 100%", 1, true)) end
     ns.ShowDialog, meter.visibility, meter.windowAlpha = oldShow, oldVisibility, oldAlpha
 end
+-- (12-01 audit DM-1 / DM-2) threat: an event the game can't compare (nil) may be the shown mob's; a member whose
+-- values are hidden is left out and the rest still listed, "hidden" only when nobody can be read
+do
+    local isUnit, exists, detailed, inRaid, sub = env.UnitIsUnit, env.UnitExists, env.UnitDetailedThreatSituation, env.IsInRaid, env.GetNumSubgroupMembers
+    local access, accessAll = env.canaccessvalue, env.canaccessallvalues
+    local secret = {}
+    env.canaccessvalue = function(v) return v ~= secret end
+    env.canaccessallvalues = function(...)
+        for i = 1, select("#", ...) do if select(i, ...) == secret then return false end end
+        return true
+    end
+    local answer
+    env.UnitIsUnit = function() return answer end
+    answer = nil
+    assert(meterUI.ThreatEventForMob("nameplate3", "targettarget"), "can't compare: kept")
+    answer = false
+    assert(not meterUI.ThreatEventForMob("nameplate3", "targettarget"), "a readable no: another mob")
+    answer = true
+    assert(meterUI.ThreatEventForMob("nameplate3", "targettarget"))
+    env.UnitIsUnit = function(a, b) return a == b end
+    local hidden = {}
+    env.IsInRaid, env.GetNumSubgroupMembers = function() return false end, function() return 1 end
+    env.UnitExists = function(unit) return unit == "player" or unit == "party1" end
+    env.UnitDetailedThreatSituation = function(unit)
+        if hidden[unit] then return secret, nil, secret, nil, secret end
+        return false, 1, 50, 50, 1000
+    end
+    hidden.party1 = true
+    local list, isHidden = meterUI.CollectThreat("target")
+    assert(#list == 1 and not isHidden, "one hidden member: the others still listed")
+    hidden.player = true
+    list, isHidden = meterUI.CollectThreat("target")
+    assert(#list == 0 and isHidden, "nobody readable: hidden")
+    env.UnitIsUnit, env.UnitExists, env.UnitDetailedThreatSituation, env.IsInRaid, env.GetNumSubgroupMembers = isUnit, exists, detailed, inRaid, sub
+    env.canaccessvalue, env.canaccessallvalues = access, accessAll
+end
 print("PASS: damage meter windows, preview bars, fades, separate threat and instance resets")

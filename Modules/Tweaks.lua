@@ -2195,14 +2195,14 @@ local function MailMenu(owner)
         local function Pick(name) return function() box:SetText(name); box:SetCursorPosition(#name) end end
         local recent, contacts = Tweaks.MailRecent(me), Tweaks.MailContacts(me)
         if #recent > 0 then
-            root:CreateTitle(L["Recently Sent To"])
+            ns.MenuTitle(root, L["Recently Sent To"])
             for _, name in ipairs(recent) do root:CreateButton(name, Pick(name)) end
         end
         local names = {}
         for name in pairs(contacts) do names[#names + 1] = name end
         table.sort(names)
-        root:CreateTitle(L["Contacts"])
-        if #names == 0 then root:CreateTitle(L["Type a name in To: and pick Add."]) end
+        ns.MenuTitle(root, L["Contacts"])
+        if #names == 0 then ns.MenuTitle(root, L["Type a name in To: and pick Add."]) end
         for _, name in ipairs(names) do root:CreateButton(name, Pick(name)) end
         local list = {}
         for _, char in pairs(ns.db.global.characters or {}) do
@@ -2211,8 +2211,8 @@ local function MailMenu(owner)
             end
         end
         table.sort(list, function(a, b) return a.mailName < b.mailName end)
-        root:CreateTitle(L["Your Characters"])
-        if #list == 0 then root:CreateTitle(L["Log in on your other characters to list them."]) end
+        ns.MenuTitle(root, L["Your Characters"])
+        if #list == 0 then ns.MenuTitle(root, L["Log in on your other characters to list them."]) end
         for _, char in ipairs(list) do
             local color = char.class and C_ClassColor.GetClassColor(char.class)
             local text = color and color:WrapTextInColorCode(char.mailName) or char.mailName
@@ -2223,7 +2223,7 @@ local function MailMenu(owner)
         typed = type(typed) == "string" and typed:gsub("^%s+", ""):gsub("%s+$", "") or ""
         local own = {}
         for _, char in ipairs(list) do own[char.mailName] = true end
-        root:CreateDivider()
+        ns.MenuDivider(root)
         if typed ~= "" and not contacts[typed] and not own[typed] and typed ~= me.mailName then
             root:CreateButton(L["Add %s to Contacts"]:format(typed), function() contacts[typed] = true end)
         end
@@ -2685,6 +2685,16 @@ do
         return UIScale.PRESETS[preset]
     end
 
+    -- the picked scale on UIParent alone, no Blizzard setting read or written (the login moment, CO-3)
+    function UIScale.ParentOnly()
+        local value = UIScale.Value()
+        if not value or InCombatLockdown() then return end
+        if math.abs(UIParent:GetScale() - value) > 0.0001 then
+            UIParent:SetScale(value)
+            ns.RestoreUndockedChat()
+        end
+    end
+
     function UIScale.Apply()
         local g = ns.db and ns.db.global
         if not g or InCombatLockdown() then return end
@@ -2756,15 +2766,21 @@ do
             return
         end
         ns.ShowDialog("FLAREUI_KEEP_SCALE")
-        C_Timer.After(UIScale.CONFIRM_SECONDS, function() ns.CancelDialog("FLAREUI_KEEP_SCALE") end)
+        -- (a question still waiting behind another dialog is left to be asked: never reverted unseen, CO-2)
+        C_Timer.After(UIScale.CONFIRM_SECONDS, function()
+            if ns.DialogQueued and ns.DialogQueued("FLAREUI_KEEP_SCALE") then return end
+            ns.CancelDialog("FLAREUI_KEEP_SCALE")
+        end)
     end
 
     -- once, as you log in (a change asks for a reload)
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_LOGIN")
     events:SetScript("OnEvent", function()
-        UIScale.Apply()
-        -- again once the game has loaded its own settings: its saved uiscale may come in after login
+        -- (12-01 audit CO-3) at login only the scale on screen; Blizzard's two scale settings are read, backed up
+        -- and written once the game has loaded its own (its saved uiscale may come in after login: a backup taken
+        -- now could keep the engine's default and "restore" it when UI Scale is turned off)
+        UIScale.ParentOnly()
         ns.AfterSettingsLoaded(UIScale.Apply)
         -- a moment after the loading screen, so the player sees the new scale first
         C_Timer.After(1, UIScale.AskToKeep)

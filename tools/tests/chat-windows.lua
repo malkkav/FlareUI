@@ -186,6 +186,7 @@ local function window(id, title)
     eb.SetAltArrowKeyMode = function(_, value) error("the chat boxes keep Blizzard's Alt+arrows: " .. tostring(value)) end
     eb.SetCursorPosition = function(self, value) self.cursor = value end
     eb.ClearHistory = function(self) self.historyCleared = (self.historyCleared or 0) + 1 end
+    eb.AddHistoryLine = function(self, text) self.seeded = self.seeded or {}; self.seeded[#self.seeded + 1] = text end
     eb.GetChatType = function(self) return self.chatType end
     eb.SetChatType = function(self, value) self.chatType = value end
     eb.SetStickyType = function(self, value) self.stickyType = value end
@@ -211,7 +212,7 @@ combat.messageTypeList = { "COMBAT_MISC_INFO" }
 
 local visibility, wakes = "always", 0
 local tokens = {}
-local char = {}
+local char = { sentHistory = { "/s Saved from last time" } }
 local db = {
     enabled = true, showVolume = true, copyButton = true, tabChannel = true, opacity = 0.55, fadeLines = true,
     increaseLineHeight = true, editBoxStyle = "modern", editBoxPosition = "inside", hideCombatLog = false,
@@ -410,42 +411,26 @@ trade.messageTypeList = { "RAID", "RAID_LEADER" }
 assert(chat.TabChatTarget(trade) == "SAY", "out-of-group raid tab falls back to Say")
 assert(chat.TabChatTarget(general) == nil, "mixed tabs keep the selected chat target")
 
+-- (12-01 audit CH-3) Alt+Up is Blizzard's own history: FlareUI never empties it or puts text in the box (refused in
+-- chat lockdown); it saves the lines Blizzard adds (with Blizzard's own prefix) and puts them back at setup
 local eb = trade.editBox
-eb.chatType = "WHISPER"
-eb.tellTarget = "Aria"
-eb:SetText("Ready?")
-eb:RunScript("OnKeyDown", "ENTER")
-env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxPreSendText", eb)
-assert(#char.sentHistory == 1 and char.sentHistory[1] == "/w Aria Ready?")
-ui.time = 101
-eb.chatType = "CHANNEL"
-eb.channel = 2
-eb:SetText("Trade offer")
-eb:RunScript("OnKeyDown", "NUMPADENTER")
-assert(char.sentHistory[2] == "/2 Trade offer")
-ui.time = 102
-eb:SetText("/cast Frostbolt")
-env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxPreSendText", eb)
-assert(#char.sentHistory == 2, "secure commands aren't retained for addon recall")
+assert(eb.seeded and eb.seeded[1] == "/s Saved from last time", "saved lines go back into Blizzard's list")
+eb:AddHistoryLine("/w Aria Ready?")
+assert(char.sentHistory[#char.sentHistory] == "/w Aria Ready?")
+eb:AddHistoryLine("/2 Trade offer")
+eb:AddHistoryLine("/2 Trade offer")
+assert(char.sentHistory[#char.sentHistory] == "/2 Trade offer" and char.sentHistory[#char.sentHistory - 1] == "/w Aria Ready?",
+    "the same line twice is kept once")
+local count = #char.sentHistory
+eb:AddHistoryLine("/cast Frostbolt")
+assert(#char.sentHistory == count, "secure commands aren't saved: put back by addon code they would not run")
 eb:SetText("unsent draft")
--- the arrows alone leave the line be, as Blizzard's; Alt+Up / Alt+Down recall
-eb:RunScript("OnKeyDown", "UP")
-eb:RunScript("OnKeyDown", "DOWN")
-assert(eb:GetText() == "unsent draft")
 ui.alt = true
 eb:RunScript("OnKeyDown", "UP")
-assert(eb:GetText() == "/2 Trade offer")
-eb:RunScript("OnKeyDown", "UP")
-assert(eb:GetText() == "/w Aria Ready?")
-eb:RunScript("OnKeyDown", "DOWN")
-eb:RunScript("OnKeyDown", "DOWN")
-assert(eb:GetText() == "unsent draft" and eb.cursor == #eb:GetText())
-env.C_ChatInfo = { InChatMessagingLockdown = function() return true end }
-eb:RunScript("OnKeyDown", "UP")
-assert(eb:GetText() == "unsent draft")
+assert(eb:GetText() == "unsent draft", "FlareUI no longer handles Alt+Up itself")
 ui.alt = nil
 ui:flushTimers()
-assert(eb.historyCleared == 3)
+assert(not eb.historyCleared, "Blizzard's own list is never emptied")
 env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusGained", eb)
 assert(select(5, trade.visibleLines[1]:GetPoint()) == 32)
 env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusLost", eb)

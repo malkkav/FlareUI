@@ -359,6 +359,46 @@ do
     bars:Refresh()
 end
 
+-- (kaminari 12-01) a powershift leaves Forever reporting the form but no bonus bar: bar 1 pages by the
+-- form itself too, Cat to 7 and Bear to 9, page keys and Prowl kept
+do
+    local class, db, register = env.UnitClass, ns.db.profile.actionbars, env.RegisterStateDriver
+    env.UnitClass = function() return "Druid", "DRUID" end
+    local drivers = {}
+    env.RegisterStateDriver = function(frame, key, value)
+        if key ~= "page" then return register(frame, key, value) end
+        drivers[#drivers + 1] = value
+    end
+    local forms = { 5487 }   -- Bear first on the stance bar; Cat learnt later
+    env.GetNumShapeshiftForms = function() return #forms end
+    env.GetShapeshiftFormInfo = function(i) return nil, nil, nil, forms[i] end
+    bars:Refresh()
+    local rule = drivers[#drivers]
+    -- after a powershift: the form, no bonus bar
+    assert(PageFor(rule, { actionbar = 1, form = 1, nostealth = true }) == 9, rule)
+    assert(PageFor(rule, { actionbar = 1, nostealth = true }) == "default", "caster form stays the game's")
+    assert(PageFor(rule, { actionbar = 2, form = 1, nostealth = true }) == "default", "page keys still turn pages")
+    -- Cat learnt: the clauses come again on UPDATE_SHAPESHIFT_FORMS
+    forms[2] = 768
+    local before = #drivers
+    bars.formWatch:GetScript("OnEvent")(bars.formWatch, "UPDATE_SHAPESHIFT_FORMS")
+    assert(#drivers == before + 1, "a new form: the pager again")
+    bars.formWatch:GetScript("OnEvent")(bars.formWatch, "UPDATE_SHAPESHIFT_FORMS")
+    assert(#drivers == before + 1, "the same forms: nothing again")
+    rule = drivers[#drivers]
+    assert(PageFor(rule, { actionbar = 1, form = 2, nostealth = true }) == 7, rule)
+    assert(PageFor(rule, { actionbar = 1, form = 2, stealth = true }) == 8, "Prowl keeps its own page")
+    -- Keep Page 1 On Shapeshift: both forms hold page 1, powershift or not
+    db.keepFormPage = true
+    bars:Refresh()
+    rule = drivers[#drivers]
+    assert(PageFor(rule, { actionbar = 1, form = 2, nostealth = true }) == 1 and PageFor(rule, { actionbar = 1, form = 1, nostealth = true }) == 1, rule)
+    db.keepFormPage = nil
+    env.GetNumShapeshiftForms, env.GetShapeshiftFormInfo = nil, nil
+    env.UnitClass, env.RegisterStateDriver = class, register
+    bars:Refresh()
+end
+
 spellCount = 3
 cursor = "item"
 send("LEARNED_SPELL_IN_SKILL_LINE", 13)

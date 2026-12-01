@@ -285,6 +285,8 @@ gamePlate.UnitFrame:RegisterUnitEvent("UNIT_HEALTH", token)
 function gamePlate:CanChangeHitTestPoints() return true end
 function gamePlate:SetAllHitTestPoints(frame) assert(frame == self); self.clickEnabled = true end
 function gamePlate:ClearAllHitTestPoints() self.clickEnabled = false end
+-- (Blizzard's own click area write, as a nameplate option change or a friendly-plate setting runs it)
+function gamePlate.UnitFrame:UpdateHitTestArea() self:GetParent():ClearAllHitTestPoints() end
 native[1] = gamePlate
 env.C_NamePlate = {
     GetNamePlateForUnit = function(unit) return aliases[unit] or (unit == token and gamePlate or nil) end,
@@ -391,8 +393,41 @@ local live = assert(plates.PartsFor(gamePlate))
 assert(live.unit == token and live ~= p and not live.sample and gamePlate.FlareUIHealthBar == live.health)
 assert(gamePlate.UnitFrame:GetAlpha() == 0 and not gamePlate.UnitFrame:IsEventRegistered("UNIT_HEALTH"))
 assert(gamePlate.UnitFrame.WidgetContainer:GetParent() == gamePlate and gamePlate.clickEnabled)
-assert(cvars.nameplateMinAlpha == "1" and cvars.nameplateNotSelectedAlpha == "1", "the game's own fades are off (11-24)")
+-- (12-01 audit NP-1) Blizzard writes its own click area back: ours goes back on right after it
+gamePlate.UnitFrame:UpdateHitTestArea()
+assert(gamePlate.clickEnabled, "FlareUI's click area put back after Blizzard's write")
+assert(cvars.nameplateMinAlpha == "1" and cvars.nameplateNotSelectedAlpha == "-1",
+    "the game's own fades are off (11-24); Not Targeted -1, or it replaces Out of Sight while you have a target (12-01)")
 assert(simplified[token] == false and cvars.nameplateSelectedScale == "1" and cvars.nameplateTargetRadialPosition == "1")
+-- (12-01) the game plate's size: written only when it changed, never from inside Blizzard's
+-- own size update, and again a frame after the game put its own back
+do
+    local writes, set = 0, env.C_NamePlate.SetNamePlateSize
+    env.C_NamePlate.SetNamePlateSize = function(...) writes = writes + 1; return set(...) end
+    local ours = { size[1], size[2] }
+    assert(not (ours[1] == 110 and ours[2] == 17), "ours on at start")
+    plates.ApplySize()
+    assert(writes == 0, "the same size: not written again")
+    env.NamePlateDriverFrame = { optionCVars = { nameplateStyle = true } }
+    size = { 120, 20 }   -- (the game's options update put its own size back)
+    plates.SizeEvent("CVAR_UPDATE", "nameplatestyle")
+    assert(writes == 0, "a frame later, after Blizzard's own handler")
+    ui:flushTimers()
+    assert(writes == 1 and size[1] == ours[1] and size[2] == ours[2], "ours back on")
+    plates.SizeEvent("CVAR_UPDATE", "nameplateShowEnemies")   -- (not one the game resizes on)
+    ui:flushTimers()
+    assert(writes == 1)
+    ui.combat = true
+    plates.ApplySize(true)
+    assert(writes == 1, "never in a fight")
+    ui.combat = false
+    size = { 110, 17 }   -- (a display change: the game's own size, noted for standing down)
+    plates.SizeEvent("DISPLAY_SIZE_CHANGED")
+    ui:flushTimers()
+    plates.ApplySize()   -- (the fight's end)
+    assert(writes == 2 and size[1] == ours[1])
+    env.C_NamePlate.SetNamePlateSize, env.NamePlateDriverFrame = set, nil
+end
 assert(live.threatKey == "gaining" and live.threatText:GetText() == "80%")
 -- (11-23, #145) Threat Percentage in its own box, on the side away from the level, never in its place
 assert(live.threatInLevel == false and live.threatBoxOn and live.threatBox:IsShown())
@@ -1226,6 +1261,7 @@ do
     env.UnitDetailedThreatSituation = function(_, unit) return false, units[unit].threat, percent end
     local function change(visible)
         percent, questRelated = visible and 80 or 0, visible
+        tooltipLine.leftText = visible and "Spider fangs: 3/8" or "Spider fangs: 8/8"   -- (not related and done: no mark)
         live.events:RunScript("OnEvent", "UNIT_THREAT_LIST_UPDATE", token)
         send("QUEST_LOG_UPDATE")
         nextFrame()
@@ -1247,7 +1283,7 @@ do
     assert(layouts == 2, "threat box and quest marker disappeared together")
     repairing = false
     plates.PlaceSides, env.UnitDetailedThreatSituation, aliases.target = position, detail, targetBefore
-    questRelated = true
+    questRelated, tooltipLine.leftText = true, "Spider fangs: 3/8"
     live.events:RunScript("OnEvent", "UNIT_THREAT_LIST_UPDATE", token)
     send("QUEST_LOG_UPDATE")
     send("PLAYER_TARGET_CHANGED")
@@ -1276,6 +1312,43 @@ tooltipLine.leftText = "Spider fangs: 8/8"
 plates.UpdateQuest(live)
 assert(not live.quest:IsShown() and not live.questText:IsShown())
 questRelated = false
+-- (BearAE 12-01) the game calls a mob that only drops a quest item unrelated, though its tooltip lists the
+-- quest and its count: an open objective of yours still marks it
+do
+    tooltipLine.leftText = "Turtle Meat: 3/10"
+    assert(plates.QuestProgress(token) == "3/10", "item-drop mob: marked from its tooltip")
+    tooltipLine.leftText = "Turtle Meat: 10/10"
+    assert(plates.QuestProgress(token) == nil, "done: no mark")
+    tooltipLine.leftText = "Find the turtles"
+    assert(plates.QuestProgress(token) == nil, "no count left on an unrelated mob: no mark")
+    tooltipLine.leftText = "Turtle Meat: 3/10"
+    local logEntries, instance = env.C_QuestLog.GetNumQuestLogEntries, env.IsInInstance
+    env.C_QuestLog.GetNumQuestLogEntries = function() return 0, 0 end
+    assert(plates.QuestProgress(token) == nil, "an empty quest log reads no tooltip")
+    env.C_QuestLog.GetNumQuestLogEntries = logEntries
+    env.IsInInstance = function() return true, "party" end
+    assert(plates.QuestProgress(token) == nil, "instances as before")
+    env.IsInInstance = instance
+    testMob.player = true
+    assert(plates.QuestProgress(token) == nil, "players never")
+    testMob.player = nil
+    tooltipLine.leftText = "Spider fangs: 8/8"
+    -- (12-01 audit NP-3) an NPC kind with nothing open for you is read once, then remembered until your quest log
+    -- changes; a quest mob is always read afresh
+    local guid = env.UnitGUID
+    env.UnitGUID = function() return "Creature-0-1-2-3-456-789" end
+    for k in pairs(plates.questNone) do plates.questNone[k] = nil end
+    reads = {}
+    assert(plates.QuestProgress(token) == nil and reads.tooltip == 1)
+    assert(plates.QuestProgress(token) == nil and reads.tooltip == 1, "remembered: no second read")
+    send("UNIT_QUEST_LOG_CHANGED", "player")
+    tooltipLine.leftText = "Spider fangs: 3/8"
+    assert(plates.QuestProgress(token) == "3/8" and reads.tooltip == 2, "your quest log changed: read again")
+    assert(plates.QuestProgress(token) == "3/8" and reads.tooltip == 3, "a quest mob is never remembered")
+    tooltipLine.leftText = "Spider fangs: 8/8"
+    env.UnitGUID = guid
+    for k in pairs(plates.questNone) do plates.questNone[k] = nil end
+end
 
 plates.TestMode(true, nil)
 plates.TestTick()
@@ -2026,7 +2099,7 @@ do
     live.kind, live.nameOnly, env.UnitFactionGroup, live.tdb, live.unit = kind, only, faction, tdb, unitWas
 end
 
--- (11-29, Darbii) Total RP 3: FlareUI's plates take TRP3's plate data, as Platynator does
+-- (11-29, Darbii) Total RP 3: FlareUI's plates take TRP3's plate data
 do
     local owner, event
     env.TRP3_NamePlates = {
@@ -2035,7 +2108,7 @@ do
     }
     plates.RP.active = false
     plates.RP.Start()
-    assert(plates.RP.active and owner == plates.RP and event == "OnNamePlateDataUpdated", "subscribed like Platynator")
+    assert(plates.RP.active and owner == plates.RP and event == "OnNamePlateDataUpdated", "subscribed to TRP3's plate data")
     plates.byUnit[token] = live
     live.unit, live.nameSlot, live.levelFollow = token, true, nil
     local color = { GetRGB = function() return 0.1, 0.2, 0.3 end }

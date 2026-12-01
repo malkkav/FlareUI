@@ -876,7 +876,7 @@ local function SetupChoiceMenu(dropdown, f)
                 local sub = root:CreateButton(s.text)
                 for _, c in ipairs(choices) do
                     if c.divider then
-                        sub:CreateDivider()
+                        ns.MenuDivider(sub)
                     else
                         local slot, value, label = s.key, c.value, c.text
                         local box = sub:CreateCheckbox(label, function() return row.slotTicked(slot, value) end, function()
@@ -902,7 +902,7 @@ local function SetupChoiceMenu(dropdown, f)
         if #choices > 20 and root.SetScrollMode then root:SetScrollMode(20 * 20) end
         for _, c in ipairs(choices) do
             if c.divider then
-                root:CreateDivider()
+                ns.MenuDivider(root)
             elseif row.toggles then
                 c.row = row
                 root:CreateCheckbox(c.text, IsTicked, Tick, c)

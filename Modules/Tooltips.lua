@@ -300,6 +300,8 @@ local function SetupHealthOverlay()
             end
         elseif value then
             pcall(bar.SetValue, bar, value)
+            -- (a hidden value can't pick a shade: green, as before 7.1.10. Without a colour the bar was white)
+            bar:SetStatusBarColor(HealthColor(value))
         end
         local c = borderColorOf[tip]
         if c and c ~= lastColor and bar.fuiBorder then
@@ -545,7 +547,8 @@ local function AddItemLevelLine(tip, data)
     if not (ok and canaccessvalue(level) and type(level) == "number" and level > 1) then return end
     local c = NORMAL_FONT_COLOR
     tip:AddLine((_G.ITEM_LEVEL or L["Item Level %d"]):format(level), c.r, c.g, c.b)
-    if tip:IsShown() then tip:Show() end
+    -- (no Show here: Blizzard shows the tooltip after every post-call ran, TooltipDataHandler. A Show of our own laid
+    -- it out once more before other addons' lines came in: 12-01 audit TT-1, a lead for recipe tooltips flickering)
 end
 
 -- "Item ID 12345" / "Spell ID 678" in grey; a secret id is left out
@@ -554,7 +557,7 @@ local function AddIdLine(tip, key, label, data)
     local id = data and data.id
     if not (db and db[key] and canaccessvalue(id) and type(id) == "number") then return end
     tip:AddDoubleLine(" ", label .. " " .. id, nil, nil, nil, 0.5, 0.5, 0.5)
-    if tip:IsShown() then tip:Show() end   -- re-layout; never pop up a hidden (scanning) tooltip
+    -- (no Show: Blizzard lays the tooltip out after the post-calls, TT-1 above)
 end
 
 --------------------------------------------------
@@ -812,7 +815,10 @@ local function ApplyAnchor(tooltip, parent)
     -- the Gamepad UI has no cursor to follow
     if not ns.IsGamepadUI() and TIP.Mouseover(kind) then
         -- (the anchor alone, as for aura tooltips above: a second SetOwner clears the tooltip again, and that
-        -- clearing - its money, inserted frames, style - then ran as FlareUI)
+        -- clearing - its money, inserted frames, style - then ran as FlareUI). Blizzard's default anchor has
+        -- already pinned it to the HUD Tooltip box: that point goes first, or the tooltip hangs off both the
+        -- box and the cursor and jumps as it resizes (capo 11-30, recipe tooltips)
+        tooltip:ClearAllPoints()
         pcall(tooltip.SetAnchorType, tooltip, "ANCHOR_CURSOR_RIGHT", TIP.CursorOffset())
         return
     end

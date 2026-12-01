@@ -272,12 +272,21 @@ local function StillOpen(rollID)
     return false
 end
 
-local function StartRoll(rollID, rollTimeMs)
+-- resumed: a roll already running when found (after a /reload or a loading screen)
+local function StartRoll(rollID, rollTimeMs, resumed)
     if sessions[rollID] then return end
     rollTimeMs = rollTimeMs or (C_Loot and C_Loot.GetLootRollDuration and C_Loot.GetLootRollDuration(rollID))
     local s = NewSession(rollID, (rollTimeMs or 60000) / 1000)
-    local since = C_LootHistory.GetLootHistoryTime and Safe(C_LootHistory.GetLootHistoryTime())
-    s.since = type(since) == "number" and since or nil
+    if resumed then
+        -- (12-01 audit BG-6) it began before now: its start comes from the time left (when the game's answer can
+        -- be), and no "since" mark, which would drop its own history entry (no leader, "No result")
+        local left = GetLootRollTimeLeft and GetLootRollTimeLeft(rollID)
+        left = (not canaccessvalue or canaccessvalue(left)) and type(left) == "number" and left / 1000 or nil
+        if left and left >= 0 and left <= s.duration + 1 then s.t0 = GetTime() - (s.duration - left) end
+    else
+        local since = C_LootHistory.GetLootHistoryTime and Safe(C_LootHistory.GetLootHistoryTime())
+        s.since = type(since) == "number" and since or nil
+    end
     -- the roll's end event can be missed (a loading screen): closed after its time anyway. Not while the
     -- game still lists it: the server can keep a roll open past its time, and it can be answered.
     local function CloseLate()
@@ -289,7 +298,7 @@ local function StartRoll(rollID, rollTimeMs)
         Close(s)
         Refresh()
     end
-    C_Timer.After(s.duration + 5, CloseLate)
+    C_Timer.After(math_max(0, s.t0 + s.duration - GetTime()) + 5, CloseLate)
     ReadItem(s)
     Refresh()
 end
@@ -1678,7 +1687,7 @@ function LR:Init()
             -- into or out of the Gamepad UI: the window steps back or returns (Refresh), once the style is set
             C_Timer.After(0, Refresh)
         elseif event == "PLAYER_ENTERING_WORLD" then
-            for _, rollID in ipairs(GetActiveLootRollIDs and GetActiveLootRollIDs() or {}) do StartRoll(rollID) end
+            for _, rollID in ipairs(GetActiveLootRollIDs and GetActiveLootRollIDs() or {}) do StartRoll(rollID, nil, true) end
         end
     end)
 end

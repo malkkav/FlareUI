@@ -1231,9 +1231,9 @@ local function ShowRowMenu(owner, title, entries)
     end
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle(title)
+        ns.MenuTitle(root, title)
         for _, e in ipairs(entries) do
-            if e.divider then root:CreateDivider() else root:CreateButton(e.text, e.func) end
+            if e.divider then ns.MenuDivider(root) else root:CreateButton(e.text, e.func) end
         end
     end)
 end

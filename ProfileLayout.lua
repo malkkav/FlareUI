@@ -181,11 +181,24 @@ local function ActiveLayout()
     return info.layouts[info.activeLayout], info
 end
 
--- the home layout's index in Edit Mode's list: the account's first, then this character's
+-- A layout made for the input mode in use (keyboard or Gamepad UI). Blizzard's own layout menu greys out the
+-- other mode's, and Sync Blizz UI checks the same (Tweaks.lua): switching to one puts Edit Mode in a state the
+-- game's UI never makes (12-01 audit CO-1, a lead for bars found at Blizzard's preset spots). A layout with no
+-- style is a keyboard one.
+function ns.LayoutForThisMode(layout)
+    local T = Enum.InputDeviceInterfaceType
+    if not (T and layout) then return true end
+    local expected = ns.IsGamepadUI and ns.IsGamepadUI() and T.Gamepad or T.Mkb
+    local style = layout.interfaceStyle
+    return style == expected or (style == nil and expected == T.Mkb)
+end
+
+-- the home layout's index in Edit Mode's list: the account's first, then this character's; only a layout of
+-- this input mode (none: the "doesn't have it" offer)
 local function HomeIndex(info, home)
     local found
     for index, layout in ipairs(info.layouts) do
-        if layout.layoutName == home then
+        if layout.layoutName == home and ns.LayoutForThisMode(layout) then
             if layout.layoutType == Enum.EditModeLayoutType.Account then return index, layout end
             found = found or index
         end

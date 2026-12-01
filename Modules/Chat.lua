@@ -1815,7 +1815,7 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
             local own = Chat.WindowFont(chatFrame)
             sizes:CreateRadio(L["Same as Chat Text"] .. " (" .. tostring(shared) .. ")", function() return own == nil end,
                 function() Chat.SetWindowFont(chatFrame, nil) end, 0)
-            sizes:CreateDivider()
+            ns.MenuDivider(sizes)
             for _, height in ipairs(Chat.FONT_SIZES) do
                 sizes:CreateRadio(tostring(height), function(h) return h == own end, function(h)
                     Chat.SetWindowFont(chatFrame, h)
@@ -1823,7 +1823,7 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
             end
         end
 
-        rootDescription:CreateDivider()
+        ns.MenuDivider(rootDescription)
 
         rootDescription:CreateButton(L["Chat Settings"], function()
             if ns.SettingsPanel then ns.SettingsPanel:Open("ch") end
@@ -1839,7 +1839,7 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
         end)
 
         if IsPopped(chatFrame) then
-            rootDescription:CreateDivider()
+            ns.MenuDivider(rootDescription)
             rootDescription:CreateButton(L["Dock"], function() Chat:DockWindow(chatFrame) end)
             -- not on a whisper window: Blizzard reuses those, and its own code reads the lock
             if not chatFrame.isTemporary then
@@ -1848,12 +1848,12 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
                 end)
             end
         elseif chatFrame:GetID() ~= 1 and chatFrame ~= _G.ChatFrame2 and not chatFrame.isTemporary then
-            rootDescription:CreateDivider()
+            ns.MenuDivider(rootDescription)
             rootDescription:CreateButton(L["Pop Out"], function() Chat:PopOutWindow(chatFrame) end)
         end
 
         if chatFrame:GetID() ~= 1 then
-            rootDescription:CreateDivider()
+            ns.MenuDivider(rootDescription)
             -- as Blizzard closes it: a window's channels (and a whisper window's person) go back to
             -- the main window first; only other temporary windows (the pet battle log) just close
             local whisper = chatFrame.chatType == "WHISPER" or chatFrame.chatType == "BN_WHISPER"
@@ -3170,9 +3170,9 @@ end
 
 --------------------------------------------------
 -- 13. EDIT BOX
--- * Sent history: the last lines sent (all channels, per character). Alt+Up / Alt+Down step through
---   them, as Blizzard's own (the arrows alone are Blizzard's again); Down past the newest
---   restores the draft. Blizzard's own list is emptied after each line so it does not fight this one.
+-- * Sent history: Alt+Up / Alt+Down are Blizzard's own (the game fills the box itself, so a recalled line works
+--   in chat lockdown and a recalled /cast runs). FlareUI keeps the list across sessions (per character): each
+--   line Blizzard adds is saved, and the saved lines go back into Blizzard's list as the box is set up.
 -- * Inside: while the box is open over the chat's last lines, the lines move up above it. The chat
 --   lays its lines out from the bottom up, so only the first is moved.
 --------------------------------------------------
@@ -3181,7 +3181,7 @@ local EDIT_BOX_GAP = 1   -- px between the chat window's border and an edit box 
 -- text (2 px outside was too tall). Blizzard art: 2 px outside, as its art.
 Chat.EDIT_BG_IN = 1   -- (30 px tall)
 function Chat.EditBoxEdgeIn(db) return Chat.EditBoxStyle(db) == "flareui" and -2 or Chat.EDIT_BG_IN end
-local EditExtras = { SENT_MAX = 200, PUSH_GAP = 2 }
+local EditExtras = { SENT_MAX = 200, SEED = 100, PUSH_GAP = 2 }
 
 function EditExtras.Sent()
     local char = ns.CharDB()
@@ -3189,84 +3189,34 @@ function EditExtras.Sent()
     return char.sentHistory
 end
 
--- The line as the game would keep it: "/w Name text", "/2 text", "/g text". A recalled line then goes
--- where it went the first time, not to the chat the box is on now.
-function EditExtras.WithHeader(eb, text)
-    local ok, chatType = pcall(eb.GetChatType, eb)
-    if not (ok and canaccessvalue(chatType) and type(chatType) == "string") then return text end
-    local header = _G["SLASH_" .. chatType .. "1"]
-    header = type(header) == "string" and header or nil
-    local target
-    if chatType == "WHISPER" then
-        local got, tell = pcall(eb.GetTellTarget, eb)
-        target = got and canaccessvalue(tell) and type(tell) == "string" and tell ~= "" and tell or nil
-        if not (header and target) then return text end
-        return header .. " " .. target .. " " .. text
-    elseif chatType == "CHANNEL" then
-        local got, channel = pcall(eb.GetChannelTarget, eb)
-        channel = got and canaccessvalue(channel) and channel or nil
-        if not channel or channel == "" then return text end
-        return "/" .. tostring(channel) .. " " .. text
+-- (12-01 audit CH-3, Malkkav: Alt+Up gave nothing with restrictions on) A line Blizzard adds to the box's own
+-- history, with its own "/w Name" or "/2" in front and only once it handled the line, is saved. Before, FlareUI
+-- kept its own list, emptied Blizzard's after every line and put recalled text in the box itself, which the
+-- game refuses in chat lockdown. Secure commands (/cast, /use, /target...) are not saved: put back into the list
+-- by addon code at the next login they would not run (Blizzard keeps them for the session).
+function EditExtras.Record(eb, text)
+    if EditExtras.seeding then return end
+    if not (canaccessvalue(text) and type(text) == "string" and text ~= "") then return end
+    local command = text:match("^(/%S+)")
+    if command and IsSecureCmd then
+        local ok, secure = pcall(IsSecureCmd, command)
+        if not ok or secure then return end
     end
-    return header and (header .. " " .. text) or text
-end
-
--- The line about to be sent, read on the Enter key itself or as Blizzard announces the send, never
--- from inside Blizzard's send steps. Secure commands (/cast, /use, /target...) are not kept: put back
--- in the box by addon code they would not run.
-function EditExtras.OnLineSent(eb)
-    local now = GetTime()
-    if eb.FlareUI_SentAt == now then return end
-    eb.FlareUI_SentAt = now
-    local text = eb:GetText()
-    if canaccessvalue(text) and type(text) == "string" and text ~= "" then
-        local command = text:match("^(/%S+)")
-        local ok, secure = false, false
-        if command and IsSecureCmd then ok, secure = pcall(IsSecureCmd, command) end
-        if not (ok and secure) then
-            if not command then text = EditExtras.WithHeader(eb, text) end
-            local list = EditExtras.Sent()
-            if list[#list] ~= text then
-                list[#list + 1] = text
-                while #list > EditExtras.SENT_MAX do table.remove(list, 1) end
-            end
-        end
-    end
-    eb.FlareUI_HistoryPos, eb.FlareUI_Draft = 0, nil
-    -- Blizzard's own list stays empty (the arrows recall FlareUI's), emptied once the send is done
-    C_Timer.After(0, function() pcall(eb.ClearHistory, eb) end)
-end
-
--- In chat lockdown (boss fights, rated PvP) the game refuses text an addon put in the box
-local function ChatLocked()
-    if not (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown) then return false end
-    local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
-    return ok and canaccessvalue(locked) and locked and true or false
-end
-
-function EditExtras.OnKeyDown(eb, key)
-    -- the name list under a half-typed whisper uses the arrows and Enter itself
-    local picking = AutoCompleteBox and AutoCompleteBox:IsShown() and AutoCompleteBox.parent == eb
-    if key == "ENTER" or key == "NUMPADENTER" then
-        if not picking then EditExtras.OnLineSent(eb) end
-        return
-    end
-    if (key ~= "UP" and key ~= "DOWN") or not IsAltKeyDown() or IsControlKeyDown() or picking or ChatLocked() then return end
     local list = EditExtras.Sent()
-    if #list == 0 then return end
-    local pos = eb.FlareUI_HistoryPos or 0
-    if key == "UP" then
-        if pos == 0 then eb.FlareUI_Draft = eb:GetText() end
-        pos = math_min(pos + 1, #list)
-    elseif pos == 0 then
-        return
-    else
-        pos = pos - 1
+    if list[#list] ~= text then
+        list[#list + 1] = text
+        while #list > EditExtras.SENT_MAX do table.remove(list, 1) end
     end
-    eb.FlareUI_HistoryPos = pos
-    local text = (pos == 0) and (eb.FlareUI_Draft or "") or list[#list - pos + 1]
-    eb:SetText(text)
-    eb:SetCursorPosition(#eb:GetText())
+end
+
+-- the saved lines back into Blizzard's list, oldest first, once per box (its last EditExtras.SEED)
+function EditExtras.Seed(eb)
+    if eb.FlareUI_Seeded or not eb.AddHistoryLine then return end
+    eb.FlareUI_Seeded = true
+    local list = EditExtras.Sent()
+    EditExtras.seeding = true
+    for i = math.max(1, #list - EditExtras.SEED + 1), #list do pcall(eb.AddHistoryLine, eb, list[i]) end
+    EditExtras.seeding = nil
 end
 
 -- the chat's newest line sits this far up (0: in place)
@@ -3325,7 +3275,8 @@ end
 function EditExtras.Setup(eb)
     if eb.FlareUI_EditExtras then return end
     eb.FlareUI_EditExtras = true
-    eb:HookScript("OnKeyDown", EditExtras.OnKeyDown)
+    EditExtras.Seed(eb)
+    if eb.AddHistoryLine then hooksecurefunc(eb, "AddHistoryLine", EditExtras.Record) end
     -- focus and sends through Blizzard's own announcements (run apart from its chat steps), not
     -- hooks on the box: once, for every box set up here
     if EditExtras.callbacks then return end
@@ -3338,14 +3289,10 @@ function EditExtras.Setup(eb)
     end, EditExtras)
     EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusLost", function(_, box)
         if not (box and box.FlareUI_EditExtras) then return end
-        box.FlareUI_HistoryPos, box.FlareUI_Draft = 0, nil
         if box.FlareUI_PushedFrame then
             EditExtras.Push(box.FlareUI_PushedFrame, 0)
             box.FlareUI_PushedFrame = nil
         end
-    end, EditExtras)
-    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxPreSendText", function(_, box)
-        if box and box.FlareUI_EditExtras then EditExtras.OnLineSent(box) end
     end, EditExtras)
 end
 

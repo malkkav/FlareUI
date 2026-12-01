@@ -82,7 +82,12 @@ env.TooltipDataProcessor = {
     AddTooltipPostCall = function(kind, callback) callbacks[kind] = callback end,
     AddLinePreCall = function(kind, callback) lineCalls[kind] = callback end,
 }
-env.GameTooltip_SetDefaultAnchor = function(widget, parent) widget:SetOwner(parent, "ANCHOR_NONE") end
+-- (as Blizzard's: the owner, then a point on the HUD Tooltip box)
+env.GameTooltip_SetDefaultAnchor = function(widget, parent)
+    widget:SetOwner(parent, "ANCHOR_NONE")
+    widget:ClearAllPoints()
+    widget:SetPoint("BOTTOMRIGHT", env.GameTooltipDefaultContainer, "BOTTOMRIGHT")
+end
 env.SharedTooltip_SetBackdropStyle = noop
 local onAddonLoaded
 env.EventUtil = { ContinueOnAddOnLoaded = function(_, callback) onAddonLoaded = callback end }
@@ -131,6 +136,7 @@ unitFrame:SetAttribute("unit", "target")
 ui.world = true
 env.GameTooltip_SetDefaultAnchor(tip, world)
 assert(tip.anchorType and tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT" and tip.anchorType[2] == 6 and tip.anchorType[3] == -4)
+assert(tip:GetNumPoints() == 0, "a mouseover tooltip drops the HUD box point, or it hangs off both and jumps")
 ui.world = false
 db.corner = "BOTTOMRIGHT"
 env.GameTooltip_SetDefaultAnchor(tip, unitFrame)
@@ -169,6 +175,13 @@ HP = 0.3
 healthWatch:RunScript("OnUpdate", 0.1)
 local r, g = bar:GetStatusBarColor()
 assert(r == 1 and g == 0.6)
+-- a hidden health value (instances): green, never left white
+HP = secret
+bar:SetStatusBarColor(1, 1, 1)
+healthWatch:RunScript("OnUpdate", 0.1)
+r, g = bar:GetStatusBarColor()
+assert(r == 0 and g == 1, "a hidden health value keeps the bar green")
+HP = 0.3
 db.healthBarPlace = "below"
 tooltips:Refresh()
 healthWatch:RunScript("OnUpdate", 0.1)
@@ -191,7 +204,14 @@ assert(env.GameTooltipTextLeft1:GetText() == "Frost", "a secret child prevents r
 hiddenWidgets.shownWidgetCount = 0
 
 tip.unitName, tip.unitToken, tip.tooltipType, tip.lines = nil, nil, kinds.Item, {}
+-- (12-01 audit TT-1) the item post-call adds its lines and leaves the layout to Blizzard's own Show after it
+local shows, show = 0, tip.Show
+tip.Show = function(self, ...) shows = shows + 1 return show(self, ...) end
+tip:Show()
+shows = 0
 callbacks[kinds.Item](tip, { id = 128, lines = {} })
+assert(shows == 0, "a post-call never shows the tooltip itself")
+tip.Show = show
 assert(tip.lines[1] == "Item Level 42" and tip.lines[2] == " Item ID 128")
 assert(tip.NineSlice.borderColor[1] == 0.8 * 0.85)
 tip.lines = {}

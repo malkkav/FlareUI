@@ -157,7 +157,9 @@ local tiles = {}            -- every live tile
 local previewTiles, tankPreview = {}, {}
 local pendingLayout = false
 local readyHold             -- C_Timer handle while a finished check's results stay up
-local sampleRaid = "medium"   -- Edit Mode's sample raid (not saved)
+-- Edit Mode's Raid Size (not saved): "all" (the default, 12-01) or a size. All Sizes shows the 25-player sample
+-- (SAMPLE_RAIDS has no "all": 5 groups) and reads the shared values (no size keeps an "all" copy)
+local sampleRaid = "all"
 local rosterPending = false   -- a roster pass is scheduled
 
 local function RawDb()
@@ -188,14 +190,28 @@ local sizeView = setmetatable({}, {
         local db = RawDb()
         if not db then return end
         if RF.SHARED[key] or not RF.EditingSize() then db[key] = value return end
+        -- the Raid Size picked in Edit Mode, also when a fight ended its previews (12-01 audit GF-4: the live raid's
+        -- size got the change, not All Sizes)
+        local tier = sampleRaid
+        if tier == "all" then RF.SetAllSizes(db, key, value) return end
         db.sizes = db.sizes or {}
-        local own = db.sizes[RF.SizeTier()]
-        if not own then own = {} db.sizes[RF.SizeTier()] = own end
+        local own = db.sizes[tier]
+        if not own then own = {} db.sizes[tier] = own end
         own[key] = value
     end,
 })
 local function GetDb()
     return RawDb() and sizeView or nil
+end
+RF.SettingsView = sizeView   -- (tests)
+-- (scrpt 12-01) All Sizes: the shared value, and no raid size keeps its own copy of it any more. Before, every
+-- Edit Mode change went to the picked size only, which started on Up to 25 Players: in a 40-player raid,
+-- Buffs and Debuffs set Off still showed.
+function RF.SetAllSizes(db, key, value)
+    db[key] = value
+    for _, own in pairs(type(db.sizes) == "table" and db.sizes or {}) do
+        if type(own) == "table" then own[key] = nil end
+    end
 end
 -- (11-30) Health / Power Text picked while a Raid Size was being edited went into that size (7.1.3 to
 -- 7.1.9), where nothing reads it: back into the raid table once, the size picked last winning a clash
@@ -1062,6 +1078,8 @@ local function BuildSettings()
             if not raw then return end
             if RF.SHARED[key] then
                 raw[key] = value
+            elseif sampleRaid == "all" then
+                RF.SetAllSizes(raw, key, value)
             else
                 raw.sizes = raw.sizes or {}
                 raw.sizes[sampleRaid] = raw.sizes[sampleRaid] or {}
@@ -1074,11 +1092,18 @@ local function BuildSettings()
     local sizeGet, sizeSet = get, set
     local Section, settings = K.EditSections()
     Section("Raid", {
-        -- (it also picks which raid size the Size section sets; searchable as Sample Raid)
-        { name = L["Raid Size"], search = L["Sample Raid"], kind = LEM.SettingType.Dropdown, default = "medium",
-          values = { { text = L["Up to 10 Players"], value = "small", isRadio = true }, { text = L["Up to 25 Players"], value = "medium", isRadio = true },
+        -- (Malkkav 12-01) a warning above Raid Size: changes made on one size stayed there, and players took it
+        -- for settings that didn't save (an Expander with no rows: a note line, kept first in its section)
+        { name = "|cffff9933" .. L["Each raid size keeps its own settings."] .. "|r",
+          kind = LEM.SettingType.Expander, static = true, hideArrow = true,
+          get = function() return true end, set = function() end },
+        -- (it also picks which raid size the Size section sets; searchable as Sample Raid). All Sizes first and
+        -- the default (12-01): a change there reaches every size
+        { name = L["Raid Size"], search = L["Sample Raid"], kind = LEM.SettingType.Dropdown, default = "all",
+          values = { { text = L["All Sizes"], value = "all", isRadio = true },
+                     { text = L["Up to 10 Players"], value = "small", isRadio = true }, { text = L["Up to 25 Players"], value = "medium", isRadio = true },
                      { text = L["Up to 40 Players"], value = "large", isRadio = true } },
-          desc = L["The raid size you're setting up: its sample shows, and every setting here but Fading is for raids of this size."],
+          desc = L["Which raids your changes here apply to (all but Fading):\n* All Sizes: every raid size\n* A size: only raids of that size, and its sample shows"],
           get = function() return sampleRaid end,
           set = function(_, value)
               sampleRaid = value

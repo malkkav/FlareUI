@@ -77,6 +77,30 @@ ns.ShowDialog("EDIT", "profile", data)
 dialog:Hide()
 assert(#actions == 4, "Closing without choosing an answer does not run a callback")
 
+-- (12-01 audit CO-2) a second dialog waits its turn instead of replacing the one that is up, and shows once
+-- that one is answered; a waiting one cancelled (a summon that ran out) is dropped with no answer
+do
+    local seen = {}
+    ns.Dialogs.FIRST = { text = "First", button1 = "Yes", button2 = "No", OnAccept = function() seen[#seen + 1] = "first yes" end,
+        OnCancel = function() seen[#seen + 1] = "first no" end }
+    ns.Dialogs.SECOND = { text = "Second %s", button1 = "Yes", button2 = "No", OnAccept = function(d) seen[#seen + 1] = "second yes " .. d end }
+    ns.Dialogs.THIRD = { text = "Third", button1 = "Yes", OnAccept = function() seen[#seen + 1] = "third yes" end }
+    ns.ShowDialog("FIRST")
+    ns.ShowDialog("SECOND", "a", "old")
+    ns.ShowDialog("SECOND", "b", "new")   -- (asked again while waiting: the newest text and data)
+    ns.ShowDialog("THIRD")
+    assert(dialog.Text:GetText() == "First" and ns.DialogQueued("SECOND") and ns.DialogQueued("THIRD"))
+    ns.CancelDialog("THIRD")
+    assert(not ns.DialogQueued("THIRD") and #seen == 0, "a waiting dialog cancelled: dropped, no answer")
+    dialog.Button1:Click()
+    assert(seen[1] == "first yes" and not dialog:IsShown())
+    ui:flushTimers()
+    assert(dialog:IsShown() and dialog.Text:GetText() == "Second b", "the waiting dialog comes next")
+    dialog.Button1:Click()
+    ui:flushTimers()
+    assert(seen[2] == "second yes new" and not dialog:IsShown() and not ns.DialogQueued("SECOND"))
+end
+
 ns.Dialogs.SECURE = {
     text = "Switch layout", button1 = "Switch", button2 = "Later", padSecure = true,
     macro = function(info) return "/run C_EditMode.SetActiveLayout(" .. info.index .. ")" end,

@@ -693,12 +693,19 @@ local function OpenQuest(questID)
     if info and info.isAutoComplete and C_QuestLog.IsComplete(questID) then
         ShowQuestComplete(questID)
         if RemoveAutoQuestPopUp then RemoveAutoQuestPopUp(questID) end
-    elseif QuestMapFrame_OpenToQuestDetails then
+    else
         -- Blizzard's own tracker opens the map and details untainted where it can (OT.ShowSecureClick, a
         -- plain left click). Its parked tracker only builds the quests that fit in its height, so most
         -- have no header to click: those open from here (else the click only shows "Open your quest
-        -- log" and does nothing)
-        QuestMapFrame_OpenToQuestDetails(questID)
+        -- log" and does nothing). (12-01 audit QT-1) The quest's details popup, which leaves the world map
+        -- alone: opening the map from addon code taints it for the session, and a map opened in a fight
+        -- later gets its pins blocked (see the map note further down).
+        local util = _G.QuestUtil
+        if util and util.OpenQuestDetails and _G.QuestLogPopupDetailFrame then
+            util.OpenQuestDetails(questID)
+        elseif QuestMapFrame_OpenToQuestDetails then
+            QuestMapFrame_OpenToQuestDetails(questID)
+        end
     end
 end
 
@@ -887,7 +894,7 @@ end
 
 local function ShowQuestMenu(owner, questID)
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle(C_QuestLog.GetTitleForQuestID(questID) or "?")
+        ns.MenuTitle(root, C_QuestLog.GetTitleForQuestID(questID) or "?")
         local focused = C_SuperTrack.GetSuperTrackedQuestID() == questID
         root:CreateButton(focused and TEXT.unfocus or TEXT.focus, function() ToggleFocus(questID) end)
         -- (no Open Quest Log or Show on Map: from a menu they would taint the map's pins;
@@ -914,7 +921,7 @@ local function ShowQuestMenu(owner, questID)
         elseif QuestUtil.CanRemoveQuestWatch() then
             root:CreateButton(TEXT.untrack, function() OT.SetWatched(questID, false) end)
         end
-        root:CreateDivider()
+        ns.MenuDivider(root)
         -- Blizzard's own abandon flow: its confirmation, its warning about quest items
         root:CreateButton("|cffff4040" .. TEXT.abandon .. "|r", function() QuestMapQuestOptions_AbandonQuest(questID) end)
     end)
@@ -922,7 +929,7 @@ end
 
 local function ShowRecipeMenu(owner, recipeID, name)
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle(name)
+        ns.MenuTitle(root, name)
         root:CreateButton(TEXT.openRecipe, function() C_TradeSkillUI.OpenRecipe(recipeID) end)
         root:CreateButton(TEXT.untrack, function() C_TradeSkillUI.SetRecipeTracked(recipeID, false, false) end)
     end)

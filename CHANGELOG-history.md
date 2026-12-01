@@ -1,6 +1,23 @@
 # FlareUI changelog history
 
-Versions 7.1.5 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.1.6 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.1.6
+
+A quick fix for the damage meter's new **Beside the Meter**, and finer minimap sizes.
+
+## Heads up
+- **Damage Meter, Threat Window: Beside the Meter:** now splits the meter in two, damage on the left and threat on the right, in one window. If you picked it in 7.1.5, your meter switches over by itself.
+
+## New
+- **Minimap, Scale** (your current size): in the minimap's Edit Mode window, in 5% steps from 50% to 200%, saved per Edit Mode layout. It replaces Blizzard's **Size** row, which only had 10% steps. Square minimap only.
+
+## Fixed
+- **Damage Meter, Beside the Meter:** the threat window showed as a second box over the meter instead of next to it.
+
+---
+
+Older versions (7.1.5 and before): [CHANGELOG-history.md](CHANGELOG-history.md).
 
 # FlareUI 7.1.5
 

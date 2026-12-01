@@ -151,6 +151,9 @@ local function startSession(char, bagsClosed)
     env.ContainerFrameCombinedBags, env.UpdateContainerFrameAnchors = combined, noop
     env.ContainerFrame1, env.ContainerFrame2 = windows[5], windows[-1]
     combined:SetScript('OnHide', function() env.UpdateContainerFrameAnchors() end)
+    -- (Blizzard's backpack toggle, so a hook on it would be installed as in game)
+    local blizzardToggle = function() combined:SetShown(not combined:IsShown()) end
+    env.ToggleBackpack_Combined = blizzardToggle
 
     local ns = {L = setmetatable({}, {__index = function(_, key) return key end}), modules = {},
         db = {profile = {tweaks = db}}, CharDB = function() return char end, BagModuleOn = yes, IsGamepadUI = no}
@@ -160,6 +163,9 @@ local function startSession(char, bagsClosed)
     Bags.DecorateButton, Bags.PlaceBagButtons = noop, noop
     Bags.StyleMoney, Bags.StyleFreeSlots, Bags.GoldList.Hook, Bags.Bank.Hook, Bags.Sort.Hook = noop, noop, noop, noop, noop
     Bags:Init()
+    -- (12-01 audit BG-1) Blizzard's backpack toggle carries no FlareUI hook: its old one closed the reagent window
+    -- from addon code
+    assert(env.ToggleBackpack_Combined == blizzardToggle, 'FlareUI hooked the backpack toggle again')
     env.UpdateContainerFrameAnchors()
 end
 startSession({})
@@ -648,5 +654,16 @@ do
     fireBagEvent('PLAYER_REGEN_ENABLED')
     nextFrame()
     assert(rightOffset(windows[5]) == -40 and windows[5]:IsShown(), 'separate bag moved after combat')
+    -- (12-01 audit BG-1) closing the backpack with Blizzard's toggle never makes FlareUI close a bag window
+    -- itself: a close from addon code ran Blizzard's hide as FlareUI (item use blocked after the bank)
+    do
+        local closes, close = 0, env.CloseBag
+        env.CloseBag = function(...) closes = closes + 1 return close(...) end
+        combined:Show()
+        env.ToggleBackpack_Combined()
+        nextFrame()
+        assert(not combined:IsShown() and closes == 0, 'FlareUI closed a Blizzard bag window from addon code')
+        env.CloseBag = close
+    end
     print('PASS: reagent fallback, native pool ownership, keyring, and combat transitions')
 end

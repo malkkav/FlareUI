@@ -219,6 +219,63 @@ do
     db.sizes.large.orientation = nil
 end
 
+-- (scrpt 12-01) All Sizes, first and the default: a change reaches every raid size. Before, Buffs and Debuffs
+-- set Off on the default (Up to 25) still showed in a 40-player raid. A warning line sits above Raid Size.
+do
+    local RF = ns.RaidFrames
+    local size = option(holder, "Raid Size")
+    assert(size.default == "all" and size.values[1].value == "all" and size.values[1].text == "All Sizes")
+    local warn
+    for i, row in ipairs(holder.settings) do
+        if row.name and row.name:find("Each raid size keeps its own settings.", 1, true) then warn = i end
+        if row == size then assert(warn and warn < i, "the warning line comes right above Raid Size") end
+    end
+    -- a size that kept its own Debuffs: All Sizes replaces it
+    db.sizes = db.sizes or {}
+    db.sizes.large = db.sizes.large or {}
+    db.sizes.large.debuffs = "INSIDE_TOP"
+    ui.editing = true
+    edit.callbacks.enter()
+    size.set("Modern", "all")
+    option(holder, "Buffs").set("Modern", "OFF")
+    option(holder, "Debuffs").set("Modern", "OFF")
+    assert(db.buffs == "OFF" and db.debuffs == "OFF" and db.sizes.large.debuffs == nil, "every size, and no size's own copy left")
+    assert(option(holder, "Debuffs").get() == "OFF")
+    ui.editing = false
+    edit.callbacks.exit()
+    for _, players in ipairs({ 8, 18, 40 }) do
+        E.GetNumGroupMembers = function() return players end
+        assert(RF.SizeValue("buffs") == "OFF" and RF.SizeValue("debuffs") == "OFF", "off in a raid of " .. players)
+    end
+    -- a size picked still sets that size alone
+    ui.editing = true
+    edit.callbacks.enter()
+    size.set("Modern", "small")
+    option(holder, "Buffs").set("Modern", "INSIDE_TOP")
+    assert(db.sizes.small.buffs == "INSIDE_TOP" and db.buffs == "OFF")
+    db.sizes.small.buffs = nil
+    size.set("Modern", "all")
+    ui.editing = false
+    edit.callbacks.exit()
+    E.GetNumGroupMembers = function() return 8 end
+end
+
+-- (12-01 audit GF-4) a change made in Edit Mode while a fight paused its previews still goes to the picked Raid
+-- Size (All Sizes), not to the live raid's size
+do
+    local previewing = ns.EditPreviewing
+    ns.EditPreviewing = function() return false end   -- (the fight ended Edit Mode's previews)
+    ui.editing = true                                  -- (Edit Mode itself still open)
+    E.GetNumGroupMembers = function() return 40 end
+    db.sizes = db.sizes or {}
+    db.sizes.large = db.sizes.large or {}
+    db.sizes.large.buffs = "INSIDE_TOP"
+    ns.RaidFrames.SettingsView.buffs = "OFF"
+    assert(db.buffs == "OFF" and db.sizes.large.buffs == nil, "All Sizes, not the 40-player size alone")
+    ui.editing, ns.EditPreviewing = false, previewing
+    E.GetNumGroupMembers = function() return 8 end
+end
+
 -- (11-30, shuhala, JANGIREY) Health / Power Text read back what was picked, for every Raid Size: BarText.lua
 -- reads its table raw, and the per-size view gave it nothing (7.1.3 to 7.1.9)
 do

@@ -1932,7 +1932,7 @@ function BR.Menu(owner)
     if not (entry and entry.def and MenuUtil and MenuUtil.CreateContextMenu) or InCombatLockdown() then return end
     local key = BR.HideKey(entry)
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle(owner.spellID and SpellName(owner.spellID) or L["Buff Reminders"])
+        ns.MenuTitle(root, owner.spellID and SpellName(owner.spellID) or L["Buff Reminders"])
         root:CreateButton(L["Hide Until Reload"], function()
             dismissed[key] = BR.EntryLabel(entry, owner)
             BR.Update()
@@ -1964,18 +1964,18 @@ function BR.Menu(owner)
                 function() db[field] = value; BR.Update() end)
         end
         if entry.def.blessing then
-            root:CreateDivider()
-            root:CreateTitle(L["Blessing"])
+            ns.MenuDivider(root)
+            ns.MenuTitle(root, L["Blessing"])
             for _, choice in ipairs(BR.BlessingChoices()) do Radio(choice[2], "blessing", choice[1]) end
             BR.BlessingSubmenus(root, entry, db)
-            root:CreateDivider()
+            ns.MenuDivider(root)
             root:CreateCheckbox(L["Greater Blessings"], function() return db.greaterBlessings == true end,
                 function() db.greaterBlessings = not db.greaterBlessings or nil; BR.Update() end)
         elseif entry.def.weapon then
             -- per hand: Last Used, or one you can put on
             local kind = entry.def.weapon
-            root:CreateDivider()
-            root:CreateTitle(entry.slot == 17 and (INVTYPE_WEAPONOFFHAND or "Off Hand") or (INVTYPE_WEAPONMAINHAND or "Main Hand"))
+            ns.MenuDivider(root)
+            ns.MenuTitle(root, entry.slot == 17 and (INVTYPE_WEAPONOFFHAND or "Off Hand") or (INVTYPE_WEAPONMAINHAND or "Main Hand"))
             Radio(L["Last Used"], WeaponField(entry), "auto")
             Radio(L["Any Weapon Buff"], WeaponField(entry), "any")
             for _, o in ipairs(WEAPON_CHOICES[kind]) do
@@ -1985,26 +1985,26 @@ function BR.Menu(owner)
             end
         elseif entry.def.paladinAura then
             -- which aura a click casts
-            root:CreateDivider()
-            root:CreateTitle(L["Aura to Cast"])
+            ns.MenuDivider(root)
+            ns.MenuTitle(root, L["Aura to Cast"])
             Radio(L["Last Used"], "paladinAura", "auto")
             for _, choice in ipairs(BR.PaladinAuraChoices()) do Radio(choice[2], "paladinAura", choice[1]) end
         elseif entry.def.soulstone then
-            root:CreateDivider()
-            root:CreateTitle(L["Keep It On"])
+            ns.MenuDivider(root)
+            ns.MenuTitle(root, L["Keep It On"])
             Radio(L["Healers"], "soulstone", "healer")
             Radio(L["Tanks"], "soulstone", "tank")
             Radio(L["Only Me"], "soulstone", "self")
         elseif entry.def.pick == "thorns" then
-            root:CreateDivider()
-            root:CreateTitle(L["Keep It On"])
+            ns.MenuDivider(root)
+            ns.MenuTitle(root, L["Keep It On"])
             Radio(L["Only Tanks"], "thorns", "tank")
             Radio(L["Only Me"], "thorns", "self")
             Radio(L["Everyone"], "thorns", "all")
         elseif entry.def.pet == "WARLOCK" then
             -- (Bremerton) which demon a click summons, as the weapon buffs pick theirs
-            root:CreateDivider()
-            root:CreateTitle(L["Pet to Summon"])
+            ns.MenuDivider(root)
+            ns.MenuTitle(root, L["Pet to Summon"])
             Radio(L["Last Used"], "warlockPet", "auto")
             for _, id in ipairs(WARLOCK_SUMMONS) do
                 local name = SpellName(id)
@@ -2012,7 +2012,7 @@ function BR.Menu(owner)
             end
         end
         -- the Buff Reminders page
-        root:CreateDivider()
+        ns.MenuDivider(root)
         root:CreateButton(L["FlareUI Settings"], function()
             if ns.SettingsPanel then ns.SettingsPanel:Open("br") end
         end)
@@ -2563,7 +2563,7 @@ function BR.BlessingSubmenus(root, entry, db)
     -- the pick, greyed after the name, so the list reads without opening each one
     local function Suffix(key) return key and ("  |cff999999" .. (names[key] or key) .. "|r") or "" end
 
-    root:CreateDivider()
+    ns.MenuDivider(root)
     -- By Class: every class, in the game's order
     local byClass = root:CreateButton(L["By Class"])
     local classes = CLASS_SORT_ORDER or { "WARRIOR", "PALADIN", "PRIEST", "SHAMAN", "DRUID", "ROGUE", "MAGE", "WARLOCK", "HUNTER" }
@@ -2635,7 +2635,7 @@ function BR.BlessingSubmenus(root, entry, db)
     end
     -- every player pick, those not in the group too
     if count > 0 then
-        if #rows > 0 then group:CreateDivider() end
+        if #rows > 0 then ns.MenuDivider(group) end
         group:CreateButton(L["Clear Player Choices (%d)"]:format(count), function()
             if db.blessingPlayer then wipe(db.blessingPlayer) end
             BR.Update()

@@ -80,7 +80,6 @@ end
 -- Portrait > Class Icon: the unit's class icon on tex; false when it isn't a player (the caller shows
 -- the 2D picture). The game hides an enemy player's class from addons (a secret): the secret still
 -- joins into a secret atlas name, and SetAtlas takes it, so the icon shows without reading the class.
--- (After EllesmereUI's portraits, idea only.)
 do
     local function SecretClassAtlas(tex, classFile)
         tex:SetTexCoord(0, 1, 0, 1)
@@ -1279,7 +1278,7 @@ local defaults = {
 --------------------------------------------------
 -- 5. SHARED UTILITIES
 --------------------------------------------------
--- Caught errors: the last 20 are kept (account-wide) for bug reports, shown with /fui errors. Nothing
+-- Caught errors: the last 50 are kept (account-wide) for bug reports, shown with /fui errors. Nothing
 -- is printed when one is caught.
 -- Edit Mode's settings dialogs open where the player last dragged one, account-wide
 -- (Libs/FlareEditMode/widgets/extension.lua PlaceSaved; global.editDialogPos)
@@ -1287,7 +1286,7 @@ LibStub("FlareEditMode").GetDialogStore = function() return ns.db and ns.db.glob
 
 -- the same error again in a session raises the count on its line, so one broken part can't push
 -- every other entry out (ns.errorSeen: place and text -> its line)
-ns.ERRORS_KEPT = 20
+ns.ERRORS_KEPT = 50   -- (every FlareUI Lua error comes here since 12-01: LoadCheck.lua)
 ns.errorSeen = {}
 function ns.LogError(where, err)
     local global = ns.db and ns.db.global
@@ -1416,24 +1415,16 @@ function ns.BlockedLog.Insecure()
     end)
     return table.concat(found, ", ")
 end
--- Empties a field of one of Blizzard's tables and makes it Blizzard's again: the game keeps the mark on the
--- emptied slot until the table is rebuilt, which enough other empty writes bring about (foxlit's way, as in
--- OPie and ConsolePort). Only for a field Blizzard writes anew before it needs it. True when it is clean.
-function ns.CleanField(t, key)
-    if type(t) ~= "table" or not issecurevariable then return false end
-    if issecurevariable(t, key) then return true end
-    t[key] = nil
-    for probe = 42, 8000 do
-        if t[probe] == nil then t[probe] = nil end
-        if issecurevariable(t, key) then return true end
-    end
-    return false
-end
-
 function ns.BlockedLog.OnEvent(_, event, addon, func)
-    if not canaccessvalue(addon) or addon ~= "FlareUI" then return end
+    -- FlareUI's own, or one the game blamed on another addon (or on no name) with FlareUI's code on the stack
+    -- (12-01: a chat tab's right click showed "Interface action failed because of an AddOn" with nothing logged)
+    local blamed = canaccessvalue(addon) and addon or nil
+    local stack = debugstack and debugstack(2, 10, 6) or ""
+    stack = canaccessvalue(stack) and tostring(stack) or ""
+    if blamed ~= "FlareUI" and not stack:find("AddOns[/\\]FlareUI[/\\]") then return end
     local log, list = ns.BlockedLog, nil
     func = canaccessvalue(func) and tostring(func) or "?"
+    if blamed ~= "FlareUI" then func = func .. " (blamed on " .. tostring(blamed or "?") .. ")" end
     local kind = event == "ADDON_ACTION_FORBIDDEN" and "forbidden" or "blocked"
     local fight = InCombatLockdown() and "in a fight" or "no fight"
     local key = kind .. func .. fight
@@ -1450,8 +1441,6 @@ function ns.BlockedLog.OnEvent(_, event, addon, func)
         end
         -- (cleared or pushed out since: written again)
     end
-    local stack = debugstack and debugstack(2, 10, 6) or ""
-    stack = canaccessvalue(stack) and tostring(stack) or ""
     if #stack > log.STACK then stack = stack:sub(1, log.STACK) .. "..." end
     local insecure = issecurevariable and ns.BlockedLog.Insecure() or ""
     if insecure ~= "" then insecure = " | insecure: " .. insecure end
@@ -1594,11 +1583,15 @@ end
 -- A time Lua may not read (secret in a fight) as text in a kind's style, formatted by the client (the same
 -- rules as the aura timers). nil when the client lacks the formatter.
 function ns.FormatSecretTime(seconds, kind)
-    local options = AuraTimerOptions(kind)
-    local formatter = options and options.textFormatter
+    local formatter = ns.AuraTimerFormatter(kind)
     if not formatter then return nil end
     local ok, text = pcall(formatter.FormatNumber, formatter, seconds)
     if ok then return text end
+end
+-- the client's numeric formatter in a kind's style (bare seconds, m, h), or nil
+function ns.AuraTimerFormatter(kind)
+    local options = AuraTimerOptions(kind)
+    return options and options.textFormatter or nil
 end
 
 -- Hands an aura button its timer text. colorByTime: the timer colour follows the time left. kind: as
@@ -2363,14 +2356,15 @@ do
             lanes[#lanes + 1] = { key = "dispels", kind = "dispels", place = opts.dispelPlace, isDebuff = true, policy = "process",
                                   filter = "HARMFUL", candidates = processed and { processedAuraType = processed.Dispel } }
         end
-        -- Only My Buffs: on unless set false = Blizzard's rules (buffs you cast and can apply) + PLAYER;
-        -- off shows everyone's, which needs the plain policy
+        -- Only My Buffs: on unless set false = the PLAYER filter (buffs you and your pet / totems put up); off shows
+        -- everyone's. (12-01 audit GF-1, ruru's missing totem buffs) Blizzard's raid rule (ProcessAura, Buff type)
+        -- was stacked on top before: it also needs the caster to be you and the spell one you can cast, so a
+        -- totem's buff failed it; it rebuilt every tile's buffs at each fight's start and end too. Every proven
+        -- group frame filters "mine" with PLAYER alone.
         local onlyMine = st.onlyMyBuffs ~= false
-        lanes[#lanes + 1] = { key = "buffs", kind = "buffs", place = st.buffs, isDebuff = false,
-                              policy = onlyMine and "process" or "none",
+        lanes[#lanes + 1] = { key = "buffs", kind = "buffs", place = st.buffs, isDebuff = false, policy = "none",
                               filter = onlyMine and "HELPFUL|PLAYER" or "HELPFUL",
-                              candidates = AP.HideBuffs(st.hideBuffs, opts.editing,
-                                  (onlyMine and processed) and { processedAuraType = processed.Buff } or nil) }
+                              candidates = AP.HideBuffs(st.hideBuffs, opts.editing) }
         -- Blizzard's raid rules keep only a sample or two of Edit Mode's auras: there the buffs and debuffs take plain rules, so all
         -- of Blizzard's samples show and the Amount can be seen. The dispel icons keep theirs.
         if opts.editing then
@@ -2870,7 +2864,7 @@ end
 -- YOUR THREAT ON A MOB AS ONE NUMBER, for the unit frames' Threat Text and the nameplates' Threat Percentage
 -- (the meter's tank row follows: DamageMeter.lua).
 --   Not holding it: the scaled percent, 100 is where you pull it.
---   Holding it: your threat against the next in line, as Blizzard's target frame (and Plater,
+--   Holding it: your threat against the next in line, as Blizzard's target frame (and other plate addons,
 --   ClassicUI): 260 is 2.6 times theirs, under 100 it goes. The game's scaled percent is 100 for whoever holds
 --   the mob, however far ahead. With nobody else on the list there is no lead: 100.
 -- Where the game hides threat values (instances) the number is secret: the state (UnitThreatSituation), which
@@ -3355,7 +3349,7 @@ function ns.FCMActive()
 end
 
 -- A hunter's shots don't reach closer than 8 yards and Wing Clip not further than 5: whether an enemy is
--- within about 10, by items the game can measure with (owned or not; the idea after EllesmereUI). Asked for
+-- within about 10, by items the game can measure with (owned or not). Asked for
 -- enemies only: for others the question is blocked in a fight.
 ns.CLOSE_ITEMS = { 17626, 10699, 32321, 34368, 33278, 8149 }
 function ns.HunterClose(unit)
@@ -3413,6 +3407,25 @@ end
 function ns.IsGamepadUI()
     return C_InputInterfaceStyle ~= nil
         and C_InputInterfaceStyle.GetCurrentStyle() == Enum.InputDeviceInterfaceType.Gamepad
+end
+
+-- Menu divider and title lines, left out while the Combat restriction is on (12-01, Malkkav's choice). Blizzard's
+-- menu marks each divider, title and spacer for its controller navigation as it builds them
+-- (MenuTemplates.lua); in a menu opened from addon code that mark is refused in a fight, and the game prints
+-- "Interface action failed because of an AddOn" (SecureHelper.lua) with no event an addon could log. The menu's
+-- entries are unaffected; out of a fight the lines show as before.
+function ns.MenuLinesAllowed()
+    local api, types = C_RestrictedActions, Enum and Enum.AddOnRestrictionType
+    if not (api and api.IsAddOnRestrictionActive and types and types.Combat) then return not InCombatLockdown() end
+    local ok, active = pcall(api.IsAddOnRestrictionActive, types.Combat)
+    if not (ok and canaccessvalue(active)) then return false end
+    return not active
+end
+function ns.MenuDivider(description)
+    if ns.MenuLinesAllowed() then return description:CreateDivider() end
+end
+function ns.MenuTitle(description, text, ...)
+    if ns.MenuLinesAllowed() then return description:CreateTitle(text, ...) end
 end
 
 -- Keeps Blizzard's controller navigation off a frame and its children. Through Blizzard's own call, which
@@ -3725,6 +3738,9 @@ end
 local function ReHideOnShow(self)
     if not self.FlareUI_Hidden then return end
     if not (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then self.FlareUI_WasShown = true end
+    -- (12-01 audit AB-1) a bar under the hidden parent is already out of sight: no engine hide from addon code,
+    -- which a reference found makes Blizzard's next show in a fight blocked
+    if self.FlareUI_HomeParent then return end
     -- a protected bar shown in a fight was hidden again by its secure OnShow (SecureReHide); a plain
     -- frame can go at once
     if InCombatLockdown() and self:IsProtected() then
@@ -3748,14 +3764,10 @@ local BAR_POST = [[ if self:GetAttribute("flareui-hide") then self:Hide() end ]]
 -- Out of combat they move under a hidden parent instead: nothing Blizzard shows in a fight is drawn.
 -- Turning the hiding off puts them back on their own parent (HideFrameSecurely).
 local secureHider
--- A parked bar Blizzard shows again (any form change) keeps IsShown() true, and Edit Mode keeps its slot in the bottom stack: a gap under a
--- default-placed pet bar. Dropped right after Blizzard's own SetShownBase / ShowBase, before its
--- relayout. Out of combat only; a gap left by a fight closes at its end (the bar's own UpdateVisibility)
-local function KeepParkedBarDown(self, shown)
-    if shown == false or not self.FlareUI_HomeParent or InCombatLockdown() then return end
-    local hide = self.HideBase or self.Hide
-    hide(self)
-end
+-- (12-01 audit AB-1) A parked bar is left alone: no hooks on Blizzard's SetShownBase / ShowBase, no engine hide
+-- after them. Those ran FlareUI's code inside Blizzard's own show (every fight's start and end), the pattern a
+-- reference found behind blocked shows in combat. The parent alone keeps it out of sight. The cost: a parked
+-- bar Blizzard shows keeps its slot in Edit Mode's bottom stack (a gap under a default-placed pet bar), cosmetic.
 local function SecureReHide(frame)
     if not frame:IsProtected() then return end
     local _, explicit = frame:IsProtected()
@@ -3771,11 +3783,6 @@ local function SecureReHide(frame)
             end
             frame.FlareUI_HomeParent = frame:GetParent() or UIParent
             frame:SetParent(secureHider)
-            if not frame.FlareUI_ParkHook and frame.SetShownBase then
-                frame.FlareUI_ParkHook = true
-                hooksecurefunc(frame, "SetShownBase", KeepParkedBarDown)
-                hooksecurefunc(frame, "ShowBase", KeepParkedBarDown)
-            end
         end
         return
     end
@@ -3809,7 +3816,8 @@ function ns.HideFrameSecurely(frame, shouldHide)
             frame:SetAttribute("flareui-hide", true)
             SecureReHide(frame)
         end
-        ns.RawHide(frame)
+        -- (a parked bar is out of sight already: AB-1)
+        if not frame.FlareUI_HomeParent then ns.RawHide(frame) end
     elseif frame.FlareUI_Hidden or frame.FlareUI_HomeParent or (secureHider and frame:GetParent() == secureHider) then
         -- only frames hidden here come back, and only if they were shown before. A bar still under the
         -- hidden parent comes back too, whatever its flags say: it must never stay parked with the
@@ -3831,6 +3839,10 @@ function ns.HideFrameSecurely(frame, shouldHide)
         if wanted then
             local show = frame.ShowBase or frame.Show
             show(frame)
+        elseif frame:IsShown() then
+            -- (a parked bar Blizzard showed stays "shown" under the hidden parent since AB-1: put down once here,
+            -- out of a fight, as the player turns the hiding off; never on Blizzard's own shows)
+            ns.RawHide(frame)
         end
         frame.FlareUI_WasShown = nil
         -- its size measured while it was parked can be 1 x 1: checked once it is drawn again
@@ -4124,7 +4136,7 @@ ns.Dialogs["FLAREUI_RELOAD"] = {
 -- PLAYER_LOGIN, even after PLAYER_ENTERING_WORLD. A Blizzard setting read before then can be a
 -- default, and one written before then is overwritten by the saved value, whose CVAR_UPDATE then
 -- looks like the player's own change. Blizzard's Settings and Cooldown Manager wait for both events;
--- Plater, Platynator and Chattynator write CVars on VARIABLES_LOADED. FlareUI's every read, write
+-- Other addons write CVars on VARIABLES_LOADED. FlareUI's every read, write
 -- and put-back of a Blizzard setting at login waits here (ns.AfterSettingsLoaded).
 -- SETTLE: a moment after both, for the CVAR_UPDATEs the loading sends; GIVE_UP: after
 -- PLAYER_ENTERING_WORLD, in case VARIABLES_LOADED came before FlareUI listened.
@@ -4183,6 +4195,8 @@ f:SetScript("OnEvent", function(self, event, ...)
 
         ns.db = db
         ns.defaults = defaults
+        -- (errors from before the settings opened, a file that failed to load: LoadCheck.lua)
+        if ns.FlushEarlyErrors then ns.FlushEarlyErrors() end
         -- a new install: marked, so its next login isn't taken for an old account; and the FlareUI button
         -- in the game menu on (account-wide, Settings > General)
         db.global.defaultsV2, db.global.defaultsV3 = true, true

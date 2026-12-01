@@ -45,25 +45,6 @@ local GROUPS = { "top", "combat", "map", "interface", "bottom" }
 -- FlareUI's version starts with it, until the player has opened the row's page once (db.global.newSeen).
 -- Filled by tools/newtags.js on each release.
 Settings.NEW = {
-    ["ab.fcmOnlyReady"] = "7.1",
-    ["ab.keepPage"] = "7.1",
-    ["ab.xpPet"] = "7.1",
-    ["adv.resetProfile"] = "7.1",
-    ["bl.bagItemIcons"] = "7.1",
-    ["bl.lootFeedShow"] = "7.1",
-    ["br.consumablesInBags"] = "7.1",
-    ["br.tooltip"] = "7.1",
-    ["np.wholePlate"] = "7.1",
-    ["ch.chatStyle"] = "7.1",
-    ["dm.pullWarning"] = "7.1",
-    ["mm.buttonsHover"] = "7.1",
-    ["np.auraAlign"] = "7.1",
-    ["np.comboScale"] = "7.1",
-    ["np.factionIcon"] = "7.1",
-    ["np.nameColor"] = "7.1",
-    ["np.nameOnlyLevel"] = "7.1",
-    ["np.typeScale"] = "7.1",
-    ["qol.copyNow"] = "7.1",
 }
 
 --------------------------------------------------

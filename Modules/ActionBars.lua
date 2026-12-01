@@ -591,7 +591,12 @@ local function UpdateActiveAll()
     for _, button in pairs(SkinnedButtons()) do
         if on and not button.FlareUI_ActiveHooked and button.SetChecked then
             button.FlareUI_ActiveHooked = true
-            hooksecurefunc(button, "SetChecked", UpdateActive)
+            -- (12-01 audit AB-5) Blizzard re-checks every button on each cast: an action button only
+            -- queues the shared pass, which reads the form once for all. The stance and pet bars (no
+            -- action slot) follow Blizzard's checked state, read at once.
+            hooksecurefunc(button, "SetChecked", function(self, checked)
+                if type(self.action) == "number" then OnActiveEvent() else UpdateActive(self, checked) end
+            end)
             activeButtons[button] = true
         end
         if button.FlareUI_ActiveHooked then
@@ -1981,6 +1986,33 @@ local CLASS_PAGING = {
               bothDriver = "[possessbar][overridebar][vehicleui] default; [actionbar:1,bonusbar:1/2/3] 1; [actionbar:1,stealth] 1; default" },
     WARRIOR = { key = "noStancePaging", driver = "[possessbar][overridebar][vehicleui][shapeshift] default; [actionbar:1,bonusbar:1/2/3] 1; default" },
 }
+-- Druids: a powershift (casting the form you are in) drops the form and takes it back, and Forever then
+-- reports the form but not its bonus bar until the next real form change, so bar 1 sat on the caster page
+-- (Blizzard's own bar too) and looked "the same in every form" (kaminari 11-30). Paging
+-- page by the form itself for this; FlareUI's own clauses do the same: [form:N] by the form's place on the
+-- stance bar, Cat only out of Prowl (the prowl clause before it keeps that page). Only Cat (bonus bar 1,
+-- page 7) and Bear / Dire Bear (3, page 9) have a bonus bar on Forever. With Keep Page 1 On Shapeshift
+-- both hold page 1, as the bonus bar clauses do.
+ActionBars.DRUID_FORMS = { [768] = "cat", [5487] = "bear", [9634] = "bear" }
+ActionBars.DRUID_FORM_PAGE = { cat = 7, bear = 9 }
+function ActionBars.DruidFormClauses(keepFormPage)
+    local out = {}
+    for i = 1, (GetNumShapeshiftForms and GetNumShapeshiftForms() or 0) do
+        local _, _, _, spellID = GetShapeshiftFormInfo(i)
+        local form = canaccessvalue(spellID) and ActionBars.DRUID_FORMS[spellID]
+        if form then
+            local page = keepFormPage and 1 or ActionBars.DRUID_FORM_PAGE[form]
+            out[#out + 1] = (form == "cat" and "[actionbar:1,form:%d,nostealth] %d" or "[actionbar:1,form:%d] %d"):format(i, page)
+        end
+    end
+    return table.concat(out, "; ")
+end
+-- the driver with the form clauses put in just before its last "default"
+function ActionBars.WithDruidForms(driver, keepFormPage)
+    local clauses = ActionBars.DruidFormClauses(keepFormPage)
+    if clauses == "" or type(driver) ~= "string" then return driver end
+    return (driver:gsub("default$", clauses .. "; default"))
+end
 local PAGE_SNIPPET = [[
     local page = newstate ~= "default" and tonumber(newstate) or nil
     for i = 1, 12 do
@@ -2020,6 +2052,8 @@ local function ApplyClassPaging()
     if paging.formKey and db.enabled and db[paging.formKey] then
         driver = on and paging.bothDriver or paging.formDriver
     end
+    if class == "DRUID" and driver then driver = ActionBars.WithDruidForms(driver, paging.formKey and db[paging.formKey]) end
+    ActionBars.pagerDriver = driver
     if driver and not classPager then
         classPager = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
         for n, button in ipairs(GetButtonsForBarKey("bar1")) do classPager:SetFrameRef("b" .. n, button) end
@@ -2037,6 +2071,22 @@ local function ApplyClassPaging()
         ActionBars.pageCheck:SetScript("OnEvent", function() C_Timer.After(0.3, ActionBars.CheckClassPage) end)
     end
 end
+
+-- a druid's forms change (one learnt, the stance bar filled in after login): the form clauses again
+ActionBars.formWatch = CreateFrame("Frame")
+ActionBars.formWatch:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
+ActionBars.formWatch:SetScript("OnEvent", function()
+    local _, class = UnitClass("player")
+    if class ~= "DRUID" or not classPager then return end
+    local db = GetBarConfig()
+    local paging = CLASS_PAGING.DRUID
+    local want = db and ActionBars.WithDruidForms("default", paging.formKey and db[paging.formKey]) or "default"
+    -- (only when the clauses differ: this event comes often)
+    if ActionBars.formClausesSeen ~= want then
+        ActionBars.formClausesSeen = want
+        ApplyClassPaging()
+    end
+end)
 
 -- a moment after entering or leaving Stealth: the buttons on the page FlareUI holds, if it holds one
 function ActionBars.CheckClassPage()

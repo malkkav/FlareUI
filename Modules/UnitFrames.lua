@@ -1100,9 +1100,12 @@ local function KeepAsMenuOwner(name, over)
     end
     Pin()
     hooksecurefunc(frame, "SetPoint", Pin)
-    frame:Show()
-    hooksecurefunc(frame, "Hide", function(f) if not InCombatLockdown() then f:Show() end end)
+    -- (12-01 audit UF-3) shown and hidden with the target by the game's own secure unit watch, not by Show calls
+    -- from addon code (a Hide hook re-showed it): a reference found those tainted the controller, and a frame
+    -- shown with no target blocked camera drags where it sat. The target menu only exists with a target anyway.
+    if RegisterUnitWatch then RegisterUnitWatch(frame) else frame:Show() end
 end
+UF.KeepAsMenuOwner = KeepAsMenuOwner   -- (tests)
 
 -- the parked TargetFrame plays no target-select sounds, so they play here
 do
@@ -5096,9 +5099,14 @@ function ICON_UI.QuestShown(unit)
     local show = Readable(UnitIsQuestBoss(unit)) == true
     if not show and Readable(UnitCanAttack("player", unit)) then
         show = Readable(C_QuestLog.UnitIsRelatedToActiveQuest(unit)) == true
+        -- (BearAE 12-01) a mob that only drops a quest item reads unrelated: an open objective of yours in its
+        -- tooltip counts too (the nameplates' reader, Nameplates.lua: loaded with the module off as well)
+        local NPm = ns.Nameplates
+        if not show and NPm and NPm.QuestLines then show = type(NPm.QuestLines(unit, true)) == "string" end
     end
     return show
 end
+UF.QuestShown = ICON_UI.QuestShown   -- (tests)
 
 function UpdateIndicators(f)
     local unit = f.fuiUnit
