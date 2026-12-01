@@ -15,9 +15,6 @@ A quick fix for the damage meter's new **Beside the Meter**, and finer minimap s
 ## Fixed
 - **Damage Meter, Beside the Meter:** the threat window showed as a second box over the meter instead of next to it.
 
----
-
-Older versions (7.1.5 and before): [CHANGELOG-history.md](CHANGELOG-history.md).
 
 # FlareUI 7.1.5
 

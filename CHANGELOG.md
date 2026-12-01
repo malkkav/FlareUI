@@ -220,3 +220,6 @@ Some things change even if you change nothing:
 ### Translations
 - French updated for 7.1.6. By Brainc3ll.
 
+---
+
+Older versions (7.1.6 and before): [CHANGELOG-history.md](CHANGELOG-history.md).
