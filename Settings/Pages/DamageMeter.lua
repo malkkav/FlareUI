@@ -83,16 +83,16 @@ end
 S:Row{ key = "dm.barTexture", kind = "choice", path = "damagemeter.barTexture", choices = BarTextures,
     apply = Refresh, section = "dm.frame" }
 
--- Auto Reset: Reset on Entering a Dungeon and Reset on Leaving a Group as toggles
-local RESETS = { { "dungeon", "resetOnInstance" }, { "group", "resetOnGroupLeave" } }
-local RESET_SPEC = { exclusive = { "none" }, tokens = { "dungeon", "group" }, empty = "none" }
+-- Auto Reset: Each Fight, Reset on Entering a Dungeon and Reset on Leaving a Group as toggles
+local RESETS = { { "fight", "resetOnFight" }, { "dungeon", "resetOnInstance" }, { "group", "resetOnGroupLeave" } }
+local RESET_SPEC = { exclusive = { "none" }, tokens = { "fight", "dungeon", "group" }, empty = "none" }
 local function ResetValue(read)
     local on = {}
     for _, r in ipairs(RESETS) do if read("damagemeter." .. r[2]) then on[#on + 1] = r[1] end end
     return #on > 0 and table.concat(on, ",") or "none"
 end
 S:Row{ key = "dm.autoReset", kind = "dropdown", section = "dm.tweaks", toggles = RESET_SPEC,
-    choices = { "none", { divider = true }, "dungeon", "group" },
+    choices = { "none", { divider = true }, "fight", "dungeon", "group" },
     get = function() return ResetValue(function(p) return S:GetPath(p) end) end,
     set = function(v)
         local on = ns.Conditions.Set(v, RESET_SPEC)

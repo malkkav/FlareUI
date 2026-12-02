@@ -525,6 +525,13 @@ meterUI:CheckInstanceReset(true)
 assert(saved.meterInstance == 6 and resetCount == 2, "a reload keeps the meter")
 meterUI:GROUP_LEFT()
 assert(resetCount == 3)
+-- (fedaygin 12-01) Auto Reset > Each Fight: a fight starting clears the meter; off by default
+meterUI:PLAYER_REGEN_DISABLED()
+assert(resetCount == 3, "off: a fight keeps the meter")
+db.resetOnFight = true
+meterUI:PLAYER_REGEN_DISABLED()
+assert(resetCount == 4, "each fight starts clean")
+db.resetOnFight = nil
 
 -- (11-28, GitHub #227) Blizzard's own Visibility (Hidden / In a Group) and Transparency under 100%
 -- (its Modern preset sets 50) both get in the way: the check names each, and the warning shows once
@@ -589,5 +596,25 @@ do
     assert(#list == 0 and isHidden, "nobody readable: hidden")
     env.UnitIsUnit, env.UnitExists, env.UnitDetailedThreatSituation, env.IsInRaid, env.GetNumSubgroupMembers = isUnit, exists, detailed, inRaid, sub
     env.canaccessvalue, env.canaccessallvalues = access, accessAll
+end
+-- (Shuuberg 12-01) a pooled row no refresh reached gets the Bar Texture when the list hands it out again
+do
+    local watched = {}
+    env.ScrollUtil = { AddAcquiredFrameCallback = function(box, callback, owner)
+        assert(type(owner) == "table")
+        watched[box] = (watched[box] or 0) + 1
+        box.fuiAcquired = callback
+    end }
+    meterUI.WatchRows(scroll)
+    meterUI.WatchRows(scroll)
+    assert(watched[scroll] == 1, "watched once")
+    local pooled = meterUI.NewSampleRow(scroll)
+    local fill = pooled:GetStatusBar():GetStatusBarTexture()
+    fill:SetAtlas(meterUI.BLIZZARD_BAR_ATLAS)
+    assert(pooled:GetStatusBar().fuiBarTexture == nil)
+    scroll.fuiAcquired(scroll, pooled, {}, false)
+    assert(fill:GetTexture() == "Bars/Custom" and pooled:GetStatusBar().fuiBarTexture == "Custom", "styled as it is handed out")
+    assert(pooled:GetStatusBar().fuiRowBorder, "with its row border")
+    env.ScrollUtil = nil
 end
 print("PASS: damage meter windows, preview bars, fades, separate threat and instance resets")

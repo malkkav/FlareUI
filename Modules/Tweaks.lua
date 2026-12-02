@@ -2113,8 +2113,28 @@ function Tweaks.InitZoneLevels()
     local line = label:CreateFontString(nil, "OVERLAY", "SubZoneTextFont")
     line:SetPoint("TOP", label.Name, "BOTTOM", 0, -2)
     Tweaks.zoneLevelLine = line
+    -- (bron7 12-01) the zone the map shows: its name and range in the label's place while the label is empty
+    -- (pointing at anything there writes the label, and this steps aside)
+    local here = label:CreateFontString(nil, "OVERLAY", "SubZoneTextFont")
+    here:SetPoint("TOP", label.Name, "TOP", 0, 0)
+    Tweaks.zoneHereLine = here
+    function Tweaks.UpdateZoneHere()
+        here:SetText("")
+        local db = GetDb()
+        local shown = label.Name:GetText()
+        if not (db and db.zoneLevels) or (shown and shown ~= "") then return end
+        local mapID = map:GetMapID()
+        local info = mapID and C_Map.GetMapInfo(mapID)
+        if not (info and Enum.UIMapType and info.mapType == Enum.UIMapType.Zone) then return end
+        local text = Tweaks.ZoneLevelText(mapID)
+        if text and info.name then here:SetText(info.name .. " " .. text) end
+    end
+    if map.OnMapChanged then hooksecurefunc(map, "OnMapChanged", Tweaks.UpdateZoneHere) end
+    map:HookScript("OnShow", Tweaks.UpdateZoneHere)   -- (the switch may have changed while it was closed)
+    Tweaks.UpdateZoneHere()
     hooksecurefunc(label.Name, "SetText", function(_, name)
         line:SetText("")
+        Tweaks.UpdateZoneHere()
         local db = GetDb()
         if not (db and db.zoneLevels) or not name or name == "" then return end
         local ok, info = pcall(function()
@@ -2541,14 +2561,31 @@ do
         end
     end
 
+    -- (#246 strigefleur) the game blocks the vendor window's resize in a fight (an "action blocked" error when
+    -- the window updated as a fight began): the layout waits for the fight's end; the window keeps its last one
+    function Wide.Apply(merchantTab)
+        if not InCombatLockdown() then Layout(merchantTab) return end
+        Wide.pending = merchantTab
+        if not Wide.waiter then
+            Wide.waiter = CreateFrame("Frame")
+            Wide.waiter:SetScript("OnEvent", function(waiter)
+                waiter:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                local tab = Wide.pending
+                Wide.pending = nil
+                if tab ~= nil and MerchantFrame:IsShown() then Layout(tab) end
+            end)
+        end
+        Wide.waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+    end
+
     function Wide.Init()
         if not (Wide.On() and MerchantFrame and MerchantFrame_UpdateMerchantInfo and _G.MerchantItem12) then return end
         MERCHANT_ITEMS_PER_PAGE = PER_PAGE
         for i = 13, PER_PAGE do
             if not _G["MerchantItem" .. i] then CreateFrame("Frame", "MerchantItem" .. i, MerchantFrame, "MerchantItemTemplate") end
         end
-        hooksecurefunc("MerchantFrame_UpdateMerchantInfo", function() Layout(true) end)
-        if MerchantFrame_UpdateBuybackInfo then hooksecurefunc("MerchantFrame_UpdateBuybackInfo", function() Layout(false) end) end
+        hooksecurefunc("MerchantFrame_UpdateMerchantInfo", function() Wide.Apply(true) end)
+        if MerchantFrame_UpdateBuybackInfo then hooksecurefunc("MerchantFrame_UpdateBuybackInfo", function() Wide.Apply(false) end) end
     end
 end
 

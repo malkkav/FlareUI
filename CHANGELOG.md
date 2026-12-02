@@ -1,3 +1,50 @@
+# FlareUI 7.2.1
+
+A batch of your ideas and fixes: a third threat colour for healers and damage dealers, nameplates that follow Blizzard's action targeting, a minimap you can resize without shrinking its border, and more.
+
+Please tell us on Discord whether these are fixed for you:
+- Show Enemy Plates switching itself off from In Combat.
+- A meter row with Blizzard's flat bar after someone joins the group.
+- Weapon reminders missing on one hand, or in battlegrounds.
+- Kerzo Classic Quest Log not opening from the tracker.
+
+## Heads up
+Some things change even if you change nothing:
+- **Nameplates, Show Enemy Plates / Show Friendly Plates, In Combat:** now only changes when you change it in FlareUI. Plates turned on or off outside a fight, with Blizzard's keys or settings, stay that way until your next fight ends. Before, that quietly switched In Combat off.
+- **Nameplates, Crowd Control & Defensives:** their timers and stacks have their own font now, starting at FlareUI's default. Before, they used the unit frames' aura font.
+
+## New
+- **Nameplates, Safe Colour** (off), in **Threat Effects** on the Extras tab, for each plate type:
+  - As a damage dealer or healer, a mob fighting someone else turns green.
+  - Its colour is **On Someone Else** in the nameplate colours.
+  - Needs **Colour by Threat** on.
+- **Nameplates, Action Target:** the plate Blizzard's action targeting has picked gets a lighter version of your target's border, as on Blizzard's plates.
+  - Targeting tab, Scale & Opacity: **State** gets **Action Target**, with its own **Scale** and **Opacity** (both Off).
+- **Nameplates, Crowd Control & Defensives** font, on the Fonts tab.
+- **Minimap, Map Size** (100%), in the minimap's Edit Mode window under Scale:
+  - The map gets bigger or smaller while its border and text keep their size.
+  - Square styles only. Kept per Edit Mode layout, like Scale.
+- **Damage Meter, Auto Reset:** new choice **Each Fight**. A new fight clears the meter.
+- **Cooldowns, Growth** (Edit Mode, Essential and Utility): new choice **From the Middle, Rows Up**. The next row goes above the first. On a vertical layout it's **From the Middle, Columns Left**.
+- **XP Bar:** snaps in Edit Mode, with Snap to Elements on, onto or under the bottom action bars and to the top and bottom of the screen.
+- **World map, Zone Levels on the World Map:** a zone's own map shows its level range at the top.
+- **Tooltips:** the MultiLanguage addon's translation tooltip takes FlareUI's look.
+
+## Changed
+- **Nameplates, Faction Icon** (Extras tab) is now a choice: **Off**, **All Players** or **Only Flagged for PvP**. Your setting carries over.
+
+## Fixed
+- **Nameplates:** Show Enemy Plates could switch itself from In Combat to Always or Off.
+- **Damage Meter:** a player joining the group could get Blizzard's flat bar instead of your **Bar Texture**.
+- **Buff Reminders:** weapon reminders (poisons, imbues, stones) didn't show in battlegrounds.
+- **Buff Reminders:** when both weapon buffs wore off, often only one hand reminded you.
+- **Quest Tracker:** with Kerzo Classic Quest Log, some quests opened Blizzard's details window instead of Kerzo's log.
+- **Minimap, drawer:** an addon you left out of the drawer showed a second icon inside it.
+- **Minimap, drawer:** a button faded at the map's edge left an empty cell in the drawer.
+- **Minimap, Addons in the Drawer:** some addons were listed twice.
+- **Wider Vendor Window:** the vendor window updating in a fight caused an "action blocked" error.
+- **French:** the 7.2 phrases are translated. By Brainc3ll.
+
 # FlareUI 7.2
 
 This update is about stability. We are putting a lot of work into making FlareUI steadier, faster and cleaner. We checked the whole addon against the best addons out there, and wherever FlareUI did something its own way while a proven way existed, we switched to the proven way. FlareUI should feel smoother now, with fewer bugs.
@@ -177,49 +224,6 @@ Some things change even if you change nothing:
 - **Move Any Frame, barber shop:** its buttons and body types could vanish after a drag or Ctrl + mouse wheel there. Full-screen windows are no longer moved, and a broken barber window is put back.
 - **French:** the 7.1.7 phrases are translated. By Brainc3ll.
 
-# FlareUI 7.1.7
-
-Your Blizzard settings stop resetting after a login or reload. Leftover buff icons clear themselves, and Stormstrike's reset glow is reliable. Also new: pet XP on the XP bar, Soul Shards on the minimap, and nameplate auras you can line up left or right.
-
-**We need your help testing:**
-- **Blizzard settings:** after a login, are your nameplate, camera and chat settings still as you left them? If something still resets, type **/fui cvarlog** in the first 3 minutes and post what it shows.
-- **Buffs:** with two feral druids in a group, does Leader of the Pack still show more than once?
-
-## Heads up
-Some things change even if you change nothing:
-- **Blizzard settings FlareUI sets** (camera zoom, Cast on Key Press, map fade, item compare, tutorials, chat bubbles, the nameplate switches): they're now set a moment after the loading screen, once the game has loaded its own. You may see one change a second after you log in.
-- **Aura icons:** a moment after a buff or debuff goes, FlareUI's icons check every aura again. With **Arrival Animation** on, icons may play it again then.
-
-## New
-
-### Unit Frames
-- **Class Colour Name Box** (off): your own name box in your class colour, as on the target and party frames. Forever Style only, in the player frame's Edit Mode window under **Look**. In a fight, Combat Glow's red shows instead.
-
-### Nameplates
-- **Aura Alignment** (Centre): where the Buffs and Debuffs rows start above the plate. Left, Centre or Right, on the Auras tab, per plate type.
-
-### Minimap
-- **Info Bar, Soul Shards:** the shards in your bags, red when you have none.
-
-### XP Bar
-- **Show Pet XP** (off): your pet's XP in the bar's second part, in place of reputation or honor. With no pet out, the bar shows them as before.
-
-## Changed
-- **Performance:** less work while you play: the minimap, the Buff Reminders countdown, nameplate cast glows, the loot window, the quest tracker at vendors and the Auction House, tooltips and bags. The settings window costs less memory at login.
-- **Bags, Equipment Set Icon:** the padlock is a little bigger and red, easier to see on dark items.
-- **Settings, Profiles:** a warning on top: FlareUI profiles save only FlareUI's frames. Action bars, chat, minimap and Blizzard's other frames are saved in your Edit Mode layout.
-- **Settings, Nameplates:** a warning while you edit Friendly Player or Friendly NPC: no addon can touch friendly plates in instances.
-
-## Fixed
-- **Blizzard settings:** some reset after a login or reload, because FlareUI set them before the game loaded its own. **Show Enemy Plates: In Combat** could also switch itself back to **Always**.
-- **Buffs & Debuffs, unit frames, party frames:** copies of a buff stayed on the frame until a /reload, seen with Leader of the Pack from two feral druids.
-- **Proc Glows:** a Stormstrike reset sometimes didn't light the button, often right after a global cooldown.
-- **Damage Meter, Fade Delay:** after you pointed at the meter, it faded out at once instead of waiting.
-- **Nameplates:** a newly tamed pet could show another hunter's name as its owner. By z0n.
-
-### Translations
-- French updated for 7.1.6. By Brainc3ll.
-
 ---
 
-Older versions (7.1.6 and before): [CHANGELOG-history.md](CHANGELOG-history.md).
+Older versions (7.1.7 and before): [CHANGELOG-history.md](CHANGELOG-history.md).

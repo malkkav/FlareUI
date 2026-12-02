@@ -1190,20 +1190,19 @@ local function WeaponMissing(slot, kind, before, mode)
         local own = families[id] or (kind == "oil" and enchantType == TEMPORARY) or (kind ~= "oil" and enchantType == IMBUE)
         local oil = OIL_ENCHANTS[id] or enchantType == TEMPORARY
         local counts = id == nil or own or (mode ~= "class" and oil) or mode == "any"
-        if has and enchantType ~= PERMANENT and counts then
+        -- (#247 strigefleur) only with time left: a worn-off enchant can stay listed with none, and that hand
+        -- never reminded again (the other one did). Every weapon buff is timed.
+        if has and enchantType ~= PERMANENT and counts and type(left) == "number" and left > 0 then
             family = family or (id and (families[id] or OIL_ENCHANTS[id])) or FamilyByIcon(kind, e.enchantIconID)
-            local seconds = (left or 0) / 1000
+            local seconds = left / 1000
             -- a poison nearly out of charges counts as running out, unless Remind Before It Ends is
             -- Only When Missing
             local charges = e.charges
             local low = before > 0 and Readable(charges) and charges and charges > 0 and charges <= LOW_CHARGES
-            -- (no time given: it's on, and nothing says it ends soon)
-            if (seconds > before or seconds <= 0) and not low then return false, false, family end
-            if seconds > 0 then
-                some = true
-                soonest = seconds
-                lowCharges = low and charges or nil
-            end
+            if seconds > before and not low then return false, false, family end
+            some = true
+            soonest = seconds
+            lowCharges = low and charges or nil
         end
     end
     return true, some, family, soonest, lowCharges
@@ -2311,13 +2310,16 @@ function BR.Update(context)
             s.left, s.charges = nil, nil
             shows[#shows + 1] = s
         end
-    elseif ShowsHere(db) and not UnitIsDeadOrGhost("player") and not AurasLocked() and not UnitOnTaxi("player")
+    elseif ShowsHere(db) and not UnitIsDeadOrGhost("player") and not UnitOnTaxi("player")
             and not (db.hideMounted and IsMounted()) then
         -- Remind Before It Ends
         local minutes = db.before or 2
         local before = minutes * 60
+        -- (Rad 12-01) where the game keeps auras secret (battlegrounds), only the weapon buffs still
+        -- show: they're read from the weapon, not from auras, and an unreadable one stays quiet
+        local locked = AurasLocked()
         for _, entry in ipairs(active) do
-            if Enabled(entry) then
+            if Enabled(entry) and not (locked and not entry.def.weapon) then
                 local missing, total, unit, castID, icon, running, action, left, charges = Check(entry, before)
                 -- snoozed: quiet until the buff is back
                 local snoozeKey = BR.HideKey(entry)

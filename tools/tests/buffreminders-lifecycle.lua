@@ -454,6 +454,21 @@ gear[17] = nil
 br.Update()
 assert(not iconFor("poisonOff"))
 db.before = 2
+-- (#247 strigefleur) a worn-off poison still listed with no time left: that hand reminds, the other doesn't
+gear[17] = 200
+env.C_Item.GetWeaponEnchantInfo = function(slot)
+    if slot == 0 then return { { hasEnchant = true, enchantType = 3, enchantID = 625, timeLeft = 0, charges = 0 } } end
+    return { { hasEnchant = true, enchantType = 3, enchantID = 625, timeLeft = 1200000, charges = 40 } }
+end
+br.Update()
+assert(iconFor("poison") and not iconFor("poisonOff"), "the worn-off hand reminds")
+env.C_Item.GetWeaponEnchantInfo = function()
+    return { { hasEnchant = true, enchantType = 3, enchantID = 625, timeLeft = 0, charges = 0 } }
+end
+br.Update()
+assert(iconFor("poison") and iconFor("poisonOff"), "both worn off: both remind")
+env.C_Item.GetWeaponEnchantInfo = function() return {} end
+gear[17] = nil
 
 class, role, group = "PALADIN", "TANK", true
 known = { [19740] = true, [19742] = true, [465] = true, [19746] = true, [25780] = true }
@@ -568,6 +583,12 @@ br.Update()
 assert(br.Playstyle() == "healer")
 assert(iconFor("imbue"):GetAttribute("spell") == "Flametongue Weapon")
 assert(iconFor("imbueOff"):GetAttribute("macrotext") == "/cast Flametongue Weapon\n/use 17")
+-- (12-01, Rad) secret auras (battlegrounds): the weapon buffs still remind, read from the weapon
+secret = true
+br.Update()
+assert(iconFor("imbue") and iconFor("imbueOff") and br.shownCount == 2, "weapon reminders with secret auras")
+secret = false
+br.Update()
 
 local fades = {}
 env.UIFrameFadeIn = function(frame, duration, from, to) fades[#fades + 1] = { frame, duration, from, to } end

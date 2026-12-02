@@ -66,25 +66,29 @@ assert(cv.nameplateShowEnemies == "0" and picks() == "000")
 db.enemyInCombat, db.friendlyInCombat = false, false
 callbacks.OnProfileChanged()
 assert(cv.nameplateShowEnemies == "1" and picks() == "101" and next(held) == nil, "another choice gives both back")
--- (gerudoku 11-27) plates turned on in Blizzard's settings outside a fight end In Combat: the next
--- login leaves them on. FlareUI's own writes and changes in a fight don't count.
+-- (Deathcomz 12-01) a switch flipped outside a fight (Blizzard's V / Ctrl+V keys, its settings, another
+-- addon) never changes In Combat: it lasts until the next fight ends, and two presses don't leave it Off
 db.enemyInCombat, db.friendlyInCombat = true, true
 NP.ApplyCombatShow()
 assert(cv.nameplateShowEnemies == "0" and picks() == "000")
-ui:emit("CVAR_UPDATE", "nameplateShowEnemies")
-assert(db.enemyInCombat, "FlareUI's own hold (off) is not the player's choice")
-ui.combat = true
+cv.nameplateShowEnemies, cv.nameplateShowFriendlyPlayers = "1", "1"   -- (Ctrl+V: all plates on)
+ui:emit("CVAR_UPDATE", "nameplateShowEnemies", "1")
+ui:emit("CVAR_UPDATE", "nameplateShowFriendlyPlayers", "1")
+assert(db.enemyInCombat == true and db.friendlyInCombat == true, "In Combat stays")
+assert(held.combatPlates == "1" and NP.FriendlyHeld() == "101", "the player's own values stay kept")
+cv.nameplateShowEnemies, cv.nameplateShowFriendlyPlayers = "0", "0"   -- (Ctrl+V again: all off)
+ui:emit("CVAR_UPDATE", "nameplateShowEnemies", "0")
+assert(db.enemyInCombat == true, "a second press doesn't leave it Off")
+ui:emit("PLAYER_REGEN_DISABLED")
+assert(cv.nameplateShowEnemies == "1" and picks() == "101", "the next fight shows them")
+ui:emit("PLAYER_REGEN_ENABLED")
+assert(cv.nameplateShowEnemies == "0" and picks() == "000", "and hides them after")
 cv.nameplateShowEnemies = "1"
-ui:emit("CVAR_UPDATE", "nameplateShowEnemies")
-assert(db.enemyInCombat, "a change in a fight is ignored")
-ui.combat = false
-ui:emit("CVAR_UPDATE", "nameplateShowEnemies")
-assert(db.enemyInCombat == false and held.combatPlates == nil, "the player's switch wins")
-cv.nameplateShowFriendlyNpcs = "1"
-ui:emit("CVAR_UPDATE", "NamePlateShowFriendlyNpcs")
-assert(db.friendlyInCombat == false and held.combatFriendly == nil)
 extras:ProfileChanged()   -- (a login)
-assert(cv.nameplateShowEnemies == "1" and picks() == "010", "the next login keeps them")
+assert(cv.nameplateShowEnemies == "0" and db.enemyInCombat, "the next login holds them again")
+db.enemyInCombat, db.friendlyInCombat = false, false
+NP.ApplyCombatShow()
+assert(cv.nameplateShowEnemies == "1" and picks() == "101" and next(held) == nil)
 for _, cvar in ipairs(NP.FRIENDLY_CVARS) do cv[cvar] = "0" end
 cv.nameplateShowFriendlyPlayers, cv.nameplateShowFriendlyPlayerMinions = "1", "1"
 -- nothing picked: friendly players; a leftover of the old one-character memory is dropped

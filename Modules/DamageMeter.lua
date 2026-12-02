@@ -1016,8 +1016,22 @@ end
 --------------------------------------------------
 -- 14. SCROLL BOX FONT REFRESH (Refresh only: see HELPERS)
 --------------------------------------------------
+-- (Shuuberg 12-01) Blizzard hands its rows out again from a pool and sets a reused row up only once: a row made
+-- before the hooks above and put back before a Refresh reached it came out later (a player joining the group)
+-- with Blizzard's own bar. Every row is styled as the list hands it out.
+function DamageMeter.WatchRows(scrollBox)
+    if scrollBox.fuiRowsWatched or not (ScrollUtil and ScrollUtil.AddAcquiredFrameCallback) then return end
+    scrollBox.fuiRowsWatched = true
+    ScrollUtil.AddAcquiredFrameCallback(scrollBox, function(_, frame)
+        HookEntry(frame)
+        local db = GetDb()
+        if db and db.enabled and db.barFont then ApplyBarFont(frame, db) end
+    end, {})
+end
+
 local function ApplyFontsToScrollBox(scrollBox, db)
     if not scrollBox or not db then return end
+    DamageMeter.WatchRows(scrollBox)
     if scrollBox.ForEachFrame then
         scrollBox:ForEachFrame(function(frame)
             HookEntry(frame)
@@ -2578,6 +2592,14 @@ function DamageMeter:GROUP_LEFT()
     if C_DamageMeter and C_DamageMeter.ResetAllCombatSessions then pcall(C_DamageMeter.ResetAllCombatSessions) end
 end
 
+-- (fedaygin 12-01) Auto Reset > Each Fight: a fight starting clears the meter, so it holds only that fight; the
+-- last one stays up until the next pull
+function DamageMeter:PLAYER_REGEN_DISABLED()
+    local db = GetDb()
+    if not (db and db.enabled and db.resetOnFight) then return end
+    if C_DamageMeter and C_DamageMeter.ResetAllCombatSessions then pcall(C_DamageMeter.ResetAllCombatSessions) end
+end
+
 --------------------------------------------------
 -- 22. VISIBILITY AND MOUSEOVER (the meter's Edit Mode Fading, Modules/Visibility.lua)
 -- Applied after each of Blizzard's checks, overruling the Edit Mode dropdown (preset layouts cannot
@@ -4007,6 +4029,7 @@ function DamageMeter:Init()
 
     HookEntryFonts()
     self:RegisterEvent("PLAYER_REGEN_ENABLED")
+    self:RegisterEvent("PLAYER_REGEN_DISABLED")
     self:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
     self:RegisterEvent("ADDON_LOADED")
     self:RegisterEvent("PLAYER_ENTERING_WORLD")

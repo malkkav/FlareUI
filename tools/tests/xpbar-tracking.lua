@@ -161,4 +161,30 @@ assert(point == "BOTTOM" and x == 18 and y == 24)
 local sample = bar.CreateSample(env.UIParent)
 local width = bar.DrawSample(sample)
 assert(width == 248 and not sample.Left:IsMouseEnabled())
+-- (bron7 11-30) Edit Mode snapping: flush on or under the action bars (in their own scale), or on the screen's edges
+do
+    local xpf = env.CreateFrame("Frame", nil, env.UIParent)
+    xpf.left, xpf.width, xpf.height = 300, 560, 14
+    local main = env.CreateFrame("Frame", "MainActionBar", env.UIParent)
+    main.left, main.width, main.height, main.top = 250, 600, 50, 120
+    xpf.top = 128   -- its bottom 6 above the bar's top
+    local x, y = bar.SnapTarget(xpf)
+    assert(x == 550 and y == 127, "resting on the bar, centred on it: " .. tostring(x) .. " " .. tostring(y))
+    xpf.top = 68    -- its top 2 under the bar's bottom (70)
+    x, y = bar.SnapTarget(xpf)
+    assert(x == 550 and y == 63, "hanging under it")
+    -- a bar at 0.5 scale: its edges in the XP bar's units
+    main:SetScale(0.5)
+    main.left, main.width, main.top, main.height = 500, 1200, 240, 100   -- 250..850, top 120 on screen
+    xpf.top = 128
+    x, y = bar.SnapTarget(xpf)
+    assert(x == 550 and y == 127, "in its scale")
+    main:SetScale(1)
+    main:Hide()
+    xpf.top = 20    -- its bottom 6 above the screen's
+    x, y = bar.SnapTarget(xpf)
+    assert(x == 580 and y == 7, "on the screen's bottom edge")
+    xpf.top = 300
+    assert(bar.SnapTarget(xpf) == nil, "nothing near")
+end
 print("PASS: XP/reputation/honor tracking, XP overlays, and layout controls")

@@ -160,6 +160,10 @@ line({ 5, 5, 4, 44, 44, true, false }, "TOP", 0, -44)
 line({ 1, 4, 4, 44, 44, true, true }, "TOP", 66, 0)
 -- columns: the next one to the right, centred in height
 line({ 5, 6, 4, 44, 50, false, false }, "LEFT", 50, -22)
+-- (Manadroid 12-01) Rows Up: the first row on the bottom, the fifth alone above it; Columns Left: from the right
+line({ 1, 5, 4, 44, 44, true, false, true }, "BOTTOM", -66, 0)
+line({ 5, 5, 4, 44, 44, true, false, true }, "BOTTOM", 0, 44)
+line({ 5, 6, 4, 44, 50, false, false, true }, "RIGHT", -50, -22)
 -- (11-25) the Tracked Bars' Sort By and Max Bars
 do
     local bars = { childYPadding = 2, isHorizontal = false, iconDirection = 1 }

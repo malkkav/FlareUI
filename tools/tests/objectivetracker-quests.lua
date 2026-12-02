@@ -235,6 +235,26 @@ do
     env.QuestMapFrame_OpenToQuestDetails = function() error("the world map was opened from addon code") end
     click("Patrol Moonbrook", "LeftButton")
     assert(type(opened) == "number", "the quest's details popup opened")
+    -- (rin1842 12-01) a quest log addon with a public way to open quests gets the click, as from Blizzard's tracker
+    local asked
+    env.KerzosQuestLogAPI = { OpenQuest = function(_, id) asked = id return true end }
+    opened = nil
+    click("Patrol Moonbrook", "LeftButton")
+    assert(type(asked) == "number" and opened == nil, "the quest log addon opened it")
+    -- its own setting sends tracker clicks to the map or leaves them to Blizzard: the details popup as before
+    for _, mode in ipairs({ "worldmap", "default" }) do
+        env.KerzosQuestLog = { cfg = { ModoTracker = mode } }
+        asked, opened = nil, nil
+        click("Patrol Moonbrook", "LeftButton")
+        assert(asked == nil and type(opened) == "number", mode)
+    end
+    -- it couldn't open it: the details popup
+    env.KerzosQuestLog = nil
+    env.KerzosQuestLogAPI.OpenQuest = function() return false end
+    opened = nil
+    click("Patrol Moonbrook", "LeftButton")
+    assert(type(opened) == "number", "falls back to the popup")
+    env.KerzosQuestLogAPI = nil
     env.QuestUtil, env.QuestLogPopupDetailFrame, env.QuestMapFrame_OpenToQuestDetails = util, popup, map
 end
 scroll:RunScript("OnMouseWheel", -1)

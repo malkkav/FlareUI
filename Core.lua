@@ -684,6 +684,7 @@ local defaults = {
             autoThreat = false,         -- the Threat tab when combat starts, Blizzard's view when it ends
             resetOnInstance = false,    -- clear the meter on entering a new dungeon or raid
             resetOnGroupLeave = false,  -- Reset on Leaving a Group
+            resetOnFight = false,       -- Auto Reset > Each Fight: a fight starting clears the meter
             threatPullLine = true,      -- Threat tab: a line on the bars where you would pull the mob
             threatPullFlash = true,     -- Threat tab: your bar flashes as you near that line
             threatPullSound = false,    -- Pull Warning Sound: once as Pull Warning starts
@@ -1119,6 +1120,7 @@ local defaults = {
             colorFocus = false, groupColor = false,
             execute = "off",            -- Execute Range: off | auto | 20 | 25 | 30 | 35
             threatScale = false,        -- Threat Scale (tanks): lost mobs grow, held ones shrink a little
+            threatSafe = false,         -- Safe Colour (damage / healer): a fighting mob on someone else turns green
             nameOnlySize = 100,         -- Name Only Size (per type): the name on a Name Only plate, in % of the Name Only font
             comboPoints = false,        -- combo point gems under your target's plate (each type can switch it off)
             questMarks = true,          -- quest mark on enemies an active quest needs (each type can switch it off)
@@ -1134,6 +1136,7 @@ local defaults = {
             -- Targeting: size and opacity with no target, on your target, and on the others while you have one
             noTargetScale = 1, noTargetAlpha = 1, targetAlpha = 1, notTargetScale = 0.8,
             nonTargetAlpha = 1,         -- Not Targeted opacity (1 = off)
+            softTargetScale = 0, softTargetAlpha = -1,   -- Action Target scale / opacity (0 / -1 = Off: as the others)
             -- Target Highlight: border in the target colour (on), bar tint, outer glow, arrows (off)
             targetBorder = true, targetBarColor = true, targetGlow = false,
             targetArrows = "off",       -- off | npe | npeGlow | chevron | hook | big | red (Blizzard's art)
@@ -1175,6 +1178,8 @@ local defaults = {
             healthFont = { face = "__global", size = 9, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
             levelFont = { face = "__global", size = 10, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
             castFont = { face = "__global", size = 9, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
+            -- Crowd Control and Defensives: their timers and stacks (size 0: Auto, by the icon's size)
+            ccFont = { face = "__global", size = 0, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
         },
 
         -- [[ TWEAKS MODULE ]]
@@ -2948,7 +2953,7 @@ do
         -- Bar Effects and Icons last of Look's dropdowns
         "Show", "Bar Effects", "Icons", "Pet Happiness",
         -- sliders
-        "Scale", "Size", "Width", "Height", "Portrait Scale", "Max Height", "Power Height",
+        "Scale", "Map Size", "Size", "Width", "Height", "Portrait Scale", "Max Height", "Power Height",
         "Pet Frame Width", "Pet Frame Height", "Target Frame Width", "Target Frame Height",
         "Icon Size", "Icons per Row", "Totems per Row", "Max Icons", "Max Bars", "Frame Gap", "Group Gap", "Spacing", "Quest Spacing",
         "Background", "@Cast Bar Background", "@Cast Bar Height", "Level Disc Scale",
@@ -3225,7 +3230,7 @@ end
 -- Threat, Five-Second Rule, the swing timers' marks...).
 do
     local PARTS = {
-        size = { "Scale", "Width", "Height", "Portrait Scale", "Power Height", "Size", "Only Mana Power Bars" },
+        size = { "Scale", "Map Size", "Width", "Height", "Portrait Scale", "Power Height", "Size", "Only Mana Power Bars" },
         -- the frame's look picks: first in its Look section (ns.EditSections takes them there)
         look = { "Portrait", "Flip Portrait", "Mirror Bars", "Combo Points" },
         text = { "Health Text", "Power Text", "Druid Mana Text", "Name Above Frames", "Text", "Show Name", "Show Level", "Show Combat Text",

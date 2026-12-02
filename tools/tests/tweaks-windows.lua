@@ -198,6 +198,23 @@ areaLabel.Name:SetText("Élwynn Forest")
 assert(ns.Tweaks.zoneLevelLine:GetText() == "|cff00ff00(1-10)|r")
 areaLabel.Name:SetText("Continent")
 assert(ns.Tweaks.zoneLevelLine:GetText() == "")
+-- (bron7 12-01) a zone's own map: its name and range in the label's place while nothing is pointed at
+do
+    local here = ns.Tweaks.zoneHereLine
+    assert(here:GetText() == "", "a continent map: nothing")
+    function map:GetMapID() return 1429 end
+    areaLabel.Name:SetText("")
+    assert(here:GetText() == "Élwynn Forest |cff00ff00(1-10)|r", here:GetText())
+    areaLabel.Name:SetText("Goldshire")
+    assert(here:GetText() == "", "pointing at something: the label's own")
+    areaLabel.Name:SetText("")
+    db.zoneLevels = false
+    ns.Tweaks.UpdateZoneHere()
+    assert(here:GetText() == "", "switched off")
+    db.zoneLevels = true
+    function map:GetMapID() return 1 end
+    ns.Tweaks.UpdateZoneHere()
+end
 
 env.MerchantFrame_UpdateMerchantInfo()
 assert(item.desaturated and item.tint[1] == 0.6)

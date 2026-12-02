@@ -207,6 +207,18 @@ env.MerchantFrame_UpdateMerchantInfo()
 assert(vendor:GetWidth() == 666 and env.MerchantItem20:IsShown() and env.MERCHANT_ITEMS_PER_PAGE == 20)
 env.MerchantFrame_UpdateBuybackInfo()
 assert(vendor:GetWidth() == 336 and not env.MerchantItem20:IsShown())
+-- (#246) in a fight the game blocks the resize: the layout waits for the fight's end
+do
+    ui.combat = true
+    vendor:Show()
+    env.MerchantFrame_UpdateMerchantInfo()
+    assert(vendor:GetWidth() == 336, "nothing resized in a fight")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(vendor:GetWidth() == 666 and env.MerchantItem20:IsShown(), "laid out after it")
+    env.MerchantFrame_UpdateBuybackInfo()
+    assert(vendor:GetWidth() == 336)
+end
 env.MerchantSellAllJunkButton:Hide()
 env.MerchantSellAllJunkButton:Show()
 assert(not env.MerchantSellAllJunkButton:IsShown())

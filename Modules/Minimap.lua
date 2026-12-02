@@ -180,13 +180,15 @@ end
 -- up to under the line and the backing out to the line's outside.
 function MM.ArtBox()
     local flare = HeaderStyle().flare
+    -- (Map Size: the map's side; MM.MapSide is set further down, read when a layout runs)
+    local mapSize = (MM.MapSide and not MM.sampleArt) and MM.MapSide() or MAP_SIZE
     if not flare then
-        local inner = MAP_SIZE - 2 * MAP_CROP
+        local inner = mapSize - 2 * MAP_CROP
         local room = MM.TitleRoom()
-        return MAP_SIZE, MAP_SIZE + room, 0, -room / 2, inner, inner, inner, -room
+        return mapSize, mapSize + room, 0, -room / 2, inner, inner, inner, -room
     end
     local g = flare.grow
-    local w, h = MAP_SIZE + g.left + g.right, MAP_SIZE + g.top + g.bottom
+    local w, h = mapSize + g.left + g.right, mapSize + g.top + g.bottom
     -- the backing only as big as the terrain: its square corners would show past the border's angled ones
     local side = math.min(w, h) - 2 * flare.crop
     local y = (g.top - g.bottom) / 2
@@ -1716,7 +1718,7 @@ local sizingCluster = false
 local function SizeCluster()
     if sizingCluster then return end
     sizingCluster = true
-    local size = MAP_SIZE + 2 * FRAME_PAD
+    local size = MM.MapSide() + 2 * FRAME_PAD
     Cluster:SetSize(size, size)
     sizingCluster = false
 end
@@ -1752,6 +1754,16 @@ function MM.ScalePercent()
     return math.floor(EditModeSize() * 100 + 0.5)
 end
 function MM.MapScale() return MM.ScalePercent() / 100 end
+-- MAP SIZE (square map, per Edit Mode layout as Scale): the map's side in percent of FlareUI's 244; the border,
+-- header and text keep their size, so only the terrain grows or shrinks (Scale grows all of it)
+MM.SIDE_MIN, MM.SIDE_MAX = 70, 160
+function MM.SidePercent()
+    local store = MM.ScaleStore(false)
+    local value = store and tonumber(store.side)
+    if not value then return 100 end
+    return math.max(MM.SIDE_MIN, math.min(MM.SIDE_MAX, value))
+end
+function MM.MapSide() return math.floor(MAP_SIZE * MM.SidePercent() / 100 + 0.5) end
 
 -- Edit Mode's Icon Size as a scale, the same way
 function MM.EditModeIconSize()
@@ -2166,6 +2178,19 @@ local function AddEditModeSettings()
           end,
           desc = L["How big the minimap is, in 5% steps."],
           -- (the round map: Blizzard's own Size row)
+          hidden = function() return not squareStyle end },
+        -- (Malibu Ken 12-01) the map itself bigger or smaller; the border and text keep their size
+        { name = L["Map Size"], kind = LEM.SettingType.Slider, default = 100,
+          minValue = MM.SIDE_MIN, maxValue = MM.SIDE_MAX, valueStep = MM.SCALE_STEP,
+          formatter = function(value) return value end,
+          get = function() return MM.SidePercent() end,
+          set = function(_, value)
+              local store = MM.ScaleStore(true)
+              if not store then return end
+              store.side = value ~= 100 and value or nil
+              MM:UpdateLayout()
+          end,
+          desc = L["How big the map is inside its border, in percent. Unlike Scale, the border and text keep their size."],
           hidden = function() return not squareStyle end },
     })
     for _, row in ipairs(ns.Visibility and ns.Visibility:MinimapSettings() or {}) do rows[#rows + 1] = row end
@@ -3428,7 +3453,9 @@ do
             local sq = f.Square
             MM.sampleHeader = f.forceHeader
             -- the map frame, terrain and backing grown for a FlareUI border, as the real map's
+            MM.sampleArt = true   -- (the sample keeps the standard map size: MM.ArtBox)
             MM.FitArt(sq.Art, sq.Home, sq.Terrain, sq.Back)
+            MM.sampleArt = nil
             sq:SetHeight(MAP_SIZE + 2 * FRAME_PAD + MM.TitleRoom())
             ApplyBorder(sq.Art, sq.Above)
             MM.PlaceHeaderRow(sq.Art, sq.Tracking, sq.Header, sq.Calendar)

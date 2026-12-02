@@ -26,13 +26,7 @@ local function DB() return ns.db and ns.db.profile and ns.db.profile.nameplates 
 --------------------------------------------------
 local function Forced(key) return ns.Tweaks.ForcedCVars(key) end
 
--- (our own writes: CVAR_UPDATE below must not take them for the player's)
-NP.combatWriting = false
-local function Write(name, value)
-    NP.combatWriting = true
-    pcall(SetCVar, name, value)
-    NP.combatWriting = false
-end
+local function Write(name, value) pcall(SetCVar, name, value) end
 
 local function SetEnemyPlates(on)
     Write("nameplateShowEnemies", on and 1 or 0)
@@ -105,33 +99,10 @@ function NP.ApplyCombatShow()
     end
 end
 
--- (gerudoku) Plates turned on in Blizzard's own settings outside a fight, while In Combat holds
--- them off: that is the player's choice now. In Combat is dropped (the Visibility tab reads Always), so
--- the next login no longer turns them off again.
-function NP.OnPlayerCVar(name)
-    if NP.combatWriting or InCombatLockdown() or type(name) ~= "string" then return end
-    -- the game loading its saved settings at login is no choice of the player's (Deathcomz: In Combat
-    -- went back to Always after a login)
-    if ns.SettingsReady and not ns.SettingsReady() then return end
-    local db = DB()
-    if not db then return end
-    local changed
-    if name:lower() == "nameplateshowenemies" and db.enemyInCombat and GetCVarBool("nameplateShowEnemies") then
-        db.enemyInCombat = false
-        Forced("combatPlates").combatPlates = nil
-        changed = true
-    elseif NP.FriendlyIndex(name) and db.friendlyInCombat and NP.FriendlyPicks() ~= "000" then
-        db.friendlyInCombat = false
-        Forced("combatFriendly").combatFriendly = nil
-        changed = true
-    end
-    if changed and ns.SettingsPanel and ns.SettingsPanel.IsShown and ns.SettingsPanel:IsShown() and ns.SettingsPanel.Refresh then
-        ns.SettingsPanel:Refresh()
-    end
-end
-
-local function OnCombat(_, event, name)
-    if event == "CVAR_UPDATE" then NP.OnPlayerCVar(name) return end
+-- (Deathcomz 12-01) In Combat is only ever changed on the Visibility tab. A switch flipped outside a fight
+-- (Blizzard's V and Ctrl+V keys, its settings, another addon) lasts until the fight after it ends: taking those
+-- for the player's choice dropped In Combat unseen, and a second key press left the plates Off.
+local function OnCombat(_, event)
     if event ~= "PLAYER_REGEN_DISABLED" then NP.ApplyCombatShow() return end
     -- still allowed: combat lockdown begins right after this event
     local db = DB()
@@ -482,7 +453,6 @@ function Extras:Init()
     local frame = CreateFrame("Frame")
     frame:RegisterEvent("PLAYER_REGEN_DISABLED")
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
-    frame:RegisterEvent("CVAR_UPDATE")
     frame:SetScript("OnEvent", OnCombat)
     if ns.db.RegisterCallback then
         for _, event in ipairs({ "OnProfileChanged", "OnProfileCopied", "OnProfileReset" }) do

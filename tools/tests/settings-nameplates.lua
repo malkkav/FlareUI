@@ -221,6 +221,10 @@ set("questMarks", "icon")
 -- (11-26) toggle dropdowns over the old switches, each still saved on its own
 set("threatEffects", "glow,scale")
 assert(NP.TypeDB("enemyNpc").threatGlow == true and NP.TypeDB("enemyNpc").aggroFlash == false and NP.TypeDB("enemyNpc").threatScale == true)
+assert(NP.TypeDB("enemyNpc").threatSafe == false, "Safe Colour starts off")
+set("threatEffects", "glow,scale,safe")
+assert(NP.TypeDB("enemyNpc").threatSafe == true and row("threatEffects"):Get() == "glow,scale,safe")
+set("threatEffects", "glow,scale")
 set("kickReadyPick", "mark")
 assert(NP.TypeDB("enemyNpc").kickReady == false and NP.TypeDB("enemyNpc").castKickMark == true)
 set("groupColors", "raid")
@@ -268,6 +272,20 @@ do
     pick:Set("fullname")
 end
 assert(row("underName"):Get() == "none", "players start without titles")
+-- (rokugin 12-01) Faction Icon: Off · All Players · Only Flagged for PvP, saved as true / false / "pvp"
+do
+    local faction = row("factionIcon")
+    assert(not faction:IsHidden(), "a player type")
+    local was = NP.TypeDB("enemyPlayer").factionIcon
+    faction:Set("pvp")
+    assert(faction:Get() == "pvp" and NP.TypeDB("enemyPlayer").factionIcon == "pvp")
+    faction:Set("all")
+    assert(faction:Get() == "all" and NP.TypeDB("enemyPlayer").factionIcon == true)
+    faction:Set("off")
+    assert(faction:Get() == "off" and NP.TypeDB("enemyPlayer").factionIcon == false)
+    NP.TypeSet("enemyPlayer", "factionIcon", was)
+    NP.TypeStore("enemyPlayer").preset, NP.TypeStore("enemyPlayer").custom = nil, nil
+end
 -- (11-25, #192) Party and Raid Colour count in Name Only Mode: not greyed there
 do
     NP.TypeSet("enemyPlayer", "plate", "name")
@@ -300,6 +318,19 @@ set("stateAlpha", 0.6)
 set("plateState", "other")
 set("stateScale", 0.75)
 assert(db.targetScale == 1.35 and db.targetAlpha == 0.6 and db.notTargetScale == 0.75)
+-- (konoderu 12-01) Action Target: its own Scale and Opacity rows, Off first; the shared rows step aside
+do
+    assert(row("softScale"):IsHidden() and not row("stateScale"):IsHidden())
+    set("plateState", "soft")
+    assert(not row("softScale"):IsHidden() and row("stateScale"):IsHidden() and row("stateAlpha"):IsHidden())
+    assert(row("softScale"):Choices()[1].value == 0 and row("softAlpha"):Choices()[1].value == -1, "Off first")
+    set("softScale", 1.2)
+    set("softAlpha", 1)
+    assert(db.softTargetScale == 1.2 and db.softTargetAlpha == 1 and db.notTargetScale == 0.75)
+    set("softScale", 0)
+    set("softAlpha", -1)
+    set("plateState", "none")
+end
 assert(row("obscuredAlpha"):Get() == 0.35, "the unsaved slider follows the client's 5% step")
 set("obscuredAlpha", 0.65)
 assert(db.obscuredAlpha == 0.65 and game.nameplateOccludedAlphaMult == "0.37")

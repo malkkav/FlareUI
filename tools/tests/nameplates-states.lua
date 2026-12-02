@@ -165,7 +165,9 @@ end
 -- Crowd Control and Defensives: their own shape, swipe and timer once picked, the plate's until then
 do
     local old = ns.AuraLook
-    ns.AuraLook = { ForUnit = function(_, _, _, style, _, timer, _, opts) return { style = style, timer = timer, swipe = opts.swipe } end }
+    ns.AuraLook = { ForUnit = function(_, _, _, style, _, timer, _, opts)
+        return { style = style, timer = timer, swipe = opts.swipe, font = opts.font }
+    end }
     local db = plates.TypeDB("enemyNpc")
     local base = plates.AuraLook(24, true, db)
     -- (11-27) new players: the big icons start round, both swipes, the timer in the middle
@@ -177,6 +179,10 @@ do
     assert(big.timer == "middle" and big.swipe == "border" and big.style == "round")
     local rows = plates.AuraLook(24, true, db)
     assert(rows.timer == base.timer and rows.swipe == base.swipe and rows.style == base.style)
+    -- (12-01, scrpt) the big icons' text in Fonts > Crowd Control & Defensives; the rows keep the target frame's
+    db.ccFont = { face = "x", size = 14 }
+    assert(plates.AuraLook(24, true, db, true).font == db.ccFont and plates.AuraLook(24, true, db).font == nil)
+    db.ccFont = nil
     db.ccStyle, db.ccSwipe, db.ccTimer = nil, nil, nil
     ns.AuraLook = old
 end
@@ -926,6 +932,31 @@ aliases.target = env.CreateFrame("Frame", nil, env.UIParent)
 send("PLAYER_TARGET_CHANGED")
 nextFrame()
 assert(not live.targetTint:IsShown() and live.root:GetAlpha() == 0.55)
+-- (konoderu 12-01) Action Target: the plate Blizzard's action targeting picked gets the target's border at half
+-- strength (always); its Scale and Opacity start Off (as the other plates) and apply once set
+do
+    aliases.softenemy = gamePlate
+    send("PLAYER_SOFT_ENEMY_CHANGED")
+    nextFrame()
+    local t, b = plates.Color("target"), ns.BORDER_COLOR
+    assert(live.softShown and not live.targetShown)
+    assert(math.abs(live.paintedR - (b.r + (t[1] - b.r) * 0.5)) < 1e-6, "half the target's colour")
+    assert(live.root:GetAlpha() == 0.55, "Opacity Off: as the other plates")
+    local was = live.tdb
+    live.tdb = setmetatable({ softTargetAlpha = 1, softTargetScale = 1.1 }, { __index = was })
+    live.scaleFresh = true
+    send("PLAYER_SOFT_ENEMY_CHANGED")
+    nextFrame()
+    plates.UpdateFade(live)
+    plates.ApplyScale(live)
+    assert(live.root:GetAlpha() == 1 and math.abs(live.root:GetScale() - 1.1) < 1e-6, "its own once set")
+    live.tdb = was
+    aliases.softenemy = nil
+    live.scaleFresh = true
+    send("PLAYER_SOFT_ENEMY_CHANGED")
+    nextFrame()
+    assert(not live.softShown and live.root:GetAlpha() == 0.55, "gone with it")
+end
 aliases.mouseover = gamePlate
 send("UPDATE_MOUSEOVER_UNIT")
 nextFrame()
@@ -1385,6 +1416,21 @@ assert(live.threatKey == "offtank", "damage: the pet holds it -> " .. tostring(l
 testMob.threat = nil   -- (the pet pulled: you aren't on its threat list yet)
 plates.UpdateColor(live)
 assert(live.threatKey == "offtank", "not on the list yet -> " .. tostring(live.threatKey))
+-- (12-02, ekci) Safe Colour: as damage, a fighting mob on someone else turns green, with no Threat Glow pulse
+testMob.threat, petThreat = 0, 0
+plates.UpdateColor(live)
+assert(live.threatKey == nil and live.threatRGB == nil, "Safe Colour off: the plate keeps its own colour")
+plates.TypeSet(live.kind or "enemyNpc", "threatSafe", true)
+plates.UpdateColor(live)
+assert(live.threatKey == "safe" and live.threatRGB and live.threatRGB[2] == plates.Color("safe")[2],
+    "Safe Colour on -> " .. tostring(live.threatKey))
+plates.PaintBorder(live)
+assert(not live.threatFx:IsShown(), "Threat Glow doesn't pulse for a safe mob")
+testMob.threat = 3
+plates.UpdateColor(live)
+assert(live.threatKey == "aggro", "a safe mob turning on you still reads as aggro")
+plates.TypeSet(live.kind or "enemyNpc", "threatSafe", false)
+testMob.threat, petThreat = nil, 3
 db.role = "tank"
 plates:Refresh()
 live = assert(plates.PartsFor(gamePlate))
@@ -2094,6 +2140,22 @@ do
     live.nameOnly = true
     plates.UpdateLevel(live)
     assert(not live.elite:IsShown(), "not on a Name Only plate")
+    -- (rokugin 12-01) Only Flagged for PvP: the crest on flagged players; an unreadable flag (battlegrounds) shows it
+    live.nameOnly, db.factionIcon = false, "pvp"
+    local pvpWas, flagged = env.UnitIsPVP, false
+    env.UnitIsPVP = function() return flagged end
+    plates.UpdateLevel(live)
+    assert(not live.elite:IsShown(), "not flagged: no crest")
+    flagged = true
+    plates.UpdateLevel(live)
+    assert(live.elite:IsShown(), "flagged: the crest")
+    local access = env.canaccessvalue
+    env.canaccessvalue = function(v) if v == flagged then return false end return access(v) end
+    flagged = false
+    plates.UpdateLevel(live)
+    assert(live.elite:IsShown(), "a flag the game hides: shown")
+    env.canaccessvalue, env.UnitIsPVP, db.factionIcon = access, pvpWas, true
+    live.nameOnly, live.kind = false, "enemyPlayer"
     live.nameOnly, live.kind = false, "enemyNpc"
     assert(not plates.PlayerKind("enemyNpc") and plates.PlayerKind("friendlyPlayer"))
     live.kind, live.nameOnly, env.UnitFactionGroup, live.tdb, live.unit = kind, only, faction, tdb, unitWas

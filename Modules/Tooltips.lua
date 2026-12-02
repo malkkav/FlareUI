@@ -948,6 +948,27 @@ function TIP:Init()
     ns.AfterSettingsLoaded(ApplyCompare)   -- (a Blizzard setting: once the game has loaded its own)
     ApplyFonts()
     ApplyScaleToAll()
+    -- a translation addon's second tooltip (a plain backdrop frame beside the main one): FlareUI's colours
+    if EventUtil and EventUtil.ContinueOnAddOnLoaded then
+        EventUtil.ContinueOnAddOnLoaded("MultiLanguage", function() TIP.StyleBackdropTip(_G.TranslationTooltipFrame) end)
+    end
+end
+
+-- A plain backdrop tooltip from another addon, shown with the main one: its background and border
+-- in FlareUI's colours (the border as the main tooltip's: class or reaction colour when that's on)
+function TIP.StyleBackdropTip(frame)
+    if not (frame and frame.SetBackdropColor and frame.SetBackdropBorderColor and frame.HookScript) then return end
+    if frame.FlareUI_TipStyled then return end
+    frame.FlareUI_TipStyled = true
+    local function Paint(self)
+        local db = GetDb()
+        local bg = BACKGROUND
+        pcall(self.SetBackdropColor, self, bg[1], bg[2], bg[3], db and tonumber(db.opacity) or bg[4])
+        local c = borderColorOf[GameTooltip] or DEFAULT_BORDER_COLOR
+        pcall(self.SetBackdropBorderColor, self, c[1], c[2], c[3], 1)
+    end
+    frame:HookScript("OnShow", Paint)
+    if frame:IsShown() then Paint(frame) end
 end
 
 --------------------------------------------------

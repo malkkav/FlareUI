@@ -56,14 +56,14 @@ do
     ui:load("Modules/NameplateExtras.lua", ns)
     ns.modules.NameplateExtras:Init()
     assert(cv.nameplateShowEnemies == "1" and held.combatPlates == nil, "nothing written before the game loads its settings")
-    NP.OnPlayerCVar("nameplateShowEnemies")
+    ui:emit("CVAR_UPDATE", "nameplateShowEnemies", "1")
     assert(db.enemyInCombat == true, "the game's own loading is not the player's choice")
     ready = true
     for _, fn in ipairs(queue) do fn() end
     assert(cv.nameplateShowEnemies == "0" and held.combatPlates == "1", "then In Combat holds the plates off")
     cv.nameplateShowEnemies = "1"
-    NP.OnPlayerCVar("nameplateShowEnemies")
-    assert(db.enemyInCombat == false, "after loading, the player turning plates on still counts")
+    ui:emit("CVAR_UPDATE", "nameplateShowEnemies", "1")
+    assert(db.enemyInCombat == true, "after loading, a switch flipped outside FlareUI doesn't change In Combat either")
 end
 
 -- 3. The settings log: writes with their writer, the game's changes, chat font sizes, then the window

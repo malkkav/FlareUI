@@ -75,10 +75,12 @@ local C = {
     RAID = 18,                -- raid marker
     HIGHLIGHT = 0.18,         -- mouseover light
     HOVER_BORDER = 0.35,      -- mouseover: the border this much of the way to white
+    SOFT_BORDER = 0.5,        -- your action target's border: this much of the way from bronze to the target's colour
     TEXT_ROOM = 40,           -- what a slot of numbers takes beside the name
     -- Nameplate Colours: FlareUI's palette (muted, as the unit frames'); yours replace any of them
     -- (nameplates.palette "custom", nameplates.customColors), picked in the colour window
-    -- (Settings/ColorPicker.lua "np"). Threat Safe (damage / healer) keeps the plate's own colour.
+    -- (Settings/ColorPicker.lua "np"). A mob on someone else (damage / healer) keeps the plate's own
+    -- colour, unless Threat Effects > Safe Colour is on.
     COLORS = {
         hostile = { 0.87, 0.27, 0.27 }, neutral = { 0.93, 0.78, 0.25 }, friendly = { 0.30, 0.78, 0.30 },
         tapped = { 0.55, 0.55, 0.55 },
@@ -88,6 +90,7 @@ local C = {
         offtank = { 0.56, 0.45, 0.86 },   -- tank: another tank has it
         gaining = { 0.95, 0.62, 0.20 },   -- damage / healer: you're above the tank
         aggro   = { 0.86, 0.22, 0.20 },   -- damage / healer: it's on you
+        safe    = { 0.29, 0.69, 0.42 },   -- damage / healer: it's on someone else (Safe Colour)
         cast = { 0.80, 0.60, 0.36 }, channel = { 0.30, 0.65, 0.90 }, castNoInterrupt = { 0.55, 0.55, 0.55 },
         important = { 1.00, 0.82, 0.20 },
         target = { 1.00, 0.84, 0.42 },    -- your target's border: bright bronze
@@ -212,7 +215,7 @@ C.TYPE_KEYS = {
     -- Targeting, Visibility and Fonts stay shared. Role stays shared: it is yours, not the plate's;
     -- so do the colours, picked in their own window)
     rarityIcon = true, factionIcon = true, combo = true, comboScale = true, questIcon = true, questProgress = true,
-    threat = true, threatGlow = true, aggroFlash = true, threatScale = true, threatPercent = true,
+    threat = true, threatGlow = true, aggroFlash = true, threatScale = true, threatPercent = true, threatSafe = true,
     execute = true, colorBoss = true, colorElite = true, colorCaster = true, colorTrivial = true, mobTypesWhere = true,
     groupColor = true, raidColor = true,
     castIcon = true, castTimer = true, castTarget = true, kickReady = true, castKickMark = true, castTargetedFlash = true, castImportant = true,
@@ -1420,8 +1423,10 @@ end
 local function AuraLook(size, isDebuff, db, big)
     local style, swipe, timer = db.auraStyle, db.auraSwipe, db.auraTimer
     if big then style, swipe, timer = db.ccStyle or style, db.ccSwipe or swipe, db.ccTimer or timer end
+    -- (the big ones' text in their own font, Fonts > Crowd Control & Defensives; the rest the target frame's)
     local look = ns.AuraLook and ns.AuraLook.ForUnit(size, isDebuff, false, style or "square", nil,
-        timer or "none", "target", { swipe = swipe or "both", timerColor = db.auraTimerColor ~= false })
+        timer or "none", "target", { swipe = swipe or "both", timerColor = db.auraTimerColor ~= false,
+        font = big and db.ccFont or nil })
     -- the debuff's type icon is for what you could dispel: not on an enemy's plate
     if look and not C.FRIENDLY[db.kind] then look.noTypeIcon = true end
     -- (Blizzard plate timers: bare seconds, none on an aura longer than a minute)
@@ -1780,7 +1785,7 @@ function NP.Layout(p)
         p.border:SetBackdrop(nil)
         p.border:Hide()
     end
-    p.targetShown = nil   -- the border colour is set again (NP.UpdateTarget)
+    p.targetShown, p.softShown = nil, nil   -- the border colour is set again (NP.UpdateTarget)
     NP.LayoutPulseBorder(p.threatFx, p.border, p.box, edgeFile)
     NP.PlaceGlow(p.threatFx.soft, p.box, w + 2 * pad, h + 2 * pad)
 
@@ -2160,7 +2165,8 @@ local function ThreatRGB(unit, db)
         end
     else
         if status == 1 then key = "gaining" elseif status >= 2 then key = "aggro"
-        elseif NP.PetHolds(unit) then key = "offtank" end
+        elseif NP.PetHolds(unit) then key = "offtank"
+        elseif db.threatSafe then key = "safe" end
     end
     if key then
         local c = NP.Color(key)
@@ -2191,6 +2197,7 @@ function NP.ApplyScale(p, targetState)
     local k = 1
     if not p.sample then
         if p.targetShown then k = db.targetScale or 1
+        elseif p.softShown and (tonumber(db.softTargetScale) or 0) > 0 then k = db.softTargetScale   -- (0: Off)
         else k = OtherPlateValue(targetState, db.notTargetScale, db.noTargetScale) end
         if db.threatScale and state.role == "tank" and p.threatKey then k = k * (C.THREAT_SCALE[p.threatKey] or 1) end
         -- (Ballsy 11-29) the type's own Scale: Minor at 80% and the rest at 100%, the target scale on top
@@ -2202,7 +2209,7 @@ function NP.ApplyScale(p, targetState)
     -- plates gliding at once) only the plate that becomes or stops being your target glides; the others
     -- (Non-Target Scale, No Target Scale) take their size in one step
     local wasTarget = p.scaleTarget
-    p.scaleTarget = p.targetShown and true or false
+    p.scaleTarget = (p.targetShown and "target") or (p.softShown and "soft") or false
     -- (and in one step all at once cost up to 5.6 ms in one frame: those go a few plates a frame)
     local spread = not jump and wasTarget == p.scaleTarget
     p.scaleFresh, p.scaleThreat = nil, p.threatKey
@@ -2769,6 +2776,15 @@ function NP.PaintFaction(icon, faction)
     icon:Show()
 end
 
+-- Faction Icon (per type): true on every player, "pvp" only on those flagged for PvP (rokugin 12-01). In
+-- battlegrounds the flag can't be read, but everyone there is flagged: shown then.
+function NP.FactionShown(setting, unit)
+    if setting ~= "pvp" then return setting and true or false end
+    local flagged = UnitIsPVP(unit)
+    if not canaccessvalue(flagged) then return true end
+    return flagged and true or false
+end
+
 function NP.UpdateLevel(p)
     local db, unit = PDB(p), p.unit
     -- player plates: Faction Icon in the dragon's place (players are never elite or rare)
@@ -2782,7 +2798,7 @@ function NP.UpdateLevel(p)
         if classification == "elite" or classification == "worldboss" then atlas = C.ELITE_GOLD
         elseif classification == "rare" or classification == "rareelite" then atlas = C.ELITE_SILVER end
     end
-    if playerKind and not p.nameOnly and db.factionIcon then
+    if playerKind and not p.nameOnly and NP.FactionShown(db.factionIcon, unit) then
         NP.PaintFaction(p.elite, Readable(UnitFactionGroup(unit)))
     elseif atlas and C_Texture.GetAtlasInfo(atlas) then p.elite:SetAtlas(atlas) p.elite:Show() else p.elite:Hide() end
     if p.levelFollow then NP.UpdateName(p) return end
@@ -2807,14 +2823,39 @@ function NP.UpdateRaid(p)
     p.raid:SetShown(show)
 end
 
+-- (konoderu 12-01) ACTION TARGET: the plate Blizzard's action targeting has picked (soft enemy or friend) and that
+-- isn't your target. Blizzard's own plates give it a faint outline; ours give it the target's border at half
+-- strength (always on), and the Action Target state's Scale and Opacity when set. Compared by plate, as the target.
+-- The two plates are looked up once a frame.
+function NP.SoftPlates()
+    local now = GetTime()
+    if state.softAt ~= now then
+        state.softAt = now
+        state.softEnemy = C_NamePlate.GetNamePlateForUnit("softenemy")
+        state.softFriend = C_NamePlate.GetNamePlateForUnit("softfriend")
+    end
+    return state.softEnemy, state.softFriend
+end
+function NP.IsSoft(p, isTarget)
+    if isTarget or p.sample or not p.gamePlate then return false end
+    local enemy, friend = NP.SoftPlates()
+    return p.gamePlate == enemy or p.gamePlate == friend
+end
+-- the border colour for it: halfway from bronze to the target's
+function NP.SoftColor(preview)
+    local t, b, k = NP.Color("target", preview), ns.BORDER_COLOR, C.SOFT_BORDER
+    return { b.r + (t[1] - b.r) * k, b.g + (t[2] - b.g) * k, b.b + (t[3] - b.b) * k }
+end
+
 -- Your target: the bright border, Target Scale, full opacity. Compared by plate (UnitIsUnit can be
 -- secret; the plate for "target" is a plain frame).
 function NP.UpdateTarget(p, targetPlate)
     local db = PDB(p)
     local isTarget = p.gamePlate ~= nil and p.gamePlate == targetPlate
     if p.sample then isTarget = p.sampleTarget or false end
-    if p.targetShown == isTarget then return end
-    p.targetShown = isTarget
+    local soft = NP.IsSoft(p, isTarget)
+    if p.targetShown == isTarget and (p.softShown or false) == soft then return end
+    p.targetShown, p.softShown = isTarget, soft
     ApplyVisual(p, "PaintBorder")
     p.outline:SetShown(isTarget and not p.edgeFile and db.targetBorder ~= false)
     NP.UpdateTargetLook(p)
@@ -2828,8 +2869,10 @@ function NP.PaintBorder(p)
     local db = PDB(p)
     local c
     if p.targetShown and db.targetBorder ~= false then c = NP.Color("target", p.sample)
-    elseif db.threatGlow and p.threatRGB then c = p.threatRGB end
-    -- Threat Glow: the pulsing border and its glow too (not over your target's own border)
+    -- (your action target over threat, as Blizzard's plates order them)
+    elseif p.softShown and db.targetBorder ~= false then c = NP.SoftColor(p.sample)
+    elseif db.threatGlow and p.threatRGB and p.threatKey ~= "safe" then c = p.threatRGB end
+    -- Threat Glow: the pulsing border and its glow too (not over your target's own border; never for Safe Colour)
     local threat = c ~= nil and c == p.threatRGB and not p.nameOnly
     -- (always on) the plate under the mouse: its border a little lighter, whatever
     -- colour it has (the bronze, your target's or threat's); the bar's light is p.highlight (SetMouseover)
@@ -3382,6 +3425,7 @@ function NP.UpdateFade(p, targetState)
     -- target; the plate under the mouse and a casting one stay clear
     local alpha
     if p.targetShown then alpha = db.targetAlpha or 1
+    elseif p.softShown and (tonumber(db.softTargetAlpha) or -1) >= 0 then alpha = db.softTargetAlpha   -- (-1: Off)
     else alpha = OtherPlateValue(targetState, db.nonTargetAlpha, db.noTargetAlpha) end
     if alpha < 1 and not p.targetShown and (state.mouseover == p or (p.cast and p.cast:IsShown())) then alpha = 1 end
     p.root:SetAlpha(alpha)
@@ -3987,7 +4031,7 @@ function NP.Claim(unit)
         NP.DispelSide(p)
         NP.QueueAuras(p)
         RegisterUnit(p, unit)
-        p.targetShown = nil
+        p.targetShown, p.softShown = nil, nil
         NP.StopScale(p)
         p.root:SetScale(1)
         p.scaleNow, p.threatKey, p.threatRGB, p.scaleFresh = 1, nil, nil, true
@@ -4057,7 +4101,7 @@ function Release(p)
     else
         NP.Park(p)
     end
-    p.gamePlate, p.unit, p.targetShown = nil, nil, nil
+    p.gamePlate, p.unit, p.targetShown, p.softShown = nil, nil, nil, nil
     p.root:Hide()
     p.highlight:Hide()
     if state.mouseover == p then state.mouseover = nil end
@@ -4195,7 +4239,8 @@ local function FlushNameAndLevel(p, mask)
 end
 
 local function FlushTarget(p, targetPlate)
-    if p.targetShown ~= (p.gamePlate == targetPlate) then
+    local isTarget = p.gamePlate == targetPlate
+    if p.targetShown ~= isTarget or (p.softShown or false) ~= NP.IsSoft(p, isTarget) then
         NP.UpdateTarget(p, targetPlate)
     else
         -- Other plates' scale and opacity also depend on whether you have a target.
@@ -4292,6 +4337,9 @@ function NP:OnEvent(event, unit)
     elseif event == "PLAYER_TARGET_CHANGED" then
         QueueWorld(D.TARGET)
         if NP.AnyTargetFull() then NP.Relayout() end
+    elseif event == "PLAYER_SOFT_ENEMY_CHANGED" or event == "PLAYER_SOFT_FRIEND_CHANGED" then
+        state.softAt = nil   -- (looked up again in the pass: NP.SoftPlates)
+        QueueWorld(D.TARGET)
     elseif event == "UPDATE_MOUSEOVER_UNIT" then
         QueueWorld(D.MOUSEOVER)
     elseif event == "RAID_TARGET_UPDATE" then
@@ -4355,7 +4403,7 @@ local GLOBAL_EVENTS = {
     "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT",
     "RAID_TARGET_UPDATE", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "UPDATE_SHAPESHIFT_FORM",
     "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED",
-    "PLAYER_FOCUS_CHANGED", "SPELLS_CHANGED",
+    "PLAYER_FOCUS_CHANGED", "SPELLS_CHANGED", "PLAYER_SOFT_ENEMY_CHANGED", "PLAYER_SOFT_FRIEND_CHANGED",
 }
 
 --------------------------------------------------
@@ -4676,7 +4724,7 @@ function NP.DrawSample(f, kind)
         p.textHolder:SetAlpha(1)
     end
     p.sampleTarget = st.target or false
-    p.targetShown = nil
+    p.targetShown, p.softShown = nil, nil
     p.scaleNow = nil
     p.threatRGB = threatKey and { r, g, b } or nil
     if threatKey and db.aggroFlash then

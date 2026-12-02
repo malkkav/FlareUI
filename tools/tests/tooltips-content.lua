@@ -89,8 +89,8 @@ env.GameTooltip_SetDefaultAnchor = function(widget, parent)
     widget:SetPoint("BOTTOMRIGHT", env.GameTooltipDefaultContainer, "BOTTOMRIGHT")
 end
 env.SharedTooltip_SetBackdropStyle = noop
-local onAddonLoaded
-env.EventUtil = { ContinueOnAddOnLoaded = function(_, callback) onAddonLoaded = callback end }
+local onAddonLoaded = {}
+env.EventUtil = { ContinueOnAddOnLoaded = function(name, callback) onAddonLoaded[name] = callback end }
 local compare = "1"
 env.GetCVar = function(name) assert(name == "alwaysCompareItems"); return compare end
 env.SetCVar = function(name, value) assert(name == "alwaysCompareItems"); compare = tostring(value) end
@@ -149,7 +149,7 @@ assert(not tooltips.Mouseover("world"))
 local auraOwner = env.CreateFrame("Button", nil, unitFrame)
 ns.auraTipKind[auraOwner] = "group"
 env.AuraButtonTooltip = env.CreateFrame("GameTooltip", "AuraButtonTooltip", env.UIParent)
-onAddonLoaded()
+onAddonLoaded.Blizzard_AuraContainer()
 tooltips.SetKindMouseover("groupAuras", true)
 env.AuraButtonTooltip:SetOwner(auraOwner, "ANCHOR_NONE")
 assert(env.AuraButtonTooltip.anchorType[1] == "ANCHOR_CURSOR_RIGHT" and env.AuraButtonTooltip.anchorType[2] == 6)
@@ -281,4 +281,14 @@ tooltips:Refresh()
 db.enabled = false
 tooltips:ShouldLoad()
 assert(compare == "1" and not forced.compare)
+-- (12-01, Zombirk) a translation addon's own backdrop tooltip in FlareUI's colours, its border the main one's
+local translated = env.CreateFrame("Frame", "TranslationTooltipFrame", env.UIParent, "BackdropTemplate")
+local paint = {}
+function translated:SetBackdropColor(r, g, b, a) paint.bg = { r, g, b, a } end
+function translated:SetBackdropBorderColor(r, g, b) paint.border = { r, g, b } end
+onAddonLoaded.MultiLanguage()
+tooltips.borderColorOf[env.GameTooltip] = { 0.1, 0.2, 0.3 }
+translated:Hide(); translated:Show()
+assert(paint.bg and paint.bg[4] > 0 and paint.border[1] == 0.1 and paint.border[3] == 0.3, "translation tooltip styled")
+tooltips.borderColorOf[env.GameTooltip] = nil
 print("PASS: tooltip content, visibility, anchors, health and item previews")

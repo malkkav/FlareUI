@@ -713,6 +713,45 @@ local function OnFlareMoved(_, layoutName, point, x, y)
     store.point, store.x, store.y = point, math.floor(x + 0.5), math.floor(y + 0.5)
 end
 
+-- (bron7 11-30) SNAPPING in Edit Mode (with Snap to Elements on): flush above or below the action bars along the
+-- bottom, centred on them, or against the screen's top or bottom edge. The bars have their own scale, so their
+-- edges are turned into the XP bar's units. Returns the centre to land on, or nil (FlareEditMode's snapper).
+XPB.SNAP = { distance = 12, gap = 0, frames = { "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight" } }
+function XPB.SnapTarget(frame)
+    local cx, cy = frame:GetCenter()
+    local top, bottom, left, right = frame:GetTop(), frame:GetBottom(), frame:GetLeft(), frame:GetRight()
+    if not (cx and cy and top and bottom and left and right) then return nil end
+    local half, scale = (top - bottom) / 2, frame:GetEffectiveScale()
+    local S = XPB.SNAP
+    local bestX, bestY, bestDistance
+    local function Try(x, y, distance)
+        if distance <= S.distance and (not bestDistance or distance < bestDistance) then
+            bestX, bestY, bestDistance = x, y, distance
+        end
+    end
+    for _, name in ipairs(S.frames) do
+        local other = _G[name]
+        if other and other:IsShown() and other.GetTop then
+            local k = other:GetEffectiveScale() / scale
+            local otop, obottom, oleft, oright = other:GetTop(), other:GetBottom(), other:GetLeft(), other:GetRight()
+            if otop and obottom and oleft and oright then
+                otop, obottom, oleft, oright = otop * k, obottom * k, oleft * k, oright * k
+                -- (side by side with it: the two overlap across)
+                if right > oleft and left < oright then
+                    local ox = (oleft + oright) / 2
+                    Try(ox, otop + S.gap + half, math.abs(bottom - otop))         -- resting on it
+                    Try(ox, obottom - S.gap - half, math.abs(top - obottom))      -- hanging under it
+                end
+            end
+        end
+    end
+    -- the screen's edges, where it is now across
+    local screenTop = UIParent:GetTop() and UIParent:GetTop() * UIParent:GetEffectiveScale() / scale
+    Try(cx, half, math.abs(bottom))
+    if screenTop then Try(cx, screenTop - half, math.abs(screenTop - top)) end
+    if bestX then return bestX, bestY end
+end
+
 -- A state driver plus a Show hook (Edit Mode) keep Blizzard's bars hidden
 local function KeepBlizzardBarsHidden()
     for _, name in ipairs({ "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }) do
@@ -819,6 +858,7 @@ local function BuildFlare()
     end)
 
     LEM:AddFrame(flare, OnFlareMoved, FLARE_DEFAULT, FLARE_LABEL)
+    if LEM.SetFrameSnapper then LEM:SetFrameSnapper(flare, XPB.SnapTarget) end
     -- one Frame section (dropdowns, sliders, switches); Fading comes after it (Visibility.lua)
     LEM:AddFrameSettings(flare, ns.EditSection("Frame", {
         { name = L["Width"], kind = LEM.SettingType.Slider, default = 560, minValue = 200, maxValue = 1200, valueStep = 1,

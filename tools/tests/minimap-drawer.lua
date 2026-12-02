@@ -171,6 +171,32 @@ assert(button("Later") and badge.Text:GetText() == "5")
 db.flareButton = false
 bag.FlareChanged()
 assert(not bag.FlareOn() and not bag.FlareIn())
+-- (12-01, Br41n) a button faded on the map's edge isn't a blank cell in the drawer; an unticked button
+-- keeps its addon's compartment entry out (it showed twice); a button named only by its frame takes
+-- its compartment title (one row in Addons in the Drawer, not two)
+function Widget:GetTextureFileID() return type(self.texture) == "number" and self.texture or nil end
+local function NewButton(name, icon)
+    local b = env.CreateFrame("Button", name, env.Minimap)
+    b:SetSize(31, 31)
+    b:SetScript("OnClick", function() end)
+    b:CreateTexture():SetTexture(icon)
+    return b
+end
+local wl, lfg = NewButton("wlMinimapButton", 700), NewButton("LFGForeverMinimapButton", 800)
+wl:SetAlpha(0)
+wl.FlareUI_EdgeFaded = true
+local listed = env.AddonCompartmentFrame.registeredAddons
+listed[#listed + 1] = { text = "Wowhead Looter", icon = 700, func = function() error("shown twice") end }
+listed[#listed + 1] = { text = "LFG Forever", icon = "friends-atlas", func = function() error("shown twice") end }
+db.bagLeave["frame:LFGForeverMinimapButton"] = true
+ui:emit("GLOBAL_MOUSE_DOWN")
+badge:Click()
+assert(wl:GetParent() == drawer and wl:GetAlpha() == 1 and not wl.FlareUI_EdgeFaded, "a faded button shows")
+assert(lfg:GetParent() == env.Minimap and not button("LFG Forever") and not button("Wowhead Looter"))
+local rows = {}
+for _, row in ipairs(bag.AddonChoices()) do rows[row[2]] = (rows[row[2]] or 0) + 1 end
+assert(rows["Wowhead Looter"] == 1 and not rows.wlMinimapButton and rows["LFG Forever"] == 1 and not rows.LFGForeverMinimapButton)
+ui:emit("GLOBAL_MOUSE_DOWN")
 -- (11-23, storm0542) a frame with thousands of children (a gathering addon's pins) is not listed
 local crowded = env.CreateFrame("Frame", nil, env.UIParent)
 env.CreateFrame("Button", nil, crowded)

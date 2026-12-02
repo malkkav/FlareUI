@@ -1283,11 +1283,11 @@ ns.Copy = {
             tags = { "whisper alert", "tell sound", "message sound" },
         },
         ["dm.autoReset"] = {
-            choices = { L["None"], L["Entering a Dungeon"], L["Leaving a Group"] },
-            desc = L["When the meter clears itself:\n* Entering a Dungeon: a new dungeon or raid\n* Leaving a Group: you leave a party or raid"],
+            choices = { L["None"], L["Each Fight"], L["Entering a Dungeon"], L["Leaving a Group"] },
+            desc = L["When the meter clears itself:\n* Each Fight: a new fight starts, so it shows only that fight\n* Entering a Dungeon: a new dungeon or raid\n* Leaving a Group: you leave a party or raid"],
             label = L["Auto Reset"],
             section = "dm.tweaks",
-            tags = { "reset meter", "clear meter", "leave group", "reset on entering a dungeon", "reset on leaving a group" },
+            tags = { "reset meter", "clear meter", "leave group", "reset on entering a dungeon", "reset on leaving a group", "reset each fight", "reset after each encounter" },
             tip = L["Coming back into the same dungeon keeps it, unless you were away over ten minutes."],
         },
         ["dm.barTexture"] = {
@@ -1887,14 +1887,21 @@ ns.Copy = {
             tip = L["Outside dungeons and raids only."],
         },
         ["np.factionIcon"] = {
-            desc = L["Shows the player's faction crest, Alliance or Horde, on the plate's top right corner."],
+            choices = { L["Off"], L["All Players"], L["Only Flagged for PvP"] },
+            desc = L["Shows the player's faction crest, Alliance or Horde, on the plate's top right corner:\n* All Players: on every player\n* Only Flagged for PvP: only on players with PvP on, so you see who isn't safe to heal or buff"],
             label = L["Faction Icon"],
             section = "np.marks",
             tags = { "faction", "alliance", "horde", "crest", "pvp icon" },
+            tip = L["In battlegrounds everyone is flagged, so every player gets the crest."],
         },
         ["np.font.cast"] = {
             desc = L["The spell name, its time and its target."],
             label = L["Cast Bar"],
+            section = "np.fonts",
+        },
+        ["np.font.cc"] = {
+            desc = L["The timers and stacks on the big icons beside the plate."],
+            label = L["Crowd Control & Defensives"],
             section = "np.fonts",
         },
         ["np.font.health"] = {
@@ -2088,11 +2095,12 @@ ns.Copy = {
             tags = { "nameplate colours", "colors", "threat colours", "reaction colours", "cast colour" },
         },
         ["np.plateState"] = {
-            choices = { L["No Target"], L["Targeted"], L["Not Targeted"] },
-            desc = L["Which plates the Scale and Opacity below change:\n* No Target: every plate while you have no target\n* Targeted: your target's plate\n* Not Targeted: the other plates while you have a target"],
+            choices = { L["No Target"], L["Targeted"], L["Not Targeted"], L["Action Target"] },
+            desc = L["Which plates the Scale and Opacity below change:\n* No Target: every plate while you have no target\n* Targeted: your target's plate\n* Not Targeted: the other plates while you have a target\n* Action Target: the plate Blizzard's action targeting has picked, if it isn't your target"],
             label = L["State"],
             section = "np.scaleSection",
-            tags = { "no target", "targeted", "not targeted", "non-target", "other plates" },
+            tags = { "no target", "targeted", "not targeted", "non-target", "other plates", "action target", "soft target", "action targeting" },
+            tip = L["Your action target's plate always gets a lighter version of your target's border."],
         },
         ["np.playerNames"] = {
             choices = { L["None"], L["My Name"], L["Friendly Players"], L["Enemy Players"] },
@@ -2133,6 +2141,18 @@ ns.Copy = {
             desc = L["Plates of units just off the screen stay at its edge."],
             label = L["Offscreen Plates"],
             section = "np.platesBehaviour",
+        },
+        ["np.softAlpha"] = {
+            desc = L["How clear your action target's plate is. Off: it keeps the opacity it would have anyway."],
+            label = L["Opacity"],
+            section = "np.scaleSection",
+            tags = { "opacity", "fade", "action target", "soft target" },
+        },
+        ["np.softScale"] = {
+            desc = L["The size of your action target's plate. Off: it keeps the size it would have anyway."],
+            label = L["Scale"],
+            section = "np.scaleSection",
+            tags = { "scale", "size", "action target", "soft target" },
         },
         ["np.stacking"] = {
             choices = { L["None"], L["Enemy"], L["Friendly"] },
@@ -2188,12 +2208,12 @@ ns.Copy = {
             tip = L["Threat colours only show while the mob is fighting. A mob your pet holds gets the Another Tank Has It colour."],
         },
         ["np.threatEffects"] = {
-            choices = { L["None"], L["Glow"], L["Aggro Flash"], L["Bigger Plate"] },
-            desc = L["Extra threat warnings:\n* Glow: the border pulses in the threat colour\n* Aggro Flash: the plate flashes once when a mob turns on you, or away from you as a tank\n* Bigger Plate: as a tank, a mob you lost grows, one you hold shrinks a little"],
+            choices = { L["None"], L["Glow"], L["Aggro Flash"], L["Bigger Plate"], L["Safe Colour"] },
+            desc = L["Extra threat effects:\n* Glow: the border pulses in the threat colour\n* Aggro Flash: the plate flashes once when a mob turns on you, or away from you as a tank\n* Bigger Plate: as a tank, a mob you lost grows, one you hold shrinks a little\n* Safe Colour: as damage or healer, a mob fighting someone else turns green"],
             label = L["Threat Effects"],
             section = "np.threatSection",
-            tags = { "aggro glow", "threat border", "aggro", "flash", "warning", "threat size", "threat scale", "tank" },
-            tip = L["Bigger Plate needs Colour by Threat on."],
+            tags = { "aggro glow", "threat border", "aggro", "flash", "warning", "threat size", "threat scale", "tank", "safe", "green", "healer" },
+            tip = L["Bigger Plate and Safe Colour need Colour by Threat on."],
         },
         ["np.threatPercent"] = {
             choices = { L["Off"], L["In a Group"], L["In an Instance"], L["Always"] },

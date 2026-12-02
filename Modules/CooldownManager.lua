@@ -367,14 +367,19 @@ function CM.GrowPoint(grow, i, count, step, horizontal, reversed)
     return point, horizontal and offset or 0, horizontal and 0 or offset
 end
 
--- The i-th of count shown frames in lines of stride: its line centred, the lines from the top (columns: from the left)
-function CM.LinePoint(i, count, stride, step, lineStep, horizontal, reversed)
+-- The i-th of count shown frames in lines of stride: its line centred, the lines from the top (columns: from the left);
+-- up: from the bottom (columns: from the right), the next line above (Manadroid 12-01, From the Middle, Rows Up)
+function CM.LinePoint(i, count, stride, step, lineStep, horizontal, reversed, up)
     local line = math_floor((i - 1) / stride)
     local inLine = math.min(stride, count - line * stride)
     local slot = (i - 1) % stride
     if reversed then slot = inLine - 1 - slot end
     local along, across = (slot - (inLine - 1) / 2) * step, line * lineStep
-    if horizontal then return "TOP", along, -across end
+    if horizontal then
+        if up then return "BOTTOM", along, across end
+        return "TOP", along, -across
+    end
+    if up then return "RIGHT", -across, along end
     return "LEFT", across, along
 end
 
@@ -501,7 +506,7 @@ local function Arrange(name)
     local dx, dy = 0, 0
     local limit = Number(viewer.iconLimit)
     local placed = CM.Placed(name, horizontal)
-    if not bars and grow == "CENTER" and placed and not CM.EditModeOpen() then
+    if not bars and (grow == "CENTER" or grow == "CENTER_UP") and placed and not CM.EditModeOpen() then
         local pinned = viewer:GetPoint(1)
         local size = Number(horizontal and viewer:GetWidth() or viewer:GetHeight())
         dx, dy = CM.LineShift(Readable(pinned) and pinned or nil, size, placed, horizontal)
@@ -513,7 +518,7 @@ local function Arrange(name)
         local stride = Number(viewer.stride) or limit or count
         local lineStep = (horizontal and height or width) + (Number(horizontal and viewer.childYPadding or viewer.childXPadding) or 0)
         for i, item in ipairs(showing) do
-            local point, x, y = CM.LinePoint(i, count, math.max(1, stride), step, lineStep, horizontal, reversed)
+            local point, x, y = CM.LinePoint(i, count, math.max(1, stride), step, lineStep, horizontal, reversed, grow == "CENTER_UP")
             Move(item, viewer, point, x + dx, y + dy)
         end
         return
@@ -560,6 +565,8 @@ function CM.GrowSetting(key)
             local values = { { text = L["Blizzard"], value = "blizzard", isRadio = true } }
             if GROW_LINES[key] then
                 values[2] = { text = L["From the Middle"], value = "CENTER", isRadio = true }
+                -- (Manadroid 12-01) the next row above the first (columns: the next to the left)
+                values[3] = { text = horizontal and L["From the Middle, Rows Up"] or L["From the Middle, Columns Left"], value = "CENTER_UP", isRadio = true }
                 return values
             end
             values[#values + 1] = { text = horizontal and L["Right"] or L["Down"], value = "START", isRadio = true }

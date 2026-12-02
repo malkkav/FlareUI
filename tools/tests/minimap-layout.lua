@@ -288,6 +288,25 @@ do
     minimap:UpdateLayout()
     assert(cluster:GetScale() == 1.25)
 end
+-- (Malibu Ken 12-01) Map Size: the map grows inside its border; the border keeps its edge and the scale stays
+do
+    local sizeRow
+    for _, row in ipairs(square.editRows) do if row.name == "Map Size" then sizeRow = row end end
+    assert(sizeRow and sizeRow.get() == 100 and sizeRow.minValue == 70 and sizeRow.maxValue == 160)
+    local frameWas, mapWas, edge = minimap.Frame:GetWidth(), map:GetWidth(), minimap.SquareBorder().edge
+    sizeRow.set(nil, 150)
+    assert(sizeRow.get() == 150 and map:GetWidth() == mapWas + 122 and minimap.Frame:GetWidth() == frameWas + 122,
+        "the map and its frame grow by half of 244: " .. map:GetWidth())
+    assert(cluster:GetScale() == 1.25 and minimap.SquareBorder().edge == edge, "nothing else scales")
+    assert(cluster:GetWidth() == 260 + 122)
+    square.layoutName = "Other"
+    assert(sizeRow.get() == 100, "per layout, as Scale")
+    square.layoutName = nil
+    sizeRow.set(nil, 100)
+    assert(map:GetWidth() == mapWas and minimap.Frame:GetWidth() == frameWas and cluster:GetWidth() == 260)
+    db.scaleLayouts = nil
+    minimap:UpdateLayout()
+end
 assert(not db.coords and not db.coordsOnHover and not db.fps and not db.latency)
 assert(square.dialogs[1][1] == "FLAREUI_NODE_SCAN" and square.dialogs[1][2] == "NodeSight")
 minimap.NoticeScanners()

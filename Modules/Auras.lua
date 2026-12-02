@@ -589,7 +589,8 @@ ns.AuraLook = {
     Style = StyleButton,
     Hook = HookButton,
     -- fontKey: whose Aura Timers and Aura Stacks fonts (UnitFrames.lua UF.Font), player's by default
-    -- own: { swipe, timerColor } in place of the unit frames' (the nameplates' Auras section)
+    -- own: { swipe, timerColor, font } in place of the unit frames' (the nameplates' Auras section; font:
+    -- the timers and stacks, Crowd Control and Defensives on the plates)
     ForUnit = function(size, isDebuff, canCancel, style, swipe, timer, fontKey, own)
         local uf = ns.db and ns.db.profile and ns.db.profile.unitframes or {}
         local UFM = ns.UnitFrames
@@ -599,8 +600,8 @@ ns.AuraLook = {
         local timerColor = uf.auraTimerColor ~= false
         if own and own.timerColor ~= nil then timerColor = own.timerColor end
         local autoSize = math_max(7, math_floor(size * 0.4 + 0.5))
-        local timerFont = UFM and UFM.Font and UFM.Font(fontKey, "auras") or uf.auraFont or {}
-        local countFont = UFM and UFM.Font and UFM.Font(fontKey, "auraCount") or uf.auraCountFont or timerFont
+        local timerFont = (own and own.font) or (UFM and UFM.Font and UFM.Font(fontKey, "auras")) or uf.auraFont or {}
+        local countFont = (own and own.font) or (UFM and UFM.Font and UFM.Font(fontKey, "auraCount")) or uf.auraCountFont or timerFont
         local timerSize = (timerFont.size or 0) > 0 and timerFont.size or math_max(8, autoSize - 1)
         local countSize = (countFont.size or 0) > 0 and countFont.size or autoSize
         return {

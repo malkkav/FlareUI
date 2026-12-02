@@ -677,6 +677,22 @@ function OT.PickForQuestLog()
     end
 end
 
+-- (rin1842 12-01) A quest log addon that takes Blizzard's tracker clicks catches the map's quest details call, which
+-- the click below no longer makes (QT-1). One with a public way to open a quest gets the click instead, unless
+-- its own setting leaves tracker clicks to Blizzard or sends them to the map (those keep the details popup).
+OT.QUEST_LOG_MODES = { questlog = true, detail = true }
+function OT.OtherQuestLog()
+    local api = _G.KerzosQuestLogAPI
+    if type(api) ~= "table" or type(api.OpenQuest) ~= "function" then return nil end
+    local log = _G.KerzosQuestLog
+    local mode = type(log) == "table" and type(log.cfg) == "table" and log.cfg.ModoTracker or "questlog"
+    if not OT.QUEST_LOG_MODES[mode] then return nil end
+    return function(questID)
+        local ok, opened = pcall(api.OpenQuest, api, questID)
+        return ok and opened
+    end
+end
+
 -- A finished auto-complete quest completes on the click, as on Blizzard's tracker
 local function OpenQuest(questID)
     if ns.IsGamepadUI() then
@@ -700,6 +716,8 @@ local function OpenQuest(questID)
         -- log" and does nothing). (12-01 audit QT-1) The quest's details popup, which leaves the world map
         -- alone: opening the map from addon code taints it for the session, and a map opened in a fight
         -- later gets its pins blocked (see the map note further down).
+        local other = OT.OtherQuestLog()
+        if other and other(questID) then return end
         local util = _G.QuestUtil
         if util and util.OpenQuestDetails and _G.QuestLogPopupDetailFrame then
             util.OpenQuestDetails(questID)

@@ -1,6 +1,49 @@
 # FlareUI changelog history
 
-Versions 7.1.6 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.1.7 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.1.7
+
+Your Blizzard settings stop resetting after a login or reload. Leftover buff icons clear themselves, and Stormstrike's reset glow is reliable. Also new: pet XP on the XP bar, Soul Shards on the minimap, and nameplate auras you can line up left or right.
+
+**We need your help testing:**
+- **Blizzard settings:** after a login, are your nameplate, camera and chat settings still as you left them? If something still resets, type **/fui cvarlog** in the first 3 minutes and post what it shows.
+- **Buffs:** with two feral druids in a group, does Leader of the Pack still show more than once?
+
+## Heads up
+Some things change even if you change nothing:
+- **Blizzard settings FlareUI sets** (camera zoom, Cast on Key Press, map fade, item compare, tutorials, chat bubbles, the nameplate switches): they're now set a moment after the loading screen, once the game has loaded its own. You may see one change a second after you log in.
+- **Aura icons:** a moment after a buff or debuff goes, FlareUI's icons check every aura again. With **Arrival Animation** on, icons may play it again then.
+
+## New
+
+### Unit Frames
+- **Class Colour Name Box** (off): your own name box in your class colour, as on the target and party frames. Forever Style only, in the player frame's Edit Mode window under **Look**. In a fight, Combat Glow's red shows instead.
+
+### Nameplates
+- **Aura Alignment** (Centre): where the Buffs and Debuffs rows start above the plate. Left, Centre or Right, on the Auras tab, per plate type.
+
+### Minimap
+- **Info Bar, Soul Shards:** the shards in your bags, red when you have none.
+
+### XP Bar
+- **Show Pet XP** (off): your pet's XP in the bar's second part, in place of reputation or honor. With no pet out, the bar shows them as before.
+
+## Changed
+- **Performance:** less work while you play: the minimap, the Buff Reminders countdown, nameplate cast glows, the loot window, the quest tracker at vendors and the Auction House, tooltips and bags. The settings window costs less memory at login.
+- **Bags, Equipment Set Icon:** the padlock is a little bigger and red, easier to see on dark items.
+- **Settings, Profiles:** a warning on top: FlareUI profiles save only FlareUI's frames. Action bars, chat, minimap and Blizzard's other frames are saved in your Edit Mode layout.
+- **Settings, Nameplates:** a warning while you edit Friendly Player or Friendly NPC: no addon can touch friendly plates in instances.
+
+## Fixed
+- **Blizzard settings:** some reset after a login or reload, because FlareUI set them before the game loaded its own. **Show Enemy Plates: In Combat** could also switch itself back to **Always**.
+- **Buffs & Debuffs, unit frames, party frames:** copies of a buff stayed on the frame until a /reload, seen with Leader of the Pack from two feral druids.
+- **Proc Glows:** a Stormstrike reset sometimes didn't light the button, often right after a global cooldown.
+- **Damage Meter, Fade Delay:** after you pointed at the meter, it faded out at once instead of waiting.
+- **Nameplates:** a newly tamed pet could show another hunter's name as its owner. By z0n.
+
+### Translations
+- French updated for 7.1.6. By Brainc3ll.
 
 # FlareUI 7.1.6
 

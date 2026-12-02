@@ -369,22 +369,30 @@ local function SameIcon(icon, art)
     return ok and type(id) == "number" and id > 0 and art[id] or false
 end
 
--- A compartment entry for an addon already in the bag as a button (by name or icon)
+-- Buttons left alone on the map this sweep (unticked in Addons in the Drawer): their compartment entries
+-- stay out of the drawer too, or the addon shows twice (Br41n 12-01)
+local leftOut = {}
+
+-- A compartment entry for an addon already in the bag as a button, or left on the map as one (by name
+-- or icon). Returns that button's entry.
 local function AlreadyListed(data, label)
-    for _, e in ipairs(entries) do
-        if e.kind ~= "compartment" and (SameName(label, e.label) or SameName(label, e.name)) then return true end
-        if e.kind == "frame" then
-            e.art = e.art or FrameArt(e.frame)
-            if SameIcon(data.icon, e.art) then return true end
-        elseif e.kind == "ldb" and data.icon ~= nil and data.icon == e.object.icon then
-            return true
+    for _, list in ipairs({ entries, leftOut }) do
+        for _, e in ipairs(list) do
+            if e.kind ~= "compartment" and (SameName(label, e.label) or SameName(label, e.name)) then return e end
+            if e.kind == "frame" then
+                e.art = e.art or FrameArt(e.frame)
+                if SameIcon(data.icon, e.art) then return e end
+            elseif e.kind == "ldb" and data.icon ~= nil and data.icon == e.object.icon then
+                return e
+            end
         end
     end
-    return false
+    return nil
 end
 
 local function CollectEntries()
     wipe(entries)
+    wipe(leftOut)
     local seen = {}
 
     local lib, ldb = LibDBIcon(), LibDataBroker()
@@ -458,8 +466,12 @@ local function CollectEntries()
     end
     if #found <= C.MAX_FOREIGN then
         for _, child in ipairs(found) do
-            known["frame:" .. FrameId(child)] = FrameLabel(child)
-            if child:IsShown() and not Left("frame:" .. FrameId(child)) then
+            local label = FrameLabel(child)
+            known["frame:" .. FrameId(child)] = label
+            if Left("frame:" .. FrameId(child)) then
+                leftOut[#leftOut + 1] = { kind = "frame", name = FrameId(child), label = label, frame = child }
+                seen[label:lower()] = true
+            elseif child:IsShown() then
                 if ReleaseCollectors(child) then adopted[child] = true end
             end
         end
@@ -479,7 +491,14 @@ local function CollectEntries()
         local label = StripText(data.text)
         -- FlareUI's own entry only while FlareUI Minimap Button is on (Bag.FlareOn)
         if label == "FlareUI" and not Bag.FlareOn() then label = "" end
-        if label ~= "" and not seen[label:lower()] and not AlreadyListed(data, label) then
+        local match = nil
+        if label ~= "" and not seen[label:lower()] then match = AlreadyListed(data, label) end
+        -- a button known only by its frame name ("abcMinimapButton") takes its compartment title
+        if match and match.kind == "frame" and match.label == match.name then
+            match.label = label
+            known["frame:" .. match.name] = label
+        end
+        if label ~= "" and not seen[label:lower()] and not match then
             seen[label:lower()] = true
             known["compartment:" .. label] = label
             if not Left("compartment:" .. label) then
@@ -798,6 +817,12 @@ function Bag:Layout()
             -- the addon's own button, moved into the cell
             frame = e.frame
             frame:SetParent(panel)
+            -- faded on the map's edge (Only on Mouseover) before the drawer took it: it would sit in its
+            -- cell see-through, a blank cell
+            if frame.FlareUI_EdgeFaded or (frame.GetAlpha and frame:GetAlpha() < 1) then
+                frame.FlareUI_EdgeFaded = nil
+                frame:SetAlpha(1)
+            end
             -- a button that fixed its own strata and level (SetFixedFrameStrata/Level) would stay under
             -- the panel, dimmed and dead; the drawer holds it until a reload, so they're unfixed here
             if frame.HasFixedFrameStrata and frame:HasFixedFrameStrata() then frame:SetFixedFrameStrata(false) end

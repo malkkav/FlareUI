@@ -774,19 +774,30 @@ PIN.plateState = PIN.plateState or "none"
 local STATE_KEYS = {
     none = { "noTargetScale", "noTargetAlpha" }, target = { "targetScale", "targetAlpha" },
     other = { "notTargetScale", "nonTargetAlpha" },
+    -- (konoderu 12-01) Action Target: the plate Blizzard's action targeting picked; its own two rows, Off first
+    soft = { "softTargetScale", "softTargetAlpha" },
 }
-local function StateRow(key, i, choices)
+local function StateRow(key, i, choices, soft)
     Row{ key = key, kind = "range", choices = choices, tab = "targeting", section = "np.scaleSection",
         get = function() return S:GetPath("nameplates." .. STATE_KEYS[PIN.plateState][i]) end,
         set = function(v) S:SetPath("nameplates." .. STATE_KEYS[PIN.plateState][i], v) end,
-        resetValue = function() return S:DefaultPath("nameplates." .. STATE_KEYS[PIN.plateState][i]) end }
+        resetValue = function() return S:DefaultPath("nameplates." .. STATE_KEYS[PIN.plateState][i]) end,
+        hidden = function() return (PIN.plateState == "soft") ~= soft end }
 end
-Row{ key = "np.plateState", kind = "choice", choices = { "none", "target", "other" }, tab = "targeting", section = "np.scaleSection",
+Row{ key = "np.plateState", kind = "choice", choices = { "none", "target", "other", "soft" }, tab = "targeting", section = "np.scaleSection",
     get = function() return PIN.plateState end,
     set = function(v) PIN.plateState = STATE_KEYS[v] and v or "none" end,
     resetValue = function() return PIN.plateState end }
-StateRow("np.stateScale", 1, Scales(0.5, 2))
-StateRow("np.stateAlpha", 2, Fades())
+StateRow("np.stateScale", 1, Scales(0.5, 2), false)
+StateRow("np.stateAlpha", 2, Fades(), false)
+-- Off (0 / -1): the plate keeps the size and opacity it would have anyway
+do
+    local scales, fades = Scales(0.5, 2), Fades()
+    table.insert(scales, 1, { 0, L["Off"] })
+    table.insert(fades, 1, { -1, L["Off"] })
+    StateRow("np.softScale", 1, scales, true)
+    StateRow("np.softAlpha", 2, fades, true)
+end
 -- Fading: for every plate, whatever State is picked above
 Row{ key = "np.rangeAlpha", kind = "range", path = "rangeAlpha", choices = Fades(), tab = "targeting", section = "np.fadeSection" }
 -- Out of Sight: the game's own fade for units behind walls (FlareUI sets it once picked; before that
@@ -861,7 +872,15 @@ Row{ key = "np.mouseoverHighlight", kind = "dropdown", tab = "targeting", sectio
 -- Elite & Rare on the NPC types; Faction Icon in its place on Friendly and Enemy Player (konoderu 11-30)
 local function OnPlayerType() return PIN.kind == "enemyPlayer" or PIN.kind == "friendlyPlayer" end
 Row{ key = "np.rarityIcon", path = "rarityIcon", tab = "extras", section = "np.marks", half = true, hidden = OnPlayerType }
-Row{ key = "np.factionIcon", path = "factionIcon", tab = "extras", section = "np.marks", half = true,
+-- (rokugin 12-01) Faction Icon: Off · All Players · Only Flagged for PvP; saved as before (true / false), "pvp" new
+local function FactionChoice(v) return v == "pvp" and "pvp" or (v and "all") or "off" end
+Row{ key = "np.factionIcon", kind = "choice", choices = { "off", "all", "pvp" }, tab = "extras", section = "np.marks",
+    get = function() return FactionChoice(TV("factionIcon")) end,
+    set = function(v)
+        local np = NP()
+        if np then np.TypeSet(PIN.kind, "factionIcon", v == "pvp" and "pvp" or v == "all") end
+    end,
+    resetValue = function() return FactionChoice(TypeDefault("factionIcon")) end,
     hidden = function() return not OnPlayerType() end }
 -- Combo Points and Objective Icon (per type): the shared switch (nameplates.comboPoints, questMarks)
 -- and the type's own; ticking one on turns the shared one on as well
@@ -920,8 +939,8 @@ Row{ key = "np.role", kind = "choice", path = "role", choices = { "auto", "tank"
         Refresh()
     end }
 -- Threat Effects: Threat Glow, Aggro Flash and Threat Scale (each the type's own switch) as toggles
-local THREAT_FX = { { "glow", "threatGlow" }, { "flash", "aggroFlash" }, { "scale", "threatScale" } }
-local THREAT_FX_SPEC = { exclusive = { "none" }, tokens = { "glow", "flash", "scale" }, empty = "none" }
+local THREAT_FX = { { "glow", "threatGlow" }, { "flash", "aggroFlash" }, { "scale", "threatScale" }, { "safe", "threatSafe" } }
+local THREAT_FX_SPEC = { exclusive = { "none" }, tokens = { "glow", "flash", "scale", "safe" }, empty = "none" }
 local function TypeToggles(list, spec, defaults)
     return function()
         local on = {}
@@ -940,7 +959,7 @@ end
 do
     local get, set, reset = TypeToggles(THREAT_FX, THREAT_FX_SPEC)
     Row{ key = "np.threatEffects", kind = "dropdown", tab = "extras", section = "np.threatSection", toggles = THREAT_FX_SPEC,
-        choices = { "none", { divider = true }, "glow", "flash", "scale" }, get = get, set = set, resetValue = reset }
+        choices = { "none", { divider = true }, "glow", "flash", "scale", "safe" }, get = get, set = set, resetValue = reset }
 end
 -- (a switch before; Always and Off keep its saved true and false)
 Row{ key = "np.threatPercent", kind = "choice", choices = { "off", "groups", "instances", "always" }, tab = "extras", section = "np.threatSection",
@@ -1287,4 +1306,5 @@ S:FontRows{ module = "np", tab = "fonts", section = "np.fonts", apply = Refresh,
     { key = "health", path = "nameplates.healthFont" },
     { key = "level", path = "nameplates.levelFont" },
     { key = "cast", path = "nameplates.castFont" },
+    { key = "cc", path = "nameplates.ccFont", autoSize = true },
 } }
