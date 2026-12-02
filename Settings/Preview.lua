@@ -22,7 +22,7 @@ Route('tooltip', 'tt', 'scale anchor healthBar borders classNames showThreat sho
 Route('tracker', 'qt', 'opacity border frameStyle zoneHeaders tags wrap count hideLevel questButtons minimizeButton colorNames colorScheme headerButtons completeTag hideFinished hideScrollBar')
 Route('meter', 'dm', 'opacity border minAlpha chatTab combatTimer readyCheck countdown threatValue pullLine pullFlash tankLead')
 Route('actions', 'ab', 'buttonScale')
-Route('cdm', 'cdm', 'skin barColor softOverlay effectCooldown keybinds press')
+Route('cdm', 'cdm', 'skin barColor softOverlay effectCooldown keybinds press procGlow')
 Route('actionSkin', 'ab', 'flareBorders')
 Route('actions', 'ab', 'statusPick procGlow hideMacroText hideKeybinds buttonArt')
 Route('actions', 'qol', 'gryphons')   -- (QoL > Hide Clutter)

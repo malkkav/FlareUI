@@ -1079,6 +1079,13 @@ ns.Copy = {
             section = "cdm.icons",
             tags = { "key press", "pushed", "flash", "feedback" },
         },
+        ["cdm.procGlow"] = {
+            desc = L["Glows Cooldown Manager icons when a proc is ready, like:\n* Overpower, Revenge, Stormstrike resets\n* Maelstrom Weapon at 5 stacks"],
+            label = L["Proc Glow"],
+            section = "cdm.icons",
+            tags = { "proc glow", "glow", "maelstrom weapon", "5 stacks", "stormstrike", "overpower", "revenge", "proc" },
+            tip = L["In combat, buff procs glow when the buff is tracked in Tracked Buffs or Tracked Bars."],
+        },
         ["cdm.skin"] = {
             desc = L["FlareUI's look on the Cooldown Manager:\n* Tracked Bars like FlareUI's cast bars\n* Icons with FlareUI's borders"],
             label = L["Skin Cooldown Manager"],

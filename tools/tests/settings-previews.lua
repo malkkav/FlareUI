@@ -331,10 +331,23 @@ local skins = o.actionSkinRows.rows
 assert(not skins[1].buttons[1].skinned and skins[1].buttons[1]:GetAlpha() == 1 and skins[2].buttons[1]:GetAlpha() == 0.55)
 assert(skins[2].buttons[1].skinned and not skins[2].buttons[3].icon:GetTexture(), "both styles show the empty action slot")
 
-profile.cooldownmanager = { enabled = true, skin = true, keybinds = true, effectCooldown = true, press = true, softOverlay = true }
+profile.cooldownmanager = { enabled = true, skin = true, keybinds = true, effectCooldown = true, press = true, softOverlay = true, procGlow = true }
 c.cdmTime = 0.1
 draw("cdm", "cdm.press")
-assert(shown(o.cdmPush) and text(o.cdmKey4, "4") and o.cdmBar:GetValue() == 0.6)
+assert(shown(o.cdmPush) and text(o.cdmKey4, "4") and text(o.cdmStack, "5") and shown(o.cdmProcGlow) and o.cdmBar:GetValue() == 0.6)
+o.cdmProcGlow.ProcLoop = { playing = true, Play = function(self) self.playing = true end, Stop = function(self) self.playing = false end }
+profile.cooldownmanager.procGlow = false
+draw("cdm", "cdm.procGlow")
+assert(not shown(o.cdmProcGlow) and not o.cdmProcGlow.ProcLoop.playing and text(o.cdmStack, "3"),
+    "turning procGlow off hides preview glow, stops ProcLoop, and restores stack count")
+o.cdmProcGlow.ProcLoop.playing = true
+o.cdmProcGlow:Show()
+P.renderers.cdm(c, { key = "cdm.procGlow" })
+assert(not shown(o.cdmProcGlow) and not o.cdmProcGlow.ProcLoop.playing,
+    "re-rendering cdm preview with procGlow off stops ProcLoop directly")
+profile.cooldownmanager.procGlow = true
+draw("cdm", "cdm.press")
+assert(o.cdmProcGlow.ProcLoop.playing, "re-enabling procGlow resumes preview ProcLoop")
 c.frame:RunScript("OnUpdate", 0.6)
 assert(not shown(o.cdmPush) and o.cdmActive:GetText() == "8" and o.cdmEffect:GetText() == "12")
 c.frame:RunScript("OnUpdate", 8)

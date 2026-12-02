@@ -1038,7 +1038,21 @@ function R.cdm(c)
         if i == 2 then
             icon:SetDesaturated(true)
         elseif i == 4 then
-            c:Text('cdmStack', '3', x, top + size - 14, size - 3, Sized('cooldownmanager.stackFont', 12)):SetJustifyH('RIGHT')
+            local procGlow = on and Get('cooldownmanager.procGlow', false)
+            c:Text('cdmStack', procGlow and '5' or '3', x, top + size - 14, size - 3, Sized('cooldownmanager.stackFont', 12)):SetJustifyH('RIGHT')
+            if procGlow then
+                local glow = c:Object('cdmProcGlow', 'Frame', 'ActionButtonSpellAlertTemplate')
+                glow:ClearAllPoints()
+                glow:SetPoint('CENTER', c.frame, 'TOPLEFT', x + size / 2, -(top + size / 2))
+                glow:SetSize(size * 1.4, size * 1.4)
+                -- above both FlareUI's border (+2) and Blizzard's unskinned ring on c.overlay (+20)
+                glow:SetFrameLevel(c.frame:GetFrameLevel() + 25)
+                glow:Show()
+                if glow.ProcLoop then glow.ProcLoop:Play() end
+            elseif c.objects.cdmProcGlow then
+                if c.objects.cdmProcGlow.ProcLoop then c.objects.cdmProcGlow.ProcLoop:Stop() end
+                c.objects.cdmProcGlow:Hide()
+            end
         end
         if on and Get('cooldownmanager.keybinds', false) then
             local font = Font('cooldownmanager.keybindFont')

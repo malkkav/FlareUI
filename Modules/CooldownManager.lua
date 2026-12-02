@@ -912,6 +912,184 @@ local function HookPress()
 end
 
 --------------------------------------------------
+-- 6b. PROC GLOW
+-- Glows Cooldown Manager icons as a consumer of Modules/ProcGlow.lua: Essential / Utility icons
+-- glow when their spell is proc-lit (buff procs, reactive abilities, cooldown resets), and
+-- Tracked Buffs / Tracked Bars glow when a stack-threshold buff proc (Maelstrom Weapon at 5 stacks)
+-- is saturated. Glows live in the weak pieces table, so Blizzard's alert manager stays untouched.
+--------------------------------------------------
+local PG_UI = {
+    GLOW_SCALE = 1.4,
+    BAR_ICON_SIZE = 30, -- Tracked Bar icon size fallback when combat width is secret (Auras.lua)
+    BUFF_VIEWERS = { BuffIconCooldownViewer = true, BuffBarCooldownViewer = true },
+    infoCache = {},
+    wasOn = false,
+    anyLit = false,
+    registered = false,
+}
+
+function CM.ProcGlowOn()
+    local db = GetDb()
+    return CM.initialized and On() and db and db.procGlow and true or false
+end
+
+function PG_UI.HideGlow(item)
+    local glow = Pieces(item).procGlow
+    if glow and ns.ProcGlow then ns.ProcGlow.ClearGlow(glow) end
+end
+
+-- on: a boolean, or a secret usable boolean passed unread to ProcGlow.SetGlow
+function PG_UI.ShowGlow(item, name, on)
+    local PG = ns.ProcGlow
+    if not PG or on == nil or (Readable(on) and not on) then PG_UI.HideGlow(item) return false end
+    local target = name == "BuffBarCooldownViewer" and item.Icon or item
+    if not target then PG_UI.HideGlow(item) return false end
+    if name == "BuffBarCooldownViewer" and target.IsShown then
+        local shown = target:IsShown()
+        if Readable(shown) and not shown then PG_UI.HideGlow(item) return false end
+    end
+    -- Blizzard already glows this Essential / Utility icon
+    if ABILITY_VIEWERS[name] and item.SpellActivationAlert and item.SpellActivationAlert.IsShown then
+        local alertShown = item.SpellActivationAlert:IsShown()
+        if Readable(alertShown) and alertShown then
+            PG_UI.HideGlow(item)
+            return false
+        end
+    end
+    local p = Pieces(item)
+    local glow = p.procGlow
+    if not glow then
+        glow = CreateFrame("Frame", nil, target, "ActionButtonSpellAlertTemplate")
+        p.procGlow = glow
+    end
+    local w = target.GetWidth and Number(target:GetWidth())
+    local h = target.GetHeight and Number(target:GetHeight())
+    if not (w and h and w > 0 and h > 0) then
+        if p.glowW and p.glowH then
+            w, h = p.glowW, p.glowH
+        else
+            w = name == "BuffBarCooldownViewer" and PG_UI.BAR_ICON_SIZE or BUTTON_SIZE
+            h = w
+        end
+    end
+    local level = target.GetFrameLevel and (Number(target:GetFrameLevel()) or 0) + 4 or nil
+    -- only re-anchor / resize when the glow is new or the icon's size/level changed
+    if p.glowW ~= w or p.glowH ~= h or p.glowLevel ~= level then
+        p.glowW, p.glowH, p.glowLevel = w, h, level
+        glow:SetSize(w * PG_UI.GLOW_SCALE, h * PG_UI.GLOW_SCALE)
+        glow:ClearAllPoints()
+        glow:SetPoint("CENTER", target, "CENTER", 0, 0)
+        if level and glow.SetFrameLevel then glow:SetFrameLevel(level) end
+    end
+    PG.SetGlow(glow, on)
+    return glow:IsShown() and true or false
+end
+
+function PG_UI.ItemSpell(item)
+    local info = item.cooldownInfo
+    if type(info) ~= "table" then
+        local cid = item.cooldownID
+        if Readable(cid) and type(cid) == "number" then
+            info = PG_UI.infoCache[cid]
+            if info == nil and C_CooldownViewer and C_CooldownViewer.GetCooldownViewerCooldownInfo then
+                local ok, got = pcall(C_CooldownViewer.GetCooldownViewerCooldownInfo, cid)
+                info = ok and type(got) == "table" and got or false
+                PG_UI.infoCache[cid] = info
+            end
+        end
+    end
+    if type(info) ~= "table" then return nil end
+    local id = Readable(info.overrideSpellID) and info.overrideSpellID or info.spellID
+    if not (Readable(id) and type(id) == "number") then return nil end
+    return id, SpellName and SpellName(id) or nil
+end
+
+function PG_UI.ViewerShown(name)
+    local viewer = _G[name]
+    if not viewer then return false end
+    if viewer.IsShown then
+        local shown = viewer:IsShown()
+        if Readable(shown) and not shown then return false end
+    end
+    return true
+end
+
+function PG_UI.UpdateItem(name, item)
+    local PG = ns.ProcGlow
+    if not (CM.ProcGlowOn() and PG) or CM.EditModeOpen() or not PG_UI.ViewerShown(name) then
+        PG_UI.HideGlow(item)
+        return false
+    end
+    if item.IsShown then
+        local shown = item:IsShown()
+        if Readable(shown) and not shown then PG_UI.HideGlow(item) return false end
+    end
+    if PG_UI.BUFF_VIEWERS[name] then
+        local on = PG.IconActive(item) == true and PG.BuffSaturated(item.cooldownID, item.cooldownInfo) or false
+        return PG_UI.ShowGlow(item, name, on)
+    end
+    local id, spellName = PG_UI.ItemSpell(item)
+    if not (id and spellName) then PG_UI.HideGlow(item) return false end
+    return PG_UI.ShowGlow(item, name, PG.SpellState(id, spellName))
+end
+
+-- shared callbacks (no closure allocated per pooled frame; ResetCooldownData cleans up ReleaseAll)
+function PG_UI.ItemShownChanged(item)
+    local name = Pieces(item).procViewer
+    if name and CM.ProcGlowOn() and PG_UI.UpdateItem(name, item) then PG_UI.anyLit = true end
+end
+
+function PG_UI.HookItem(name, item)
+    local p = Pieces(item)
+    p.procViewer = name
+    if not p.procShownHooked and item.UpdateShownState then
+        p.procShownHooked = true
+        hooksecurefunc(item, "UpdateShownState", PG_UI.ItemShownChanged)
+    end
+    if not p.procResetHooked and item.ResetCooldownData then
+        p.procResetHooked = true
+        hooksecurefunc(item, "ResetCooldownData", PG_UI.HideGlow)
+    end
+end
+
+function CM.UpdateProcGlows()
+    local PG = ns.ProcGlow
+    local active = CM.ProcGlowOn() and PG and PG.HasAny()
+    if not active and not PG_UI.anyLit then return end
+    local litNow = false
+    for name in pairs(VIEWERS) do
+        local shown = active and PG_UI.ViewerShown(name)
+        for item in ActiveItems(name) do
+            if shown then
+                if PG_UI.UpdateItem(name, item) then litNow = true end
+            else
+                PG_UI.HideGlow(item)
+            end
+        end
+    end
+    PG_UI.anyLit = litNow
+end
+
+function PG_UI.Sync()
+    local PG = ns.ProcGlow
+    if PG and PG.RegisterConsumer and not PG_UI.registered then
+        PG_UI.registered = true
+        PG.RegisterConsumer("cdm", CM.ProcGlowOn, CM.UpdateProcGlows)
+    end
+    local on = CM.ProcGlowOn()
+    if on ~= PG_UI.wasOn then
+        PG_UI.wasOn = on
+        if PG and PG.Refresh then
+            PG:Refresh()
+            return
+        end
+        CM.UpdateProcGlows()
+        return
+    end
+    if on then CM.UpdateProcGlows() end
+end
+
+--------------------------------------------------
 -- 7. APPLYING
 --------------------------------------------------
 -- A new Icon Shape reaches the viewer only at Blizzard's next layout: until then its box kept the old
@@ -960,6 +1138,7 @@ local function ApplyItem(name, item)
         local push = Pieces(item).push
         if push then push:Hide() end
     end
+    if CM.ProcGlowOn() then PG_UI.HookItem(name, item) end
     return was
 end
 
@@ -972,12 +1151,17 @@ end
 -- every frame showing now (a settings change, or the viewer was already up)
 function CM:Refresh()
     styleRun = styleRun + 1
+    if wipe then wipe(PG_UI.infoCache) end
     -- (switched on but not started yet: the frames would be styled without the hooks that keep them so)
-    if not (self.initialized and On()) then return end
+    if not (self.initialized and On()) then
+        if PG_UI.wasOn then PG_UI.Sync() end
+        return
+    end
     WatchKeys()
     HookPress()
     for name in pairs(VIEWERS) do ApplyViewer(name) end
     for name in pairs(GROW_KEYS) do Arrange(name) end
+    PG_UI.Sync()
 end
 
 -- new frames as Blizzard acquires them (tracking another buff), in a fight too
@@ -992,12 +1176,26 @@ local function Hook()
                 -- (Blizzard cleared the frame's points on release: no place of FlareUI's is left on it)
                 Pieces(item).moved = nil
                 Cap(item, false)
-                if On() then ApplyItem(name, item) end
+                PG_UI.HideGlow(item)
+                if On() then
+                    ApplyItem(name, item)
+                    if CM.ProcGlowOn() and PG_UI.UpdateItem(name, item) then PG_UI.anyLit = true end
+                end
             end)
             -- Blizzard gives a frame its spell after acquiring it, and swaps spells in place
-            if ABILITY_VIEWERS[name] and viewer.RefreshData then
+            if viewer.RefreshData then
                 hooksecurefunc(viewer, "RefreshData", function()
-                    if On() and GetDb().keybinds then UpdateKeys(name) end
+                    if ABILITY_VIEWERS[name] and On() and GetDb().keybinds then UpdateKeys(name) end
+                    if CM.ProcGlowOn() then
+                        for item in ActiveItems(name) do
+                            if PG_UI.UpdateItem(name, item) then PG_UI.anyLit = true end
+                        end
+                    end
+                end)
+            end
+            if viewer.UpdateShownState then
+                hooksecurefunc(viewer, "UpdateShownState", function()
+                    if CM.ProcGlowOn() or PG_UI.anyLit then CM.UpdateProcGlows() end
                 end)
             end
             -- Blizzard's layout gives every frame its slot again (RefreshLayout ends in one)
@@ -1081,7 +1279,13 @@ function CM:Init()
     watch:SetScript("OnEvent", function(_, _, name)
         -- turned on in Blizzard's options later this session: skinned from then on
         if name ~= "cooldownViewerEnabled" then return end
-        if On() then EventUtil.ContinueOnAddOnLoaded("Blizzard_CooldownViewer", Hook) end
+        if On() then
+            EventUtil.ContinueOnAddOnLoaded("Blizzard_CooldownViewer", function()
+                if hooked then CM:Refresh() else Hook() end
+            end)
+        elseif PG_UI.wasOn then
+            PG_UI.Sync()
+        end
         if ns.SettingsPanel and ns.SettingsPanel.Refresh then pcall(ns.SettingsPanel.Refresh, ns.SettingsPanel) end
     end)
 end
