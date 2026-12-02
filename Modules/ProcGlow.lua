@@ -194,10 +194,12 @@ function BP.ScheduleExpiry()
     if soonest then
         BP.expiryTimer = C_Timer.NewTimer(soonest - now + 0.05, function()
             BP.expiryTimer, BP.expiryAt = nil, nil
-            local t = GetTime()
-            for _, proc in ipairs(BP.procs) do
-                if proc.data.freeInstant and proc.auraUntil and proc.auraUntil <= t then
-                    proc.spellReady = false
+            if not BP.AurasLocked() then
+                local t = GetTime()
+                for _, proc in ipairs(BP.procs) do
+                    if proc.data.freeInstant and proc.auraUntil and proc.auraUntil <= t then
+                        proc.spellReady = false
+                    end
                 end
             end
             BP.Recompute()
@@ -450,6 +452,7 @@ function BP.ReadCDM()
         local cdm, cdmSeen = on[proc] or false, seen[proc] or false
         local spellReady = proc.spellReady
         if locked and proc.data.freeInstant then
+            proc.auraUntil = nil
             if cdmSeen and not cdm then
                 spellReady = false
             else

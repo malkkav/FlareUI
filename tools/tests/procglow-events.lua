@@ -383,6 +383,10 @@ local function maelstrom()
     t.advance(0)
     assert(t.shown(1), "stays glowing into combat at 5 stacks")
 
+    -- Passing the stale pre-combat expiry time while refreshed in combat must not drop a live glow
+    t.advance(31)
+    assert(t.shown(1), "stale pre-combat expiry timer does not clear live in-combat spellReady")
+
     -- If combat readiness becomes unreadable while an out-of-combat snapshot is still live, fail closed
     info["Lightning Bolt"] = { castTime = SECRET }
     t.send("UNIT_AURA", "player")
