@@ -60,7 +60,7 @@ local BUFF_PROCS = {
         { buffs = { 408255, 441260 }, name = "Eclipse", glows = { { 2912, "Starfire" } } },
     },
     SHAMAN = {
-        { buffs = { 408505 }, name = "Maelstrom Weapon", glows = { { 403, "Lightning Bolt" } } },
+        { buffs = { 408505 }, name = "Maelstrom Weapon", minStacks = 5, freeInstant = 403, glows = { { 403, "Lightning Bolt" } } },
     },
     HUNTER = {
         { buffs = { 415407 }, name = "Rapid Killing", glows = { { 19434, "Aimed Shot" }, { 3044, "Arcane Shot" }, { 2643, "Multi-Shot" } } },
@@ -208,7 +208,8 @@ function BP.Build()
     for _, data in ipairs(BUFF_PROCS[playerClass] or {}) do
         local was = old[data]
         local proc = { data = data, glows = {}, overlay = was and was.overlay or false, cdm = was and was.cdm or false,
-            cdmSeen = was and was.cdmSeen or false, auraUntil = was and was.auraUntil or nil }
+            cdmSeen = was and was.cdmSeen or false, auraUntil = was and was.auraUntil or nil,
+            spellReady = was and was.spellReady or nil }
         proc.name = (data.buffs and SpellName(data.buffs[1])) or data.name
         BP.byName[proc.name] = proc
         BP.byName[data.name] = proc
@@ -233,11 +234,49 @@ function BP.AurasLocked()
     return not ok or not Readable(secret) or secret
 end
 
+-- Whether a spell is currently both instant (castTime == 0) and free (every resource cost == 0).
+-- Used for stack-threshold procs (Maelstrom Weapon at 5 stacks) when aura stacks are secret in combat.
+function BP.SpellFreeAndInstant(spellID)
+    if not (C_Spell and C_Spell.GetSpellInfo and Readable(spellID)) then return nil end
+    local name = SpellName(spellID)
+    local query = name or spellID
+    local ok, info = pcall(C_Spell.GetSpellInfo, query)
+    if not (ok and Readable(info) and type(info) == "table") and query ~= spellID then
+        query = spellID
+        ok, info = pcall(C_Spell.GetSpellInfo, query)
+    end
+    if not (ok and Readable(info) and type(info) == "table") then return nil end
+    local castTime = info.castTime
+    if not (Readable(castTime) and type(castTime) == "number") then return nil end
+    if castTime > 0 then return false end
+    if C_Spell.GetSpellPowerCost then
+        local okCost, costs = pcall(C_Spell.GetSpellPowerCost, query)
+        if not okCost then return nil end
+        if costs ~= nil then
+            if not (Readable(costs) and type(costs) == "table") then return nil end
+            for _, entry in ipairs(costs) do
+                if Readable(entry) and type(entry) == "table" then
+                    local cost = entry.cost
+                    if not (Readable(cost) and type(cost) == "number") then return nil end
+                    if cost > 0 then return false end
+                end
+            end
+        end
+    end
+    return true
+end
+
 function BP.IsOn(proc)
     if proc.overlay then return true end
     -- the Cooldown Manager is the truth in combat when it watches this proc; out of combat the buff
-    -- itself is (a viewer's icon can lag behind it)
+    -- itself is (a viewer's icon can lag behind it). For a stack-threshold proc (Maelstrom Weapon),
+    -- combat stacks are secret so Lightning Bolt's cast time and mana cost decide instead.
     local locked = BP.AurasLocked()
+    if locked and proc.data.freeInstant then
+        if proc.cdmSeen and not proc.cdm then return false end
+        if proc.spellReady ~= nil then return proc.spellReady end
+        return proc.auraUntil ~= nil and GetTime() < proc.auraUntil
+    end
     if proc.cdmSeen and locked then return proc.cdm and true or false end
     return proc.auraUntil ~= nil and GetTime() < proc.auraUntil
 end
@@ -276,6 +315,15 @@ function BP.ReadAuras()
             local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", proc.name, "HELPFUL")
             if ok and a then aura = a end
         end
+        if aura and proc.data.minStacks then
+            local apps = aura.applications
+            if Readable(apps) and type(apps) == "number" then
+                if apps < proc.data.minStacks then aura = nil end
+            elseif proc.data.freeInstant and BP.SpellFreeAndInstant(proc.data.freeInstant) == false then
+                aura = nil
+            end
+        end
+        proc.spellReady = nil
         local expires = aura and aura.expirationTime
         if not aura then
             proc.auraUntil = nil
@@ -293,8 +341,12 @@ end
 -- a cast of an empowered spell spends the proc we can't see any more (charges aren't counted)
 function BP.OnCast(spellID)
     local proc = BP.glowName[SpellName(spellID) or ""]
-    if proc and proc.auraUntil and BP.AurasLocked() then
+    if proc and BP.AurasLocked() and (proc.auraUntil or proc.spellReady) then
         proc.auraUntil = nil
+        if proc.data.freeInstant then
+            proc.spellReady = false
+            BP.ScheduleCDM()
+        end
         BP.Recompute()
     end
 end
@@ -399,8 +451,16 @@ function BP.ReadCDM()
     BP.wasLocked = locked
     for _, proc in ipairs(BP.procs) do
         local cdm, cdmSeen = on[proc] or false, seen[proc] or false
-        if cdm ~= proc.cdm or cdmSeen ~= proc.cdmSeen then
-            proc.cdm, proc.cdmSeen = cdm, cdmSeen
+        local spellReady
+        if locked and proc.data.freeInstant then
+            if cdmSeen and not cdm then
+                spellReady = false
+            else
+                spellReady = BP.SpellFreeAndInstant(proc.data.freeInstant)
+            end
+        end
+        if cdm ~= proc.cdm or cdmSeen ~= proc.cdmSeen or spellReady ~= proc.spellReady then
+            proc.cdm, proc.cdmSeen, proc.spellReady = cdm, cdmSeen, spellReady
             changed = true
         end
     end
@@ -439,7 +499,7 @@ function BP.Stop()
     BP.expiryAt = nil
     BP.Tick(false)
     for _, proc in ipairs(BP.procs) do
-        proc.overlay, proc.cdm, proc.cdmSeen, proc.auraUntil = false, false, false, nil
+        proc.overlay, proc.cdm, proc.cdmSeen, proc.auraUntil, proc.spellReady = false, false, false, nil, nil
     end
     wipe(boosted)
 end
