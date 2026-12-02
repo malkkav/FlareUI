@@ -328,11 +328,40 @@ local function maelstrom()
     t.advance(0)
     assert(not t.shown(1), "Maelstrom Weapon below 5 stacks must not glow Lightning Bolt")
 
+    -- Out of combat expiry clears spellReady so entering combat before UNIT_AURA does not flash
+    t.facts.auras[408505] = { expirationTime = 2 }
     info["Lightning Bolt"] = { castTime = 0 }
     cost["Lightning Bolt"] = { { type = 0, cost = 0 } }
     t.send("UNIT_AURA", "player")
     t.advance(0)
     assert(t.shown(1), "free and instant Lightning Bolt glows out of combat")
+    t.advance(2.1)
+    assert(not t.shown(1), "timed buff expires out of combat")
+    info["Lightning Bolt"] = { castTime = 2000 }
+    cost["Lightning Bolt"] = { { type = 0, cost = 200 } }
+    t.facts.locked = true
+    t.send("PLAYER_REGEN_DISABLED")
+    assert(not t.shown(1), "entering combat after expiry does not flash stale spellReady")
+    t.advance(0)
+
+    -- Combat WITHOUT Maelstrom Weapon tracked in Cooldown Manager still detects 5 stacks
+    info["Lightning Bolt"] = { castTime = 0 }
+    cost["Lightning Bolt"] = { { type = 0, cost = 0 } }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(t.shown(1), "5 stacks in combat glows even without Cooldown Manager tracking")
+
+    -- Casting Lightning Bolt clears immediately without flickering back on if UNIT_AURA lags a frame
+    t.send("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 403)
+    t.advance(0)
+    assert(not t.shown(1), "casting Lightning Bolt stays dark even before UNIT_AURA strips the buff")
+
+    -- Return out of combat at 5 stacks and enter combat with CDM tracking
+    t.facts.locked = false
+    t.facts.auras[408505] = { expirationTime = 30 }
+    t.send("PLAYER_REGEN_ENABLED")
+    t.advance(0)
+    assert(t.shown(1), "5 stacks out of combat glows Lightning Bolt")
 
     -- Entering combat at 5 stacks stays lit cleanly
     local icon = { cooldownID = 99, isActive = true }
@@ -393,7 +422,7 @@ local function maelstrom()
     t.advance(0)
     assert(t.shown(1), "5 stacks in combat (free and instant) glows Lightning Bolt")
 
-    -- Secret castTime or cost: safe, no error, does not false-glow
+    -- Secret castTime, secret costs table, secret entry, secret cost, or nil costs: all fail closed
     info["Lightning Bolt"] = { castTime = SECRET }
     t.send("UNIT_AURA", "player")
     t.advance(0)
@@ -403,10 +432,22 @@ local function maelstrom()
     t.send("UNIT_AURA", "player")
     t.advance(0)
     assert(not t.shown(1), "secret cost fails safely without glowing")
+    cost["Lightning Bolt"] = { SECRET }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "secret cost entry fails closed without glowing")
+    cost["Lightning Bolt"] = SECRET
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "secret costs table fails closed without glowing")
+    cost["Lightning Bolt"] = nil
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "nil costs table fails closed without glowing")
 
     -- Falls back to spellID when name lookup returns nil
     info["Lightning Bolt"], cost["Lightning Bolt"] = nil, nil
-    info[403], cost[403] = { castTime = 0 }, nil
+    info[403], cost[403] = { castTime = 0 }, { { type = 0, cost = 0 } }
     t.send("UNIT_AURA", "player")
     t.advance(0)
     assert(t.shown(1), "falls back to spell ID when name lookup returns nil")

@@ -194,6 +194,12 @@ function BP.ScheduleExpiry()
     if soonest then
         BP.expiryTimer = C_Timer.NewTimer(soonest - now + 0.05, function()
             BP.expiryTimer, BP.expiryAt = nil, nil
+            local t = GetTime()
+            for _, proc in ipairs(BP.procs) do
+                if proc.data.freeInstant and proc.auraUntil and proc.auraUntil <= t then
+                    proc.spellReady = false
+                end
+            end
             BP.Recompute()
         end)
     end
@@ -209,7 +215,7 @@ function BP.Build()
         local was = old[data]
         local proc = { data = data, glows = {}, overlay = was and was.overlay or false, cdm = was and was.cdm or false,
             cdmSeen = was and was.cdmSeen or false, auraUntil = was and was.auraUntil or nil,
-            spellReady = was and was.spellReady or nil }
+            spellReady = was and was.spellReady }
         proc.name = (data.buffs and SpellName(data.buffs[1])) or data.name
         BP.byName[proc.name] = proc
         BP.byName[data.name] = proc
@@ -236,8 +242,9 @@ end
 
 -- Whether a spell is currently both instant (castTime == 0) and free (every resource cost == 0).
 -- Used for stack-threshold procs (Maelstrom Weapon at 5 stacks) when aura stacks are secret in combat.
+-- Fails closed (returns nil) if either lookup is missing, errors, or returns a secret value.
 function BP.SpellFreeAndInstant(spellID)
-    if not (C_Spell and C_Spell.GetSpellInfo and Readable(spellID)) then return nil end
+    if not (C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellPowerCost and Readable(spellID)) then return nil end
     local name = SpellName(spellID)
     local query = name or spellID
     local ok, info = pcall(C_Spell.GetSpellInfo, query)
@@ -249,19 +256,13 @@ function BP.SpellFreeAndInstant(spellID)
     local castTime = info.castTime
     if not (Readable(castTime) and type(castTime) == "number") then return nil end
     if castTime > 0 then return false end
-    if C_Spell.GetSpellPowerCost then
-        local okCost, costs = pcall(C_Spell.GetSpellPowerCost, query)
-        if not okCost then return nil end
-        if costs ~= nil then
-            if not (Readable(costs) and type(costs) == "table") then return nil end
-            for _, entry in ipairs(costs) do
-                if Readable(entry) and type(entry) == "table" then
-                    local cost = entry.cost
-                    if not (Readable(cost) and type(cost) == "number") then return nil end
-                    if cost > 0 then return false end
-                end
-            end
-        end
+    local okCost, costs = pcall(C_Spell.GetSpellPowerCost, query)
+    if not (okCost and Readable(costs) and type(costs) == "table") then return nil end
+    for _, entry in ipairs(costs) do
+        if not (Readable(entry) and type(entry) == "table") then return nil end
+        local cost = entry.cost
+        if not (Readable(cost) and type(cost) == "number") then return nil end
+        if cost > 0 then return false end
     end
     return true
 end
@@ -277,8 +278,7 @@ function BP.IsOn(proc)
             return proc.spellReady == true and proc.auraUntil ~= nil and GetTime() < proc.auraUntil
         end
         if proc.cdmSeen and not proc.cdm then return false end
-        if proc.spellReady ~= nil then return proc.spellReady end
-        return BP.SpellFreeAndInstant(proc.data.freeInstant) == true
+        return proc.spellReady == true
     end
     if proc.cdmSeen and locked then return proc.cdm and true or false end
     return proc.auraUntil ~= nil and GetTime() < proc.auraUntil
@@ -343,10 +343,7 @@ function BP.OnCast(spellID)
     local proc = BP.glowName[SpellName(spellID) or ""]
     if proc and BP.AurasLocked() and (proc.auraUntil or proc.spellReady) then
         proc.auraUntil = nil
-        if proc.data.freeInstant then
-            proc.spellReady = false
-            BP.ScheduleCDM()
-        end
+        if proc.data.freeInstant then proc.spellReady = false end
         BP.Recompute()
     end
 end
