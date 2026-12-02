@@ -113,7 +113,7 @@ end
 -- 5. COLOURS
 --------------------------------------------------
 local function GetReactionColor(unit)
-    local reaction = Readable(UnitReaction("player", unit))
+    local reaction = Readable(UnitReaction(unit, "player"))
     if not reaction then return nil end
     return REACTION_COLORS[reaction]
 end
