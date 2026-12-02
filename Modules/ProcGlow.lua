@@ -60,7 +60,7 @@ local BUFF_PROCS = {
         { buffs = { 408255, 441260 }, name = "Eclipse", glows = { { 2912, "Starfire" } } },
     },
     SHAMAN = {
-        { buffs = { 408505 }, name = "Maelstrom Weapon", minStacks = 5, freeInstant = 403, glows = { { 403, "Lightning Bolt" } } },
+        { buffs = { 408505 }, name = "Maelstrom Weapon", freeInstant = 403, glows = { { 403, "Lightning Bolt" } } },
     },
     HUNTER = {
         { buffs = { 415407 }, name = "Rapid Killing", glows = { { 19434, "Aimed Shot" }, { 3044, "Arcane Shot" }, { 2643, "Multi-Shot" } } },
@@ -269,10 +269,13 @@ end
 function BP.IsOn(proc)
     if proc.overlay then return true end
     -- the Cooldown Manager is the truth in combat when it watches this proc; out of combat the buff
-    -- itself is (a viewer's icon can lag behind it). For a stack-threshold proc (Maelstrom Weapon),
-    -- combat stacks are secret so Lightning Bolt's cast time and mana cost decide instead.
+    -- itself is (a viewer's icon can lag behind it). For a proc that makes a spell free and instant
+    -- (Maelstrom Weapon at 5 stacks), cast time and mana cost decide everywhere (failing closed).
     local locked = BP.AurasLocked()
-    if locked and proc.data.freeInstant then
+    if proc.data.freeInstant then
+        if not locked then
+            return proc.spellReady == true and proc.auraUntil ~= nil and GetTime() < proc.auraUntil
+        end
         if proc.cdmSeen and not proc.cdm then return false end
         if proc.spellReady ~= nil then return proc.spellReady end
         return BP.SpellFreeAndInstant(proc.data.freeInstant) == true
@@ -315,15 +318,12 @@ function BP.ReadAuras()
             local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", proc.name, "HELPFUL")
             if ok and a then aura = a end
         end
-        if aura and proc.data.minStacks then
-            local apps = aura.applications
-            if Readable(apps) and type(apps) == "number" then
-                if apps < proc.data.minStacks then aura = nil end
-            elseif not (proc.data.freeInstant and BP.SpellFreeAndInstant(proc.data.freeInstant) == true) then
-                aura = nil
-            end
+        if proc.data.freeInstant then
+            proc.spellReady = aura ~= nil and BP.SpellFreeAndInstant(proc.data.freeInstant) == true
+            if not proc.spellReady then aura = nil end
+        else
+            proc.spellReady = nil
         end
-        proc.spellReady = nil
         local expires = aura and aura.expirationTime
         if not aura then
             proc.auraUntil = nil
@@ -451,7 +451,7 @@ function BP.ReadCDM()
     BP.wasLocked = locked
     for _, proc in ipairs(BP.procs) do
         local cdm, cdmSeen = on[proc] or false, seen[proc] or false
-        local spellReady
+        local spellReady = proc.spellReady
         if locked and proc.data.freeInstant then
             if cdmSeen and not cdm then
                 spellReady = false

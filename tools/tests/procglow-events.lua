@@ -322,18 +322,17 @@ local function maelstrom()
     cost["Lightning Bolt"] = { { type = 0, cost = 200 } }
     t.enable(true)
 
-    -- Out of combat: readable aura applications must reach 5
-    t.facts.auras[408505] = { applications = 4, expirationTime = 30 }
+    -- Out of combat: buff present, but Lightning Bolt still has a cast time / cost (1-4 stacks)
+    t.facts.auras[408505] = { expirationTime = 30 }
     t.send("UNIT_AURA", "player")
     t.advance(0)
-    assert(not t.shown(1), "4 stacks out of combat must not glow Lightning Bolt")
+    assert(not t.shown(1), "Maelstrom Weapon below 5 stacks must not glow Lightning Bolt")
 
-    t.facts.auras[408505] = { applications = 5, expirationTime = 30 }
     info["Lightning Bolt"] = { castTime = 0 }
     cost["Lightning Bolt"] = { { type = 0, cost = 0 } }
     t.send("UNIT_AURA", "player")
     t.advance(0)
-    assert(t.shown(1), "5 stacks out of combat glows Lightning Bolt")
+    assert(t.shown(1), "free and instant Lightning Bolt glows out of combat")
 
     -- Entering combat at 5 stacks stays lit cleanly
     local icon = { cooldownID = 99, isActive = true }
