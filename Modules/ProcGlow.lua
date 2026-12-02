@@ -275,7 +275,7 @@ function BP.IsOn(proc)
     if locked and proc.data.freeInstant then
         if proc.cdmSeen and not proc.cdm then return false end
         if proc.spellReady ~= nil then return proc.spellReady end
-        return proc.auraUntil ~= nil and GetTime() < proc.auraUntil
+        return BP.SpellFreeAndInstant(proc.data.freeInstant) == true
     end
     if proc.cdmSeen and locked then return proc.cdm and true or false end
     return proc.auraUntil ~= nil and GetTime() < proc.auraUntil
@@ -319,7 +319,7 @@ function BP.ReadAuras()
             local apps = aura.applications
             if Readable(apps) and type(apps) == "number" then
                 if apps < proc.data.minStacks then aura = nil end
-            elseif proc.data.freeInstant and BP.SpellFreeAndInstant(proc.data.freeInstant) == false then
+            elseif not (proc.data.freeInstant and BP.SpellFreeAndInstant(proc.data.freeInstant) == true) then
                 aura = nil
             end
         end
@@ -456,7 +456,7 @@ function BP.ReadCDM()
             if cdmSeen and not cdm then
                 spellReady = false
             else
-                spellReady = BP.SpellFreeAndInstant(proc.data.freeInstant)
+                spellReady = BP.SpellFreeAndInstant(proc.data.freeInstant) == true
             end
         end
         if cdm ~= proc.cdm or cdmSeen ~= proc.cdmSeen or spellReady ~= proc.spellReady then

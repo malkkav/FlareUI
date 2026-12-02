@@ -355,6 +355,16 @@ local function maelstrom()
     t.advance(0)
     assert(t.shown(1), "stays glowing into combat at 5 stacks")
 
+    -- If combat readiness becomes unreadable while an out-of-combat snapshot is still live, fail closed
+    info["Lightning Bolt"] = { castTime = SECRET }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "unknown combat readiness fails closed instead of reusing stale auraUntil")
+    info["Lightning Bolt"] = { castTime = 0 }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(t.shown(1), "glow returns when combat readiness is readable again")
+
     -- Casting Lightning Bolt spends the 5 stacks
     info["Lightning Bolt"] = { castTime = 2000 }
     cost["Lightning Bolt"] = { { type = 0, cost = 200 } }
