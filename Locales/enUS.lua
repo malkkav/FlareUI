@@ -2417,6 +2417,7 @@ L["Waiting State"] = true
 L["Want it on the player frame? Turn on `Cast Bar` in the player frame's Edit Mode options, then set this bar's `Visibility` to Never (Blizzard's bar stays hidden)."] = true
 L["Want your screen set up like ours? Import the FlareUI layout into Edit Mode:"] = true
 L["Want your screen set up like ours? Import the FlareUI layout into Edit Mode:\n\n`1.` Click `Copy Layout Code` and press `Ctrl+C`.\n`2.` Press `Esc` and choose `Edit Mode`.\n`3.` Open the `Layout` menu and choose `Import`.\n`4.` Paste with `Ctrl+V`, name it and click `Import`."] = true
+L["Warm dark charcoal, parchment text, and brushed bronze borders matching FlareUI."] = true
 L["Weapon Buffs"] = true
 L["Weapon Enchants"] = true
 L["Weapon Oil / Stone"] = true

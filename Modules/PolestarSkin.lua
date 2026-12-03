@@ -1,4 +1,5 @@
 local ADDON_NAME, ns = ...
+local L = ns.L
 
 --------------------------------------------------
 -- POLESTAR SKIN
@@ -193,7 +194,8 @@ local function buildSpec(Theme)
     local white = Theme.Media and Theme.Media("white") or "Interface\\Buttons\\WHITE8x8"
     return {
         api = 2, name = "FlareUI", addon = ADDON_NAME, author = "Malkkav", version = addonVersion(),
-        desc = "Warm dark charcoal, parchment text, and brushed bronze borders matching FlareUI.",
+        desc = L and L["Warm dark charcoal, parchment text, and brushed bronze borders matching FlareUI."]
+            or "Warm dark charcoal, parchment text, and brushed bronze borders matching FlareUI.",
         base = "polestar", tokens = TOKENS, arrow = "flat", mapIcons = "polestar",
         paint = {
             window = surface(Theme, white, false),

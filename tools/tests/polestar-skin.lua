@@ -10,10 +10,12 @@ end
 do
     local toc = readFile("FlareUI.toc")
     assert(toc:find("## X%-Polestar%-Skin: flareui", 1), "FlareUI.toc must declare X-Polestar-Skin: flareui")
+    local localePos = assert(toc:find("Locales\\Locale%.lua", 1), "missing Locales\\Locale.lua in TOC")
     local corePos = assert(toc:find("Core%.lua", 1), "missing Core.lua in TOC")
     local mediaPos = assert(toc:find("Media%.lua", 1), "missing Media.lua in TOC")
     local skinPos = assert(toc:find("Modules\\PolestarSkin%.lua", 1), "missing PolestarSkin.lua in TOC")
-    assert(skinPos > corePos and skinPos > mediaPos, "Modules\\PolestarSkin.lua must load after Core.lua and Media.lua")
+    assert(skinPos > localePos and skinPos > corePos and skinPos > mediaPos,
+        "Modules\\PolestarSkin.lua must load after Locales\\Locale.lua, Core.lua, and Media.lua")
 end
 
 -- Helper: build isolated WoW + Polestar doubles and load Modules/PolestarSkin.lua via loadfile
@@ -137,11 +139,25 @@ do
     local spec = reg.spec
     assert(spec.api == 2 and spec.name == "FlareUI" and spec.addon == "FlareUI")
     assert(spec.author == "Malkkav" and spec.version == "7.2.2")
+    assert(spec.desc == "Warm dark charcoal, parchment text, and brushed bronze borders matching FlareUI.")
     assert(spec.base == "polestar" and spec.scheme == nil, "must be Skin-only with nil scheme")
     assert(spec.tokens.bg == "#0d0a08f7" and spec.tokens.textMuted == "#9d8f7e")
     assert(spec.tokens.progress == "#edd9ad14" and spec.tokens.box == "#edd9ad38" and spec.tokens.mover == "#edd9ad0f")
     assert(spec.shadow.size == 32 and spec.shadow.drop == 8 and spec.shadow.alpha == 0.85)
     assert(spec.preset["ui.band"] == false and spec.preset["ui.shadow"] == true)
+    env.cleanup()
+end
+
+-- 2b. Localized description flows from ns.L into spec.desc
+do
+    local descKey = "Warm dark charcoal, parchment text, and brushed bronze borders matching FlareUI."
+    local env = runCase({
+        polestarAtLoad = true,
+        apiVersion = 2,
+        ns = { L = { [descKey] = "Charbon mat, parchemin et bordures bronze assortis à FlareUI." } },
+    })
+    assert(env.registeredSkins[1].spec.desc == "Charbon mat, parchemin et bordures bronze assortis à FlareUI.",
+        "spec.desc must use translated string from ns.L")
     env.cleanup()
 end
 
