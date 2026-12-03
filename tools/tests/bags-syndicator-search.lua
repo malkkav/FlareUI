@@ -89,7 +89,7 @@ env.Syndicator = {
             return { itemLink = data.itemLink, itemID = data.itemID, isBound = data.isBound }
         end,
         CheckItem = function(details, query)
-            assert(details.itemLocation and details.itemLocation.bagID == 0, "itemLocation attached")
+            assert(details.itemLocation and details.itemLocation.bagID ~= nil, "itemLocation attached")
             assert(type(details.tooltipGetter) == "function", "tooltipGetter attached")
             if details.itemID == 200 and pending then return nil end
             if query == "boe" then return not details.isBound end
@@ -164,4 +164,87 @@ searchBox:Show()
 searchBox:SetText("   ")
 assert(Bags.Search.Query() == nil, "whitespace-only query treated as empty")
 
-print("PASS: Syndicator rich bag search delegation, caching, bounded retry, and safety")
+-- BankFrame.BankPanel + BankItemSearchBox (created lazily on BANKFRAME_OPENED)
+items["6:1"] = { hyperlink = "|Hitem:300|h[Bank BoE Cloak]|h", itemID = 300, quality = 2, stackCount = 1, isBound = false, hasLoot = false }
+items["6:2"] = { hyperlink = "|Hitem:200|h[Bank Soulbound Helm]|h", itemID = 200, quality = 3, stackCount = 1, isBound = true, hasLoot = false }
+items["6:3"] = nil -- empty bank slot
+
+local bankFrame = env.CreateFrame("Frame", "BankFrame", env.UIParent)
+local bankPanel = env.CreateFrame("Frame", nil, bankFrame)
+bankFrame.BankPanel = bankPanel
+bankPanel.GenerateItemSlotsForSelectedTab = noop
+bankPanel.RefreshAllItemsForSelectedTab = noop
+bankPanel.UpdateSearchResults = noop
+local bankButtons = {}
+for slot = 1, 4 do
+    local b = env.CreateFrame("ItemButton", nil, bankPanel)
+    b.bankTabID = 6
+    b.containerSlotID = slot
+    function b:GetBankTabID() return self.bankTabID end
+    function b:GetContainerSlotID() return self.containerSlotID end
+    if slot == 4 then b:Hide() end -- hidden pooled button
+    bankButtons[slot] = b
+end
+-- Blizzard BankPanelMixin:EnumerateValidItems() yields the button as the first return value
+bankPanel.EnumerateValidItems = function()
+    local i = 0
+    return function()
+        i = i + 1
+        return bankButtons[i]
+    end
+end
+bankPanel:Show()
+
+local bankBox = env.CreateFrame("EditBox", "BankItemSearchBox", bankFrame)
+bankBox:SetText("")
+bankBox:Show()
+
+local function setBoxText(box, text)
+    box:SetText(text)
+    if box.scripts and box.scripts.OnTextChanged then box.scripts.OnTextChanged(box, true) end
+end
+
+-- BANKFRAME_OPENED lazily hooks BankFrame.BankPanel and BankItemSearchBox
+ui:emit("BANKFRAME_OPENED")
+setBoxText(bankBox, "boe")
+bankPanel:UpdateSearchResults()
+assert(Bags.Search.Query() == "boe", "BankItemSearchBox supplies active query while bag box is empty")
+assert(bankButtons[1].matchesSearch == true, "bank BoE cloak matches 'boe'")
+assert(bankButtons[2].matchesSearch == false, "bank soulbound helm dimmed for 'boe'")
+assert(bankButtons[3].matchesSearch == false, "empty bank slot dimmed for 'boe'")
+assert(bankButtons[4].matchesSearch == nil, "hidden pooled bank button skipped")
+
+-- Pending item on bank panel retries and resolves cleanly via ApplyAll
+pending = true
+bankButtons[2].matchesSearch = nil
+setBoxText(bankBox, "soulbound")
+bankPanel:GenerateItemSlotsForSelectedTab()
+assert(bankButtons[1].matchesSearch == false and bankButtons[2].matchesSearch == nil, "pending bank slot waits for retry")
+pending = false
+ui:flushTimers()
+assert(bankButtons[2].matchesSearch == true, "pending bank slot resolves after retry")
+
+-- Active-box state machine: opening Bank (empty->empty programmatic SetText("")) does NOT hijack BagItemSearchBox,
+-- while clearing a non-empty BankItemSearchBox (X button: userInput=false, "boe"->"") clears the query cleanly
+setBoxText(bankBox, "")
+setBoxText(searchBox, "soulbound")
+assert(Bags.Search.Query() == "soulbound")
+bankBox:SetText("")
+if bankBox.scripts and bankBox.scripts.OnTextChanged then bankBox.scripts.OnTextChanged(bankBox, false) end
+assert(Bags.Search.Query() == "soulbound", "programmatic empty->empty OnTextChanged on BankItemSearchBox preserves active bag query")
+setBoxText(bankBox, "boe")
+assert(Bags.Search.Query() == "boe", "most recently edited box wins")
+bankBox:SetText("")
+if bankBox.scripts and bankBox.scripts.OnTextChanged then bankBox.scripts.OnTextChanged(bankBox, false) end
+assert(Bags.Search.Query() == nil, "clicking X (non-empty->empty) on active BankItemSearchBox clears query instead of reviving bag box")
+bankBox:Hide()
+assert(Bags.Search.Query() == "soulbound", "hiding BankItemSearchBox falls back to shown BagItemSearchBox")
+bankBox:Show()
+
+-- PLAYERBANKSLOTS_CHANGED clears cache and re-applies active search to open BankPanel
+items["6:1"] = { hyperlink = "|Hitem:301|h[Now Bound Cloak]|h", itemID = 301, quality = 3, stackCount = 1, isBound = true, hasLoot = false }
+setBoxText(bankBox, "soulbound")
+ui:emit("PLAYERBANKSLOTS_CHANGED")
+assert(bankButtons[1].matchesSearch == true, "PLAYERBANKSLOTS_CHANGED invalidates cache and updates bank slot")
+
+print("PASS: Syndicator rich bag & bank search delegation, caching, bounded retry, and safety")
