@@ -969,7 +969,12 @@ function DamageMeter.KeepBarTexture(entry)
         DamageMeter.RowRoom(entry, bar, GetDb())
     end
     local want = bar and bar.fuiBarTexture
-    if want == nil then return end
+    if want == nil then
+        -- (Shuuberg 12-02) a row never styled yet (new, or kept aside since it was made): the choice now
+        local db = GetDb()
+        if bar and db and db.enabled and (db.barTexture or "") ~= "" then DamageMeter.ApplyBarTexture(bar, db) end
+        return
+    end
     -- a row kept aside while the choice changed (the refresh only reaches shown rows): the choice now
     local db = GetDb()
     if db and (db.barTexture or "") ~= want then

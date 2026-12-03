@@ -93,7 +93,7 @@ Row{ key = "br.elixirs", kind = "dropdown", tab = "reminders", parent = "br.cons
         return d.elixirs or "none"
     end,
     disabled = function() return not ElixirsOn() end }
--- Only Items in Your Bags (off; GitHub #230): food and flask remind only while you carry one
+-- Only Items in Your Bags (off; GitHub #230, #254): food, flask and elixirs remind only while you carry one
 Row{ key = "br.consumablesInBags", tab = "reminders", path = "auras.reminder.consumablesInBags", parent = "br.consumables",
     disabled = function() return not ConsumablesOn() end }
 -- Upkeep: one dropdown of toggles over auras.reminder.<key>

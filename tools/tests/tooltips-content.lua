@@ -206,12 +206,16 @@ hiddenWidgets.shownWidgetCount = 0
 tip.unitName, tip.unitToken, tip.tooltipType, tip.lines = nil, nil, kinds.Item, {}
 -- (12-01 audit TT-1) the item post-call adds its lines and leaves the layout to Blizzard's own Show after it
 local shows, show = 0, tip.Show
+-- (ricdoric 12-03) nor reads its width: that laid a recipe tooltip out early, and it jumped between two widths
+local widthReads, getWidth = 0, tip.GetWidth
 tip.Show = function(self, ...) shows = shows + 1 return show(self, ...) end
 tip:Show()
 shows = 0
+tip.GetWidth = function(self) widthReads = widthReads + 1 return getWidth(self) end
 callbacks[kinds.Item](tip, { id = 128, lines = {} })
 assert(shows == 0, "a post-call never shows the tooltip itself")
-tip.Show = show
+assert(widthReads == 0, "an item post-call never reads the width")
+tip.Show, tip.GetWidth = show, getWidth
 assert(tip.lines[1] == "Item Level 42" and tip.lines[2] == " Item ID 128")
 assert(tip.NineSlice.borderColor[1] == 0.8 * 0.85)
 tip.lines = {}

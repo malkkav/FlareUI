@@ -2071,12 +2071,43 @@ function UF.FlashInterrupted(cast, by, failed)
         UF.SetInterruptText(cast.Text, by)
     end
     cast.flashing = true
+    if cast.standalone then UF.ShakeCast(cast) end
     if cast.flashTimer then cast.flashTimer:Cancel() end
     cast.flashTimer = C_Timer.NewTimer(UF.INTERRUPT_HOLD, function()
         cast.flashTimer = nil
         UF.EndCastFlash(cast)
         cast:Hide()
     end)
+end
+
+-- (ipulse 12-02) Your own cast bar shakes when its cast is interrupted or fails, as Blizzard's player
+-- cast bar does (CastingBarMixin:PlayInterruptAnims, its InterruptShakeAnim): only while the game's UI
+-- Shake (Accessibility, ShakeStrengthUI) is above 0. Only the standalone Player Cast Bar (Malkkav 12-03), as
+-- Blizzard's: not the bar on the player frame, a target's or a plate's.
+-- Blizzard's steps: a 0.1 s pause, then four jumps 0.05 s apart that end where they started. Three
+-- times Blizzard's 1-2 px (Malkkav 12-03: too subtle on FlareUI's bar).
+UF.SHAKE_STEPS = { { -3, 3 }, { 3, -6 }, { 3, 6 }, { -3, -3 } }
+function UF.ShakeCast(cast)
+    local strength = tonumber(GetCVar and GetCVar("ShakeStrengthUI"))
+    if not (strength and strength > 0) or not cast.CreateAnimationGroup then return end
+    local anim = cast.fuiShake
+    if not anim then
+        anim = cast:CreateAnimationGroup()
+        local wait = anim:CreateAnimation("Translation")
+        wait:SetOrder(1)
+        wait:SetDuration(0.1)
+        wait:SetOffset(0, 0)
+        for i, step in ipairs(UF.SHAKE_STEPS) do
+            local jump = anim:CreateAnimation("Translation")
+            jump:SetOrder(i + 1)
+            jump:SetDuration(0)
+            jump:SetStartDelay(0.05)
+            jump:SetOffset(step[1], step[2])
+        end
+        cast.fuiShake = anim
+    end
+    anim:Stop()
+    anim:Play()
 end
 
 -- The cast bar's extras: on your own bar the latency zone and the pushback, on an enemy's the kick tick

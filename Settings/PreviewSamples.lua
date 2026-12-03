@@ -1185,16 +1185,14 @@ function R.lootFeed(c, spec)
             line.mask = line:CreateMaskTexture(); line.mask:SetAllPoints(line.icon)
             line.icon:AddMaskTexture(line.mask)
             line.border = line:CreateTexture(nil, 'OVERLAY')
-            line.owned = line:CreateFontString(nil, 'OVERLAY', 'NumberFontNormalSmall')
-            line.owned:SetPoint('BOTTOMRIGHT', line.icon, 'BOTTOMRIGHT', 2, -2)
         end
-        -- Owned Count: how many are in the bags
-        line.owned:SetText(e.owned or '')
-        line.owned:SetShown(e.owned and Get('tweaks.lootFeedOwned', true) and true or false)
+        -- Owned Count: how many are in the bags, after the text in grey, as the feed (LootFeed.lua LF.UpdateOwned)
+        local text = e.text
+        if e.owned and Get('tweaks.lootFeedOwned', true) then text = text .. ' |cff999999' .. L["(%d in bags)"]:format(e.owned) .. '|r' end
         line.icon:SetTexture('Interface\\Icons\\' .. e.icon)
         if ns.LootFeed and ns.LootFeed.Shape then ns.LootFeed.Shape(line.icon, line.mask, line.border, shape == 'round', 20) end
         line.border:SetVertexColor(e.r, e.g, e.b)
-        c:Text('feedText'..i,e.text,x+25,68+i*28,c.width-x-30,{size=10})
+        c:Text('feedText'..i,text,x+25,68+i*28,c.width-x-30,{size=10})
     end
     local elapsed=0
     c:Animate(function(_,dt)

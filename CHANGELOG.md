@@ -1,3 +1,37 @@
+# FlareUI 7.2.2
+
+Fixes from your reports, a clearer bag count in the Loot Feed, and a Player Cast Bar that flinches when you get kicked.
+
+Please tell us on Discord whether these are fixed for you:
+- Recipe tooltips jumping around.
+- A meter row with Blizzard's flat bar after someone joins the group.
+- Totem buffs on the party and raid frames.
+
+## New
+- **Cast Bar:** the standalone **Player Cast Bar** shakes when your cast is interrupted or fails, as Blizzard's does.
+  - Only while Accessibility > Camera Shake is on.
+  - The cast bar on the player frame stays still.
+
+## Changed
+- **Loot Feed, Owned Count** (off): your bag count now follows the looted amount, in grey: "Linen Cloth x3 (25 in bags)".
+  - The number in the icon's corner is gone.
+- **Nameplates, Plate Types:** the last type is now called **Minor NPC**.
+- **Nameplates, Combo Points** and **Combo Point Scale** no longer show for Friendly Player and Friendly NPC.
+- **Translations:** Korean updated. By ithiel.
+- **Translations:** French phrases from 7.2.1 translated. By Brainc3ll.
+
+## Fixed
+- **Tooltips and portraits:** neutral and hostile colours were sometimes swapped. By jdrobertso.
+- **Proc Glow:** Maelstrom Weapon lights up Lightning Bolt only at 5 stacks. By jonasherfort.
+- **Unit Frames, Portrait Scale:** under 100%, the portrait covered the start of the health and power bars.
+- **Unit Frames:** party and raid buffs follow Blizzard's rules again, so totem buffs show as they do on Blizzard's frames.
+- **Text Scale:** Blizzard's combat text letters were spread apart.
+- **Damage Meter:** a player joining mid-fight could still get Blizzard's flat bar.
+- **Wider Vendor:** didn't work with **Sync to Blizzard UI** on.
+- **Buff Reminders:** the Elixir reminder showed under **Only Items in Your Bags** with no elixir in your bags.
+- **Tooltips:** recipe tooltips should no longer jump.
+- **Korean:** the search results title caused an error.
+
 # FlareUI 7.2.1
 
 A batch of your ideas and fixes: a third threat colour for healers and damage dealers, nameplates that follow Blizzard's action targeting, a minimap you can resize without shrinking its border, and more.
@@ -190,40 +224,3 @@ Some things change even if you change nothing:
 - **Totem bar:** the timer showed "6s" again after your first totem. It now stays "6".
 - **French:** the 7.1.8 phrases are translated. By Brainc3ll.
 
-# FlareUI 7.1.8
-
-A clearer Nameplates page: pick the plate type in a list, and see which one you're editing above the settings. Each type gets its own Scale, Minor plates start smaller, and Name Only plates show only the name.
-
-## Heads up
-Some things change even if you change nothing:
-- **Nameplates, Minor:** Minor plates are now 80% of their size. Set **Scale** on the Plate tab back to 100% for the old size.
-- **Nameplates, Always Show Plates:** removed. **Always** in **Show Enemy Plates** or **Show Friendly Plates** now shows plates out of combat too.
-- **Nameplates, Name Only:** a Name Only plate shows only its name, the line under it, its level and the raid marker. No cast bar, auras or quest marks until the whole plate shows.
-- **Gryphons:** FlareUI no longer touches them. Their Scale, **Behind Bars** and FlareUI's **Hidden** are gone: hide them in Edit Mode with Blizzard's own option. Only their **Fading** stays. If you hid them with FlareUI, they show again until you hide them there.
-- **Gryphons and Action Bar 1's Icon Size:** if bar 1 isn't at 100%, the gryphons may move around in Edit Mode. That's a Blizzard bug, and we won't be working around it any more. Also gone: FlareUI bringing them back after Alt+Z with Blizzard's **Hide Bar Art** on.
-- **Buff Reminders, Blessing:** **Automatic** now gives hunters Wisdom instead of Might, which doesn't raise ranged attacks.
-
-## New
-- **Nameplates, Scale** (100%): the size of the whole plate, text and auras included, for each plate type. On the Plate tab, first in Frame. Your target's Scale applies on top.
-- **For addon authors:** FlareUI's player, target and focus portraits can be found through `FlareUI_UnitFramesAPI`, so portrait icon addons such as MiniAuras can draw on them. See API.md.
-
-## Changed
-- **Nameplates page:**
-  - **Plate Types**, top right: the five types in a list, each with its preset. Click one to edit it.
-  - Under the tabs: the type you're editing, with its **Preset** and **Copy From**. The shared tabs (Targeting, Visibility, Fonts) say they change every type.
-  - Friendly types show **RESTRICTED BY BLIZZARD IN INSTANCES** there, in place of the warning rows.
-- **FlareUI Edit Mode layout:** Action Bar 1 is now at 100%, so the gryphons stay in place. Import it again from Settings > About to get it.
-
-## Fixed
-- **Edit Mode, Chat:** the chat could fade away while Edit Mode was open. It now stays shown until you close Edit Mode, whatever its Visibility.
-- **Edit Mode, Action Bars:** bars could jump to a corner of the screen after **Save**.
-- **Player Cast Bar:** with **Craft Batch** off, the whole batch's time left shows after the timer again, like "6.1 (0:38)".
-- **Nameplates, Name Only:** a cast bar, auras or quest marks could show under the name.
-- **Unit Frames, Leader icon:** the crown only showed for the leader of your own group. Your target now shows it when they lead any group.
-- **Reload:** pressing Reload in a fight did nothing. It now waits until the fight ends.
-- **Move Any Frame, barber shop:** its buttons and body types could vanish after a drag or Ctrl + mouse wheel there. Full-screen windows are no longer moved, and a broken barber window is put back.
-- **French:** the 7.1.7 phrases are translated. By Brainc3ll.
-
----
-
-Older versions (7.1.7 and before): [CHANGELOG-history.md](CHANGELOG-history.md).

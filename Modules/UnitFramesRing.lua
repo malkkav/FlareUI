@@ -1139,6 +1139,14 @@ local function Geometry(f)
     -- the bars' corners meet the rim: the frame's edge is a bar inset outside that point
     local chord = half < R and math.sqrt(R * R - half * half) or 0
     g.H, g.centre = H, BAR_INSET - chord
+    -- (ricmkr 12-02) a ring under 100% Portrait Scale would sit deeper to meet the corners and cover the bars' first
+    -- part (10 rage read as 0): it reaches no further into them than the full-size ring does
+    local full = H * Ring.RING_RATIO / 2
+    if R < full then
+        local fullChord = half < full and math.sqrt(full * full - half * half) or 0
+        local fullReach = full + BAR_INSET - fullChord
+        g.centre = math.min(g.centre, fullReach - R)
+    end
     return g
 end
 

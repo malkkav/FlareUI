@@ -430,6 +430,8 @@ assert(table.concat(picked, " ") == "active:2 available:5 option:11 option:11 ac
 
 -- An unchanged source snapshot keeps its original timestamp. A recipient applies changed fields once.
 db.enabled, db.syncUI = false, true
+-- (Gaius 12-02) Wider Vendor sits on Bags & Looting: it works with Quality of Life off
+assert(tweaks.WideMerchant.On(), "Wider Vendor without Quality of Life")
 local now, filters, channels, bank, guildInvites = 1000, { "SAY" }, { "General", 1 }, true, true
 local chatName, chatSize, updated, actionBar = "Main", 14, 0, true
 env.Constants = { ChatFrameConstants = { MaxChatWindows = 1 } }

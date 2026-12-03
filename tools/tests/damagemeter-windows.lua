@@ -370,6 +370,11 @@ do
     db.barTexture = "Custom"
     meterUI.KeepBarTexture(row)
     assert(fill:GetTexture() == "Bars/Custom" and bar.fuiBarTexture == "Custom", "and back to the picked one")
+    -- (Shuuberg 12-02) a row never styled before (a player joining) takes the choice when it is set up
+    bar.fuiBarTexture = nil
+    fill:SetAtlas("UI-HUD-CoolDownManager-Bar")
+    meterUI.KeepBarTexture(row)
+    assert(fill:GetTexture() == "Bars/Custom" and bar.fuiBarTexture == "Custom", "a new row gets the Bar Texture")
     -- (11-27 trial) each row's bar in FlareUI Thin over a dark fill; Blizzard's edge and shadow hidden
     bar.Background = bar.Background or bar:CreateTexture()
     bar.BackgroundEdge = bar.BackgroundEdge or bar:CreateTexture()

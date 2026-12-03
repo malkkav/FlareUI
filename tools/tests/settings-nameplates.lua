@@ -153,7 +153,7 @@ assert(row("level"):Get() == "boxLeft" and not side.reset:IsEnabled())
 local strip = assert(ui:find(function(w) return w.presetDrop ~= nil end))
 assert(strip:IsShown() and strip.name:GetText() == "Enemy NPC" and strip.presetDrop:IsShown())
 assert(strip.presetTag:GetText() == "Preset" and strip.copyTag:GetText() == "Copy From" and strip.presetTag:IsShown(), "each box says what it does")
-assert(side.unitGroup.cells[2].on and side.unitGroup.cells[2].preset:GetText() == "Full", "Plate Types: the picked row and its preset")
+assert(side.unitGroup.cells[4].on and side.unitGroup.cells[4].preset:GetText() == "Full", "Plate Types: the picked row and its preset")
 local presets = strip.presetDrop:OpenMenu().entries
 assert(presets[1].selected() and presets[4].text == "Name Only")
 presets[4].pick()
@@ -166,7 +166,7 @@ local copies = strip.copyDrop:OpenMenu().entries
 assert(#copies == 4)
 for _, entry in ipairs(copies) do assert(entry.text ~= "Enemy NPC") end
 NP.TypeSet("minor", "width", 170)
-for _, entry in ipairs(strip.copyDrop:OpenMenu().entries) do if entry.text == "Minor" then entry.pick() end end
+for _, entry in ipairs(strip.copyDrop:OpenMenu().entries) do if entry.text == "Minor NPC" then entry.pick() end end
 assert(NP.TypeDB("enemyNpc").width == 170 and NP.PresetOf("enemyNpc") == "custom" and side.undo:IsEnabled())
 side.undo:Click()
 assert(NP.PresetOf("enemyNpc") == "full" and NP.TypeDB("enemyNpc").width ~= 170)
@@ -258,7 +258,7 @@ do
 end
 assert(row("castTexture"):Get() == "FlareUI Dark" and row("castBorder"):Get() == "FlareUI Frames")
 assert(row("mouseoverHighlight"):Get() == "border,bar", "Mouseover Highlight starts on Border and Bar")
-side.unitGroup.cells[1]:Click()
+side.unitGroup.cells[2]:Click()
 assert(side.sample.kind == "enemyPlayer" and row("questMarks"):IsHidden()
     and NP.TypeDB("enemyPlayer").colorBoss ~= true)
 assert(not row("nameOnlyFull"):IsHidden(), "a player type shows Show Name")
@@ -296,14 +296,14 @@ set("underName", "guild")
 
 assert(row("underName"):Get() == "guild", "players: Under the Name has Guild")
 set("underName", "none")
-side.unitGroup.cells[2]:Click()
+side.unitGroup.cells[4]:Click()
 -- (Malkkav 11-29) the red instance warning: the strip's line while a friendly type is picked
 assert(not strip.line:GetText():find("INSTANCES", 1, true), "no warning on an enemy type")
-side.unitGroup.cells[3]:Click()
+side.unitGroup.cells[1]:Click()
 assert(strip.name:GetText() == "Friendly Player" and strip.line:GetText():find("RESTRICTED BY BLIZZARD IN INSTANCES", 1, true))
-side.unitGroup.cells[4]:Click()
+side.unitGroup.cells[3]:Click()
 assert(strip.line:GetText():find("RESTRICTED BY BLIZZARD IN INSTANCES", 1, true), "friendly NPCs show it too")
-side.unitGroup.cells[2]:Click()
+side.unitGroup.cells[4]:Click()
 -- (Ballsy) the type's own Scale, 100% by default
 assert(row("typeScale"):Get() == 100)
 set("typeScale", 80)
@@ -399,5 +399,16 @@ do
     end
     got = table.concat(got, " ")
     assert(got:find("np.castGlow np.castTarget", 1, true), got)
+end
+-- (Malkkav 12-02) Plate Types: Friendly Player, Enemy Player, Friendly NPC, Enemy NPC, Minor NPC; no combo points on friends
+do
+    local order = {}
+    for i, kind in ipairs({ "friendlyPlayer", "enemyPlayer", "friendlyNpc", "enemyNpc", "minor" }) do
+        side.unitGroup.cells[i]:Click()
+        assert(side.sample.kind == kind, kind)
+        local friendly = kind == "friendlyPlayer" or kind == "friendlyNpc"
+        assert(row("comboPoints"):IsHidden() == friendly and (not friendly or row("comboScale"):IsHidden()), kind)
+    end
+    side.unitGroup.cells[4]:Click()
 end
 print("PASS: nameplate presets, preview states, text slots and game visibility settings")

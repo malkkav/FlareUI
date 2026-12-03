@@ -2020,7 +2020,10 @@ function ns.ScaleGameFonts(k)
         local font = type(name) == "string" and _G[name] or name
         -- FlareUI's own (the settings window's) keep their sizes
         local ours = type(name) == "string" and name:find("^FlareUI")
-        if not ours and type(font) == "table" and font.GetFont and font.SetFont then
+        -- (Pat 12-02) Blizzard's combat text fonts are drawn at a set height (SetTextHeight), never their own size:
+        -- scaled, the letters spread apart ("E n t e r i n g  C o m b a t"), so they keep theirs
+        local sized = type(name) == "string" and (name:find("^SystemFont_World") or name:find("CombatText"))
+        if not ours and not sized and type(font) == "table" and font.GetFont and font.SetFont then
             local path, size, flags = font:GetFont()
             if path and type(size) == "number" and size > 0 then found[#found + 1] = { font, path, size, flags } end
         end
@@ -2361,15 +2364,17 @@ do
             lanes[#lanes + 1] = { key = "dispels", kind = "dispels", place = opts.dispelPlace, isDebuff = true, policy = "process",
                                   filter = "HARMFUL", candidates = processed and { processedAuraType = processed.Dispel } }
         end
-        -- Only My Buffs: on unless set false = the PLAYER filter (buffs you and your pet / totems put up); off shows
-        -- everyone's. (12-01 audit GF-1, ruru's missing totem buffs) Blizzard's raid rule (ProcessAura, Buff type)
-        -- was stacked on top before: it also needs the caster to be you and the spell one you can cast, so a
-        -- totem's buff failed it; it rebuilt every tile's buffs at each fight's start and end too. Every proven
-        -- group frame filters "mine" with PLAYER alone.
+        -- Only My Buffs: on unless set false = Blizzard's raid rules (ProcessAura, Buff type) + PLAYER, as its
+        -- own raid frames: no self-only buffs (Find Herbs), and long buffs (Mark of the Wild) only out of a fight,
+        -- so the tiles are rebuilt at each fight's start and end. Off shows everyone's, which needs the plain policy.
+        -- (7.2 had PLAYER alone, for totem buffs (audit GF-1); players missed Blizzard's rules: DanielOKT 12-02.
+        -- Totem buffs follow Blizzard's rules again.)
         local onlyMine = st.onlyMyBuffs ~= false
-        lanes[#lanes + 1] = { key = "buffs", kind = "buffs", place = st.buffs, isDebuff = false, policy = "none",
+        lanes[#lanes + 1] = { key = "buffs", kind = "buffs", place = st.buffs, isDebuff = false,
+                              policy = onlyMine and "process" or "none",
                               filter = onlyMine and "HELPFUL|PLAYER" or "HELPFUL",
-                              candidates = AP.HideBuffs(st.hideBuffs, opts.editing) }
+                              candidates = AP.HideBuffs(st.hideBuffs, opts.editing,
+                                  (onlyMine and processed) and { processedAuraType = processed.Buff } or nil) }
         -- Blizzard's raid rules keep only a sample or two of Edit Mode's auras: there the buffs and debuffs take plain rules, so all
         -- of Blizzard's samples show and the Amount can be seen. The dispel icons keep theirs.
         if opts.editing then

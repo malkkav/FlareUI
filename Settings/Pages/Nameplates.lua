@@ -23,8 +23,9 @@ end
 -- The hovered row adds its own state.
 local PIN = { hover = nil, scale = 1.5, kind = "enemyNpc" }
 -- (players and NPCs split again; Minions are part of Minor)
-local KINDS = { { "enemyPlayer", L["Enemy Player"] }, { "enemyNpc", L["Enemy NPC"] }, { "friendlyPlayer", L["Friendly Player"] },
-                { "friendlyNpc", L["Friendly NPC"] }, { "minor", L["Minor"] } }
+-- (Malkkav 12-02) friendly before enemy, players before NPCs; Minor reads Minor NPC
+local KINDS = { { "friendlyPlayer", L["Friendly Player"] }, { "enemyPlayer", L["Enemy Player"] }, { "friendlyNpc", L["Friendly NPC"] },
+                { "enemyNpc", L["Enemy NPC"] }, { "minor", L["Minor NPC"] } }
 local PRESETS = { { "full", L["Full"] }, { "compact", L["Simple"] }, { "tiny", L["Minimal"] }, { "name", L["Name Only"] },
                   { "custom", L["Custom"] } }
 local function Named(list, key) for _, e in ipairs(list) do if e[1] == key then return e[2] end end return key end
@@ -445,7 +446,7 @@ S:Module{ key = "np", group = "combat", order = 5,   -- (first in Combat)
         end,
         hover = function(key) ns.NameplatesPinned.Hover(key) end,
         -- shown while no setting is under the mouse
-        idle = { L["How It Works"], L["* Pick the plate type to change in Plate Types: enemy or friendly players, enemy or friendly NPCs, or Minor (minor mobs, pets, totems and guardians).\n* The first four tabs change that type. Pick its Preset at their top; change any setting and it becomes Custom.\n* Live Preview shows everything the plate can show. Test in Game puts it on the plates around you."] },
+        idle = { L["How It Works"], L["* Pick the plate type to change in Plate Types: enemy or friendly players, enemy or friendly NPCs, or Minor NPC (minor mobs, pets, totems and guardians).\n* The first four tabs change that type. Pick its Preset at their top; change any setting and it becomes Custom.\n* Live Preview shows everything the plate can show. Test in Game puts it on the plates around you."] },
     } }
 
 -- the default preset's value of a per-type setting (what Reset brings back)
@@ -895,13 +896,15 @@ local function TypeSwitch(path, key)
 end
 do
     local get, set = TypeSwitch("nameplates.comboPoints", "combo")
+    -- (Malkkav 12-02) friendly plates never carry combo points: both rows hidden on the friendly types
+    local function Friendly() return PIN.kind == "friendlyPlayer" or PIN.kind == "friendlyNpc" end
     Row{ key = "np.comboPoints", tab = "extras", section = "np.marks", half = true, apply = Refresh,
-        get = get, set = set, resetValue = function() return false end }
+        get = get, set = set, resetValue = function() return false end, hidden = Friendly }
     -- Combo Point Scale (per type, 100%: the size the plate's Width gives; JANGIREY 11-30). Malkkav 11-30: right
     -- after the Combo Points switch, and hidden (not greyed) while it is off. rank 3.5: after the switches (3),
     -- of which Combo Points is the last added, as sliders (2) would otherwise go first
     Row{ key = "np.comboScale", kind = "range", choices = Steps(50, 200, 10, function(v) return v .. "%" end),
-        tab = "extras", section = "np.marks", apply = Refresh, rank = 3.5, hidden = function() return not get() end,
+        tab = "extras", section = "np.marks", apply = Refresh, rank = 3.5, hidden = function() return Friendly() or not get() end,
         get = function() return TV("comboScale") or 100 end,
         set = function(v) local np = NP() if np then np.TypeSet(PIN.kind, "comboScale", v) end end,
         resetValue = function() return 100 end }

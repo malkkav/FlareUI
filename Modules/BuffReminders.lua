@@ -1643,6 +1643,8 @@ local function Check(entry, before)
                 if r and not running then running, left = true, l end
             end
         end
+        -- (Duenke, GitHub #254) Only Items in Your Bags: no reminder about carrying none
+        if (GetDb() or {}).consumablesInBags then return 0, 1 end
         return 1, 1, "player", nil, nil, running or false, { text = L["No elixir in your bags."] },
             running and left or nil
     end
@@ -1677,6 +1679,8 @@ local function Check(entry, before)
             return 1, 1, "player", nil, ItemIcon(item), running, { item = "item:" .. item, tipItem = item },
                 running and left or nil
         end
+        -- Only Items in Your Bags covers the elixirs too (GitHub #254): quiet while you carry none
+        if db.consumablesInBags then return 0, 1 end
         return 1, 1, "player", nil, nil, running, { none = true, tipItem = def.items[1] }, running and left or nil
     end
     if def.paladinAura then
