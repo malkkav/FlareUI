@@ -23,6 +23,7 @@
 ## AddonCompartmentFunc: FlareUI_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: FlareUI_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: FlareUI_OnAddonCompartmentLeave
+## X-Polestar-Skin: flareui
 
 # ----------------------------------------------------
 # Libraries (the load check first: it needs nothing else)
@@ -70,6 +71,7 @@ Modules\UnitFrames.lua
 Modules\UnitFramesRing.lua
 Modules\UnitFramesDragon.lua
 Modules\UnitFramesDoesItDie.lua
+Modules\PolestarSkin.lua
 Modules\PadGroupTargeting.lua
 Modules\PadTracker.lua
 Modules\PartyFrames.lua
