@@ -507,4 +507,30 @@ do
     tick(0.05)
     assert(driver:GetScript("OnUpdate") == nil, "asleep again after its check")
 end
+-- Plumber #plumber:drawer (PlumberSecureFlyoutContainer) is parented to UIParent with .owner on the bar's button:
+-- hovering the open drawer keeps its owning mouseover bar visible without showing unrelated bars
+do
+    local wasOn = profile.actionbars.enabled
+    profile.actionbars.enabled = true
+    vis:SetGroup("bar1", 0)
+    vis:SetGroup("bar2", 0)
+    vis:SetShow("bar1", "mouseover")
+    vis:SetShow("bar2", "mouseover")
+    db.elements.bar1.minAlpha = 0
+    db.elements.bar2.minAlpha = 0
+    vis:Refresh()
+    for _ = 1, 40 do tick(0.1) end
+    assert(a:GetAlpha() < 0.3 and b:GetAlpha() < 0.3, "both mouseover bars faded while idle")
+    local drawer = frame("PlumberSecureFlyoutContainer", env.UIParent)
+    drawer.owner = aButton
+    drawer.mouseOver = true
+    drawer:Show()
+    for _ = 1, 20 do tick(0.1) end
+    assert(a:GetAlpha() > 0.9, "owning bar stays visible while hovering Plumber drawer")
+    assert(b:GetAlpha() < 0.3, "unrelated bar stays faded")
+    drawer.mouseOver = false
+    drawer:Hide()
+    env.PlumberSecureFlyoutContainer = nil
+    profile.actionbars.enabled = wasOn
+end
 print("PASS: visibility migrates fades, groups bars, handles mouse and combat, and restores native opacity")

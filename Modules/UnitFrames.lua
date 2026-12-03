@@ -4019,17 +4019,26 @@ end
 function UF.PlumberPetFood(face)
     local home = _G.PetFrameHappiness
     if not (face and home and C_AddOns.IsAddOnLoaded("Plumber")) or InCombatLockdown() then return end
+    UF.plumberFace = face
     local button = UF.plumberFood
     if not button then
         for _, child in ipairs({ home:GetChildren() }) do
             if type(child.GetFeedPetSpellName) == "function" and type(child.Attach) == "function" then button = child break end
         end
-        if not button then return end
+        if not button then
+            if not UF.plumberPetRetry then
+                UF.plumberPetRetry = true
+                C_Timer.After(0, function()
+                    UF.plumberPetRetry = nil
+                    if UF.plumberFace then UF.PlumberPetFood(UF.plumberFace) end
+                end)
+            end
+            return
+        end
         UF.plumberFood = button
         -- (switched off and on again in Plumber: back to Blizzard's face, and then here)
         hooksecurefunc(button, "Attach", function() UF.PlumberPetFood(UF.plumberFace) end)
     end
-    UF.plumberFace = face
     if not button.enabled then return end
     button:SetParent(face)
     button:ClearAllPoints()

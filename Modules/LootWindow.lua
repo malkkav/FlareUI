@@ -84,6 +84,10 @@ end
 
 function LW:ShouldLoad()
     local db = GetDb()
+    if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Plumber")
+        and type(_G.PlumberDB) == "table" and _G.PlumberDB.LootUI == true then
+        return false
+    end
     return db and ns.BagModuleOn() and db.lootWindow and _G.LootFrame and not ns.IsGamepadUI() and true or false
 end
 

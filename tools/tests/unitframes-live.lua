@@ -865,4 +865,25 @@ do
     assert(UF.QuestShown("target") == false)
     env.UnitIsQuestBoss, env.UnitCanAttack, env.C_QuestLog.UnitIsRelatedToActiveQuest, ns.Nameplates = boss, attack, related, plates
 end
+-- Plumber pet food menu: if Plumber initializes its button a frame after FlareUI updates the pet happiness face,
+-- FlareUI keeps the face reference and adopts the button on the next-frame retry (and on later Attach calls)
+do
+    local prevLoaded, prevHome = env.C_AddOns.IsAddOnLoaded, env.PetFrameHappiness
+    local home = env.CreateFrame("Frame", "PetFrameHappiness", env.UIParent)
+    local face = env.CreateFrame("Frame", nil, env.UIParent)
+    env.C_AddOns.IsAddOnLoaded = function(name) return name == "Plumber" end
+    UF.plumberFood, UF.plumberFace, UF.plumberPetRetry = nil, nil, nil
+    UF.PlumberPetFood(face)
+    assert(UF.plumberFace == face and UF.plumberFood == nil, "face remembered while waiting for Plumber")
+    local btn = env.CreateFrame("Button", nil, home)
+    btn.enabled = true
+    btn.GetFeedPetSpellName = function() return "Feed Pet" end
+    btn.Attach = function(self) self:SetParent(home) end
+    ui:flushTimers()
+    assert(UF.plumberFood == btn and btn:GetParent() == face, "button adopted once Plumber attaches")
+    btn:Attach()
+    assert(btn:GetParent() == face, "re-adopted after Plumber toggles and re-attaches")
+    UF.plumberFood, UF.plumberFace, UF.plumberPetRetry = nil, nil, nil
+    env.C_AddOns.IsAddOnLoaded, env.PetFrameHappiness = prevLoaded, prevHome
+end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")

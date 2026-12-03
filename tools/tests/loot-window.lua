@@ -130,4 +130,18 @@ assert(x == 0 and y == 0, 'CENTER')
 x, y = offsetOf('BOTTOMRIGHT', 900, 50, 100, 50, 1000, 800)
 assert(x == 0 and y == 0, 'BOTTOMRIGHT')
 
+-- Plumber LootUI coexistence: FlareUI's loot window stands down when Plumber's custom loot UI is on
+do
+    env._G = env
+    ns.db = { profile = { tweaks = { enabled = true, lootWindow = true } } }
+    ns.BagModuleOn = function() return true end
+    ns.IsGamepadUI = function() return false end
+    env.LootFrame = {}
+    env.C_AddOns = { IsAddOnLoaded = function(name) return name == 'Plumber' end }
+    env.PlumberDB = { LootUI = true }
+    assert(not LW:ShouldLoad(), 'stands down while Plumber LootUI is enabled')
+    env.PlumberDB = { LootUI = false }
+    assert(LW:ShouldLoad(), 'loads normally when Plumber LootUI is off')
+end
+
 print('PASS: loot window logic')
