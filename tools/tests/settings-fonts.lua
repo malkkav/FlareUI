@@ -15,6 +15,7 @@ ns.FontFamily = { alphabets = { "roman", "korean" } }
 ns.SetFontObjectFaceUnscaled = function(object, path, size, flags) object:SetFont(path, size, flags) end
 local defaultDamage = "stock/damage.ttf"
 E.DAMAGE_TEXT_FONT, E.UNIT_NAME_FONT = defaultDamage, "stock/unit.ttf"
+E.UNIT_NAME_FONT_ROMAN = "stock/roman.ttf"
 E.GetFonts = function() return { "GameFontNormal", "SystemFont_NamePlate", "FlareUI_Own", "MissingFont" } end
 
 local db = {
@@ -35,6 +36,7 @@ local face, size, flags = game:GetFont()
 assert(face == "stock/global.ttf" and size == 15 and flags == "OUTLINE", "game fonts retain size and outline")
 assert(korean:GetFont() == "stock/kr.ttf" and own:GetFont() == "stock/addon.ttf", "language-specific and addon-owned fonts stay intact")
 assert(plate:GetFont() == "pack/cached-plate.ttf" and E.UNIT_NAME_FONT == "pack/cached-plate.ttf")
+assert(E.UNIT_NAME_FONT_ROMAN == "pack/cached-plate.ttf", "world names use the selected font for the roman alphabet")
 assert(E.DAMAGE_TEXT_FONT == "stock/cached-combat.ttf" and not GF.Stale(), "cached media is available before the font pack registers")
 
 local calls = 0
@@ -55,6 +57,12 @@ assert(db.combat.path == "Fonts/Custom Combat" and plate:GetFont() == "pack/cach
     "entering world saves combat text for next login and defers the refresh")
 ui:flushTimers()
 assert(plate:GetFont() == "pack/loaded-plate.ttf" and db.files["Optional Pack"] == "pack/loaded-plate.ttf" and calls == 1)
+for _, name in ipairs({ "UNIT_NAME_FONT", "UNIT_NAME_FONT_ROMAN" }) do
+    E[name] = "other/world.ttf"
+    assert(GF.Stale(), "another addon changing " .. name .. " calls for a redraw")
+    GF.Apply(false)
+    assert(E[name] == "pack/loaded-plate.ttf", "the world font follows late-loaded media")
+end
 game:SetFont("STOCK\\GLOBAL.TTF", 15, "OUTLINE")
 assert(not GF.Stale(), "capitalization and slash direction do not mark the same font stale")
 plate:SetFont("other/addon.ttf", 12, "")
@@ -72,7 +80,8 @@ db.nameplate.face = ""
 korean:SetFont("other/kr.ttf", 11, "")
 GF.Apply(false)
 assert(game:GetFont() == "stock/game.ttf" and plate:GetFont() == "stock/nameplate.ttf"
-    and korean:GetFont() == "stock/kr.ttf" and E.UNIT_NAME_FONT == "stock/unit.ttf",
+    and korean:GetFont() == "stock/kr.ttf" and E.UNIT_NAME_FONT == "stock/unit.ttf"
+    and E.UNIT_NAME_FONT_ROMAN == "stock/roman.ttf",
     "clearing overrides restores Blizzard's original files and alphabet members")
 db.combat.face = ""
 GF.SaveCombatPath()

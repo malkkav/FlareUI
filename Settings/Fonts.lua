@@ -323,7 +323,9 @@ function GF.Apply(restyle)
     -- the names over characters in the world are drawn with UNIT_NAME_FONT, which the game
     -- reads as it starts: kept with the Nameplate Font (a full restart shows it), Blizzard's own back when cleared
     GF.unitNameOriginal = GF.unitNameOriginal or _G.UNIT_NAME_FONT
+    GF.unitNameRomanOriginal = GF.unitNameRomanOriginal or _G.UNIT_NAME_FONT_ROMAN
     _G.UNIT_NAME_FONT = GF.unitNameOriginal
+    _G.UNIT_NAME_FONT_ROMAN = GF.unitNameRomanOriginal
     if gameText then
         local path = FacePath(ns.GLOBAL_FONT)
         for _, entry in ipairs(GF.original) do SetFace(entry, path) end
@@ -336,7 +338,8 @@ function GF.Apply(restyle)
             if entry then SetFace(entry, path) end
         end
         GF.nameplatePath = path
-        if path then _G.UNIT_NAME_FONT = path end
+        -- Forever selects the roman override for Latin-script world names.
+        if path then _G.UNIT_NAME_FONT, _G.UNIT_NAME_FONT_ROMAN = path, path end
     end
     GF.changed = gameText or nameplate ~= ""
     if restyle then S:ApplyAllFonts(true) end
@@ -382,7 +385,8 @@ function GF.Stale()
     end
     if nameplate ~= "" then
         local path = FacePath(nameplate)
-        if not SameFile(GF.nameplatePath, path) then return true end
+        if not SameFile(GF.nameplatePath, path) or not SameFile(_G.UNIT_NAME_FONT, path)
+            or not SameFile(_G.UNIT_NAME_FONT_ROMAN, path) then return true end
         for _, name in ipairs(NAMEPLATE_OBJECTS) do
             local file = ObjectFile(name)
             if file and not SameFile(file, path) then return true end
