@@ -109,6 +109,8 @@ local ELEMENTS = {
     { key = "rb_health", delay = 0, bar = "health", own = true, health = "player" },
     { key = "rb_power", delay = 0, bar = "power", own = true, power = true },   -- (Missing Power / Not Empty)
     { key = "rb_mana", delay = 0, bar = "mana", own = true, mana = true },     -- (Missing Mana)
+    { key = "rb_energy", delay = 0, bar = "energy", own = true, defaultShow = "combat" },
+    { key = "rb_rage", delay = 0, bar = "rage", own = true, defaultShow = "combat" },
     { key = "rb_combo", delay = 0, bar = "combo", own = true },
     { key = "rb_swingMain", bar = "swingMain", own = true, inuse = true },
     { key = "rb_swingOff", bar = "swingOff", own = true, inuse = true },
@@ -1263,7 +1265,9 @@ local function BuildElementSettings(key)
                 return values
             end)(),
             get = function() return ShowSelection(key) end,
-            set = function(_, value) ToggleShow(key, value) end,
+            set = function(_, value, reset)
+                if reset then Visibility:SetShow(key, value) else ToggleShow(key, value) end
+            end,
             desc = (ELEMENT_BY_KEY[key] and ELEMENT_BY_KEY[key].inuse
                 and L["Only When In Use: the bar appears when this weapon swings and leaves soon after the swings stop."])
                 or (ELEMENT_BY_KEY[key] and ELEMENT_BY_KEY[key].mana

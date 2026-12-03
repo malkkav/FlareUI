@@ -231,6 +231,19 @@ ns.db.profile.unitframes.resource = oldResource
 vis:Refresh()
 state.powerType, state.mana = nil, 0.6
 
+-- Reset Settings restores In Combat as the only visibility condition for each druid resource bar.
+for _, key in ipairs({ "energy", "rage" }) do
+    local setting
+    for _, row in ipairs(vis:ResourceBarSettings(key)) do
+        if row.name == "Visibility" then setting = row break end
+    end
+    assert(setting and table.concat(setting.get("Modern"), ",") == "combat", key .. " starts with In Combat")
+    setting.set("Modern", "hastarget", false)
+    assert(table.concat(setting.get("Modern"), ",") == "combat,hastarget", key .. " can add a visibility condition")
+    setting.set("Modern", setting.default, true)
+    assert(table.concat(setting.get("Modern"), ",") == "combat", key .. " resets to In Combat")
+end
+
 vis[moduleEvents.PLAYER_REGEN_DISABLED](vis, "PLAYER_REGEN_DISABLED")
 tick(0.5)
 assert(a:GetAlpha() == 1 and blizzViewer:GetAlpha() == 1 and chat:GetAlpha() == 1)

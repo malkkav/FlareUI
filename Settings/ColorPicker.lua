@@ -433,7 +433,7 @@ local function DrawResourcePreviews()
     if not (RB and RB.CreateSample) then return end
     RB.ApplyPalette()
     local rows = {}
-    for _, key in ipairs({ "health", "power", "mana", "combo", "swingMain", "swingOff", "swingRanged" }) do
+    for _, key in ipairs({ "health", "power", "mana", "energy", "rage", "combo", "swingMain", "swingOff", "swingRanged" }) do
         local holder = samples["rb:" .. key]
         if not holder then holder = RB.CreateSample(window.preview, key); samples["rb:" .. key] = holder end
         if holder then

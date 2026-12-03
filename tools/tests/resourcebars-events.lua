@@ -6,6 +6,8 @@ local config = {
         health = { enabled = true, lowHealth = true, show = "combat", font = {}, smoothBars = true },
         power = { enabled = true, gcd = true, fsr = true, font = {} },
         mana = { enabled = true, fsr = true, font = {} },
+        energy = { enabled = true, text = "value", font = {} },
+        rage = { enabled = true, text = "value", font = {} },
         combo = { enabled = true, look = "modern" },
         swingMain = { enabled = true, queueTint = true, waiting = true },
         swingRanged = { enabled = true, standStill = true },
@@ -17,10 +19,10 @@ local ui, ns = dofile("tools/tests/fixtures/unitframes-ui.lua")(db)
 local env = ui.env
 ns.defaults.profile.unitframes.resource = { bars = config.bars }
 ns.db.profile.visibility = { elements = {} }
-local state = { health = 82, power = 70, mana = 60, points = 2, speed = 2.5, ranged = 3, progress = {} }
+local state = { health = 82, power = 70, mana = 60, rage = 25, rageMax = 100, points = 2, speed = 2.5, ranged = 3, progress = {} }
 local playerClass, currentType, currentToken = "DRUID", 0, "MANA"
 env.Enum = {
-    PowerType = { Mana = 0, Energy = 3, ComboPoints = 4 },
+    PowerType = { Mana = 0, Rage = 1, Energy = 3, ComboPoints = 4 },
     PlayerSwingType = { MainHand = 1, OffHand = 2, Ranged = 3 },
     LuaCurveType = { Step = 0 },
 }
@@ -29,8 +31,15 @@ env.UnitHealth = function() return state.health end
 env.UnitHealthMax = function() return 100 end
 env.UnitHealthMissing = function() return 100 - state.health end
 env.UnitPowerType = function() return currentType, currentToken end
-env.UnitPower = function(_, kind) return kind == 0 and state.mana or state.power end
-env.UnitPowerMax = function(_, kind) return kind == 4 and 5 or 100 end
+env.UnitPower = function(_, kind)
+    if kind == 0 then return state.mana end
+    if kind == 1 then return state.rage end
+    return state.power
+end
+env.UnitPowerMax = function(_, kind)
+    if kind == 1 then return state.rageMax end
+    return kind == 4 and 5 or 100
+end
 env.UnitPowerPercent = env.UnitPower
 env.UnitHealthPercent = function(_, scale, curve)
     if scale and curve == env.CurveConstants.ScaleTo100 then return state.health end
@@ -97,6 +106,16 @@ local rb = ns.ResourceBars
 config.enabled = false
 assert(not rb:ShouldLoad())
 config.enabled = true
+do
+    local saved = config.bars
+    config.bars = { energy = { enabled = false }, rage = { enabled = false } }
+    assert(not rb:ShouldLoad(), "the disabled druid bars leave the module unloaded")
+    config.bars.energy.enabled = true
+    assert(rb:ShouldLoad(), "Druid Energy alone loads the module")
+    config.bars.energy.enabled, config.bars.rage.enabled = false, true
+    assert(rb:ShouldLoad(), "Druid Rage alone loads the module")
+    config.bars = saved
+end
 assert(rb:ShouldLoad())
 rb:Init()
 local hp, power, mana, combo = rb:GetHolder("health"), rb:GetHolder("power"), rb:GetHolder("mana"), rb:GetHolder("combo")
@@ -113,6 +132,52 @@ local function send(event, ...)
     assert(rb.events:IsEventRegistered(event), "event not registered: " .. event)
     rb.events:RunScript("OnEvent", event, ...)
 end
+
+-- Enabled druid bars keep their own resource in caster, bear and cat form.
+do
+    local energy, rage = rb:GetHolder("energy"), rb:GetHolder("rage")
+    assert(energy and rage, "enabling both druid bars creates two separate frames")
+    assert(energy:IsShown() and rage:IsShown() and energy.Bar:GetValue() == 70 and rage.Bar:GetValue() == 25)
+    assert(energy.TextMid:GetText() == "70" and rage.TextMid:GetText() == "25")
+
+    currentType, currentToken = 1, "RAGE"
+    send("UNIT_DISPLAYPOWER", "player")
+    assert(energy:IsShown() and rage:IsShown() and power.Bar:GetValue() == 25)
+    currentType, currentToken = 3, "ENERGY"
+    send("UNIT_DISPLAYPOWER", "player")
+    assert(energy:IsShown() and rage:IsShown() and power.Bar:GetValue() == 70)
+
+    state.power, state.rage, state.rageMax = 74, 20, 110
+    send("UNIT_MAXPOWER", "player", "RAGE")
+    assert(rage.Bar:GetValue() == 20 and select(2, rage.Bar:GetMinMaxValues()) == 110)
+    assert(energy.Bar:GetValue() == 70 and power.Bar:GetValue() == 70)
+    send("UNIT_POWER_FREQUENT", "player", "ENERGY")
+    assert(energy.Bar:GetValue() == 74 and power.Bar:GetValue() == 74)
+
+    state.power, state.rage = 80, 23
+    send("UNIT_POWER_UPDATE", "player")
+    assert(energy.Bar:GetValue() == 80 and rage.Bar:GetValue() == 23)
+
+    state.rage, state.rageMax = 0, 0
+    send("UNIT_MAXPOWER", "player", "RAGE")
+    assert(rage:IsShown() and rage.Bar:GetValue() == 0 and select(2, rage.Bar:GetMinMaxValues()) > 0,
+        "a form with no rage still shows an empty Druid Rage bar")
+
+    playerClass = "ROGUE"
+    send("PLAYER_ENTERING_WORLD")
+    assert(not energy:IsShown() and not rage:IsShown())
+    ui.editing = true
+    callbacks.enter()
+    assert(energy:IsShown() and rage:IsShown() and energy.Bar:GetValue() > 0 and rage.Bar:GetValue() > 0)
+    ui.editing = false
+    callbacks.exit()
+    assert(not energy:IsShown() and not rage:IsShown())
+
+    playerClass, currentType, currentToken = "DRUID", 0, "MANA"
+    state.power, state.rage, state.rageMax = 70, 25, 100
+    send("PLAYER_ENTERING_WORLD")
+end
+
 state.health = 20
 send("UNIT_HEALTH", "player")
 assert(hp.Bar:GetValue() == 20 and hp.LowHealth:GetAlpha() == 1 and hp.Bar.wasGliding)

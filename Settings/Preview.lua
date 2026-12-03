@@ -28,7 +28,7 @@ Route('actions', 'ab', 'statusPick procGlow hideMacroText hideKeybinds buttonArt
 Route('actions', 'qol', 'gryphons')   -- (QoL > Hide Clutter)
 Route('xp', 'ab', 'xpBar xpText xpNumbers xpQuest xpBubbles')
 Route('frames', 'uf', 'main party raid boss castbar tot tof')
-Route('resources', 'rb', 'health power mana combo swingMain swingOff swingRanged seal flight timer')
+Route('resources', 'rb', 'health power mana energy rage combo swingMain swingOff swingRanged seal flight timer')
 Route('bags', 'bl', 'bagColumns bagGaps bagButtons bagView bagSkinSlots bagItemIcons bagKeyring bagReagent bagCombineEmpty')
 -- (Buff Reminders has its own page, "br")
 Route('reminders', 'br', 'group before consumables upkeepPick')

@@ -2706,6 +2706,11 @@ ns.Copy = {
             label = L["Combo Points"],
             section = "rb.bars",
         },
+        ["rb.energy"] = {
+            desc = L["Your energy in any druid form."],
+            label = L["Druid Energy"],
+            section = "rb.bars",
+        },
         ["rb.flight"] = {
             desc = L["A bar while you're on a flight path: where you're going and the time left."],
             label = L["Flight Timer"],
@@ -2744,6 +2749,11 @@ ns.Copy = {
         ["rb.power"] = {
             desc = L["Your rage, energy, mana or focus."],
             label = L["Power"],
+            section = "rb.bars",
+        },
+        ["rb.rage"] = {
+            desc = L["Your rage in any druid form."],
+            label = L["Druid Rage"],
             section = "rb.bars",
         },
         ["rb.seal"] = {

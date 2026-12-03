@@ -7315,7 +7315,7 @@ end
 -- COPY LOOK TO ALL FRAMES (tuska1): a button in each unit frame's Edit Mode dialog, next to
 -- Reset Settings. Copies this frame's look (Bar Texture, Border, Absorb Texture, Background, Class
 -- Colours, Bar Effects) to every other unit frame, the party (both styles), raid, boss and flag carrier
--- frames, and the Resource Bars' health, power and mana bars, after a yes. Each frame keeps its own
+-- frames, and the Resource Bars' health and power bars, after a yes. Each frame keeps its own
 -- rows afterwards; one that has no such row ignores the value.
 UF.LOOK_KEYS = { "texture", "border", "absorbTexture", "bgOpacity", "classColor", "smoothBars", "barEdgeGlow", "damageTrail" }
 function UF.LookTargets()
@@ -7336,7 +7336,7 @@ function UF.LookTargets()
         list[#list + 1] = db[key]
     end
     local bars = db.resource and db.resource.bars
-    for _, key in ipairs({ "health", "power", "mana" }) do
+    for _, key in ipairs({ "health", "power", "mana", "energy", "rage" }) do
         if bars and bars[key] then list[#list + 1] = bars[key] end
     end
     return list

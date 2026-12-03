@@ -3,7 +3,7 @@ local L = ns.L
 
 --------------------------------------------------
 -- RESOURCE BARS
--- Health, power, druid mana, combo point, swing timer, flight timer, seal and timer bars, each an Edit Mode frame.
+-- Health, power, druid resources, combo points, swing, flight, seal and timer bars, each an Edit Mode frame.
 -- Replaces the Personal Resource Display, Blizzard's swing timers and its mirror timers (breath, fatigue,
 -- feign death). Secret-safe: values go straight into
 -- widgets, readable() guards every Lua test.
@@ -53,12 +53,14 @@ local COLORS = {
 }
 
 -- textSize: added to the Fonts tab size
-local BAR_ORDER = { "health", "power", "mana", "combo", "swingMain", "swingOff", "swingRanged", "flight", "seal", "timer" }
+local BAR_ORDER = { "health", "power", "mana", "energy", "rage", "combo", "swingMain", "swingOff", "swingRanged", "flight", "seal", "timer" }
 local BARS = {
     health      = { kind = "health", label = L["Health Bar"],      default = { point = "CENTER", x = 0, y = -128 }, textSize = 2 },
     power       = { kind = "power",  label = L["Power Bar"],       default = { point = "CENTER", x = 0, y = -151 }, textSize = 2 },
-    -- right under the power bar, the health-to-power gap apart
-    mana        = { kind = "mana",   label = L["Druid Mana"],      default = { point = "CENTER", x = 0, y = -174 }, textSize = 2 },
+    -- the druid bars stack under the power bar, the health-to-power gap apart
+    mana        = { kind = "mana",   label = L["Druid Mana"],      default = { point = "CENTER", x = 0, y = -174 }, textSize = 2, powerType = MANA },
+    energy      = { kind = "druidPower", label = L["Druid Energy"], default = { point = "CENTER", x = 0, y = -197 }, textSize = 2, powerType = Enum.PowerType.Energy },
+    rage        = { kind = "druidPower", label = L["Druid Rage"],   default = { point = "CENTER", x = 0, y = -220 }, textSize = 2, powerType = Enum.PowerType.Rage },
     combo       = { kind = "combo",  label = L["Combo Points"],    default = { point = "CENTER", x = 0, y = -88 } },
     swingMain   = { kind = "swing",  label = L["Main-Hand Swing"], default = { point = "CENTER", x = 0, y = -282 }, textSize = 0,
                     swingType = SWING and SWING.MainHand, text = _G.SWING_TIMER_MAIN_HAND or "Main Hand" },
@@ -236,6 +238,7 @@ end
 
 -- the power bar's colour: the palette's mana, rage or energy, else Blizzard's
 local RB_POWER = { MANA = "mana", RAGE = "rage", ENERGY = "energy" }
+local FIXED_POWER_KEYS = { "mana", "energy", "rage" }
 function RB.PowerColor()
     local _, token = UnitPowerType("player")
     local key = canaccessvalue(token) and RB_POWER[token]
@@ -244,8 +247,9 @@ function RB.PowerColor()
     return K.GetPowerColor("player")
 end
 
-local function DruidManaColor()
-    local c = RBC.druidMana or ns.MANA_BLUE
+local function FixedPowerColor(key)
+    local c = key == "mana" and (RBC.druidMana or ns.MANA_BLUE)
+        or RBC[key] or RB.PaletteColor(key, RB.basePalette or "flareui")
     return c[1], c[2], c[3]
 end
 -- Health Colour (UnitFrames.lua UF.HealthBarColor): "off", "low" or "health". A saved Low Health
@@ -344,6 +348,8 @@ local function IsAvailable(holder)
             if max == nil or max > 0 then return true end
         end
         return ManaIsSecondary()
+    elseif info.kind == "druidPower" then
+        return ClassFile() == "DRUID"
     elseif info.kind == "combo" then
         return BuildsComboPoints()
     elseif info.kind == "swing" then
@@ -397,9 +403,9 @@ end
 --------------------------------------------------
 -- 5. UPDATERS
 --------------------------------------------------
--- Bar Text (BarText.lua): health, power and mana have Left / Middle / Right texts (Text is the Right
+-- Bar Text (BarText.lua): health and resource values have Left / Middle / Right texts (Text is the Right
 -- one); a saved single Text choice becomes the Middle slot once
-RB.SLOT_BARS = { health = "health", power = "power", mana = "mana" }
+RB.SLOT_BARS = { health = "health", power = "power", mana = "mana", energy = "power", rage = "power" }
 function RB.SlotTexts(holder)
     return { left = holder.TextLeft, middle = holder.TextMid, right = holder.Text }
 end
@@ -495,7 +501,7 @@ local function UpdateFsrSpark()
     end
 end
 
--- Value and text of the power or mana bar. UNIT_POWER_UPDATE and UNIT_POWER_FREQUENT often come
+-- Value and text of a power bar. UNIT_POWER_UPDATE and UNIT_POWER_FREQUENT often come
 -- in the same frame (GetTime() does not move within one) with the same readable value: the second
 -- would redo the same work. Secret values can't be compared, so those always update.
 local function SetPowerValue(holder, powerType, glide, full)
@@ -535,21 +541,17 @@ local function UpdatePowerValue(holder, glide)
     SetPowerValue(holder, powerType, glide)
 end
 
-local function UpdateMana(holder, glide)
+local function UpdateFixedPower(holder, glide)
     local bar = holder.Bar
-    bar:SetMinMaxValues(0, UnitPowerMax("player", MANA))
-    bar:SetStatusBarColor(DruidManaColor())
+    local info = BARS[holder.key]
+    local max = UnitPowerMax("player", info.powerType)
+    -- An unavailable power can report a zero maximum outside its form. Keep the bar's fill empty.
+    if info.kind == "druidPower" and readable(max) == 0 then max = 1 end
+    bar:SetMinMaxValues(0, max)
+    bar:SetStatusBarColor(FixedPowerColor(holder.key))
     holder.ready = true
-    SetPowerValue(holder, MANA, glide, true)
-    if holder.ManaCost then holder.ManaCost:Refresh(MANA) end
-end
-
-local function UpdateManaValue(holder, glide)
-    if not holder.ready then
-        UpdateMana(holder, glide)
-        return
-    end
-    SetPowerValue(holder, MANA, glide)
+    SetPowerValue(holder, info.powerType, glide, true)
+    if holder.ManaCost then holder.ManaCost:Refresh(info.powerType) end
 end
 
 -- Segment count; each segment is a bar from i - 1 to i fed the (possibly secret) point count
@@ -689,10 +691,11 @@ local function UpdateSwing(holder)
 end
 
 local function UpdateBar(holder)
-    local kind = BARS[holder.key].kind
+    local info = BARS[holder.key]
+    local kind = info.kind
     if kind == "health" then UpdateHealth(holder)
     elseif kind == "power" then UpdatePower(holder)
-    elseif kind == "mana" then UpdateMana(holder)
+    elseif info.powerType then UpdateFixedPower(holder)
     elseif kind == "combo" then UpdateCombo(holder)
     elseif kind == "swing" then UpdateSwing(holder)
     elseif kind == "flight" and RB.Flight then RB.Flight.Update(holder)
@@ -702,7 +705,8 @@ end
 
 -- Edit Mode sample values
 local function ApplyPreview(holder)
-    local kind = BARS[holder.key].kind
+    local info = BARS[holder.key]
+    local kind = info.kind
     local cfg = Cfg(holder.key)
     if kind == "combo" then
         UpdateCombo(holder)
@@ -754,12 +758,12 @@ local function ApplyPreview(holder)
             holder.Gcd.preview = cfg.gcd and true or nil
             holder.Gcd:SetShown(cfg.gcd and true or false)
         end
-    elseif kind == "mana" then
+    elseif info.powerType then
         bar:SetValue(0.4)
-        bar:SetStatusBarColor(DruidManaColor())
+        bar:SetStatusBarColor(FixedPowerColor(holder.key))
         K.BarLookUpdate(bar, nil, false, false)
-        RB.FillSlots(holder, K.SampleSource(0.4, 4000))
-        if holder.ManaCost then holder.ManaCost:Refresh(MANA) end
+        RB.FillSlots(holder, K.SampleSource(0.4, kind == "mana" and 4000 or 100))
+        if holder.ManaCost then holder.ManaCost:Refresh(info.powerType) end
     elseif kind == "seal" then
         -- a sample Seal of Righteousness, half run out (the real seals' bars wait in their container)
         if RB.Seal then RB.Seal.Preview(holder) end
@@ -825,7 +829,7 @@ local function ApplyAllShown()
     UpdateFsrSpark()
 end
 
--- Target and combat edges: only which bars show can change. A health, power or mana bar already up
+-- Target and combat edges: only which bars show can change. A health or power bar already up
 -- keeps its values (and a Smooth Bars glide in flight); one that just came up gets a full update.
 -- The swing bars (range on the new target) and the combo points (newTarget) always update.
 local function ApplyAllVisibility(newTarget)
@@ -1014,7 +1018,7 @@ local function LayoutBar(holder)
         K.PlaceDamageTrail(holder.DamageTrail, false, RBC.trail)
         -- Bar Edge Glow (UnitFrames.lua UF.BarLook): the bar fills left to right
         K.BarLook(bar, false, cfg and cfg.barEdgeGlow)
-    elseif kind == "power" or kind == "mana" then
+    elseif kind == "power" or info.powerType then
         K.BarLook(bar, false, cfg.barEdgeGlow)
     end
     -- Smooth Animated Bars, when installed and on (UnitFrames.lua ns.SAB): the health and power bars
@@ -1178,7 +1182,7 @@ local function CreateHolder(key, parent)
             if IsEditing() or holder.fuiSample then return 0.15 end   -- the Edit Mode sample (the bar runs 0 to 1 then)
             return RB.manaCost
         end, function()
-            if info.kind == "mana" then return DruidManaColor() end
+            if info.kind == "mana" then return FixedPowerColor(key) end
             return RB.PowerColor()
         end)
     end
@@ -1425,13 +1429,13 @@ local function BuildSettings(key)
         (function()
             -- only the bars that hold a value: combo points are steps, swing timers already run smoothly
             local item = K.SmoothBarsSetting(get("smoothBars", false), set("smoothBars"))
-            item.hidden = function() return info.kind ~= "health" and info.kind ~= "power" and info.kind ~= "mana" end
+            item.hidden = function() return not RB.SLOT_BARS[key] end
             return item
         end)(),
-        -- Bar Edge Glow on the health, power and mana bars, as on the unit frames (default off)
+        -- Bar Edge Glow on the health and power bars, as on the unit frames
         (function()
             local item = K.BarEdgeGlowSetting(get("barEdgeGlow", false), set("barEdgeGlow"))
-            item.hidden = function() return info.kind ~= "health" and info.kind ~= "power" and info.kind ~= "mana" end
+            item.hidden = function() return not RB.SLOT_BARS[key] end
             if info.kind ~= "health" then item.desc = L["A bright line and a soft glow at the front of the bar."] end
             return item
         end)(),
@@ -1683,12 +1687,18 @@ function RB:OnEvent(event, arg1, arg2, arg3)
         local token = readable(arg2)
         if bars.power and bars.power:IsShown() then
             local _, own = UnitPowerType("player")
+            own = readable(own)
             if token == nil or own == nil or token == own then
                 if maxChange then UpdatePower(bars.power, true) else UpdatePowerValue(bars.power, true) end
             end
         end
-        if bars.mana and bars.mana:IsShown() and (token == nil or token == "MANA") then
-            if maxChange then UpdateMana(bars.mana, true) else UpdateManaValue(bars.mana, true) end
+        local fixedKey = RB_POWER[token]
+        for _, key in ipairs(FIXED_POWER_KEYS) do
+            local holder = bars[key]
+            if holder and (token == nil or key == fixedKey) and holder:IsShown() then
+                if maxChange or not holder.ready then UpdateFixedPower(holder, true)
+                else SetPowerValue(holder, BARS[key].powerType, true) end
+            end
         end
         if bars.combo and bars.combo:IsShown() and (token == nil or token == "COMBO_POINTS") then
             UpdateCombo(bars.combo)
@@ -2615,9 +2625,7 @@ end
 
 local function BarOn(key)
     local cfg = Cfg(key)
-    -- Druid Mana is built on every class, so anyone can place it in Edit Mode; in play it
-    -- shows only while mana is a second power (ManaIsSecondary: a druid in Bear or Cat Form)
-    -- the same for Seals: placed on any class, shown in play only on a paladin with a seal up
+    -- Class bars can be placed on any character. IsAvailable decides when they show in play.
     return cfg and cfg.enabled and true or false
 end
 

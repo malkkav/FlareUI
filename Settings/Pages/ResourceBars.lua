@@ -5,7 +5,7 @@ local L = ns.L
 --------------------------------------------------
 -- RESOURCE BARS
 -- One switch + Edit row per bar (Modules/ResourceBars.lua); bars are made at login, so switching
--- asks for a reload. Druid mana and Seals are on every class, for Edit Mode.
+-- asks for a reload. Druid resources and Seals are on every class, for Edit Mode.
 --------------------------------------------------
 local function Bar(key, extra)
     local row = {
@@ -17,7 +17,7 @@ local function Bar(key, extra)
     S:Row(row)
 end
 
-local BARS = { "health", "power", "mana", "combo", "swingMain", "swingOff", "swingRanged", "seal", "flight", "timer" }
+local BARS = { "health", "power", "mana", "energy", "rage", "combo", "swingMain", "swingOff", "swingRanged", "seal", "flight", "timer" }
 
 -- the header button opens Edit Mode on the first bar that exists
 S:Module{
@@ -32,7 +32,9 @@ S:Module{
 
 Bar("health")
 Bar("power")
-Bar("mana")   -- every class: its Edit Mode frame can be placed without a druid
+Bar("mana")   -- the druid bars can be placed in Edit Mode on any class
+Bar("energy")
+Bar("rage")
 Bar("combo")
 Bar("swingMain")
 Bar("swingOff")
@@ -61,6 +63,7 @@ S:Row{
 -- FONTS: each bar's text font under the bar's name
 -- (the Bars section's own names)
 local BAR_NAMES = { health = L["Health"], power = L["Power"], mana = L["Druid Mana"],
+    energy = L["Druid Energy"], rage = L["Druid Rage"],
     swingMain = L["Main-Hand Swing"], swingOff = L["Off-Hand Swing"], swingRanged = L["Ranged Swing"],
     seal = L["Paladin Seals"], flight = L["Flight Timer"], timer = L["Duration Bars"] }
 local barFonts = {}
