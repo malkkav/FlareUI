@@ -248,7 +248,12 @@ function Bags.UpdateReagentProbe(button, bagID, slot)
     SetItemButtonCount(button, count or 0)
     SetItemButtonDesaturated(button, locked == true)
     Bags.DressReagentProbe(button, bagID, slot, info)
-    if button.SetMatchesSearch then button:SetMatchesSearch(not filtered) end
+    local query = Bags.Search and Bags.Search.Query()
+    if query then
+        if Bags.Search.ApplyButton(button, bagID, slot, query) then Bags.Search.QueueRetry() end
+    elseif button.SetMatchesSearch then
+        button:SetMatchesSearch(not filtered)
+    end
 end
 
 -- a slot's place in the combined backpack: filled from the bottom right, right to left, upwards
@@ -2030,6 +2035,7 @@ local function UpdateFrameItems(frame)
     if not db or Bags:GetOtherBagAddon() or not frame.EnumerateValidItems then return end
     if not Bags.Sized(frame) then return end
     for _, button in frame:EnumerateValidItems() do UpdateButton(button, db) end
+    if Bags.Search then Bags.Search.ApplyFrame(frame) end
 end
 
 --------------------------------------------------
@@ -2044,6 +2050,142 @@ local function BagFrames()
         if type(frame) == "table" and frame.EnumerateValidItems then list[#list + 1] = frame end
     end
     return list
+end
+
+--------------------------------------------------
+-- 4a. SYNDICATOR BAG SEARCH
+-- With Syndicator installed, BagItemSearchBox queries run through Syndicator's search engine
+-- (boe, junk, uncollected, >ilvl, boolean ops) on every bag slot and probe slot. Without
+-- Syndicator, or while the search box is empty, Blizzard's own search stays untouched.
+--------------------------------------------------
+Bags.Search = { cache = {}, MAX_RETRIES = 5, retries = 0 }
+
+function Bags.Search.Engine()
+    local syn = _G.Syndicator and _G.Syndicator.Search
+    if type(syn) == "table" and type(syn.CheckItem) == "function" and type(syn.GetBaseInfo) == "function" then
+        return syn
+    end
+end
+
+function Bags.Search.Query()
+    if GamepadUI() or Bags:GetOtherBagAddon() or not Bags.Search.Engine() then return nil end
+    local box = _G.BagItemSearchBox
+    if not (box and (not box.IsShown or box:IsShown()) and box.GetText) then return nil end
+    local text = box:GetText()
+    if type(text) ~= "string" then return nil end
+    text = text:match("^%s*(.-)%s*$")
+    if text == "" then
+        Bags.Search.lastQuery, Bags.Search.retries = nil, 0
+        return nil
+    end
+    if text ~= Bags.Search.lastQuery then
+        Bags.Search.lastQuery, Bags.Search.retries = text, 0
+    end
+    return text
+end
+
+function Bags.Search.ClearCache()
+    wipe(Bags.Search.cache)
+    Bags.Search.retries = 0
+end
+
+-- returns (matched, pending): pending is true only when Syndicator returned nil for uncached item data,
+-- never for secret/unreadable slots or errors (so those never trigger retry loops)
+function Bags.Search.MatchSlot(bagID, slot, query)
+    local syn = Bags.Search.Engine()
+    if not (syn and query) then return nil, false end
+    local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bagID, slot)
+    if not info then return false, false end
+    if canaccessvalue and not (canaccessvalue(info.hyperlink) and canaccessvalue(info.itemID)) then return nil, false end
+    if not (info.hyperlink and info.itemID) then return false, false end
+    local key = tostring(bagID) .. ":" .. tostring(slot)
+    local entry = Bags.Search.cache[key]
+    if not (entry and entry.link == info.hyperlink and entry.bound == info.isBound and entry.count == info.stackCount) then
+        local okBase, details = pcall(syn.GetBaseInfo, {
+            itemLink = info.hyperlink,
+            itemID = info.itemID,
+            quality = info.quality,
+            itemCount = info.stackCount,
+            isBound = info.isBound,
+            hasLoot = info.hasLoot,
+        })
+        if not (okBase and type(details) == "table") then return nil, false end
+        if ItemLocation and ItemLocation.CreateFromBagAndSlot then
+            local okLoc, loc = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, bagID, slot)
+            if okLoc and loc then details.itemLocation = loc end
+        end
+        if C_TooltipInfo and C_TooltipInfo.GetBagItem then
+            details.tooltipGetter = function() return C_TooltipInfo.GetBagItem(bagID, slot) end
+        end
+        if C_Container.GetContainerItemEquipmentSetInfo then
+            local okSet, inSet, setList = pcall(C_Container.GetContainerItemEquipmentSetInfo, bagID, slot)
+            if okSet and (not canaccessvalue or (canaccessvalue(inSet) and canaccessvalue(setList))) and inSet == true then
+                local sets = {}
+                if type(setList) == "string" then
+                    for name in setList:gmatch("[^,]+") do
+                        name = name:match("^%s*(.-)%s*$")
+                        if name ~= "" then sets[#sets + 1] = { name = name } end
+                    end
+                end
+                details.setInfo = sets
+            end
+        end
+        entry = { link = info.hyperlink, bound = info.isBound, count = info.stackCount, details = details }
+        Bags.Search.cache[key] = entry
+    end
+    local ok, matched = pcall(syn.CheckItem, entry.details, query)
+    if not ok then return nil, false end
+    if matched == nil then return nil, true end
+    return matched == true, false
+end
+
+function Bags.Search.ApplyButton(button, bagID, slot, query)
+    if not (button and button.SetMatchesSearch) then return false end
+    local matched, pending = Bags.Search.MatchSlot(bagID, slot, query)
+    if pending then return true end
+    if matched ~= nil then button:SetMatchesSearch(matched) end
+    return false
+end
+
+function Bags.Search.QueueRetry()
+    if Bags.Search.retryQueued or Bags.Search.retries >= Bags.Search.MAX_RETRIES then return end
+    Bags.Search.retryQueued = true
+    Bags.Search.retries = Bags.Search.retries + 1
+    C_Timer.After(0.15, function()
+        Bags.Search.retryQueued = nil
+        Bags.Search.ApplyAll()
+    end)
+end
+
+function Bags.Search.ApplyFrame(frame)
+    local query = Bags.Search.Query()
+    if not (query and frame and frame.IsShown and frame:IsShown() and frame.EnumerateValidItems) then return end
+    local pending = false
+    for _, button in frame:EnumerateValidItems() do
+        local bagID = button.GetBagID and button:GetBagID()
+        local slot = button.GetID and button:GetID()
+        if bagID ~= nil and slot ~= nil then
+            if Bags.Search.ApplyButton(button, bagID, slot, query) then pending = true end
+        end
+    end
+    if pending then Bags.Search.QueueRetry() end
+end
+
+function Bags.Search.ApplyAll()
+    local query = Bags.Search.Query()
+    if not query then return end
+    for _, frame in ipairs(BagFrames()) do
+        if frame:IsShown() then Bags.Search.ApplyFrame(frame) end
+    end
+    local pending = false
+    for id, e in pairs(extras) do
+        if e and e.probe and next(e.probe) and not e.window and e.holder:IsVisible() then
+            for slot, button in pairs(e.probe) do
+                if button:IsShown() and Bags.Search.ApplyButton(button, id, slot, query) then pending = true end
+            end
+        end
+    end
+    if pending then Bags.Search.QueueRetry() end
 end
 
 --------------------------------------------------
@@ -2410,6 +2552,7 @@ function Bags:Init()
         and Enum.InventoryType and not self:GetOtherBagAddon()
     for _, frame in ipairs(BagFrames()) do
         if frame.UpdateItems then hooksecurefunc(frame, "UpdateItems", UpdateFrameItems) end
+        if frame.UpdateSearchResults then hooksecurefunc(frame, "UpdateSearchResults", Bags.Search.ApplyFrame) end
         -- the search box fits the window, whatever its Columns
         if frame.UpdateSearchBox then hooksecurefunc(frame, "UpdateSearchBox", function(bag) Bags.FitSearchBox(bag, true) end) end
         -- Category Filters: the button follows Blizzard's search box (it's placed again on each open)
@@ -2516,6 +2659,7 @@ function Bags:Init()
                 end
             end
             end
+            if event == "INVENTORY_SEARCH_UPDATE" then Bags.Search.ApplyAll() end
             return
         end
         if event == "QUEST_LOG_UPDATE" then
@@ -2525,6 +2669,7 @@ function Bags:Init()
         -- By Category: a set saved, renamed or deleted moves its items between sections
         local db = GetDb()
         if event == "EQUIPMENT_SETS_CHANGED" then
+            Bags.Search.ClearCache()
             local backpack = db and Bags.View(db) == "rowsSets" and Combined()
             if backpack and backpack:IsShown() then Relayout(backpack) end
             -- (the Equipment Set Icon comes and goes with the set)
@@ -2533,9 +2678,14 @@ function Bags:Init()
                     if frame:IsShown() then UpdateFrameItems(frame) end
                 end
             end
+            Bags.Search.ApplyAll()
             return
         end
         local contentsChanged = event == "BAG_UPDATE_DELAYED" or event == "PLAYER_REGEN_ENABLED"
+        if event == "BAG_UPDATE_DELAYED" then
+            Bags.Search.ClearCache()
+            Bags.Search.ApplyAll()
+        end
         if event == "PLAYER_REGEN_ENABLED" then
             ParkExtraWindows()
             -- A hidden or reused window may still own buttons that could not be returned in combat.
@@ -2580,6 +2730,8 @@ function Bags:Init()
     local wardrobeQueued = false
     wardrobe:SetScript("OnEvent", function()
         Bags.ForgetAppearances()
+        Bags.Search.ClearCache()
+        Bags.Search.ApplyAll()
         local db = GetDb()
         if not (db and db.bagUncollected) or wardrobeQueued then return end
         wardrobeQueued = true
