@@ -194,6 +194,25 @@ end
 local EVENT_UNITS = { PLAYER_TARGET_CHANGED = "target", PLAYER_FOCUS_CHANGED = "focus" }
 
 local loader = CreateFrame("Frame")
+local advancedDefaults = {}
+
+-- Advanced renders its own markers through custom frame paths. Supply session defaults after the unit frames
+-- are built, before Advanced attaches on entering the world. The regular and Plus API integrations take priority.
+function DIE:AttachAdvanced()
+    local db = _G.DoesItDieAdvancedDB
+    if type(db) ~= "table" or Source() then return end
+    for _, info in pairs(UNITS) do
+        local key, frame = info.customBar, _G[info.frame]
+        local previous = db[key]
+        if frame and frame.Health and (previous == nil or (type(previous) == "string" and strtrim(previous) == "")) then
+            local path = info.frame .. ".Health"
+            advancedDefaults[key] = { db = db, previous = previous, path = path }
+            db[key] = path
+        end
+    end
+    if next(advancedDefaults) then loader:RegisterEvent("PLAYER_LOGOUT") end
+end
+
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function(self, event, arg)
     if event == "PLAYER_LOGIN" then
@@ -210,6 +229,10 @@ loader:SetScript("OnEvent", function(self, event, arg)
         LEM:RegisterCallback("exit", function() DIE:Refresh() end)
         ns.OnEditFight(function() DIE:Refresh() end)
         DIE:Refresh()
+    elseif event == "PLAYER_LOGOUT" then
+        for key, entry in pairs(advancedDefaults) do
+            if entry.db[key] == entry.path then entry.db[key] = entry.previous end
+        end
     elseif event == "PLAYER_ENTERING_WORLD" then
         DIE:Refresh()
     else

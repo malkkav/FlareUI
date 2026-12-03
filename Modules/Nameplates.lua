@@ -1126,7 +1126,7 @@ function NP.LayoutThreat(p, db)
         fs:SetPoint("CENTER", box, "CENTER", 0, 0)
         NP.PlaceGlow(p.threatGlow, box, box:GetWidth(), boxH)
     end
-    -- (a plate laid out again while held: DoesItDie's bar follows, NP.DieProxy)
+    -- (a plate laid out again while held: the DoesItDie proxy follows, NP.DieProxy)
     if p.gamePlate then pcall(NP.DieProxy, p.gamePlate, p) end
 end
 
@@ -3896,13 +3896,11 @@ function NP.WatchClickArea(unitFrame)
     end)
 end
 
--- DOESITDIE: DoesItDie draws its marker and kill icon on nameplates itself, on the
--- health bar it finds on the game's plate: Blizzard's (hidden under ours) or a field named like
--- "health". Each game plate we hold gets an invisible bar under that name, laid over our health bar,
--- so its marker lands on ours with all of its own settings. One per game plate (DoesItDie remembers
--- the bar it found per plate), hidden when we let the plate go or show no bar on it.
+-- DoesItDie and Advanced draw on the health bar they find on the game plate. Both cache that bar,
+-- so give each game plate its own invisible proxy under a "health" field. It follows our bar while
+-- we hold the plate and hides when we release the plate or show it without a bar.
 function NP.DieProxy(plate, p)
-    if not (plate and _G.DoesItDie) then return end
+    if not (plate and (_G.DoesItDie or _G.DoesItDieAdvancedDB)) then return end
     local proxy = plate.FlareUI_DieHealth
     if not p then
         if proxy then proxy:Hide() end
@@ -4038,9 +4036,9 @@ function NP.Claim(unit)
         p.deadHidden = false
         p.root:SetShown(not (p.hiddenPlate or p.unitHidden))
         NP.UpdateAll(p)
-        -- Plus discovers health-named fields on the game plate and rechecks cached bar ancestry.
-        -- Original DoesItDie does not recheck ancestry: keep its existing behavior when also loaded.
-        if _G.UsefulPlatesAndTooltips_API and not _G.DoesItDie
+        -- Plus rechecks the ancestry of cached bars. DoesItDie and Advanced can cache a pooled bar
+        -- across a plate change, so expose only the permanent proxy if either of them is loaded.
+        if _G.UsefulPlatesAndTooltips_API and not (_G.DoesItDie or _G.DoesItDieAdvancedDB)
             and canaccessvalue(plate.FlareUIHealthBar) and plate.FlareUIHealthBar == nil then
             plate.FlareUIHealthBar = p.health
         end
