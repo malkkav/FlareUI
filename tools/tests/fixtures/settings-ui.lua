@@ -301,6 +301,9 @@ function UI:load(path, ns)
         ns.SettingsReady = function() return true end
     end
     -- (Core.lua's menu lines, out of a fight, for a test without Core)
+    if ns and ns.MenuLinesAllowed == nil then
+        ns.MenuLinesAllowed = function() return not self.combat end
+    end
     if ns and ns.MenuDivider == nil then
         ns.MenuDivider = function(description) return description:CreateDivider() end
         ns.MenuTitle = function(description, text, ...) return description:CreateTitle(text, ...) end
