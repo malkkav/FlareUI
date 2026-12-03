@@ -1521,8 +1521,6 @@ L["Skip Gossip"] = "Passer le dialogue"
 L["Delete Junk When Full"] = "Supprimer la camelote si plein"
 L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room."] = "Sacs pleins, cliquer sur un objet du butin supprime d'abord votre objet gris le moins cher pour faire de la place."
 L["Deleted %s to make room."] = "%s supprimé pour faire de la place."
-
--- phrases added by Braincell1980
 L["%s (R%d)"] = "%s (R%d)"
 L["%s is handling your chat, so FlareUI's chat stays off. Turn %s off to use FlareUI's."] = "%s gère votre chat, donc le chat de FlareUI reste désactivé. Désactivez %s pour utiliser celui de FlareUI."
 L["(Complete)"] = "(Terminée)"
@@ -1567,8 +1565,6 @@ L["Which tooltips appear at your mouse and follow it. The rest stay in Blizzard'
 L["Winner: %s"] = "Gagnant : %s"
 L["You: %s"] = "Vous : %s"
 L["Your breath, fatigue and feign death timers as bars in FlareUI's style, in place of Blizzard's."] = "Vos minuteurs de respiration, de fatigue et de Feindre la mort en barres au style FlareUI, à la place de ceux de Blizzard."
-
--- phrases added by Braincell1980
 L["2D"] = "2D"
 L["A quest you accept doesn't take the focus. The quest you had focused stays focused."] = "Une quête acceptée ne prend pas le suivi. La quête que vous suiviez reste suivie."
 L["By Class"] = "Par classe"
@@ -1596,15 +1592,11 @@ L["Unmute Tab"] = "Rétablir l'onglet"
 L["Whispers"] = "Chuchotements"
 L["Yell"] = "Crier"
 L["You can have two meter windows. Close one to open another."] = "Vous pouvez avoir deux fenêtres de compteur. Fermez-en une pour en ouvrir une autre."
-
--- phrases added by Braincell1980
 L["Aura to Cast"] = "Aura à lancer"
 L["Combined Backpack"] = "Sac à dos combiné"
 L["Each route is timed the first time you fly it: the bar reads New Route and counts up. After that it counts down, and the time shows on the flight map too."] = "Chaque trajet est chronométré la première fois que vous le prenez : la barre indique Nouveau trajet et compte à la hausse. Ensuite, elle compte à rebours, et la durée s'affiche aussi sur la carte des vols."
 L["New Route %s"] = "Nouveau trajet %s"
 L["The options below need it on."] = "Les options ci-dessous en ont besoin."
-
--- phrases added by Braincell1980
 L["A click drinks one from your bags. Any rank of an elixir counts."] = "Un clic en boit un de vos sacs. N'importe quel rang d'un élixir compte."
 L["Any One of Them"] = "Un seul d'entre eux"
 L["Back"] = "Retour"
@@ -1632,8 +1624,6 @@ L["Sort Bags on Open"] = "Trier les sacs à l'ouverture"
 L["Tab Sets Channel"] = "L'onglet choisit le canal"
 L["The meter is in the chat's Meter tab: it fades with the chat."] = "Le compteur est dans l'onglet Compteur du chat : il s'estompe avec le chat."
 L["Zoom Speed"] = "Vitesse du zoom"
-
--- phrases added by Braincell1980
 L["%s for bandages."] = "%s pour les bandages."
 L["%s incoming!"] = "%s en approche !"
 L["%s is handling your bags: turn it off to use these options."] = "%s gère vos sacs : désactivez-le pour utiliser ces options."
@@ -1738,8 +1728,6 @@ L["Whisper Target"] = "Chuchoter à la cible"
 L["You can switch any time, and each style keeps its own setup. Party and raid frames come on too: turn them off in /fui if you use others."] = "Vous pouvez changer à tout moment, et chaque style garde sa propre configuration. Les cadres de groupe et de raid s'activent aussi : désactivez-les dans /fui si vous en utilisez d'autres."
 L["Your empty slots show as one, after your items, with the number of free slots on it."] = "Vos emplacements vides s'affichent en un seul, après vos objets, avec le nombre d'emplacements libres dessus."
 L["Your pet's happiness face, and where it sits."] = "Le visage de bonheur de votre familier, et son emplacement."
-
--- phrases added by Braincell1980
 L["Add an Aura"] = "Ajouter une aura"
 L["Add by Spell ID"] = "Ajouter par ID de sort"
 L["BoE"] = "LqE"
@@ -1761,8 +1749,6 @@ L["Durability"] = "Durabilité"
 L["What the left side of the Info Bar shows."] = "Ce qu'affiche le côté gauche de la barre d'infos."
 L["What the middle of the Info Bar shows."] = "Ce qu'affiche le milieu de la barre d'infos."
 L["What the right side of the Info Bar shows."] = "Ce qu'affiche le côté droit de la barre d'infos."
-
--- phrases added by Braincell1980
 L["* Doggie art by |cffffd100Clari Turela|r.\n* |cffffd100sampconrad|r for the help with aura frames.\n* |cffffd100Jeor|r for the settings' new look idea.\n* |cffffd100parchinskiy|r for too many things to list here.\n* |cffffd100Kabaday|r for the loot roll window and the Cooldown Manager.\n* |cffffd100Celbrund|r for the minimap Info Bar.\n* |cffffd100Bill|r for improving the addon's testing."] = "* Illustration du petit chien par |cffffd100Clari Turela|r.\n* |cffffd100sampconrad|r pour son aide sur les cadres d'auras.\n* |cffffd100Jeor|r pour l'idée du nouveau look des paramètres.\n* |cffffd100parchinskiy|r pour trop de choses pour les citer ici.\n* |cffffd100Kabaday|r pour la fenêtre de jets de butin.\n* |cffffd100Celbrund|r pour la barre d'infos de la minicarte.\n* |cffffd100Bill|r pour avoir amélioré les tests de l'addon."
 L["Accept Summons"] = "Accepter les invocations"
 L["Cast Bar Background"] = "Fond de la barre d'incantation"
@@ -1833,8 +1819,6 @@ L["Without an answer, the old scale comes back in 15 seconds."] = "Sans réponse
 L["XP Bar Colours"] = "Couleurs de la barre d'XP"
 L["Your party frame shows even when you're not in a group, so you can click-cast on yourself."] = "Votre cadre de groupe s'affiche même hors groupe, pour vous lancer des sorts d'un clic."
 L["your summoner"] = "votre invocateur"
-
--- phrases added by Braincell1980
 L["%s is kept for Target Mouseover"] = "%s est réservé à Cibler au survol"
 L["%s is kept for Target Mouseover. Pick a key without it."] = "%s est réservé à Cibler au survol. Choisissez une touche sans lui."
 L["A dispellable debuff on you makes the frame's border pulse in its type's colour. In the ring styles the portrait's ring pulses too."] = "Un débuff dispellable sur vous fait pulser la bordure du cadre dans la couleur de son type. Dans les styles à anneau, l'anneau du portrait pulse aussi."
@@ -1887,8 +1871,6 @@ L["Voice Button"] = "Bouton vocal"
 L["Where the time left shows on unit frame auras."] = "Où le temps restant s'affiche sur les auras des cadres d'unité."
 L["Where the time left shows."] = "Où le temps restant s'affiche."
 L["Zone Levels on the World Map"] = "Niveaux des zones sur la carte du monde"
-
--- phrases added by Braincell1980
 L["* Your buffs and debuffs in FlareUI's look\n* Round or square icons, timers and sorting\n* Hide any aura, or always show it, on any frame\n* Size and placement in Edit Mode"] = "* Vos buffs et débuffs avec le look de FlareUI\n* Icônes rondes ou carrées, minuteurs et tri\n* Masquez n'importe quelle aura, ou affichez-la toujours, sur n'importe quel cadre\n* Taille et placement dans le Mode Édition"
 L["20%"] = "20 %"
 L["25%"] = "25 %"
@@ -2099,7 +2081,6 @@ L["Which NPCs show a name over their head."] = "Quels PNJ affichent un nom au-de
 L["Which colours you get:\n* Automatic: Tank in Defensive Stance, Bear Form or Righteous Fury, or with the Tank role in your group\n* Tank or Damage & Healer: always that one"] = "Quelles couleurs vous obtenez :\n* Automatique : Tank en Posture défensive, en forme d'ours ou avec Fureur vertueuse, ou avec le rôle de tank dans votre groupe\n* Tank ou Dégâts et soigneur : toujours celle-là"
 L["Which friends get a plate:\n* Players\n* NPCs\n* Minions: players' pets, totems and guardians"] = "Quels amicaux ont une barre d'info :\n* Joueurs\n* PNJ\n* Serviteurs : familiers, totems et gardiens des joueurs"
 L["Which plates move apart so they don't overlap."] = "Quelles barres d'info s'écartent pour ne pas se chevaucher."
-L["Which plates the Scale and Opacity below change:\n* No Target: every plate while you have no target\n* Targeted: your target's plate\n* Not Targeted: the other plates while you have a target"] = "Quelles barres d'info changent selon l'Échelle et l'Opacité ci-dessous :\n* Sans cible : toutes les barres d'info quand vous n'avez pas de cible\n* Ciblé : la barre d'info de votre cible\n* Non ciblé : les autres barres d'info quand vous avez une cible"
 L["Whisper Sound"] = "Son de chuchotement"
 L["Who the spell is aimed at, right of the bar, in their class colour."] = "Qui le sort vise, à droite de la barre, dans sa couleur de classe."
 L["Whose names show over players' heads, yours included."] = "De qui les noms s'affichent au-dessus des têtes des joueurs, le vôtre compris."
@@ -2112,8 +2093,6 @@ L["Your player and pet frames stay shown while you're in a party. Off: they hide
 L["Your player and pet frames stay shown while you're in a raid. Off: they hide in a raid and come back solo and in a party."] = "Vos cadres de joueur et de familier restent affichés quand vous êtes en raid. Désactivé : ils se masquent en raid et reviennent en solo et en groupe."
 L["Your target's plate stays at the edge of the screen when the unit moves off it."] = "La barre d'info de votre cible reste au bord de l'écran quand l'unité en sort."
 L["|cffffd100Hide|r: the aura never shows on the ticked frames.\n|cffffd100Show|r: it always shows there, even when Only My Buffs, Only My Debuffs or Hide Buffs would leave it out. It comes after the frame's other buffs or debuffs."] = "|cffffd100Masquer|r : l'aura ne s'affiche jamais sur les cadres cochés.\n|cffffd100Afficher|r : elle s'affiche toujours là, même quand Seulement mes buffs, Seulement mes débuffs ou Masquer les buffs la laisseraient de côté. Elle vient après les autres buffs ou débuffs du cadre."
-
--- phrases added by Braincell1980
 L["* FlareUI's look on the cooldown icons and bars\n* Keybinds and key presses on the icons\n* Growth, icon shape and fading in Edit Mode"] = "* Le style FlareUI sur les icônes et les barres de recharge\n* Les raccourcis et les pressions de touche sur les icônes\n* Croissance, forme des icônes et fondu dans le Mode Édition"
 L["Advanced Cooldown Settings"] = "Réglages avancés des recharges"
 L["An icon lights up while you hold its key, as an action button does."] = "Une icône s'allume tant que vous maintenez sa touche, comme un bouton d'action."
@@ -2152,8 +2131,6 @@ L["Turns Blizzard's Cooldown Manager on. The same switch as in the game's option
 L["While an effect runs, the ability's own cooldown shows in the icon's corner."] = "Tant qu'un effet est actif, la recharge propre à la capacité s'affiche dans le coin de l'icône."
 L["Your keybinds on the Essential and Utility icons."] = "Vos raccourcis sur les icônes Essentiel et Utilitaire."
 L["`/cdm` opens it too."] = "`/cdm` l'ouvre aussi."
-
--- phrases added by Braincell1980
 L["* Player, target, focus, pet, party, raid and boss frames\n* Three styles: FlareUI, Forever and Modern\n* Size, text, auras and fading for each frame in Edit Mode"] = "* Cadres du joueur, de la cible, du focus, du familier, du groupe, du raid et des boss\n* Trois styles : FlareUI, Forever et Moderne\n* Taille, texte, auras et fondu de chaque cadre dans le Mode Édition"
 L["A tab that shows several kinds keeps your current one. A Party or Raid tab sets Say while you're not in one."] = "Un onglet qui affiche plusieurs types garde votre type actuel. Un onglet Groupe ou Raid passe sur Dire tant que vous n'êtes pas dans l'un d'eux."
 L["Big"] = "Grand"
@@ -2209,8 +2186,6 @@ L["Which enemies get a plate:\n* Players\n* NPCs\n* Minions: their pets, totems 
 L["Which messages make a chat tab glow when you're on another tab. The glow takes the colour of the newest message: green for guild, blue for party and so on."] = "Les messages qui font briller un onglet de chat quand vous êtes sur un autre onglet. La lueur prend la couleur du message le plus récent : vert pour la guilde, bleu pour le groupe, etc."
 L["World Markers"] = "Marqueurs du monde"
 L["Yellow"] = "Jaune"
-
--- phrases added by Braincell1980
 L["Edit Box Style"] = "Style de la zone de saisie"
 L["Healing & Damage"] = "Soins et dégâts"
 L["How Simplified Item Stats shortens lines with both healing and damage:\n* Off: the long line, unchanged\n* Spell Healing / Spell Damage: both numbers as they are\n* Spell Healing / Spell Power: the damage as Spell Power, plus the extra healing"] = "Comment Stats d'objet simplifiées raccourcit les lignes qui donnent à la fois des soins et des dégâts :\n* Désactivé : la longue ligne, inchangée\n* Soins des sorts / Dégâts des sorts : les deux nombres tels quels\n* Soins des sorts / Puissance des sorts : les dégâts en Puissance des sorts, plus les soins en plus"
@@ -2220,8 +2195,6 @@ L["Spell Healing / Spell Power"] = "Soins des sorts / Puissance des sorts"
 L["The border around the Modern edit box. None leaves the dark box without an edge."] = "La bordure autour de la zone de saisie Moderne. Aucune laisse la zone sombre sans bord."
 L["The border around the chat. None hides it."] = "La bordure autour du chat. Aucune la masque."
 L["The seal's icon at the left end of the bar, so you know it at a glance."] = "L'icône du sceau à l'extrémité gauche de la barre, pour le reconnaître d'un coup d'œil."
-
--- phrases added by Braincell1980
 L["Aura Positions"] = "Positions des auras"
 L["Aura timers turn yellow under 10 seconds and red under 5."] = "Les minuteurs d'auras passent au jaune sous 10 secondes et au rouge sous 5."
 L["Buffs on Top"] = "Buffs en haut"
@@ -2230,8 +2203,6 @@ L["How aura icons on the plates show their time left."] = "Comment les icônes d
 L["One Line"] = "Une ligne"
 L["The shape of buff and debuff icons on the plates."] = "La forme des icônes de buffs et de débuffs sur les barres d'info."
 L["Where the time left shows on aura icons on the plates."] = "Où le temps restant s'affiche sur les icônes d'auras des barres d'info."
-
--- phrases added by Braincell1980
 L["A bright edge at the front of the cast, as on Blizzard's cast bars."] = "Un bord lumineux à l'avant de l'incantation, comme sur les barres d'incantation de Blizzard."
 L["A list beside the flight map. Search for a stop by name or zone, see its fare, and star the ones you use most."] = "Une liste à côté de la carte de vol. Cherchez une étape par nom ou par zone, voyez son prix, et mettez en favori celles que vous utilisez le plus."
 L["Barbaric Battle Axe of the Gorilla"] = "Hache d'armes barbare du gorille"
@@ -2262,8 +2233,6 @@ L["Starred stops stay at the top of the list, for each character."] = "Les étap
 L["The name above the plate, on its left, centre or right. Buffs and debuffs above the plate move up to make room."] = "Le nom au-dessus de la barre d'info, à gauche, au centre ou à droite. Les buffs et débuffs au-dessus de la barre d'info montent pour lui faire de la place."
 L["Threat colours only show while the mob is fighting. A mob your pet holds gets the Another Tank Has It colour."] = "Les couleurs de menace ne s'affichent que tant que le mob se bat. Un mob tenu par votre familier prend la couleur Un autre tank le tient."
 L["What the middle of the bar shows. Several numbers show together, split by /."] = "Ce que montre le milieu de la barre. Plusieurs nombres s'affichent ensemble, séparés par /."
-
--- phrases added by Braincell1980
 L["A dark outline around the letters. Sharp Outline draws cleaner edges at any size."] = "Un contour sombre autour des lettres. Contour net dessine des bords plus propres à toute taille."
 L["A loot window, loot rolls and a loot feed"] = "Une fenêtre de butin, des jets de butin et un fil de butin"
 L["All Nameplates"] = "Toutes les barres d'info"
@@ -2303,8 +2272,6 @@ L["What you have on you, and what you're missing."] = "Ce que vous avez sur vous
 L["Which of a player's names shows in Name Only Mode. Players without a surname show their name."] = "Quel nom d'un joueur s'affiche en Mode Nom seul. Les joueurs sans nom de famille affichent leur nom."
 L["With another nameplate addon on, FlareUI leaves the plates to it"] = "Avec un autre addon de barres d'info activé, FlareUI lui laisse les barres d'info"
 L["Your guild's members show in Blizzard's guild green."] = "Les membres de votre guilde s'affichent dans le vert de guilde de Blizzard."
-
--- phrases added by Braincell1980
 L["Bottom to Top"] = "De bas en haut"
 L["By Level and By Progress mix the zones, so Zone Headings are off with them."] = "Par niveau et Par progression mélangent les zones, donc Titres de zone est désactivé avec eux."
 L["Center Spell Name"] = "Centrer le nom du sort"
@@ -2321,8 +2288,6 @@ L["Top to Bottom"] = "De haut en bas"
 L["Where reminders show for a missing or dead pet."] = "Où s'affichent les rappels pour un familier absent ou mort."
 L["Where the loot starts:\n* Top to Bottom: the first item at the top, the next below it\n* Bottom to Top: the first item at the bottom, the next above it"] = "Où commence le butin :\n* De haut en bas : le premier objet en haut, le suivant en dessous\n* De bas en haut : le premier objet en bas, le suivant au-dessus"
 L["With Category Rows, each section fills this way under its header."] = "Avec Lignes par catégorie, chaque section se remplit dans ce sens sous son en-tête."
-
--- phrases added by Braincell1980
 L["* A square or round minimap\n* An Info Bar for coordinates, bags or durability\n* A drawer for addon buttons"] = "* Une minicarte carrée ou ronde\n* Une barre d'infos pour les coordonnées, les sacs ou la durabilité\n* Un tiroir pour les boutons d'addons"
 L["* Nameplates for enemies and friends in the FlareUI style\n* Threat colours for tanks, damage and healers\n* Cast bars, your debuffs and crowd control on each plate\n* Pick every colour yourself"] = "* Barres d'info ennemies et amicales au style FlareUI\n* Couleurs de menace pour les tanks, les dégâts et les soigneurs\n* Barres d'incantation, vos débuffs et le contrôle de foule sur chaque barre\n* Choisissez vous-même chaque couleur"
 L["A bright line and a soft glow at the front of the bar."] = "Un trait lumineux et une lueur douce à l'avant de la barre."
@@ -2575,7 +2540,6 @@ L["When Action Bar 1 keeps its first page instead of turning:\n* In Stealth: rog
 L["When off, D-pad Up gives the controller FlareUI's tracker."] = "Désactivé, Haut sur la croix directionnelle donne à la manette le suivi de FlareUI."
 L["When the Fake Cooldown Manager bars show. Any ticked condition shows them."] = "Quand les barres du faux gestionnaire de CD s'affichent. Toute condition cochée les affiche."
 L["When the chat shows. Any ticked condition shows it:\n* New Messages: a new line, or closing a quest or vendor window\n* Only Chat Messages: only lines people write (say, party, guild, whispers, channels), not loot, skill-ups or XP"] = "Quand le chat s'affiche. Toute condition cochée l'affiche :\n* Nouveaux messages : une nouvelle ligne, ou la fermeture d'une fenêtre de quête ou de marchand\n* Seulement les messages de chat : seulement les lignes que les gens écrivent (dire, groupe, guilde, chuchotements, canaux), pas le butin, les progressions de compétence ni l'XP"
-L["When the meter clears itself:\n* Entering a Dungeon: a new dungeon or raid\n* Leaving a Group: you leave a party or raid"] = "Quand le compteur se vide seul :\n* En entrant dans un donjon : un nouveau donjon ou raid\n* En quittant un groupe : vous quittez un groupe ou un raid"
 L["When the reminders stay hidden:\n* In Rested Areas: in towns and inns\n* While Mounted: while you ride"] = "Quand les rappels restent masqués :\n* En zone de repos : dans les villes et les auberges\n* Sur une monture : quand vous êtes monté"
 L["When your controller rumbles:\n* Alerts: ready checks, queue invites, summons, resurrections and group invites\n* Procs: a short rumble when a spell lights up on your action bars"] = "Quand votre manette vibre :\n* Alertes : appels, invitations de file, invocations, résurrections et invitations de groupe\n* Procs : une courte vibration quand un sort s'allume sur vos barres d'action"
 L["Where Buffs and Debuffs sit when both are on:\n* One Line: side by side, half the plate each\n* Buffs on Top, Debuffs on Top: each on its own line, the plate's full width"] = "Où se placent les Buffs et les Débuffs quand les deux sont activés :\n* Une ligne : côte à côte, la moitié de la barre d'info chacun\n* Buffs en haut, Débuffs en haut : chacun sur sa propre ligne, sur toute la largeur de la barre d'info"
@@ -2589,8 +2553,6 @@ L["World Names Font"] = "Police des noms du monde"
 L["Your combo points on the target frame:\n* Classic: gems round the portrait (the ring styles)\n* Modern: a bar along the top of the health bar"] = "Vos points de combo sur le cadre de la cible :\n* Classique : des gemmes autour du portrait (les styles à anneau)\n* Moderne : une barre le long du haut de la barre de vie"
 L["Your target leaves Name Only Mode and shows its whole plate."] = "Votre cible quitte le Mode Nom seul et affiche sa barre d'info entière."
 L["`/fui` opens these settings\n`/fui cm` starts the Fake Cooldown Manager's Setup Mode\n`/fui pad` turns Gamepad mode on or off\n`/fui tour` starts the setup tour\n`/kb` or `/fui kb` Quick Keybind Mode: point at a button and press a key"] = "`/fui` ouvre ces paramètres\n`/fui cm` lance le mode configuration du faux gestionnaire de CD\n`/fui pad` active ou désactive le mode Manette\n`/fui tour` lance la visite de configuration\n`/kb` ou `/fui kb` Mode raccourcis rapides : pointez un bouton et appuyez sur une touche"
-
--- phrases added by Braincell1980
 L["Already on profile %s."] = "Déjà sur le profil %s."
 L["Blizzard's Chat Style, from Options > Social:\n* IM Style: the edit box stays in view, and you type in the chat you last used\n* Classic Style: the edit box shows when you press Enter and hides after you send"] = "Le Style du chat de Blizzard, dans Options > Social :\n* Style Messagerie Instantanée : la zone de saisie reste visible, et vous écrivez dans le dernier chat utilisé\n* Style classique : la zone de saisie s'affiche quand vous appuyez sur Entrée et se cache après l'envoi"
 L["Buttons in the drawer aren't affected. Use Addons in the Drawer to pick which stay on the edge."] = "Les boutons du tiroir ne sont pas concernés. Utilisez Addons dans le tiroir pour choisir ceux qui restent au bord."
@@ -2630,8 +2592,6 @@ L["While Heroic Strike, Cleave, Maul or Raptor Strike waits for the next swing, 
 L["With Position on Inside, an idle IM box hides under the chat. The Gamepad UI always uses IM Style."] = "Avec Position sur Intérieur, une zone de messagerie inactive se cache sous le chat. L'interface Manette utilise toujours le Style Messagerie Instantanée."
 L["Your other characters copy their settings from this one."] = "Vos autres personnages copient leurs réglages depuis celui-ci."
 L["Your profiles:"] = "Vos profils :"
-
--- phrases added by Braincell1980
 L["Craft Batch"] = "Lot de fabrication"
 L["Every character on this profile resets with it. Your Blizzard settings aren't touched."] = "Tous les personnages de ce profil sont réinitialisés avec lui. Vos réglages Blizzard ne sont pas touchés."
 L["Font Size"] = "Taille de police"
@@ -2643,8 +2603,6 @@ L["Reset Profile"] = "Réinitialiser le profil"
 L["Reset the profile |cffffff00%s|r to FlareUI's defaults?\n\nEvery character on it resets with it. Your other profiles stay as they are. This cannot be undone."] = "Réinitialiser le profil |cffffff00%s|r aux réglages par défaut de FlareUI ?\n\nTous les personnages qui l'utilisent sont réinitialisés avec lui. Vos autres profils restent tels quels. Cette action est irréversible."
 L["Show Craft Batch"] = "Afficher le lot de fabrication"
 L["When one setup went wrong, Reset Profile is the safer choice. Your Blizzard settings aren't touched."] = "Si un seul réglage a mal tourné, Réinitialiser le profil est le choix le plus sûr. Vos réglages Blizzard ne sont pas touchés."
-
--- phrases added by Braincell1980
 L["Addon Buttons Only on Mouseover"] = "Boutons d'addons au survol uniquement"
 L["Auto-Switch in Combat"] = "Bascule auto en combat"
 L["How the crowd control and defensive icons show their time left."] = "Comment les icônes de contrôle de foule et de défensifs affichent leur temps restant."
@@ -2660,8 +2618,6 @@ L["When You Fight"] = "Quand vous combattez"
 L["When this unit leaves Name Only Mode and shows its whole plate:\n* When You Fight: while you are in a fight\n* When It Fights: while it is in a fight, with you or anyone"] = "Quand cette unité quitte le Mode Nom seul et affiche sa barre d'info entière :\n* Quand vous combattez : pendant que vous êtes en combat\n* Quand elle combat : pendant qu'elle est en combat, contre vous ou n'importe qui"
 L["Where the Info Bar sits:\n* On the Map: over the minimap's bottom edge\n* Below the Map: under the minimap"] = "Où se place la barre d'infos :\n* Sur la carte : sur le bord inférieur de la minicarte\n* Sous la carte : sous la minicarte"
 L["Where the time left shows on the crowd control and defensive icons."] = "Où le temps restant s'affiche sur les icônes de contrôle de foule et de défensifs."
-
--- phrases added by Braincell1980
 L["0/12 Skeletal Warrior slain"] = "0/12 guerriers squelettes tués"
 L["0/3 Murloc Eye"] = "0/3 œil de murloc"
 L["0/6 Skeletal Mage slain"] = "0/6 mages squelettes tués"
@@ -2699,8 +2655,6 @@ L["Westfall Stew"] = "Ragoût de Marche de l'Ouest"
 L["What else the feed shows:\n* Money: the money you loot\n* Skill-Ups: skill gains, like \"Mining 76\"\n* Owned Count: how many you have in your bags, on each item's icon"] = "Ce que le fil affiche d'autre :\n* Argent : l'argent que vous ramassez\n* Gains de compétence : les gains de compétence, comme « Minage 76 »\n* Quantité possédée : combien vous en avez dans vos sacs, sur l'icône de chaque objet"
 L["Wolf"] = "Loup"
 L["Wolves Across the Border"] = "Des loups à la frontière"
-
--- phrases added by Braincell1980
 L["Ammo"] = "Munitions"
 L["Beside the Meter"] = "À côté du compteur"
 L["Elixirs do the same with All in Your Bags. Weapon Oil / Stone already shows only while you carry one."] = "Les Élixirs font de même avec Tout dans vos sacs. Huile / pierre d'arme ne s'affiche déjà que quand vous en portez une."
@@ -2714,8 +2668,6 @@ L["The frame around the square minimap:\n* None: no frame, only the map\n* Bronz
 L["Two of Blizzard's own meter settings in Edit Mode get in the way. Set its Visibility to Always and its Transparency to 100%, and FlareUI's own Visibility and Opacity take over."] = "Deux réglages du compteur de Blizzard dans le Mode Édition gênent. Réglez sa Visibilité sur Toujours et sa Transparence sur 100 %, et la Visibilité et l'Opacité de FlareUI prennent le relais."
 L["Where threat shows:\n* Meters Tab: only on the meter's Threat tab\n* Separate Window: in its own window too. Move and size it in Edit Mode\n* Beside the Meter: the meter splits in two, damage on the left and threat on the right\n* Auto-Switch in Combat: the meter shows threat during fights, damage after"] = "Où s'affiche la menace :\n* Onglet du compteur : seulement dans l'onglet Menace du compteur\n* Fenêtre séparée : aussi dans sa propre fenêtre. Placez-la et réglez sa taille dans le Mode Édition\n* À côté du compteur : le compteur se scinde en deux, les dégâts à gauche et la menace à droite\n* Bascule auto en combat : le compteur montre la menace en combat, les dégâts ensuite"
 L["Which way the totems go from the first one. Down and Up make columns."] = "Dans quel sens vont les totems à partir du premier. Bas et Haut font des colonnes."
-
--- phrases added by Braincell1980
 L["A profile saves every FlareUI setting and where FlareUI's frames sit on each Edit Mode layout.\n\nA copied profile uses the same Edit Mode layout as the original, so Blizzard's frames move in both. To keep them apart, copy the layout in Edit Mode too and set up each profile on its own layout.\n\nSwitching profiles offers the layout the profile was set up on. To bring a layout from another character, use `Copy Layout Code` (About) or `Sync Blizzard UI` (General)."] = "Un profil enregistre tous les réglages de FlareUI et la place de ses cadres dans chaque disposition du Mode Édition.\n\nUn profil copié utilise la même disposition du Mode Édition que l'original, donc les cadres de Blizzard bougent dans les deux. Pour les séparer, copiez aussi la disposition dans le Mode Édition et réglez chaque profil sur sa propre disposition.\n\nChanger de profil propose la disposition sur laquelle le profil a été réglé. Pour reprendre une disposition d'un autre personnage, utilisez `Copier le code` (À propos) ou `Sync Blizz UI` (Général)."
 L["Aura Alignment"] = "Alignement des auras"
 L["Bags counts used and total slots. Durability is your most worn piece. Ammo counts your arrows, bullets or thrown weapons. Soul Shards counts the shards in your bags. Coords (Simple) drops the decimals: 45, 62 instead of 45.3, 62.1. Friends and Guild count who is online: point at them to see who."] = "Sacs compte les emplacements utilisés et le total. Durabilité correspond à votre pièce la plus usée. Munitions compte vos flèches, balles ou armes de jet. Fragments d'âme compte les fragments dans vos sacs. Coords (Simples) retire les décimales : 45, 62 au lieu de 45.3, 62.1. Amis et Guilde comptent qui est en ligne : pointez-les pour voir qui."
@@ -2732,8 +2684,6 @@ L["Soul Shards"] = "Fragments d'âme"
 L["Where the Buffs and Debuffs rows start above the plate."] = "Où commencent les rangées de Buffs et de Débuffs au-dessus de la barre d'info."
 L["With no pet out, the bar shows reputation or honor as before. Single has no second part, so it has no pet XP."] = "Sans familier invoqué, la barre montre la réputation ou l'honneur comme avant. Simple n'a pas de deuxième partie, donc pas d'XP du familier."
 L["Your name box in your class colour, as on the target and party frames. In a fight, Combat Glow's red shows instead."] = "Votre encadré du nom à la couleur de votre classe, comme sur les cadres de la cible et du groupe. En combat, le rouge de la Lueur de combat s'affiche à la place."
-
--- phrases added by Braincell1980
 L["* Pick the plate type to change in Plate Types: enemy or friendly players, enemy or friendly NPCs, or Minor (minor mobs, pets, totems and guardians).\n* The first four tabs change that type. Pick its Preset at their top; change any setting and it becomes Custom.\n* Live Preview shows everything the plate can show. Test in Game puts it on the plates around you."] = "* Choisissez le type de barre d'info à modifier dans Types de barre d'info : joueurs ennemis ou amicaux, PNJ ennemis ou amicaux, ou Mineur (mobs mineurs, familiers, totems et gardiens).\n* Les quatre premiers onglets modifient ce type. Choisissez son Préréglage en haut ; changez un réglage et il devient Personnalisé.\n* L'Aperçu en direct montre tout ce que la barre d'info peut afficher. Tester en jeu l'applique aux barres d'info autour de vous."
 L["Crafting several of one item runs one bar over them all, with how many are made, like (2/5). Off: a bar per craft, with the batch's time left after it."] = "Fabriquer plusieurs exemplaires d'un objet affiche une seule barre pour tous, avec le nombre déjà fabriqué, comme (2/5). Désactivé : une barre par fabrication, avec le temps restant du lot ensuite."
 L["Minor plates start at 80%. Your target's Scale applies on top."] = "Les barres d'info Mineur démarrent à 80 %. L'Échelle de votre cible s'applique en plus."
@@ -2744,8 +2694,6 @@ L["The size of this type's whole plate: bar, text and auras."] = "La taille de l
 L["These tabs change every plate type."] = "Ces onglets modifient tous les types de barre d'info."
 L["You're editing this plate type."] = "Vous modifiez ce type de barre d'info."
 L["Your interface reloads when this fight ends."] = "Votre interface se recharge à la fin de ce combat."
-
--- phrases added by Braincell1980
 L["A button beside Send Mail's \"To:\" lists:\n* The last 5 characters you mailed\n* Your contacts, shared by all your characters\n* Your other characters here"] = "Un bouton à côté du champ « À : » de l'envoi de courrier liste :\n* Les 5 derniers personnages à qui vous avez écrit\n* Vos contacts, partagés par tous vos personnages\n* Vos autres personnages ici"
 L["Add %s to Contacts"] = "Ajouter %s aux contacts"
 L["Contacts"] = "Contacts"
@@ -2758,8 +2706,6 @@ L["The border shows the threat colour while this member has aggro. Raid Style ke
 L["To add a contact, type their name in \"To:\", open the list and pick Add. Your characters show up once you log in on them."] = "Pour ajouter un contact, tapez son nom dans « À : », ouvrez la liste et choisissez Ajouter. Vos personnages apparaissent une fois que vous vous y êtes connecté."
 L["Type a name in To: and pick Add."] = "Tapez un nom dans À : et choisissez Ajouter."
 L["When a reminder shows its tooltip as you point at it."] = "Quand un rappel affiche son infobulle au survol."
-
--- phrases added by Braincell1980
 L["Buttons with an item you wear (a trinket, a helmet you use) get a border in the item's quality colour, instead of Blizzard's faint green. The button of the equipment set you wear lights too."] = "Les boutons d'un objet que vous portez (un bijou, un casque que vous utilisez) reçoivent une bordure de la couleur de qualité de l'objet, à la place du vert pâle de Blizzard. Le bouton de l'ensemble d'équipement que vous portez s'illumine aussi."
 L["Combo Point Scale"] = "Échelle des points de combo"
 L["Equipment Sets"] = "Ensembles d'équipement"
@@ -2771,12 +2717,24 @@ L["Name Colour"] = "Couleur du nom"
 L["On a bar of the same colour, the name is drawn lighter so you can still read it."] = "Sur une barre de la même couleur, le nom est plus clair pour rester lisible."
 L["Same as Bar"] = "Comme la barre"
 L["Same as Chat Text"] = "Comme le texte du chat"
-L["Shows the player's faction crest, Alliance or Horde, on the plate's top right corner."] = "Affiche l'emblème de faction du joueur, Alliance ou Horde, dans le coin supérieur droit de la barre d'info."
 L["The colour of the name on the plate:\n* Off: white, and Name Only plates by class or reaction\n* Reaction: red for enemies, yellow for neutral, green for friends\n* Class & Reaction: players by class, everyone else by reaction\n* Same as Bar: whatever colour the health bar has"] = "La couleur du nom sur la barre d'info :\n* Désactivé : blanc, et les barres d'info en Nom seul par classe ou réaction\n* Réaction : rouge pour les ennemis, jaune pour les neutres, vert pour les amis\n* Classe et réaction : les joueurs par classe, tous les autres par réaction\n* Comme la barre : la couleur qu'a la barre de vie"
-
--- phrases added by Braincell1980
 L["All Sizes"] = "Toutes les tailles"
 L["Each raid size keeps its own settings."] = "Chaque taille de raid garde ses propres réglages."
 L["Which raids your changes here apply to (all but Fading):\n* All Sizes: every raid size\n* A size: only raids of that size, and its sample shows"] = "À quels raids s'appliquent vos changements ici (tous sauf Fondu) :\n* Toutes les tailles : toutes les tailles de raid\n* Une taille : seulement les raids de cette taille, et son exemple s'affiche"
 L["Safe Colour"] = "Couleur sûre"
 L["On Someone Else"] = "Sur quelqu'un d'autre"
+L["Action Target"] = "Cible d'action"
+L["All Players"] = "Tous les joueurs"
+L["Each Fight"] = "À chaque combat"
+L["From the Middle, Columns Left"] = "Depuis le centre, colonnes vers la gauche"
+L["From the Middle, Rows Up"] = "Depuis le centre, rangées vers le haut"
+L["How big the map is inside its border, in percent. Unlike Scale, the border and text keep their size."] = "La taille de la carte à l'intérieur de sa bordure, en pourcentage. Contrairement à l'Échelle, la bordure et le texte gardent leur taille."
+L["How clear your action target's plate is. Off: it keeps the opacity it would have anyway."] = "La clarté de la barre d'info de votre cible d'action. Désactivé : elle garde l'opacité qu'elle aurait de toute façon."
+L["In battlegrounds everyone is flagged, so every player gets the crest."] = "Dans les champs de bataille, tout le monde est marqué, donc chaque joueur reçoit l'emblème."
+L["Map Size"] = "Taille de la carte"
+L["Only Flagged for PvP"] = "Seulement marqués JcJ"
+L["Shows the player's faction crest, Alliance or Horde, on the plate's top right corner:\n* All Players: on every player\n* Only Flagged for PvP: only on players with PvP on, so you see who isn't safe to heal or buff"] = "Affiche l'emblème de faction du joueur, Alliance ou Horde, dans le coin supérieur droit de la barre d'info :\n* Tous les joueurs : sur chaque joueur\n* Seulement marqués JcJ : seulement sur les joueurs avec le JcJ activé, pour voir qui n'est pas sûr à soigner ou à buffer"
+L["The size of your action target's plate. Off: it keeps the size it would have anyway."] = "La taille de la barre d'info de votre cible d'action. Désactivé : elle garde la taille qu'elle aurait de toute façon."
+L["When the meter clears itself:\n* Each Fight: a new fight starts, so it shows only that fight\n* Entering a Dungeon: a new dungeon or raid\n* Leaving a Group: you leave a party or raid"] = "Quand le compteur se vide seul :\n* À chaque combat : un nouveau combat commence, il ne montre donc que ce combat\n* En entrant dans un donjon : un nouveau donjon ou raid\n* En quittant un groupe : vous quittez un groupe ou un raid"
+L["Which plates the Scale and Opacity below change:\n* No Target: every plate while you have no target\n* Targeted: your target's plate\n* Not Targeted: the other plates while you have a target\n* Action Target: the plate Blizzard's action targeting has picked, if it isn't your target"] = "Quelles barres d'info changent selon l'Échelle et l'Opacité ci-dessous :\n* Sans cible : toutes les barres d'info quand vous n'avez pas de cible\n* Ciblé : la barre d'info de votre cible\n* Non ciblé : les autres barres d'info quand vous avez une cible\n* Cible d'action : la barre d'info choisie par le ciblage d'action de Blizzard, si ce n'est pas votre cible"
+L["Your action target's plate always gets a lighter version of your target's border."] = "La barre d'info de votre cible d'action reçoit toujours une version plus claire de la bordure de votre cible."
