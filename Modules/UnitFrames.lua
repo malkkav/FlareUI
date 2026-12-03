@@ -2737,7 +2737,7 @@ local UpdateIndicators, UpdateHealPrediction, UpdateThreat   -- defined in 9
 local function PortraitFacesRight(unit)
     local isPlayer = UnitIsPlayer(unit)
     if not canaccessvalue(isPlayer) or isPlayer then return true end
-    local reaction = UnitReaction("player", unit)
+    local reaction = UnitReaction(unit, "player")
     if not canaccessvalue(reaction) or not reaction then return true end
     return reaction >= 5
 end
