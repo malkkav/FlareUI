@@ -40,6 +40,7 @@ S:FontRows{ module = "rm", tab = "fonts", section = "rm.fonts", fonts = {
 }, apply = function() if RM() and RM().ApplyFonts then RM():ApplyFonts() end end }
 S:Row{ key = "rm.position", kind = "choice", tab = "options", path = "radialmenu.position", choices = { "cursor", "center" }, apply = ApplyOpening }
 S:Row{ key = "rm.activation", kind = "choice", tab = "options", path = "radialmenu.activation", choices = { "hold", "toggle" }, apply = ApplyOpening }
+S:Row{ key = "rm.quickAction", kind = "choice", tab = "options", path = "radialmenu.quickAction", choices = { "off", "first", "last" }, apply = ApplyOpening }
 S:Row{ key = "rm.subRadials", kind = "choice", tab = "options", path = "radialmenu.subRadials", choices = { "reset", "remember" }, apply = ApplyOpening }
 -- Target Mouseover: a keybind open targets the unit under the mouse first (RadialMenu.lua
 -- CLICK_SNIPPET); Shift / Ctrl / Alt only with that modifier held, which radial keys then can't use

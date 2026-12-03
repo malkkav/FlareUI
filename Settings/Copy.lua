@@ -2872,6 +2872,14 @@ ns.Copy = {
             section = "rm.opening",
             tip = L["Radial macros open there too. Controllers always open it in the middle."],
         },
+        ["rm.quickAction"] = {
+            choices = { L["Off"], L["First Button"], L["Last Used"] },
+            desc = L["What releasing or clicking in the middle does:\n* Off: cancels without using anything\n* First Button: uses the radial's first button\n* Last Used: repeats the button you used last on that radial (or the first button until you use one)"],
+            label = L["Quick Action"],
+            section = "rm.opening",
+            tags = { "center action", "tap", "default", "repeat", "middle" },
+            tip = L["While holding a key, right-click or press Escape to cancel instead."],
+        },
         ["rm.scale"] = {
             desc = L["The size of the whole radial, buttons and ring."],
             label = L["Radial Scale"],

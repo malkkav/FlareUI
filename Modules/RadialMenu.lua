@@ -191,12 +191,42 @@ local function ShowNames()
     return (db and db.buttonNames == "always") and "always" or "hover"
 end
 
--- the secure layer reads its own copy ("flare-center" / "flare-toggle", set by SyncSecure)
+-- the secure layer reads its own copy ("flare-center" / "flare-toggle" / "flare-quick", set by SyncSecure)
 local function Option(key, default)
     local db = ns.db and ns.db.profile and ns.db.profile.radialmenu
     local value = db and db[key]
     if value == nil then return default end
     return value
+end
+
+-- Quick Action ("off" | "first" | "last"): releasing or clicking in the centre dead zone uses
+-- the radial's first button or the button used last on that radial, instead of cancelling.
+RM.lastPick = {}   -- radial id -> { index, child } (art side mirror of secure LAST[id])
+function RM.QuickActionMode()
+    local mode = Option("quickAction", "off")
+    if mode == "first" or mode == "last" then return mode end
+    return nil
+end
+
+function RM.QuickActionEntry(id, list)
+    local mode = RM.QuickActionMode()
+    if not (mode and list and #list > 0) then return nil end
+    if mode == "last" and id then
+        local pick = RM.lastPick[id]
+        local info = pick and list[pick.index]
+        if info then
+            if info.children then
+                local child = info.children[pick.child]
+                if child then return child end
+            elseif (pick.child or 1) == 1 then
+                return info
+            end
+        end
+    end
+    local first = list[1]
+    if not first then return nil end
+    if first.children then return first.children[first.childIndex or 1] or first.children[1] end
+    return first
 end
 
 local function CursorPosition()
@@ -1379,6 +1409,20 @@ local function SetButtonIcon(button, icon)
     end
 end
 
+function RM.UpdateCenterHub(frame, mode, id, list)
+    if not (frame and frame.CancelIcon) then return false end
+    local entry = mode ~= "pad" and RM.QuickActionEntry(id, list) or nil
+    if entry and frame.QuickIcon then
+        SetButtonIcon({ Icon = frame.QuickIcon }, entry.icon)
+        frame.QuickIcon:Show()
+        frame.CancelIcon:Hide()
+        return true
+    end
+    if frame.QuickIcon then frame.QuickIcon:Hide() end
+    frame.CancelIcon:Show()
+    return false
+end
+
 local function SetButtonSelected(button, selected)
     button:SetScale(selected and 1 or ICON_SCALE_IDLE)
     local mode = ShowNames()
@@ -1554,6 +1598,7 @@ local function SetButtonChild(index, childIndex)
     SetLabelText(button, RM.ButtonName(child))
     SetPageDots(button, #info.children, childIndex)
     ApplyButtonState(button, info)
+    if index == 1 then RM.UpdateCenterHub(radial, openMode, currentID, resolved) end
 end
 
 local function ResolveButtons(list)
@@ -1751,6 +1796,16 @@ function RM.BuildRadialArt(radial)
     radial.CancelIcon:SetSize(CANCEL_ICON_SIZE, CANCEL_ICON_SIZE)
     radial.CancelIcon:SetPoint("CENTER")
 
+    -- Quick Action: the centre hub shows the button releasing in the middle will use
+    radial.QuickIcon = radial:CreateTexture(nil, "OVERLAY", nil, 1)
+    radial.QuickIcon:SetSize(28, 28)
+    radial.QuickIcon:SetPoint("CENTER")
+    radial.QuickMask = radial:CreateMaskTexture()
+    radial.QuickMask:SetAtlas(ATLAS_CIRCLE_MASK)
+    radial.QuickMask:SetAllPoints(radial.QuickIcon)
+    radial.QuickIcon:AddMaskTexture(radial.QuickMask)
+    radial.QuickIcon:Hide()
+
     radial.Pointer = radial:CreateTexture(nil, "OVERLAY", nil, 2)
     radial.Pointer:SetAtlas(ATLAS_POINTER)
     radial.Pointer:SetSize(POINTER_SIZE, POINTER_SIZE)
@@ -1786,7 +1841,9 @@ end
 
 local function SetCancelSelected(selected)
     radial.CancelSelect:SetShown(selected)
-    radial.CancelIcon:SetAlpha(selected and 1 or CANCEL_ALPHA_IDLE)
+    local alpha = selected and 1 or CANCEL_ALPHA_IDLE
+    radial.CancelIcon:SetAlpha(alpha)
+    if radial.QuickIcon then radial.QuickIcon:SetAlpha(alpha) end
 end
 
 --------------------------------------------------
@@ -2116,6 +2173,7 @@ local function OpenRadial(radialID, mode)
     radial:SetScale(scale)
     local padIcon = ns.IsGamepadUI() and C_Texture.GetAtlasInfo(ATLAS_CANCEL_PAD)
     radial.CancelIcon:SetAtlas(padIcon and ATLAS_CANCEL_PAD or ATLAS_CANCEL_ICON)
+    RM.UpdateCenterHub(radial, openMode, currentID, resolved)
 
     -- the secure layer measures from the same point
     local x, y, fromX, fromY
@@ -2201,6 +2259,7 @@ local function ShowNestedRadial(radialID)
     selectedIndex = nil
     RM:LoadRadial(radialID)
     RM:LayoutRadial(true)
+    RM.UpdateCenterHub(radial, openMode, currentID, resolved)
     UpdateSelection()
     radial:SetAlpha(0)
     PlaceButtons(PING.SLIDE)
@@ -2266,6 +2325,32 @@ local AIMED_SNIPPET = [[
     if not (index and ACTIVE) then return nil end
     local child = (CHILD[ACTIVE] and CHILD[ACTIVE][index]) or 1
     return ACTIVE .. "-s" .. index .. "-" .. child .. "-"
+]]
+
+-- self is the header. Returns the Quick Action button's prefix when the cursor stays in the
+-- centre dead zone ("first" or "last", validating LAST[ACTIVE] against current counts).
+RM.QUICK_SNIPPET = [[
+    local qa = self:GetAttribute("flare-quick")
+    if not (qa and ACTIVE) then return nil end
+    local count = self:GetAttribute(ACTIVE .. "-count") or 0
+    if count == 0 then return nil end
+    if qa == "last" and LAST then
+        local last = LAST[ACTIVE]
+        if last then
+            local idx, ch = strmatch(last, "%-s(%d+)%-(%d+)%-$")
+            idx, ch = tonumber(idx), tonumber(ch)
+            if idx and ch and idx <= count and ch <= (self:GetAttribute(ACTIVE .. "-s" .. idx .. "-n") or 1)
+                and self:GetAttribute(last .. "type") ~= nil then
+                return last
+            end
+        end
+    end
+    local n1 = self:GetAttribute(ACTIVE .. "-s1-n") or 1
+    local child = (CHILD and CHILD[ACTIVE] and CHILD[ACTIVE][1]) or 1
+    if child > n1 then child = 1 end
+    local prefix = ACTIVE .. "-s1-" .. child .. "-"
+    if self:GetAttribute(prefix .. "type") ~= nil then return prefix end
+    return nil
 ]]
 
 -- self is the header. Sets OPENX / OPENY in the wheel frame's units; the wheel frame must be shown, ACTIVE set.
@@ -2560,6 +2645,7 @@ local CLICK_SNIPPET = [[
     end
     local prefix = MODE == "hold" and control:RunAttribute("flare-aimed") or nil
     if MODE == "hold" then
+        if not prefix then prefix = control:RunAttribute("flare-quickprefix") end
         control:GetFrameRef("catcher"):Hide()
         control:ClearBindings()
     end
@@ -2567,6 +2653,11 @@ local CLICK_SNIPPET = [[
     MODE = nil
     OPENX, OPENY = nil, nil
     if not prefix then return false end
+    if ACTIVE then
+        if not LAST then LAST = newtable() end
+        LAST[ACTIVE] = prefix
+        control:CallMethod("OnSecureLast", ACTIVE, prefix)
+    end
 ]] .. RM.FIRE_SNIPPET .. [[
     return nil, "fired"
 ]]
@@ -2623,9 +2714,16 @@ local CATCHER_SNIPPET = [[
         control:RunAttribute("flare-closeclick")
         return false
     end
+    local active = ACTIVE
     local prefix = control:RunAttribute("flare-aimed")
+    if not prefix then prefix = control:RunAttribute("flare-quickprefix") end
     control:RunAttribute("flare-closeclick")
     if not prefix then return false end
+    if active then
+        if not LAST then LAST = newtable() end
+        LAST[active] = prefix
+        control:CallMethod("OnSecureLast", active, prefix)
+    end
 ]] .. RM.FIRE_SNIPPET .. [[
     return nil, "fired"
 ]]
@@ -2769,8 +2867,26 @@ function SyncSecure()
     Set("flare-assigned", RM:GetDefaultRadialID())
     Set("flare-center", Option("position", "cursor") == "center")
     Set("flare-toggle", Option("activation", "hold") == "toggle")
+    Set("flare-quick", RM.QuickActionMode())
     -- Sub-Radials: Reset on Close starts every sub-radial on its first button at each open
     Set("flare-subreset", Option("subRadials", "reset") ~= "remember")
+    -- Prune stale Quick Action / repeat picks when a radial is deleted or shrinks
+    for id, pick in pairs(RM.lastPick) do
+        local list = resolvedCache[id]
+        local info = list and list[pick.index]
+        local maxChild = info and (info.children and #info.children or 1) or 0
+        if not info or (pick.child or 1) > maxChild then RM.lastPick[id] = nil end
+    end
+    SecureHandlerExecute(header, [[
+        for id, last in pairs(LAST) do
+            local count = self:GetAttribute(id .. "-count") or 0
+            local idx, ch = strmatch(last, "%-s(%d+)%-(%d+)%-$")
+            idx, ch = tonumber(idx), tonumber(ch)
+            if not (idx and ch and idx <= count and ch <= (self:GetAttribute(id .. "-s" .. idx .. "-n") or 1)) then
+                LAST[id] = nil
+            end
+        end
+    ]])
     -- sub-radials restart on their first child, as the art does; on Remember each keeps its pick while
     -- it still has that many buttons (dutra_: a sync must not drop it; RM.KeepChildPicks is the art's side)
     if Option("subRadials", "reset") == "remember" then
@@ -2813,6 +2929,7 @@ local function CreateSecureLayer()
     header:SetAttribute("flare-keys", ACTION_KEYS)
     header:SetAttribute("flare-select", SELECT_SNIPPET)
     header:SetAttribute("flare-aimed", AIMED_SNIPPET)
+    header:SetAttribute("flare-quickprefix", RM.QUICK_SNIPPET)
     header:SetAttribute("flare-openclick", OPEN_CLICK_SNIPPET)
     header:SetAttribute("flare-closeclick", CLOSE_CLICK_SNIPPET)
     header:SetAttribute("flare-openpoint", OPEN_POINT_SNIPPET)
@@ -2902,10 +3019,14 @@ local function CreateSecureLayer()
             down and "down" or "up", len or 0, held ~= "" and tostring(held) or "-", tostring(sticky),
             header:GetAttribute("flare-padrelease") and "on" or "off"))
     end
-    -- the button a controller radial used last (Press again to repeat lights it when nothing is aimed)
+    -- the button a radial used last (Gamepad Press again to repeat and Quick Action Last Used)
     header.OnSecureLast = function(_, radialID, prefix)
-        local index = prefix and tonumber(prefix:match("%-s(%d+)%-%d+%-$"))
-        if radialID and index then padLast[radialID] = index end
+        local index, child = prefix and prefix:match("%-s(%d+)%-(%d+)%-$")
+        index, child = tonumber(index), tonumber(child)
+        if radialID and index then
+            padLast[radialID] = index
+            RM.lastPick[radialID] = { index = index, child = child or 1 }
+        end
     end
     SecureHandlerExecute(header, "CHILD = newtable(); STACK = newtable(); DEPTH = 0; LAST = newtable()")
 end
@@ -2929,6 +3050,8 @@ function RM:ShowPreview(radialID, anchor)
     radial:SetPoint("CENTER", anchor or UIParent, "CENTER", 0, 0)
     radial:SetScript("OnUpdate", nil)
     radial.Pointer:Hide()
+    if radial.QuickIcon then radial.QuickIcon:Hide() end
+    radial.CancelIcon:Show()
     SetCancelSelected(false)
     -- above the settings panel (DIALOG)
     radial:SetFrameStrata("FULLSCREEN")

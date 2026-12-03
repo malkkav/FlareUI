@@ -1051,6 +1051,7 @@ local defaults = {
             targetMouseover = "off",    -- Target Mouseover: off | on | shift | ctrl | alt
             position = "cursor",        -- cursor | center: where a mouse radial opens
             activation = "hold",        -- hold (release to use) | toggle (press to open, click to use)
+            quickAction = "off",        -- off (cancel) | first | last: what releasing or clicking in the middle does
             subRadials = "reset",       -- reset | remember: a sub-radial's button when the radial opens again
             scale = 1,                  -- Radial Scale: the whole radial's size
             -- Fonts tab: the hovered button's name and the counts (Blizzard's sizes by default)

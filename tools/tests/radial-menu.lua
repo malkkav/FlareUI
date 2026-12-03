@@ -213,7 +213,8 @@ end
 -- The secure snippets the module wrapped onto its buttons, run with a stand-in for the restricted
 -- environment. self records what the snippet writes onto the button; control reads the header.
 local function secureGlobals(state)
-    local globals = { gmatch = string.gmatch, strlower = string.lower, math = math, next = next, tostring = tostring,
+    local globals = { gmatch = string.gmatch, strmatch = string.match, strlower = string.lower,
+        tonumber = tonumber, math = math, next = next, tostring = tostring,
         newtable = function() return {} end, UnitExists = function(...) return env.UnitExists(...) end,
         SecureCmdOptionParse = function(...) return env.SecureCmdOptionParse(...) end,
         GetGamePadState = function() return state.pad end }
@@ -234,7 +235,7 @@ local function secureClick(frame, globals, control, button, down)
     local wrote = {}
     local chunk = assert(loadstring("local self, control, button, down = ... " .. frame.secureScripts.OnClick[2]))
     setfenv(chunk, globals)
-    local _, message = chunk({ SetAttribute = function(_, key, value) wrote[key] = value end }, control, button, down)
+    local _, message = chunk({ SetAttribute = function(_, key, value) wrote[key] = value end, Hide = noop }, control, button, down)
     return wrote, message
 end
 
@@ -1034,6 +1035,147 @@ do
     rm.KeepChildPicks(old, fresh)
     assert(fresh.r1[1].childIndex == 2 and fresh.r1[1].name == "Windfury" and fresh.r1[1].icon == 2, "the pick carries over")
     assert(fresh.r1[2].childIndex == 1 and fresh.r1[2].name == "Rockbiter", "a pick past a shorter list starts over")
+end
+
+-- Quick Action (off | first | last): centre dead-zone tap/release, cancel safety, stale-slice fallback & hub art
+do
+    local savedQA = profile.quickAction
+    assert(header:GetAttribute("flare-quick") == nil and rm.QuickActionMode() == nil, "defaults to off")
+
+    local attrs = {
+        ["flare-keys"] = rm.ACTION_KEYS,
+        ["r1-count"] = 2,
+        ["r1-s1-n"] = 2,
+        ["r1-s1-1-type"] = "spell", ["r1-s1-1-spell"] = 201,
+        ["r1-s1-2-type"] = "spell", ["r1-s1-2-spell"] = 102,
+        ["r1-s2-n"] = 1,
+        ["r1-s2-1-type"] = "item",  ["r1-s2-1-item"] = "item:500",
+    }
+    local aimedPrefix = nil
+    local lastCalls = {}
+    local function runSnippet(snippet, state)
+        local g = secureGlobals(state)
+        local chunk = assert(loadstring(snippet))
+        local host = {
+            GetAttribute = function(_, k) return attrs[k] end,
+            CallMethod = function(_, m, ...) if m == "OnSecureLast" then lastCalls[#lastCalls + 1] = { ... } end end,
+        }
+        g.self = host
+        setfenv(chunk, g)
+        return chunk(host)
+    end
+    local function qaControl(state)
+        local frameRef = { Show = noop, Hide = noop }
+        return {
+            GetAttribute = function(_, k) return attrs[k] end,
+            GetFrameRef = function() return frameRef end,
+            RunAttribute = function(_, name)
+                if name == "flare-aimed" then return aimedPrefix end
+                if name == "flare-quickprefix" then return runSnippet(rm.QUICK_SNIPPET, state) end
+                if name == "flare-closeclick" then state.MODE = nil end
+            end,
+            CallMethod = function(_, m, ...)
+                if m == "OnSecureLast" then
+                    lastCalls[#lastCalls + 1] = { ... }
+                    header.OnSecureLast(header, ...)
+                end
+            end,
+            ClearBindings = noop, SetBindingClick = noop,
+        }
+    end
+
+    -- 1. Off: dead-zone release in hold and dead-zone click in toggle both cancel
+    attrs["flare-quick"] = nil
+    local st = { MODE = "hold", HOLD = "r1", ACTIVE = "r1", LAST = {}, CHILD = {} }
+    local wrote, msg = secureClick(caster, secureGlobals(st), qaControl(st), "r1", false)
+    assert(msg == nil and wrote.type == nil, "off: hold dead-zone release cancels")
+    st = { MODE = "click", ACTIVE = "r1", LAST = {}, CHILD = {} }
+    wrote, msg = secureClick(env.FlareUI_RadialCatcher, secureGlobals(st), qaControl(st), "LeftButton", false)
+    assert(msg == nil and wrote.type == nil, "off: toggle dead-zone click cancels")
+
+    -- 2. First Button: dead-zone tap fires s1-1, respects remembered sub-radial child, right-click cancel still cancels
+    profile.quickAction = "first"
+    rm:ApplyOpening()
+    assert(header:GetAttribute("flare-quick") == "first")
+    attrs["flare-quick"] = "first"
+    st = { MODE = "hold", HOLD = "r1", ACTIVE = "r1", LAST = {}, CHILD = {} }
+    wrote, msg = secureClick(caster, secureGlobals(st), qaControl(st), "r1", false)
+    assert(msg == "fired" and wrote.type == "spell" and wrote.spell == 201, "first: hold dead-zone tap fires button 1")
+
+    -- Sub-radial child choice on button 1 (remembered child 2, and out-of-bounds child falls back to 1)
+    st = { MODE = "hold", HOLD = "r1", ACTIVE = "r1", LAST = {}, CHILD = { r1 = { [1] = 2 } } }
+    wrote, msg = secureClick(caster, secureGlobals(st), qaControl(st), "r1", false)
+    assert(msg == "fired" and wrote.spell == 102, "first: respects active child on button 1")
+    st = { MODE = "hold", HOLD = "r1", ACTIVE = "r1", LAST = {}, CHILD = { r1 = { [1] = 5 } } }
+    wrote, msg = secureClick(caster, secureGlobals(st), qaControl(st), "r1", false)
+    assert(msg == "fired" and wrote.spell == 201, "first: out-of-range child falls back to 1")
+
+    -- Hold cancelled via right-click (MODE cleared) -> subsequent key release fires nothing
+    local holdState = secureGlobals({ MODE = "hold", HOLD = "r1", ACTIVE = "r1", LAST = {}, CHILD = {} })
+    secureClick(env.FlareUI_RadialCatcher, holdState, qaControl(holdState), "RightButton", false)
+    assert(holdState.MODE == nil, "right-click cancels hold")
+    wrote, msg = secureClick(caster, holdState, qaControl(holdState), "r1", false)
+    assert(msg == nil and wrote.type == nil, "cancelled hold release never fires Quick Action")
+
+    -- Two keys held: releasing the replaced key never fires Quick Action
+    st = { MODE = "hold", HOLD = "r2", ACTIVE = "r2", LAST = {}, CHILD = {} }
+    wrote, msg = secureClick(caster, secureGlobals(st), qaControl(st), "r1", false)
+    assert(msg == nil and wrote.type == nil, "replaced hold key release is ignored")
+
+    -- Toggle mode: left-click in dead zone fires button 1
+    st = { MODE = "click", ACTIVE = "r1", LAST = {}, CHILD = {} }
+    wrote, msg = secureClick(env.FlareUI_RadialCatcher, secureGlobals(st), qaControl(st), "LeftButton", false)
+    assert(msg == "fired" and wrote.spell == 201, "first: toggle dead-zone left-click fires button 1")
+
+    -- 3. Last Used: falls back to button 1 until used, then repeats last aimed slice, and guards stale shrinks
+    profile.quickAction = "last"
+    rm:ApplyOpening()
+    assert(header:GetAttribute("flare-quick") == "last")
+    attrs["flare-quick"] = "last"
+    local sharedLast = {}
+    st = { MODE = "hold", HOLD = "r1", ACTIVE = "r1", LAST = sharedLast, CHILD = {} }
+    wrote, msg = secureClick(caster, secureGlobals(st), qaControl(st), "r1", false)
+    assert(msg == "fired" and wrote.spell == 201, "last: falls back to button 1 before any pick")
+
+    -- Aim at button 2 and release -> records LAST.r1 and calls OnSecureLast
+    aimedPrefix = "r1-s2-1-"
+    st = { MODE = "hold", HOLD = "r1", ACTIVE = "r1", LAST = sharedLast, CHILD = {} }
+    wrote, msg = secureClick(caster, secureGlobals(st), qaControl(st), "r1", false)
+    assert(msg == "fired" and wrote.item == "item:500" and sharedLast.r1 == "r1-s2-1-", "aimed release records LAST")
+    assert(rm.lastPick.r1 and rm.lastPick.r1.index == 2 and rm.lastPick.r1.child == 1, "OnSecureLast updates lastPick")
+
+    -- Tap in dead zone -> repeats button 2
+    aimedPrefix = nil
+    st = { MODE = "hold", HOLD = "r1", ACTIVE = "r1", LAST = sharedLast, CHILD = {} }
+    wrote, msg = secureClick(caster, secureGlobals(st), qaControl(st), "r1", false)
+    assert(msg == "fired" and wrote.item == "item:500", "last: dead-zone tap repeats last used slice")
+
+    -- Radial shrinks (count 2 -> 1): stale LAST.r1 ("r1-s2-1-") safely falls back to button 1
+    attrs["r1-count"] = 1
+    st = { MODE = "hold", HOLD = "r1", ACTIVE = "r1", LAST = sharedLast, CHILD = {} }
+    wrote, msg = secureClick(caster, secureGlobals(st), qaControl(st), "r1", false)
+    assert(msg == "fired" and wrote.spell == 201, "last: stale out-of-range LAST falls back to button 1")
+
+    -- 4. Centre hub visual feedback (QuickIcon vs CancelIcon, hidden in gamepad mode and off mode)
+    local sampleList = {
+        { name = "Blink", icon = { texture = 1201 } },
+        { name = "Potion", icon = { texture = 1500 } },
+    }
+    rm.lastPick.r1 = { index = 2, child = 1 }
+    assert(rm.UpdateCenterHub(radial, "hold", "r1", sampleList) == true)
+    assert(radial.QuickIcon:IsShown() and not radial.CancelIcon:IsShown() and radial.QuickIcon:GetTexture() == 1500, "hub shows last-used icon")
+    assert(rm.UpdateCenterHub(radial, "pad", "r1", sampleList) == false and radial.CancelIcon:IsShown() and not radial.QuickIcon:IsShown(), "pad mode keeps cancel/stick hub")
+    profile.quickAction = "first"
+    assert(rm.UpdateCenterHub(radial, "hold", "r1", sampleList) == true and radial.QuickIcon:GetTexture() == 1201, "first mode shows button 1 icon")
+    -- SyncSecure prunes stale lastPick when radial shrinks
+    rm.lastPick.r1 = { index = 99, child = 1 }
+    rm:Refresh()
+    assert(rm.lastPick.r1 == nil, "SyncSecure prunes out-of-range lastPick")
+
+    profile.quickAction = savedQA
+    rm:ApplyOpening()
+    rm.UpdateCenterHub(radial, "hold", "r1", sampleList)
+    assert(radial.CancelIcon:IsShown() and not radial.QuickIcon:IsShown(), "off restores cancel X")
 end
 
 print("PASS: radial migration, action resolution, group and key precedence, gamepad bindings and previews")
