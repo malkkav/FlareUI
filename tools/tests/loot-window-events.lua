@@ -229,12 +229,24 @@ end
 --    Blizzard's LootFrame and resumes owning loot without a /reload.
 do
     local blizz = {}
+    local lootAlpha, selAlpha, selMouse, inEditMode = 1, 1, true, false
+    local lemCbs = {}
     local lootFrame = setmetatable({
         RegisterEvent = function(_, ev) blizz[ev] = true end,
         UnregisterEvent = function(_, ev) blizz[ev] = nil end,
+        SetAlpha = function(_, a) lootAlpha = a end,
+        Selection = {
+            SetAlpha = function(_, a) selAlpha = a end,
+            EnableMouse = function(_, on) selMouse = on end,
+        },
     }, Stub)
+    local accountSettings = {
+        settingsCheckButtons = { LootFrame = { IsControlChecked = function() return true end } },
+        RefreshLootFrame = function() end,
+    }
     local env2 = setmetatable({
         UIParent = setmetatable({ GetWidth = function() return 1000 end, GetHeight = function() return 800 end }, Stub),
+        EditModeManagerFrame = { AccountSettings = accountSettings },
         CreateFrame = function(_, name, parent)
             local f = setmetatable({ name = name, parent = parent, shown = true }, Stub)
             f.events = {}
@@ -260,8 +272,8 @@ do
             GetActiveLayoutName = function() return 'Modern' end,
             AddFrame = function() end,
             AddFrameSettings = function() end,
-            RegisterCallback = function() end,
-            IsInEditMode = function() return false end,
+            RegisterCallback = function(_, name, fn) lemCbs[name] = fn end,
+            IsInEditMode = function() return inEditMode end,
             SettingType = { Slider = 1 },
         } end,
         LootFrame = lootFrame,
@@ -342,6 +354,19 @@ do
     ev2:GetScript("OnEvent")(ev2, "LOOT_OPENED", false, false)
     assert(not win2:IsShown(), "yields again when Plumber LootUI is toggled back on")
     ev2:GetScript("OnEvent")(ev2, "LOOT_CLOSED")
+
+    -- Edit Mode enter & RefreshLootFrame both share SyncEditMode: Blizzard's LootFrame selection stays
+    -- visible/clickable while Plumber owns loot, and hides once FlareUI owns loot again
+    inEditMode = true
+    lemCbs.enter()
+    assert(lootAlpha == 1 and selAlpha == 1 and selMouse == true, "enter keeps Blizzard box visible while Plumber owns loot")
+    accountSettings:RefreshLootFrame()
+    assert(lootAlpha == 1 and selAlpha == 1 and selMouse == true, "RefreshLootFrame keeps Blizzard box visible while Plumber owns loot")
+    env2.PlumberDB.LootUI = false
+    accountSettings:RefreshLootFrame()
+    assert(lootAlpha == 0 and selAlpha == 0 and selMouse == false, "RefreshLootFrame hides Blizzard box once FlareUI owns loot")
+    lemCbs.exit()
+    inEditMode = false
 end
 
 print('PASS: loot window events')

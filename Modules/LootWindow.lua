@@ -992,11 +992,13 @@ function LW:Init()
     LEM:AddFrame(holder, OnMoved, DEFAULTS, L["FlareUI Loot Window"])
     LEM:AddFrameSettings(holder, ns.EditSection("Frame", { ScaleSetting() }))
     LEM:RegisterCallback("layout", function(layoutName) ApplyPosition(layoutName) end)
-    -- Loot Under Mouse: nothing to place, so Edit Mode leaves the frame out (as LootFeed.lua's At the Cursor)
-    LEM:RegisterCallback("enter", function()
-        holder:SetShown(LW.EditShown()); LW.HideBlizzardBox(not LW.PlumberOwnsLoot())
+    local function SyncEditMode()
+        holder:SetShown(LW.EditShown())
+        LW.HideBlizzardBox(not LW.PlumberOwnsLoot())
         LW.EditPreview(holder:IsShown())
-    end)
+    end
+    -- Loot Under Mouse: nothing to place, so Edit Mode leaves the frame out (as LootFeed.lua's At the Cursor)
+    LEM:RegisterCallback("enter", SyncEditMode)
     LEM:RegisterCallback("exit", function()
         LW.EditPreview(false)
         holder:Show(); ApplyPosition(); LW.HideBlizzardBox(false)
@@ -1012,9 +1014,7 @@ function LW:Init()
     if settings and settings.RefreshLootFrame then
         hooksecurefunc(settings, "RefreshLootFrame", function()
             if not LEM:IsInEditMode() then return end
-            holder:SetShown(LW.EditShown())
-            LW.HideBlizzardBox(true)
-            LW.EditPreview(holder:IsShown())
+            SyncEditMode()
         end)
     end
 
