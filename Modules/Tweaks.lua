@@ -2150,12 +2150,17 @@ function Tweaks.InitZoneLevels()
     end)
 end
 
--- TomTom keeps /way: two addons on one slash command means either could win
+-- TomTom keeps /way; Polestar only claims /way when its answerTomTom option is enabled (off by default)
+-- or once it has registered SLASH_POLESTARWAY1
 function Tweaks:TomTomOwnsWay()
-    return C_AddOns.IsAddOnLoaded("TomTom")
+    if C_AddOns.IsAddOnLoaded("TomTom") then return true end
+    if not C_AddOns.IsAddOnLoaded("Polestar") then return false end
+    if _G.SLASH_POLESTARWAY1 then return true end
+    local nav = type(_G.PolestarDB) == "table" and type(_G.PolestarDB.settings) == "table" and _G.PolestarDB.settings.nav
+    return type(nav) == "table" and nav.answerTomTom == true
 end
 
-local function InitWay()
+function Tweaks.InitWay()
     local db = GetDb()
     if db and db.way and not SLASH_FLAREWAY1 and not Tweaks:TomTomOwnsWay() then
         SLASH_FLAREWAY1 = "/way"
@@ -2974,7 +2979,7 @@ function Tweaks:Init()
     InitAutoQuests()
     InitTrainAll()
     InitBagTooltip()
-    InitWay()
+    Tweaks.InitWay()
     if C_AddOns.IsAddOnLoaded("Blizzard_WorldMap") then Tweaks.InitZoneLevels()
     else EventUtil.ContinueOnAddOnLoaded("Blizzard_WorldMap", Tweaks.InitZoneLevels) end
     InitLayoutPerMode()
