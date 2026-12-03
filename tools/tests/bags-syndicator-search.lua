@@ -125,15 +125,17 @@ end
 assert(flushes == Bags.Search.MAX_RETRIES and #ui.timers == 0, "retries bounded by MAX_RETRIES and timer queue settles")
 pending = false
 
--- Bag updates invalidate the cache so changed items rebuild base info
+-- Bag updates invalidate the cache and re-apply an active search immediately without needing INVENTORY_SEARCH_UPDATE
 items["0:1"] = { hyperlink = "|Hitem:101|h[New Bound Sword]|h", itemID = 101, quality = 3, stackCount = 1, isBound = true, hasLoot = false }
 searchBox:SetText("soulbound")
 ui:emit("BAG_UPDATE_DELAYED")
-ui:emit("INVENTORY_SEARCH_UPDATE")
-assert(buttons[1].matchesSearch == true, "updated item matched after cache invalidation")
+assert(buttons[1].matchesSearch == true, "updated item matched immediately on BAG_UPDATE_DELAYED")
 assert(baseCalls == 4, "cache cleared on BAG_UPDATE_DELAYED")
 
--- Empty search box disables Syndicator override cleanly
+-- Hidden or empty search box disables Syndicator override cleanly
+searchBox:Hide()
+assert(Bags.Search.Query() == nil, "hidden search box ignored")
+searchBox:Show()
 searchBox:SetText("   ")
 assert(Bags.Search.Query() == nil, "whitespace-only query treated as empty")
 

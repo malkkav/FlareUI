@@ -2070,7 +2070,8 @@ end
 function Bags.Search.Query()
     if GamepadUI() or Bags:GetOtherBagAddon() or not Bags.Search.Engine() then return nil end
     local box = _G.BagItemSearchBox
-    local text = box and box.GetText and box:GetText()
+    if not (box and (not box.IsShown or box:IsShown()) and box.GetText) then return nil end
+    local text = box:GetText()
     if type(text) ~= "string" then return nil end
     text = text:match("^%s*(.-)%s*$")
     if text == "" then
@@ -2668,7 +2669,10 @@ function Bags:Init()
             return
         end
         local contentsChanged = event == "BAG_UPDATE_DELAYED" or event == "PLAYER_REGEN_ENABLED"
-        if event == "BAG_UPDATE_DELAYED" then Bags.Search.ClearCache() end
+        if event == "BAG_UPDATE_DELAYED" then
+            Bags.Search.ClearCache()
+            Bags.Search.ApplyAll()
+        end
         if event == "PLAYER_REGEN_ENABLED" then
             ParkExtraWindows()
             -- A hidden or reused window may still own buttons that could not be returned in combat.
@@ -2714,6 +2718,7 @@ function Bags:Init()
     wardrobe:SetScript("OnEvent", function()
         Bags.ForgetAppearances()
         Bags.Search.ClearCache()
+        Bags.Search.ApplyAll()
         local db = GetDb()
         if not (db and db.bagUncollected) or wardrobeQueued then return end
         wardrobeQueued = true
