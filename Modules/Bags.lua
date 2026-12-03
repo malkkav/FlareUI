@@ -2117,6 +2117,19 @@ function Bags.Search.MatchSlot(bagID, slot, query)
         if C_TooltipInfo and C_TooltipInfo.GetBagItem then
             details.tooltipGetter = function() return C_TooltipInfo.GetBagItem(bagID, slot) end
         end
+        if C_Container.GetContainerItemEquipmentSetInfo then
+            local okSet, inSet, setList = pcall(C_Container.GetContainerItemEquipmentSetInfo, bagID, slot)
+            if okSet and (not canaccessvalue or (canaccessvalue(inSet) and canaccessvalue(setList))) and inSet == true then
+                local sets = {}
+                if type(setList) == "string" then
+                    for name in setList:gmatch("[^,]+") do
+                        name = name:match("^%s*(.-)%s*$")
+                        if name ~= "" then sets[#sets + 1] = { name = name } end
+                    end
+                end
+                details.setInfo = sets
+            end
+        end
         entry = { link = info.hyperlink, bound = info.isBound, count = info.stackCount, details = details }
         Bags.Search.cache[key] = entry
     end

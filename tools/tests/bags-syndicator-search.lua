@@ -32,9 +32,17 @@ env.EventRegistry.RegisterCallback = noop
 env.UpdateContainerFrameAnchors = noop
 env.ItemLocation = { CreateFromBagAndSlot = function(_, bagID, slot) return { bagID = bagID, slotIndex = slot } end }
 env.C_TooltipInfo = { GetBagItem = function(bagID, slot) return { bagID = bagID, slot = slot } end }
+local equipSets = {
+    ["0:2"] = { true, "Enhancement, PvP" },
+}
 env.C_Container = {
     GetContainerNumSlots = function(bagID) return bagID == 0 and 4 or 0 end,
     GetContainerItemInfo = function(bagID, slot) return items[bagID .. ":" .. slot] end,
+    GetContainerItemEquipmentSetInfo = function(bagID, slot)
+        local s = equipSets[bagID .. ":" .. slot]
+        if s then return s[1], s[2] end
+        return false, nil
+    end,
 }
 
 local combined = env.CreateFrame("Frame", "ContainerFrameCombinedBags", env.UIParent)
@@ -86,6 +94,15 @@ env.Syndicator = {
             if details.itemID == 200 and pending then return nil end
             if query == "boe" then return not details.isBound end
             if query == "soulbound" then return details.isBound end
+            if query == "set" then return details.setInfo ~= nil end
+            if query == "enhancement" then
+                if details.setInfo then
+                    for _, s in ipairs(details.setInfo) do
+                        if s.name:lower() == "enhancement" then return true end
+                    end
+                end
+                return false
+            end
             return false
         end,
     },
@@ -131,6 +148,14 @@ searchBox:SetText("soulbound")
 ui:emit("BAG_UPDATE_DELAYED")
 assert(buttons[1].matchesSearch == true, "updated item matched immediately on BAG_UPDATE_DELAYED")
 assert(baseCalls == 4, "cache cleared on BAG_UPDATE_DELAYED")
+
+-- Equipment set membership is attached to details.setInfo and refreshed on EQUIPMENT_SETS_CHANGED
+searchBox:SetText("enhancement")
+ui:emit("INVENTORY_SEARCH_UPDATE")
+assert(buttons[1].matchesSearch == false and buttons[2].matchesSearch == true, "equipment set name matches slot 2")
+equipSets["0:2"] = nil
+ui:emit("EQUIPMENT_SETS_CHANGED")
+assert(buttons[2].matchesSearch == false, "EQUIPMENT_SETS_CHANGED clears cache and updates set search")
 
 -- Hidden or empty search box disables Syndicator override cleanly
 searchBox:Hide()
