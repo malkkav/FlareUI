@@ -3021,7 +3021,8 @@ local function CreateSecureLayer()
     end
     -- the button a radial used last (Gamepad Press again to repeat and Quick Action Last Used)
     header.OnSecureLast = function(_, radialID, prefix)
-        local index, child = prefix and prefix:match("%-s(%d+)%-(%d+)%-$")
+        local index, child
+        if prefix then index, child = prefix:match("%-s(%d+)%-(%d+)%-$") end
         index, child = tonumber(index), tonumber(child)
         if radialID and index then
             padLast[radialID] = index

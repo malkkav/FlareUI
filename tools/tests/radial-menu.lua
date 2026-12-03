@@ -1143,6 +1143,10 @@ do
     wrote, msg = secureClick(caster, secureGlobals(st), qaControl(st), "r1", false)
     assert(msg == "fired" and wrote.item == "item:500" and sharedLast.r1 == "r1-s2-1-", "aimed release records LAST")
     assert(rm.lastPick.r1 and rm.lastPick.r1.index == 2 and rm.lastPick.r1.child == 1, "OnSecureLast updates lastPick")
+    -- Sub-radial child index > 1 is preserved by OnSecureLast
+    header.OnSecureLast(header, "r1", "r1-s1-2-")
+    assert(rm.lastPick.r1 and rm.lastPick.r1.index == 1 and rm.lastPick.r1.child == 2, "OnSecureLast preserves child > 1")
+    header.OnSecureLast(header, "r1", "r1-s2-1-")
 
     -- Tap in dead zone -> repeats button 2
     aimedPrefix = nil
