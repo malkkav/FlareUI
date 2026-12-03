@@ -89,7 +89,6 @@ end
 
 function LW:ShouldLoad()
     local db = GetDb()
-    if LW.PlumberOwnsLoot() then return false end
     return db and ns.BagModuleOn() and db.lootWindow and _G.LootFrame and not ns.IsGamepadUI() and true or false
 end
 
@@ -965,6 +964,7 @@ end
 -- Mouse off, as Blizzard's), not Blizzard's box beside it; Blizzard's box is see-through and can't be clicked:
 -- frame calls only, none of its Edit Mode fields are written (EditModeManager.lua RefreshLootFrame).
 function LW.EditShown()
+    if LW.PlumberOwnsLoot() then return false end
     local settings = _G.EditModeManagerFrame and _G.EditModeManagerFrame.AccountSettings
     local box = settings and settings.settingsCheckButtons and settings.settingsCheckButtons.LootFrame
     local ticked = not (box and box.IsControlChecked) or box:IsControlChecked()
@@ -994,7 +994,7 @@ function LW:Init()
     LEM:RegisterCallback("layout", function(layoutName) ApplyPosition(layoutName) end)
     -- Loot Under Mouse: nothing to place, so Edit Mode leaves the frame out (as LootFeed.lua's At the Cursor)
     LEM:RegisterCallback("enter", function()
-        holder:SetShown(LW.EditShown()); LW.HideBlizzardBox(true)
+        holder:SetShown(LW.EditShown()); LW.HideBlizzardBox(not LW.PlumberOwnsLoot())
         LW.EditPreview(holder:IsShown())
     end)
     LEM:RegisterCallback("exit", function()
@@ -1044,5 +1044,14 @@ function LW:Init()
     LW.gamepad = false
     LootFrame:UnregisterEvent("LOOT_OPENED")
     LootFrame:UnregisterEvent("LOOT_CLOSED")
+    -- If another loot UI (Plumber) is toggled off mid-session and restores Blizzard's LootFrame events,
+    -- re-mute them so FlareUI resumes owning loot without opening Blizzard's frame alongside it.
+    if hooksecurefunc and LootFrame.RegisterEvent then
+        hooksecurefunc(LootFrame, "RegisterEvent", function(frame, ev)
+            if (ev == "LOOT_OPENED" or ev == "LOOT_CLOSED") and not (LW.gamepad or LW.blizzard or LW.PlumberOwnsLoot()) then
+                frame:UnregisterEvent(ev)
+            end
+        end)
+    end
     ApplyInputStyle()   -- (a reload as the group's Master Looter)
 end
