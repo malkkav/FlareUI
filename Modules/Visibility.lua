@@ -882,24 +882,14 @@ function Visibility.InCapital()
 end
 
 -- a spell flyout opened from one of this bar's buttons, with the mouse on it: Blizzard parents the
--- popup to the button, outside the bar's own rectangle; Plumber's #plumber:drawer parents to UIParent
--- and points .owner at the action button
+-- popup to the button, outside the bar's own rectangle
 local function FlyoutOver(bar)
     local flyout = _G.SpellFlyout
-    if flyout and flyout:IsShown() and flyout:IsMouseOver() then
-        local parent = flyout:GetParent()
-        while parent do
-            if parent == bar then return true end
-            parent = parent:GetParent()
-        end
-    end
-    local plumber = _G.PlumberSecureFlyoutContainer
-    if plumber and plumber:IsShown() and plumber:IsMouseOver() then
-        local parent = plumber.owner
-        while parent do
-            if parent == bar then return true end
-            parent = parent:GetParent()
-        end
+    if not (flyout and flyout:IsShown() and flyout:IsMouseOver()) then return false end
+    local parent = flyout:GetParent()
+    while parent do
+        if parent == bar then return true end
+        parent = parent:GetParent()
     end
     return false
 end

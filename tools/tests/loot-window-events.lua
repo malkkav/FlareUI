@@ -222,4 +222,22 @@ do
     Stub.EnableMouse = nil
 end
 
+-- Plumber LootUI toggled on mid-session: LOOT_OPENED yields instead of opening a second loot window
+do
+    local prevG, prevAddOns, prevPlumber = env._G, env.C_AddOns, env.PlumberDB
+    env._G = env
+    env.C_AddOns = { IsAddOnLoaded = function(name) return name == "Plumber" end }
+    env.PlumberDB = { LootUI = true }
+    win:Hide()
+    LW.looting = nil
+    fire("LOOT_OPENED", false, false)
+    assert(not win:IsShown(), "FlareUI loot window does not open while Plumber LootUI is enabled")
+    fire("LOOT_CLOSED")
+    env.PlumberDB = { LootUI = false }
+    fire("LOOT_OPENED", false, false)
+    assert(win:IsShown(), "FlareUI loot window opens again once Plumber LootUI is off")
+    fire("LOOT_CLOSED")
+    env._G, env.C_AddOns, env.PlumberDB = prevG, prevAddOns, prevPlumber
+end
+
 print('PASS: loot window events')

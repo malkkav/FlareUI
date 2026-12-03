@@ -865,35 +865,45 @@ do
     assert(UF.QuestShown("target") == false)
     env.UnitIsQuestBoss, env.UnitCanAttack, env.C_QuestLog.UnitIsRelatedToActiveQuest, ns.Nameplates = boss, attack, related, plates
 end
--- Plumber pet food menu: if Plumber initializes its button a frame after FlareUI updates the pet happiness face,
--- FlareUI keeps the face reference and adopts the button on a single bounded next-frame retry (and on later Attach calls);
--- if Plumber never creates the button, the retry settles instead of rescheduling indefinitely
+-- Plumber pet food menu: Plumber initializes modules on PLAYER_ENTERING_WORLD (after FlareUI's PLAYER_LOGIN).
+-- FlareUI keeps the face reference, waits once on PLAYER_ENTERING_WORLD (or one bounded next-frame retry after
+-- world entry), adopts the button when Plumber attaches, and settles cleanly if Plumber never creates it.
 do
     local prevLoaded, prevHome = env.C_AddOns.IsAddOnLoaded, env.PetFrameHappiness
     local home = env.CreateFrame("Frame", "PetFrameHappiness", env.UIParent)
     local face = env.CreateFrame("Frame", nil, env.UIParent)
     env.C_AddOns.IsAddOnLoaded = function(name) return name == "Plumber" end
-    UF.plumberFood, UF.plumberFace, UF.plumberPetRetry = nil, nil, nil
+    UF.plumberFood, UF.plumberFace, UF.plumberPetRetry, UF.plumberPetWatch, UF.plumberPetEntered = nil, nil, nil, nil, nil
     ui:flushTimers()
 
-    -- Missing button: schedules one retry, then settles cleanly with no further timers queued
+    -- Missing button at PLAYER_LOGIN: waits on PLAYER_ENTERING_WORLD, checks once, then settles with zero timers/watchers
     UF.PlumberPetFood(face)
-    assert(UF.plumberFace == face and UF.plumberFood == nil and #ui.timers == 1, "one retry queued while waiting for Plumber")
+    local watch = UF.plumberPetWatch
+    assert(UF.plumberFace == face and watch ~= nil and watch.events.PLAYER_ENTERING_WORLD and #ui.timers == 0, "waits for PLAYER_ENTERING_WORLD at login")
+    watch:RunScript("OnEvent", "PLAYER_ENTERING_WORLD")
+    assert(UF.plumberPetWatch == nil and not watch.events.PLAYER_ENTERING_WORLD and UF.plumberPetEntered == true and #ui.timers == 1, "one-shot watcher unregisters and queues single check")
     ui:flushTimers()
     assert(UF.plumberFood == nil and UF.plumberPetRetry == nil and #ui.timers == 0, "timer queue settles when Plumber never creates the button")
 
-    -- Delayed button: adopted on the next-frame retry and re-adopted on later Attach calls
+    -- Post-login missing button: at most one bounded retry per explicit call, then settles cleanly
     UF.PlumberPetFood(face)
-    assert(#ui.timers == 1, "retry queued on next explicit update")
+    assert(#ui.timers == 1, "single post-login retry queued")
+    ui:flushTimers()
+    assert(UF.plumberFood == nil and UF.plumberPetRetry == nil and #ui.timers == 0, "post-login retry settles without looping")
+
+    -- Delayed button: adopted after PLAYER_ENTERING_WORLD and re-adopted on later Attach calls
+    UF.plumberPetEntered = nil
+    UF.PlumberPetFood(face)
     local btn = env.CreateFrame("Button", nil, home)
     btn.enabled = true
     btn.GetFeedPetSpellName = function() return "Feed Pet" end
     btn.Attach = function(self) self:SetParent(home) end
+    UF.plumberPetWatch:RunScript("OnEvent", "PLAYER_ENTERING_WORLD")
     ui:flushTimers()
-    assert(UF.plumberFood == btn and btn:GetParent() == face and #ui.timers == 0, "button adopted once Plumber attaches")
+    assert(UF.plumberFood == btn and btn:GetParent() == face and #ui.timers == 0, "button adopted once Plumber initializes on PLAYER_ENTERING_WORLD")
     btn:Attach()
     assert(btn:GetParent() == face, "re-adopted after Plumber toggles and re-attaches")
-    UF.plumberFood, UF.plumberFace, UF.plumberPetRetry = nil, nil, nil
+    UF.plumberFood, UF.plumberFace, UF.plumberPetRetry, UF.plumberPetWatch, UF.plumberPetEntered = nil, nil, nil, nil, nil
     env.C_AddOns.IsAddOnLoaded, env.PetFrameHappiness = prevLoaded, prevHome
 end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")

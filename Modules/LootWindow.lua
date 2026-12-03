@@ -82,12 +82,14 @@ function LW.NameWithCount(name, count)
     return name
 end
 
+function LW.PlumberOwnsLoot()
+    return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Plumber")
+        and type(_G.PlumberDB) == "table" and _G.PlumberDB.LootUI == true or false
+end
+
 function LW:ShouldLoad()
     local db = GetDb()
-    if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Plumber")
-        and type(_G.PlumberDB) == "table" and _G.PlumberDB.LootUI == true then
-        return false
-    end
+    if LW.PlumberOwnsLoot() then return false end
     return db and ns.BagModuleOn() and db.lootWindow and _G.LootFrame and not ns.IsGamepadUI() and true or false
 end
 
@@ -916,7 +918,7 @@ local function OnEvent(_, event, a, b)
         -- (a real loot in Edit Mode takes the window from the samples, clicks and all)
         if LW.previewing then LW.previewing = nil; LW.PreviewMouse(true) end
         LW.session = (LW.session or 0) + 1
-        if LW.gamepad or LW.blizzard then return end
+        if LW.gamepad or LW.blizzard or LW.PlumberOwnsLoot() then return end
         OpenSound(b)
         -- a new loot while the window is still up: its rows, not the old ones
         if win:IsShown() then
