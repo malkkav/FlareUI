@@ -607,30 +607,51 @@ do
     assert(not tweaks:CanCopySync())
 end
 
--- /way yields to both TomTom and Polestar through the real InitWay registration path
+-- /way yields to TomTom and to Polestar when Polestar owns /way (answerTomTom enabled or slash claimed)
 do
     local prevTomTom, prevPolestar = addons.TomTom, addons.Polestar
     db.way = true
 
     addons.TomTom, addons.Polestar = false, false
+    env.PolestarDB, env.SLASH_POLESTARWAY1 = nil, nil
     env.SLASH_FLAREWAY1, env.SlashCmdList.FLAREWAY = nil, nil
     assert(not tweaks:TomTomOwnsWay(), "FlareUI can own /way without TomTom or Polestar")
     tweaks.InitWay()
     assert(env.SLASH_FLAREWAY1 == "/way" and type(env.SlashCmdList.FLAREWAY) == "function", "InitWay registers /way when uncontested")
 
+    -- Polestar installed with default settings (nav.answerTomTom off): FlareUI keeps /way
     addons.TomTom, addons.Polestar = false, true
+    env.PolestarDB = { settings = { nav = { answerTomTom = false } } }
+    env.SLASH_POLESTARWAY1 = nil
     env.SLASH_FLAREWAY1, env.SlashCmdList.FLAREWAY = nil, nil
-    assert(tweaks:TomTomOwnsWay(), "Polestar keeps /way")
+    assert(not tweaks:TomTomOwnsWay(), "Polestar with answerTomTom off does not own /way")
     tweaks.InitWay()
-    assert(not env.SLASH_FLAREWAY1 and not env.SlashCmdList.FLAREWAY, "InitWay must not register /way while Polestar is loaded")
+    assert(env.SLASH_FLAREWAY1 == "/way" and type(env.SlashCmdList.FLAREWAY) == "function", "InitWay registers /way while Polestar answerTomTom is off")
+
+    -- Polestar with nav.answerTomTom enabled (before Polestar's PLAYER_LOGIN claims the slash): FlareUI yields
+    env.PolestarDB = { settings = { nav = { answerTomTom = true } } }
+    env.SLASH_FLAREWAY1, env.SlashCmdList.FLAREWAY = nil, nil
+    assert(tweaks:TomTomOwnsWay(), "Polestar with answerTomTom on keeps /way")
+    tweaks.InitWay()
+    assert(not env.SLASH_FLAREWAY1 and not env.SlashCmdList.FLAREWAY, "InitWay must not register /way while Polestar answerTomTom is on")
+
+    -- Polestar already claimed SLASH_POLESTARWAY1 (e.g. enabled mid-session): FlareUI yields even without DB key
+    env.PolestarDB = nil
+    env.SLASH_POLESTARWAY1 = "/way"
+    env.SLASH_FLAREWAY1, env.SlashCmdList.FLAREWAY = nil, nil
+    assert(tweaks:TomTomOwnsWay(), "Polestar with SLASH_POLESTARWAY1 set keeps /way")
+    tweaks.InitWay()
+    assert(not env.SLASH_FLAREWAY1 and not env.SlashCmdList.FLAREWAY, "InitWay must not register /way once SLASH_POLESTARWAY1 is set")
 
     addons.TomTom, addons.Polestar = true, false
+    env.PolestarDB, env.SLASH_POLESTARWAY1 = nil, nil
     env.SLASH_FLAREWAY1, env.SlashCmdList.FLAREWAY = nil, nil
     assert(tweaks:TomTomOwnsWay(), "TomTom keeps /way")
     tweaks.InitWay()
     assert(not env.SLASH_FLAREWAY1 and not env.SlashCmdList.FLAREWAY, "InitWay must not register /way while TomTom is loaded")
 
     addons.TomTom, addons.Polestar = prevTomTom, prevPolestar
+    env.PolestarDB, env.SLASH_POLESTARWAY1 = nil, nil
     db.way = nil
 end
 

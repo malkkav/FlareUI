@@ -2150,9 +2150,14 @@ function Tweaks.InitZoneLevels()
     end)
 end
 
--- TomTom and Polestar keep /way: two addons on one slash command means either could win
+-- TomTom keeps /way; Polestar only claims /way when its answerTomTom option is enabled (off by default)
+-- or once it has registered SLASH_POLESTARWAY1
 function Tweaks:TomTomOwnsWay()
-    return C_AddOns.IsAddOnLoaded("TomTom") or C_AddOns.IsAddOnLoaded("Polestar")
+    if C_AddOns.IsAddOnLoaded("TomTom") then return true end
+    if not C_AddOns.IsAddOnLoaded("Polestar") then return false end
+    if _G.SLASH_POLESTARWAY1 then return true end
+    local nav = type(_G.PolestarDB) == "table" and type(_G.PolestarDB.settings) == "table" and _G.PolestarDB.settings.nav
+    return type(nav) == "table" and nav.answerTomTom == true
 end
 
 function Tweaks.InitWay()
