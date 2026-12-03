@@ -107,8 +107,8 @@ end
 -- Like DoesItDie's custom-frame resolver, accept a frame/region path, not merely nonblank text.
 -- A stale path falls back to our bars without rewriting the user's setting; a late-created frame
 -- takes over on the next refresh. Foreign frame fields can throw, so resolve under pcall.
-local function HasCustomBar(path)
-    if type(path) ~= "string" then return false end
+local function ResolveCustomBar(path)
+    if type(path) ~= "string" then return end
     local ok, bar = pcall(function()
         local value = _G
         for key in strtrim(path):gmatch("[^%.]+") do
@@ -120,7 +120,7 @@ local function HasCustomBar(path)
             return value
         end
     end)
-    return ok and bar ~= nil
+    if ok then return bar end
 end
 
 -- Keep the original integration first when both addons are loaded. Plus's root lookup omits
@@ -149,7 +149,7 @@ local function Update(unit)
         local paths = type(settings) == "table" and settings.frames
         custom = type(paths) == "table" and paths[unit]
     end
-    local handOver = HasCustomBar(custom)
+    local handOver = ResolveCustomBar(custom)
     local off = handOver or (unit == "focus" and type(db) == "table" and db.focusMode == "off")
     if off or ns.EditPreviewing() then return HideRecord(rec) end
 
@@ -195,6 +195,153 @@ local EVENT_UNITS = { PLAYER_TARGET_CHANGED = "target", PLAYER_FOCUS_CHANGED = "
 
 local loader = CreateFrame("Frame")
 local advancedDefaults = {}
+local advancedFocusRetry
+
+local function AdvancedFocusError(err, retry)
+    if InCombatLockdown() then
+        advancedFocusRetry = retry
+        loader:RegisterEvent("PLAYER_REGEN_ENABLED")
+    elseif ns.LogError then
+        ns.LogError("Does It Die Advanced focus", err)
+    end
+end
+
+-- Advanced 1.3.7 has no focus widget API. Find its anonymous UIParent host by its kill icon's
+-- anchor to our focus bar, then verify the four cumulative bars and their native segment clips.
+local function IsAdvancedFocusHost(host)
+    return not host:IsForbidden() and not host:GetName() and host:GetObjectType() == "Frame"
+end
+
+local function AdvancedFocusWidgets(host, health)
+    if host.GetNumChildren and host:GetNumChildren() ~= 2 then return end
+    local marker, icon, extra = host:GetChildren()
+    if not (marker and icon) or extra then return end
+    if icon:GetObjectType() == "StatusBar" then marker, icon = icon, marker end
+    if marker:GetObjectType() ~= "StatusBar" or marker:GetName() or marker:GetReverseFill()
+        or icon:GetObjectType() ~= "Frame" or select(2, icon:GetPoint()) ~= health then return end
+    local _, anchor = marker:GetPoint()
+    if anchor and anchor ~= health then return end
+
+    local bars, clips, children = {}, {}, { marker:GetChildren() }
+    for _, child in ipairs(children) do
+        if child:GetObjectType() == "StatusBar" then
+            local fill = child:GetStatusBarTexture()
+            if fill then bars[fill] = child end
+        elseif child:GetObjectType() == "Frame" and child:GetNumPoints() == 2 then
+            local anchors = {}
+            for i = 1, 2 do
+                local point, relative, corner = child:GetPoint(i)
+                if point then anchors[point] = { relative, corner } end
+            end
+            local start, finish = anchors.TOPLEFT, anchors.BOTTOMRIGHT
+            local texture, other = child:GetRegions()
+            if start and start[1] and finish and finish[2] == "BOTTOMRIGHT"
+                and texture and not other and texture:GetObjectType() == "Texture" then
+                clips[start[1]] = { clip = child, texture = texture, fill = finish[1], startCorner = start[2] }
+            end
+        end
+    end
+
+    local segments, start = {}, marker
+    for i = 1, 4 do
+        local segment = clips[start]
+        local bar = segment and bars[segment.fill]
+        if not bar or segment.startCorner ~= (i == 1 and "TOPLEFT" or "TOPRIGHT") then return end
+        segment.bar, segments[i] = bar, segment
+        bars[segment.fill] = nil
+        start = segment.fill
+    end
+    if not next(bars) then return marker, icon, segments end
+end
+
+local function MirrorAdvancedFocus(health, marker, icon, segments)
+    local start = marker
+    for i, segment in ipairs(segments) do
+        -- Keep each tiled texture full-width. A mask can follow the fill endpoints without
+        -- re-anchoring the native clip frame to a potentially secret-sized fill texture.
+        local mask = marker:CreateMaskTexture()
+        mask:SetTexture(WHITE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetPoint("TOPRIGHT", start, i == 1 and "TOPRIGHT" or "TOPLEFT")
+        mask:SetPoint("BOTTOMLEFT", segment.fill, "BOTTOMLEFT")
+        segment.mask, start = mask, segment.fill
+    end
+
+    local applied, anchor = false, select(2, icon:GetPoint())
+    local function Apply(reverse)
+        for _, segment in ipairs(segments) do
+            segment.bar:SetReverseFill(reverse)
+            local texture = segment.texture
+            if reverse then
+                texture:SetParent(marker)
+                if not segment.masked then
+                    texture:AddMaskTexture(segment.mask)
+                    segment.masked = true
+                end
+            else
+                if segment.masked then
+                    texture:RemoveMaskTexture(segment.mask)
+                    segment.masked = nil
+                end
+                texture:SetParent(segment.clip)
+            end
+            texture:SetAllPoints(marker)
+        end
+        marker:SetReverseFill(reverse)
+    end
+    local function Sync()
+        if not canaccessvalue(anchor) then return end
+        local reverse = anchor == health and health:GetReverseFill()
+        if reverse == applied then return end
+        local ok, err = pcall(Apply, reverse)
+        if ok then
+            applied = reverse
+        else
+            pcall(Apply, applied)
+            AdvancedFocusError(err, Sync)
+        end
+    end
+    hooksecurefunc(health, "SetReverseFill", Sync)
+    -- Advanced reuses the marker when its custom path changes and reanchors the icon with it.
+    hooksecurefunc(icon, "SetPoint", function(_, _, relative)
+        anchor = relative
+        Sync()
+    end)
+    Sync()
+end
+
+local function WatchAdvancedFocus(health, db)
+    local elapsed, hosts = 0, nil
+    loader:SetScript("OnUpdate", function(self, delta)
+        elapsed = elapsed + delta
+        if elapsed < 0.25 then return end
+        elapsed = 0
+        local exists = UnitExists("focus")
+        if not canaccessvalue(exists) or not exists or db.focusMode == "off" or db.showMarkers == false
+            or not health:GetReverseFill() or ResolveCustomBar(db.customFocusHealthBar) ~= health then return end
+
+        -- Advanced creates its host at load time and adds widgets on the first damage estimate.
+        -- Collect the anonymous hosts once, then look for the marker among them until it appears.
+        if not hosts then
+            hosts = {}
+            for _, host in ipairs({ UIParent:GetChildren() }) do
+                local ok, candidate = pcall(IsAdvancedFocusHost, host)
+                if ok and candidate then hosts[#hosts + 1] = host end
+            end
+        end
+        for _, host in ipairs(hosts) do
+            local ok, marker, icon, segments = pcall(AdvancedFocusWidgets, host, health)
+            if ok and marker then
+                local function Install()
+                    local installed, err = pcall(MirrorAdvancedFocus, health, marker, icon, segments)
+                    if not installed then AdvancedFocusError(err, Install) end
+                end
+                Install()
+                self:SetScript("OnUpdate", nil)
+                return
+            end
+        end
+    end)
+end
 
 -- Advanced renders its own markers through custom frame paths. Supply session defaults after the unit frames
 -- are built, before Advanced attaches on entering the world. The regular and Plus API integrations take priority.
@@ -211,6 +358,8 @@ function DIE:AttachAdvanced()
         end
     end
     if next(advancedDefaults) then loader:RegisterEvent("PLAYER_LOGOUT") end
+    local focus = _G[UNITS.focus.frame]
+    if focus and focus.Health then WatchAdvancedFocus(focus.Health, db) end
 end
 
 loader:RegisterEvent("PLAYER_LOGIN")
@@ -233,6 +382,11 @@ loader:SetScript("OnEvent", function(self, event, arg)
         for key, entry in pairs(advancedDefaults) do
             if entry.db[key] == entry.path then entry.db[key] = entry.previous end
         end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        self:UnregisterEvent(event)
+        local retry = advancedFocusRetry
+        advancedFocusRetry = nil
+        if retry then retry() end
     elseif event == "PLAYER_ENTERING_WORLD" then
         DIE:Refresh()
     else
