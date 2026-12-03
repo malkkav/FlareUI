@@ -99,20 +99,35 @@ assert(buttons[3].matchesSearch == false, "empty slot dimmed during active searc
 assert(buttons[4].matchesSearch == nil, "secret slot left untouched")
 assert(baseCalls == 2, "GetBaseInfo built once per readable non-empty slot")
 
--- Retry resolves pending items once Syndicator returns a boolean
+-- Retry resolves pending items once Syndicator returns a boolean; secret slot alone does NOT re-queue timers
 pending = false
 ui:flushTimers()
 assert(buttons[2].matchesSearch == false, "soulbound helm dimmed after cache resolves")
 assert(baseCalls == 2, "cached base info reused on retry")
+assert(#ui.timers == 0, "secret slot never triggers retry loop")
 
 -- Changing the query reuses cached base info and updates via INVENTORY_SEARCH_UPDATE
 searchBox:SetText("  soulbound  ")
 ui:emit("INVENTORY_SEARCH_UPDATE")
 assert(buttons[1].matchesSearch == false and buttons[2].matchesSearch == true, "query trimmed and re-evaluated")
 assert(baseCalls == 2, "base info stayed cached across query changes")
+assert(#ui.timers == 0, "no timers queued when all readable slots resolved")
+
+-- Permanently pending item stops retrying after MAX_RETRIES so the timer queue settles
+pending = true
+searchBox:SetText("boe")
+ui:emit("INVENTORY_SEARCH_UPDATE")
+local flushes = 0
+while #ui.timers > 0 and flushes < 20 do
+    flushes = flushes + 1
+    ui:flushTimers()
+end
+assert(flushes == Bags.Search.MAX_RETRIES and #ui.timers == 0, "retries bounded by MAX_RETRIES and timer queue settles")
+pending = false
 
 -- Bag updates invalidate the cache so changed items rebuild base info
 items["0:1"] = { hyperlink = "|Hitem:101|h[New Bound Sword]|h", itemID = 101, quality = 3, stackCount = 1, isBound = true, hasLoot = false }
+searchBox:SetText("soulbound")
 ui:emit("BAG_UPDATE_DELAYED")
 ui:emit("INVENTORY_SEARCH_UPDATE")
 assert(buttons[1].matchesSearch == true, "updated item matched after cache invalidation")
@@ -122,4 +137,4 @@ assert(baseCalls == 4, "cache cleared on BAG_UPDATE_DELAYED")
 searchBox:SetText("   ")
 assert(Bags.Search.Query() == nil, "whitespace-only query treated as empty")
 
-print("PASS: Syndicator rich bag search delegation, caching, pending retry, and safety")
+print("PASS: Syndicator rich bag search delegation, caching, bounded retry, and safety")

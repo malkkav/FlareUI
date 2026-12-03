@@ -2058,7 +2058,7 @@ end
 -- (boe, junk, uncollected, >ilvl, boolean ops) on every bag slot and probe slot. Without
 -- Syndicator, or while the search box is empty, Blizzard's own search stays untouched.
 --------------------------------------------------
-Bags.Search = { cache = {} }
+Bags.Search = { cache = {}, MAX_RETRIES = 5, retries = 0 }
 
 function Bags.Search.Engine()
     local syn = _G.Syndicator and _G.Syndicator.Search
@@ -2073,21 +2073,30 @@ function Bags.Search.Query()
     local text = box and box.GetText and box:GetText()
     if type(text) ~= "string" then return nil end
     text = text:match("^%s*(.-)%s*$")
-    return text ~= "" and text or nil
+    if text == "" then
+        Bags.Search.lastQuery, Bags.Search.retries = nil, 0
+        return nil
+    end
+    if text ~= Bags.Search.lastQuery then
+        Bags.Search.lastQuery, Bags.Search.retries = text, 0
+    end
+    return text
 end
 
 function Bags.Search.ClearCache()
     wipe(Bags.Search.cache)
+    Bags.Search.retries = 0
 end
 
--- true/false when Syndicator decided; nil when item data isn't cached yet or is unreadable
+-- returns (matched, pending): pending is true only when Syndicator returned nil for uncached item data,
+-- never for secret/unreadable slots or errors (so those never trigger retry loops)
 function Bags.Search.MatchSlot(bagID, slot, query)
     local syn = Bags.Search.Engine()
-    if not (syn and query) then return nil end
+    if not (syn and query) then return nil, false end
     local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bagID, slot)
-    if not info then return false end
-    if canaccessvalue and not (canaccessvalue(info.hyperlink) and canaccessvalue(info.itemID)) then return nil end
-    if not (info.hyperlink and info.itemID) then return false end
+    if not info then return false, false end
+    if canaccessvalue and not (canaccessvalue(info.hyperlink) and canaccessvalue(info.itemID)) then return nil, false end
+    if not (info.hyperlink and info.itemID) then return false, false end
     local key = tostring(bagID) .. ":" .. tostring(slot)
     local entry = Bags.Search.cache[key]
     if not (entry and entry.link == info.hyperlink and entry.bound == info.isBound and entry.count == info.stackCount) then
@@ -2099,7 +2108,7 @@ function Bags.Search.MatchSlot(bagID, slot, query)
             isBound = info.isBound,
             hasLoot = info.hasLoot,
         })
-        if not (okBase and type(details) == "table") then return nil end
+        if not (okBase and type(details) == "table") then return nil, false end
         if ItemLocation and ItemLocation.CreateFromBagAndSlot then
             local okLoc, loc = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, bagID, slot)
             if okLoc and loc then details.itemLocation = loc end
@@ -2111,21 +2120,23 @@ function Bags.Search.MatchSlot(bagID, slot, query)
         Bags.Search.cache[key] = entry
     end
     local ok, matched = pcall(syn.CheckItem, entry.details, query)
-    if not ok then return nil end
-    return matched
+    if not ok then return nil, false end
+    if matched == nil then return nil, true end
+    return matched == true, false
 end
 
 function Bags.Search.ApplyButton(button, bagID, slot, query)
     if not (button and button.SetMatchesSearch) then return false end
-    local matched = Bags.Search.MatchSlot(bagID, slot, query)
-    if matched == nil then return true end
-    button:SetMatchesSearch(matched == true)
+    local matched, pending = Bags.Search.MatchSlot(bagID, slot, query)
+    if pending then return true end
+    if matched ~= nil then button:SetMatchesSearch(matched) end
     return false
 end
 
 function Bags.Search.QueueRetry()
-    if Bags.Search.retryQueued then return end
+    if Bags.Search.retryQueued or Bags.Search.retries >= Bags.Search.MAX_RETRIES then return end
     Bags.Search.retryQueued = true
+    Bags.Search.retries = Bags.Search.retries + 1
     C_Timer.After(0.15, function()
         Bags.Search.retryQueued = nil
         Bags.Search.ApplyAll()
