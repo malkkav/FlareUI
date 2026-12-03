@@ -4016,8 +4016,9 @@ end
 
 -- PLUMBER's pet food menu is a button over Blizzard's happiness face (PetFrameHappiness), which sits in the
 -- parked pet frame: it moves onto the face shown here. Found by its own method; moved out of a fight only.
--- Plumber initializes modules on PLAYER_ENTERING_WORLD (after FlareUI's PLAYER_LOGIN), so a missing button
--- waits once on PLAYER_ENTERING_WORLD (or one next-frame tick after world entry) and never loops.
+-- Plumber initializes modules on PLAYER_ENTERING_WORLD (after FlareUI's PLAYER_LOGIN), so before world entry
+-- we just remember UF.plumberFace for UF:PLAYER_ENTERING_WORLD, and once in-world we run at most one
+-- bounded next-frame retry per explicit call (never looping if Plumber never creates the button).
 function UF.PlumberPetFood(face, retrying)
     local home = _G.PetFrameHappiness
     if not (face and home and C_AddOns.IsAddOnLoaded("Plumber")) or InCombatLockdown() then return end
@@ -4028,26 +4029,12 @@ function UF.PlumberPetFood(face, retrying)
             if type(child.GetFeedPetSpellName) == "function" and type(child.Attach) == "function" then button = child break end
         end
         if not button then
-            if not retrying then
-                if not UF.plumberPetEntered and not UF.plumberPetWatch then
-                    local watch = CreateFrame("Frame")
-                    watch:RegisterEvent("PLAYER_ENTERING_WORLD")
-                    watch:SetScript("OnEvent", function(self)
-                        self:UnregisterAllEvents()
-                        UF.plumberPetWatch = nil
-                        UF.plumberPetEntered = true
-                        C_Timer.After(0, function()
-                            if UF.plumberFace and not UF.plumberFood then UF.PlumberPetFood(UF.plumberFace, true) end
-                        end)
-                    end)
-                    UF.plumberPetWatch = watch
-                elseif UF.plumberPetEntered and not UF.plumberPetRetry then
-                    UF.plumberPetRetry = true
-                    C_Timer.After(0, function()
-                        UF.plumberPetRetry = nil
-                        if UF.plumberFace and not UF.plumberFood then UF.PlumberPetFood(UF.plumberFace, true) end
-                    end)
-                end
+            if not retrying and (UF.plumberPetEntered or (ns.SettingsReady and ns.SettingsReady())) and not UF.plumberPetRetry then
+                UF.plumberPetRetry = true
+                C_Timer.After(0, function()
+                    UF.plumberPetRetry = nil
+                    if UF.plumberFace and not UF.plumberFood then UF.PlumberPetFood(UF.plumberFace, true) end
+                end)
             end
             return
         end
@@ -7545,7 +7532,9 @@ function UF:PLAYER_REGEN_ENABLED()
 end
 
 function UF:PLAYER_ENTERING_WORLD()
+    UF.plumberPetEntered = true
     for _, f in pairs(frames) do UpdateAll(f) end
+    if UF.plumberFace and not UF.plumberFood then UF.PlumberPetFood(UF.plumberFace) end
     if playerCastHolder then UpdateCastBar(playerCastHolder.Cast, IsCastEnabled(playerCastHolder.Cast)) end
 end
 
