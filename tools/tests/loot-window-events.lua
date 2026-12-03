@@ -222,4 +222,151 @@ do
     Stub.EnableMouse = nil
 end
 
+-- Plumber LootUI coexistence across startup-on -> runtime-off -> runtime-on:
+-- 1) Even when PlumberDB.LootUI is already true at PLAYER_LOGIN, LW:ShouldLoad() stays true so LW initializes.
+-- 2) While PlumberDB.LootUI is true, LOOT_OPENED yields and EditShown() hides FlareUI's Edit Mode box.
+-- 3) When Plumber is disabled mid-session and restores LootFrame's LOOT_OPENED/LOOT_CLOSED, FlareUI re-mutes
+--    Blizzard's LootFrame and resumes owning loot without a /reload.
+do
+    local blizz = {}
+    local lootAlpha, selAlpha, selMouse, inEditMode = 1, 1, true, false
+    local lemCbs = {}
+    local lootFrame = setmetatable({
+        RegisterEvent = function(_, ev) blizz[ev] = true end,
+        UnregisterEvent = function(_, ev) blizz[ev] = nil end,
+        SetAlpha = function(_, a) lootAlpha = a end,
+        Selection = {
+            SetAlpha = function(_, a) selAlpha = a end,
+            EnableMouse = function(_, on) selMouse = on end,
+        },
+    }, Stub)
+    local accountSettings = {
+        settingsCheckButtons = { LootFrame = { IsControlChecked = function() return true end } },
+        RefreshLootFrame = function() end,
+    }
+    local env2 = setmetatable({
+        UIParent = setmetatable({ GetWidth = function() return 1000 end, GetHeight = function() return 800 end }, Stub),
+        EditModeManagerFrame = { AccountSettings = accountSettings },
+        CreateFrame = function(_, name, parent)
+            local f = setmetatable({ name = name, parent = parent, shown = true }, Stub)
+            f.events = {}
+            f.RegisterEvent = function(self, ev) self.events[ev] = true end
+            f.UnregisterEvent = function(self, ev) self.events[ev] = nil end
+            return f
+        end,
+        hooksecurefunc = function(tbl, key, after)
+            local orig = tbl[key]
+            tbl[key] = function(...)
+                local r = orig(...)
+                after(...)
+                return r
+            end
+        end,
+        UISpecialFrames = {},
+        tinsert = table.insert,
+        CreateColor = function() return {} end,
+        GameTooltip = { IsOwned = function() return false end, Hide = function() end },
+        LibStub = function() return {
+            Fetch = function() return 'path:font' end,
+            IsValid = function() return true end,
+            GetActiveLayoutName = function() return 'Modern' end,
+            AddFrame = function() end,
+            AddFrameSettings = function() end,
+            RegisterCallback = function(_, name, fn) lemCbs[name] = fn end,
+            IsInEditMode = function() return inEditMode end,
+            SettingType = { Slider = 1 },
+        } end,
+        LootFrame = lootFrame,
+        GetCVarBool = function() return false end,
+        StaticPopup_Hide = function() end,
+        CloseLoot = function() end,
+        C_Timer = { After = function(_, fn) fn() end },
+        C_AddOns = { IsAddOnLoaded = function(name) return name == "Plumber" end },
+        PlumberDB = { LootUI = true },
+        Enum = { LootSlotType = { None = 0, Item = 1, Money = 2, Currency = 3 } },
+        GetNumLootItems = function() return 1 end,
+        GetLootSlotType = function() return 1 end,
+        GetLootSlotInfo = function() return 'tex', 'Item', 1, nil, 2, false, false, nil, false end,
+        GetLootSlotLink = function() return 'link:1' end,
+        C_Item = { GetItemCount = function() return 0 end, GetItemInfo = function() return nil end },
+        C_Container = { GetContainerNumFreeSlots = function() return 1, 0 end },
+        PlaySound = function() end,
+        ITEM_QUALITY_COLORS = { [2] = { r = 0, g = 1, b = 0 } },
+        HIGHLIGHT_FONT_COLOR = { r = 1, g = 1, b = 1 },
+        GetCoinTextureString = function(c) return tostring(c) end,
+    }, { __index = _G })
+    env2._G = env2
+    local ns2 = {
+        L = setmetatable({}, { __index = function(_, k) return k end }),
+        modules = {},
+        db = { profile = { tweaks = { enabled = true, lootWindow = true, lootWindowFreeSlots = false, lootWindowOrder = 'drop', lootWindowGrowth = 'down', moverLayouts = {} } } },
+        BagModuleOn = function() return true end,
+        IsGamepadUI = function() return false end,
+        IsMasterLooter = function() return false end,
+        GLOBAL_FONT = 'Default',
+        BORDER_COLOR = { r = 1, g = 1, b = 1, a = 1 },
+        BorderEdgeSize = function() return 8 end,
+        GetFontPath = function(f) return 'path:' .. f end,
+        SetFontFamily = function() end,
+        SetFont = function() end,
+        ApplyShadow = function() end,
+        EditSection = function(_, rows) return rows end,
+        LayoutHome = function(t, k) t[k] = t[k] or {}; return t[k] end,
+        LogError = function() end,
+    }
+    -- capture frames created by LW2 to find win and events
+    local frames2 = {}
+    local origCreate = env2.CreateFrame
+    env2.CreateFrame = function(kind, name, parent)
+        local f = origCreate(kind, name, parent)
+        frames2[#frames2 + 1] = f
+        return f
+    end
+    setfenv(assert(loadfile('Modules/LootWindow.lua')), env2)('FlareUI', ns2)
+    local LW2 = ns2.LootWindow
+
+    -- Startup with PlumberDB.LootUI = true: LW still initializes, yields LOOT_OPENED & EditShown()
+    assert(LW2:ShouldLoad(), "initializes even when Plumber LootUI is on at login")
+    LW2:Init()
+    local win2, ev2
+    for _, f in ipairs(frames2) do
+        if f.name == "FlareUI_LootWindow" then win2 = f end
+        if f.events and f.events.LOOT_OPENED then ev2 = f end
+    end
+    assert(win2 and ev2, "window and event frame created")
+    assert(not LW2.EditShown(), "Edit Mode hides FlareUI box while Plumber owns loot")
+    ev2:GetScript("OnEvent")(ev2, "LOOT_OPENED", false, false)
+    assert(not win2:IsShown(), "yields LOOT_OPENED while Plumber LootUI is on at login")
+    ev2:GetScript("OnEvent")(ev2, "LOOT_CLOSED")
+
+    -- Mid-session disable of Plumber LootUI: Plumber restores LootFrame events, FlareUI re-mutes them & resumes
+    env2.PlumberDB.LootUI = false
+    lootFrame:RegisterEvent("LOOT_OPENED")
+    lootFrame:RegisterEvent("LOOT_CLOSED")
+    assert(not blizz.LOOT_OPENED and not blizz.LOOT_CLOSED, "Blizzard LootFrame re-muted once Plumber turns off")
+    assert(LW2.EditShown(), "Edit Mode box available again")
+    ev2:GetScript("OnEvent")(ev2, "LOOT_OPENED", false, false)
+    assert(win2:IsShown(), "FlareUI resumes owning loot without a /reload")
+    ev2:GetScript("OnEvent")(ev2, "LOOT_CLOSED")
+
+    -- Mid-session re-enable of Plumber LootUI: yields again cleanly
+    env2.PlumberDB.LootUI = true
+    ev2:GetScript("OnEvent")(ev2, "LOOT_OPENED", false, false)
+    assert(not win2:IsShown(), "yields again when Plumber LootUI is toggled back on")
+    ev2:GetScript("OnEvent")(ev2, "LOOT_CLOSED")
+
+    -- Edit Mode enter & RefreshLootFrame both share SyncEditMode: Blizzard's LootFrame selection stays
+    -- visible/clickable while Plumber owns loot, and hides once FlareUI owns loot again
+    inEditMode = true
+    lemCbs.enter()
+    assert(lootAlpha == 1 and selAlpha == 1 and selMouse == true, "enter keeps Blizzard box visible while Plumber owns loot")
+    accountSettings:RefreshLootFrame()
+    assert(lootAlpha == 1 and selAlpha == 1 and selMouse == true, "RefreshLootFrame keeps Blizzard box visible while Plumber owns loot")
+    env2.PlumberDB.LootUI = false
+    accountSettings:RefreshLootFrame()
+    assert(lootAlpha == 0 and selAlpha == 0 and selMouse == false, "RefreshLootFrame hides Blizzard box once FlareUI owns loot")
+    lemCbs.exit()
+    inEditMode = false
+end
+
 print('PASS: loot window events')

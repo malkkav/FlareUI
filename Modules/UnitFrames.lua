@@ -4016,20 +4016,32 @@ end
 
 -- PLUMBER's pet food menu is a button over Blizzard's happiness face (PetFrameHappiness), which sits in the
 -- parked pet frame: it moves onto the face shown here. Found by its own method; moved out of a fight only.
-function UF.PlumberPetFood(face)
+-- Plumber initializes modules on PLAYER_ENTERING_WORLD (after FlareUI's PLAYER_LOGIN), so before world entry
+-- we just remember UF.plumberFace for UF:PLAYER_ENTERING_WORLD, and once in-world we run at most one
+-- bounded next-frame retry per explicit call (never looping if Plumber never creates the button).
+function UF.PlumberPetFood(face, retrying)
     local home = _G.PetFrameHappiness
     if not (face and home and C_AddOns.IsAddOnLoaded("Plumber")) or InCombatLockdown() then return end
+    UF.plumberFace = face
     local button = UF.plumberFood
     if not button then
         for _, child in ipairs({ home:GetChildren() }) do
             if type(child.GetFeedPetSpellName) == "function" and type(child.Attach) == "function" then button = child break end
         end
-        if not button then return end
+        if not button then
+            if not retrying and (UF.plumberPetEntered or (ns.SettingsReady and ns.SettingsReady())) and not UF.plumberPetRetry then
+                UF.plumberPetRetry = true
+                C_Timer.After(0, function()
+                    UF.plumberPetRetry = nil
+                    if UF.plumberFace and not UF.plumberFood then UF.PlumberPetFood(UF.plumberFace, true) end
+                end)
+            end
+            return
+        end
         UF.plumberFood = button
         -- (switched off and on again in Plumber: back to Blizzard's face, and then here)
         hooksecurefunc(button, "Attach", function() UF.PlumberPetFood(UF.plumberFace) end)
     end
-    UF.plumberFace = face
     if not button.enabled then return end
     button:SetParent(face)
     button:ClearAllPoints()
@@ -7520,7 +7532,9 @@ function UF:PLAYER_REGEN_ENABLED()
 end
 
 function UF:PLAYER_ENTERING_WORLD()
+    UF.plumberPetEntered = true
     for _, f in pairs(frames) do UpdateAll(f) end
+    if UF.plumberFace and not UF.plumberFood then UF.PlumberPetFood(UF.plumberFace) end
     if playerCastHolder then UpdateCastBar(playerCastHolder.Cast, IsCastEnabled(playerCastHolder.Cast)) end
 end
 

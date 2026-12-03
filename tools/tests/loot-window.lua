@@ -130,4 +130,20 @@ assert(x == 0 and y == 0, 'CENTER')
 x, y = offsetOf('BOTTOMRIGHT', 900, 50, 100, 50, 1000, 800)
 assert(x == 0 and y == 0, 'BOTTOMRIGHT')
 
+-- Plumber LootUI coexistence: LW stays initialized (ShouldLoad stays true) so turning Plumber off mid-session
+-- resumes FlareUI's loot window without a reload, while PlumberOwnsLoot() reflects PlumberDB.LootUI
+do
+    env._G = env
+    ns.db = { profile = { tweaks = { enabled = true, lootWindow = true } } }
+    ns.BagModuleOn = function() return true end
+    ns.IsGamepadUI = function() return false end
+    env.LootFrame = {}
+    env.C_AddOns = { IsAddOnLoaded = function(name) return name == 'Plumber' end }
+    env.PlumberDB = { LootUI = true }
+    assert(LW.PlumberOwnsLoot(), 'detects Plumber LootUI when enabled')
+    assert(LW:ShouldLoad(), 'stays loaded so disabling Plumber mid-session resumes FlareUI without reload')
+    env.PlumberDB = { LootUI = false }
+    assert(not LW.PlumberOwnsLoot(), 'clears when Plumber LootUI is off')
+end
+
 print('PASS: loot window logic')

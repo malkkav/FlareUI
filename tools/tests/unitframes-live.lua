@@ -865,4 +865,46 @@ do
     assert(UF.QuestShown("target") == false)
     env.UnitIsQuestBoss, env.UnitCanAttack, env.C_QuestLog.UnitIsRelatedToActiveQuest, ns.Nameplates = boss, attack, related, plates
 end
+-- Plumber pet food menu: Plumber initializes modules on PLAYER_ENTERING_WORLD (after FlareUI's PLAYER_LOGIN).
+-- Covers: (1) early PLAYER_LOGIN call waiting for UF:PLAYER_ENTERING_WORLD, (2) missing button settling with
+-- zero looping timers, (3) first call occurring late after world entry (e.g. happiness marker turned on
+-- mid-session), and (4) delayed adoption + re-adoption on later Attach calls.
+do
+    local prevLoaded, prevHome, prevReady = env.C_AddOns.IsAddOnLoaded, env.PetFrameHappiness, ns.SettingsReady
+    local home = env.CreateFrame("Frame", "PetFrameHappiness", env.UIParent)
+    local face = env.CreateFrame("Frame", nil, env.UIParent)
+    env.C_AddOns.IsAddOnLoaded = function(name) return name == "Plumber" end
+    ns.SettingsReady = function() return false end
+    UF.plumberFood, UF.plumberFace, UF.plumberPetRetry, UF.plumberPetEntered = nil, nil, nil, nil
+    ui:flushTimers()
+
+    -- 1. Missing button at PLAYER_LOGIN: remembers face, waits for UF:PLAYER_ENTERING_WORLD, then runs one check and settles
+    UF.PlumberPetFood(face)
+    assert(UF.plumberFace == face and #ui.timers == 0, "defers timer until PLAYER_ENTERING_WORLD")
+    UF:PLAYER_ENTERING_WORLD()
+    assert(UF.plumberPetEntered == true and #ui.timers == 1, "PLAYER_ENTERING_WORLD marks in-world and queues one check")
+    ui:flushTimers()
+    assert(UF.plumberFood == nil and UF.plumberPetRetry == nil and #ui.timers == 0, "timer queue settles when Plumber never creates the button")
+
+    -- 2. First call occurring AFTER world entry (e.g. happiness enabled mid-session) when SettingsReady is true
+    UF.plumberFood, UF.plumberFace, UF.plumberPetRetry, UF.plumberPetEntered = nil, nil, nil, nil
+    ns.SettingsReady = function() return true end
+    UF.PlumberPetFood(face)
+    assert(#ui.timers == 1, "late first call after world entry schedules one bounded check")
+    ui:flushTimers()
+    assert(UF.plumberFood == nil and UF.plumberPetRetry == nil and #ui.timers == 0, "late missing-button retry settles without looping")
+
+    -- 3. Delayed button: adopted on the bounded retry after world entry and re-adopted on later Attach calls
+    UF.PlumberPetFood(face)
+    local btn = env.CreateFrame("Button", nil, home)
+    btn.enabled = true
+    btn.GetFeedPetSpellName = function() return "Feed Pet" end
+    btn.Attach = function(self) self:SetParent(home) end
+    ui:flushTimers()
+    assert(UF.plumberFood == btn and btn:GetParent() == face and #ui.timers == 0, "button adopted once Plumber attaches")
+    btn:Attach()
+    assert(btn:GetParent() == face, "re-adopted after Plumber toggles and re-attaches")
+    UF.plumberFood, UF.plumberFace, UF.plumberPetRetry, UF.plumberPetEntered = nil, nil, nil, nil
+    env.C_AddOns.IsAddOnLoaded, env.PetFrameHappiness, ns.SettingsReady = prevLoaded, prevHome, prevReady
+end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")
