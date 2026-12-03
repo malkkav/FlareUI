@@ -2150,9 +2150,9 @@ function Tweaks.InitZoneLevels()
     end)
 end
 
--- TomTom keeps /way: two addons on one slash command means either could win
+-- TomTom and Polestar keep /way: two addons on one slash command means either could win
 function Tweaks:TomTomOwnsWay()
-    return C_AddOns.IsAddOnLoaded("TomTom")
+    return C_AddOns.IsAddOnLoaded("TomTom") or C_AddOns.IsAddOnLoaded("Polestar")
 end
 
 local function InitWay()
