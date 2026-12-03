@@ -2639,10 +2639,11 @@ function RB:ShouldLoad()
     return false
 end
 
--- Blizzard's counterparts are parked for the session: the Personal Resource Display with a health,
--- power, mana or combo bar (not for swing timers alone), each swing timer with its bar
+-- Blizzard's counterparts are parked for the session: the Personal Resource Display with health,
+-- power, druid resource or combo bars, and each swing timer with its bar
 local BLIZZARD_COUNTERPARTS = {
-    { addon = "Blizzard_PersonalResourceDisplay", frame = "PersonalResourceDisplayFrame", bars = { "health", "power", "mana", "combo" } },
+    { addon = "Blizzard_PersonalResourceDisplay", frame = "PersonalResourceDisplayFrame",
+      bars = { "health", "power", "mana", "energy", "rage", "combo" } },
     { addon = "Blizzard_SwingTimer", frame = "SwingTimerMainHandFrame", bars = { "swingMain" } },
     { addon = "Blizzard_SwingTimer", frame = "SwingTimerOffHandFrame",  bars = { "swingOff" } },
     { addon = "Blizzard_SwingTimer", frame = "SwingTimerRangedFrame",   bars = { "swingRanged" } },
