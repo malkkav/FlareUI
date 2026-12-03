@@ -4016,7 +4016,7 @@ end
 
 -- PLUMBER's pet food menu is a button over Blizzard's happiness face (PetFrameHappiness), which sits in the
 -- parked pet frame: it moves onto the face shown here. Found by its own method; moved out of a fight only.
-function UF.PlumberPetFood(face)
+function UF.PlumberPetFood(face, retrying)
     local home = _G.PetFrameHappiness
     if not (face and home and C_AddOns.IsAddOnLoaded("Plumber")) or InCombatLockdown() then return end
     UF.plumberFace = face
@@ -4026,11 +4026,11 @@ function UF.PlumberPetFood(face)
             if type(child.GetFeedPetSpellName) == "function" and type(child.Attach) == "function" then button = child break end
         end
         if not button then
-            if not UF.plumberPetRetry then
+            if not retrying and not UF.plumberPetRetry then
                 UF.plumberPetRetry = true
                 C_Timer.After(0, function()
                     UF.plumberPetRetry = nil
-                    if UF.plumberFace then UF.PlumberPetFood(UF.plumberFace) end
+                    if UF.plumberFace then UF.PlumberPetFood(UF.plumberFace, true) end
                 end)
             end
             return

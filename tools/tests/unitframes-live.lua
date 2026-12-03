@@ -866,21 +866,31 @@ do
     env.UnitIsQuestBoss, env.UnitCanAttack, env.C_QuestLog.UnitIsRelatedToActiveQuest, ns.Nameplates = boss, attack, related, plates
 end
 -- Plumber pet food menu: if Plumber initializes its button a frame after FlareUI updates the pet happiness face,
--- FlareUI keeps the face reference and adopts the button on the next-frame retry (and on later Attach calls)
+-- FlareUI keeps the face reference and adopts the button on a single bounded next-frame retry (and on later Attach calls);
+-- if Plumber never creates the button, the retry settles instead of rescheduling indefinitely
 do
     local prevLoaded, prevHome = env.C_AddOns.IsAddOnLoaded, env.PetFrameHappiness
     local home = env.CreateFrame("Frame", "PetFrameHappiness", env.UIParent)
     local face = env.CreateFrame("Frame", nil, env.UIParent)
     env.C_AddOns.IsAddOnLoaded = function(name) return name == "Plumber" end
     UF.plumberFood, UF.plumberFace, UF.plumberPetRetry = nil, nil, nil
+    ui:flushTimers()
+
+    -- Missing button: schedules one retry, then settles cleanly with no further timers queued
     UF.PlumberPetFood(face)
-    assert(UF.plumberFace == face and UF.plumberFood == nil, "face remembered while waiting for Plumber")
+    assert(UF.plumberFace == face and UF.plumberFood == nil and #ui.timers == 1, "one retry queued while waiting for Plumber")
+    ui:flushTimers()
+    assert(UF.plumberFood == nil and UF.plumberPetRetry == nil and #ui.timers == 0, "timer queue settles when Plumber never creates the button")
+
+    -- Delayed button: adopted on the next-frame retry and re-adopted on later Attach calls
+    UF.PlumberPetFood(face)
+    assert(#ui.timers == 1, "retry queued on next explicit update")
     local btn = env.CreateFrame("Button", nil, home)
     btn.enabled = true
     btn.GetFeedPetSpellName = function() return "Feed Pet" end
     btn.Attach = function(self) self:SetParent(home) end
     ui:flushTimers()
-    assert(UF.plumberFood == btn and btn:GetParent() == face, "button adopted once Plumber attaches")
+    assert(UF.plumberFood == btn and btn:GetParent() == face and #ui.timers == 0, "button adopted once Plumber attaches")
     btn:Attach()
     assert(btn:GetParent() == face, "re-adopted after Plumber toggles and re-attaches")
     UF.plumberFood, UF.plumberFace, UF.plumberPetRetry = nil, nil, nil
