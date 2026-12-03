@@ -734,10 +734,11 @@ local function ItemCategory(button, setOf)
     return "other"
 end
 
--- SOUL BAGS (with Crafting Bag in Backpack): a soul bag in one of the four bag slots gets a section of its own too, at
--- the bottom above the crafting bag. Its buttons are the backpack's own already: only their place changes.
-Bags.SoulBags = { SUBCLASS = 1 }
-function Bags.SoulBags.Is(bagID)
+-- SPECIALTY BAGS (with Crafting Bag in Backpack, or in By Category): soul bags, quivers, and ammo pouches
+-- in the four bag slots get a section of their own at the bottom above the crafting bag. Their buttons are
+-- the backpack's own already: only their place changes.
+Bags.SoulBags = { SUBCLASS = 1, QUIVER_CLASS = 11, AMMO_SUBCLASS = 3 }
+function Bags.SoulBags.Kind(bagID)
     if not (bagID and bagID >= 1 and bagID <= (_G.NUM_BAG_SLOTS or 4)) then return false end
     local toSlot = C_Container.ContainerIDToInventoryID
     local slot = toSlot and toSlot(bagID)
@@ -745,20 +746,34 @@ function Bags.SoulBags.Is(bagID)
     if not itemID then return false end
     local classID, subclassID = select(6, C_Item.GetItemInfoInstant(itemID))
     local container = Enum.ItemClass and Enum.ItemClass.Container or 1
-    return classID == container and subclassID == Bags.SoulBags.SUBCLASS
+    if classID == container and subclassID == Bags.SoulBags.SUBCLASS then return "soul" end
+    local quiver = Enum.ItemClass and Enum.ItemClass.Quiver or Bags.SoulBags.QUIVER_CLASS
+    if classID == quiver then
+        return subclassID == Bags.SoulBags.AMMO_SUBCLASS and "ammo" or "quiver"
+    end
+    return false
 end
--- items split: the rest, and { bag, label, items } per soul bag (the last bag first, as the grid fills)
+function Bags.SoulBags.Is(bagID)
+    return Bags.SoulBags.Kind(bagID) ~= false
+end
+function Bags.SoulBags.Label(kind)
+    if kind == "quiver" then return L["Quiver"] end
+    if kind == "ammo" then return L["Ammo Pouch"] end
+    return L["Soul Bag"]
+end
+-- items split: the rest, and { bag, label, items } per specialty bag (the last bag first, as the grid fills)
 function Bags.SoulBags.Split(items, db)
-    if not (db and db.bagReagent) then return items, {} end
-    local rest, list, of, is = {}, {}, {}, {}
+    if not (db and (db.bagReagent or CategoryRows(db))) then return items, {} end
+    local rest, list, of, kind = {}, {}, {}, {}
     for _, button in ipairs(items) do
         local bag = button:GetBagID()
-        if is[bag] == nil then is[bag] = Bags.SoulBags.Is(bag) end
-        if is[bag] then
+        if kind[bag] == nil then kind[bag] = Bags.SoulBags.Kind(bag) end
+        if kind[bag] then
             local section = of[bag]
             if not section then
                 local name = C_Container.GetBagName and C_Container.GetBagName(bag)
-                section = { bag = bag, key = "soul" .. bag, label = name or L["Soul Bag"], items = {} }
+                if not name or name == "" then name = Bags.SoulBags.Label(kind[bag]) end
+                section = { bag = bag, key = "soul" .. bag, label = name, items = {} }
                 of[bag], list[#list + 1] = section, section
             end
             section.items[#section.items + 1] = button
@@ -766,7 +781,7 @@ function Bags.SoulBags.Split(items, db)
             rest[#rest + 1] = button
         end
     end
-    -- (nothing but soul bags: the plain grid)
+    -- (nothing but specialty bags: the plain grid)
     if #rest == 0 then return items, {} end
     return rest, list
 end

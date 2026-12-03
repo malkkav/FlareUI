@@ -664,7 +664,7 @@ ns.Copy = {
             desc = L["Your crafting material bag sits at the bottom of the combined backpack instead of in its own window."],
             label = L["Crafting Bag in Backpack"],
             section = "bl.bagWindow",
-            tip = L["Soul bags in your other bag slots get their own section too."],
+            tip = L["Soul bags, quivers, and ammo pouches in your other bag slots get their own section too."],
         },
         ["bl.bagReverse"] = {
             desc = L["Fills the backpack from the top left, left to right and down. The combined empty slot stays last."],
