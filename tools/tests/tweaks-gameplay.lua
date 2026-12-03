@@ -607,19 +607,29 @@ do
     assert(not tweaks:CanCopySync())
 end
 
--- /way yields to both TomTom and Polestar so neither loses its waypoint router
+-- /way yields to both TomTom and Polestar through the real InitWay registration path
 do
     local prevTomTom, prevPolestar = addons.TomTom, addons.Polestar
-    addons.TomTom, addons.Polestar = false, false
-    assert(not tweaks:TomTomOwnsWay(), "FlareUI can own /way without TomTom or Polestar")
-    addons.TomTom = true
-    assert(tweaks:TomTomOwnsWay(), "TomTom keeps /way")
-    addons.TomTom, addons.Polestar = false, true
-    assert(tweaks:TomTomOwnsWay(), "Polestar keeps /way")
     db.way = true
+
+    addons.TomTom, addons.Polestar = false, false
     env.SLASH_FLAREWAY1, env.SlashCmdList.FLAREWAY = nil, nil
-    tweaks:Refresh()
-    assert(not env.SLASH_FLAREWAY1, "FlareUI must not register /way while Polestar is loaded")
+    assert(not tweaks:TomTomOwnsWay(), "FlareUI can own /way without TomTom or Polestar")
+    tweaks.InitWay()
+    assert(env.SLASH_FLAREWAY1 == "/way" and type(env.SlashCmdList.FLAREWAY) == "function", "InitWay registers /way when uncontested")
+
+    addons.TomTom, addons.Polestar = false, true
+    env.SLASH_FLAREWAY1, env.SlashCmdList.FLAREWAY = nil, nil
+    assert(tweaks:TomTomOwnsWay(), "Polestar keeps /way")
+    tweaks.InitWay()
+    assert(not env.SLASH_FLAREWAY1 and not env.SlashCmdList.FLAREWAY, "InitWay must not register /way while Polestar is loaded")
+
+    addons.TomTom, addons.Polestar = true, false
+    env.SLASH_FLAREWAY1, env.SlashCmdList.FLAREWAY = nil, nil
+    assert(tweaks:TomTomOwnsWay(), "TomTom keeps /way")
+    tweaks.InitWay()
+    assert(not env.SLASH_FLAREWAY1 and not env.SlashCmdList.FLAREWAY, "InitWay must not register /way while TomTom is loaded")
+
     addons.TomTom, addons.Polestar = prevTomTom, prevPolestar
     db.way = nil
 end

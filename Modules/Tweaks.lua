@@ -2155,7 +2155,7 @@ function Tweaks:TomTomOwnsWay()
     return C_AddOns.IsAddOnLoaded("TomTom") or C_AddOns.IsAddOnLoaded("Polestar")
 end
 
-local function InitWay()
+function Tweaks.InitWay()
     local db = GetDb()
     if db and db.way and not SLASH_FLAREWAY1 and not Tweaks:TomTomOwnsWay() then
         SLASH_FLAREWAY1 = "/way"
@@ -2974,7 +2974,7 @@ function Tweaks:Init()
     InitAutoQuests()
     InitTrainAll()
     InitBagTooltip()
-    InitWay()
+    Tweaks.InitWay()
     if C_AddOns.IsAddOnLoaded("Blizzard_WorldMap") then Tweaks.InitZoneLevels()
     else EventUtil.ContinueOnAddOnLoaded("Blizzard_WorldMap", Tweaks.InitZoneLevels) end
     InitLayoutPerMode()
