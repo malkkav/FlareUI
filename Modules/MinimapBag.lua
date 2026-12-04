@@ -45,6 +45,8 @@ local entries = {}            -- rebuilt on every open
 local buttons = {}            -- the bag's own icon buttons (pool)
 local adopted = {}            -- other addons' buttons moved into the bag: frame -> true
 local parked = {}             -- parked LibDBIcon buttons: frame -> true
+local parkedParent = {}       -- original parent saved before parking: frame -> parent
+local privateLdbFrames = {}   -- private LibDBIcon10_* frames matched to an LDB object: id -> frame
 local cells = {}              -- index -> frame shown in that cell
 local catchers = {}           -- drag handles over the cells (pool)
 local drag                    -- { from = index, frame = frame }
@@ -190,24 +192,65 @@ local function ReleaseCollectors(frame)
     return true, ReleaseEnhanceQoL(frame) or released
 end
 
+local reparking = false
+local function HookParked(frame)
+    if frame.FlareUI_ParkHooked or type(frame.SetParent) ~= "function" then return end
+    frame.FlareUI_ParkHooked = true
+    hooksecurefunc(frame, "SetParent", function(self, parent)
+        if reparking or parent == hiddenParent or not (parked[self] and Bag:IsOn()) then return end
+        if (self.IsForbidden and self:IsForbidden())
+            or (self.IsProtected and self:IsProtected() and InCombatLockdown()) then return end
+        local bar = _G.HidingBarAddon
+        if type(bar) == "table" and type(bar.btnParams) == "table" and bar.btnParams[self] then return end
+        reparking = true
+        self:SetParent(hiddenParent)
+        reparking = false
+    end)
+end
+
 -- A LibDBIcon button off the minimap, without touching LibDBIcon's settings
-local function ParkIcon(frame, name)
+local function ParkIcon(frame, name, isPrivate)
     if not frame or (name and Kept(name)) then return false end
     local available, released = ReleaseCollectors(frame)
     if not available then return false end
     if parked[frame] then
-        if released and frame:GetParent() ~= hiddenParent then frame:SetParent(hiddenParent) end
+        if isPrivate then HookParked(frame) end
+        if (released or isPrivate) and frame:GetParent() ~= hiddenParent then
+            if isPrivate then
+                reparking = true
+                frame:SetParent(hiddenParent)
+                reparking = false
+            else
+                frame:SetParent(hiddenParent)
+            end
+        end
         return true
     end
     parked[frame] = true
-    frame:SetParent(hiddenParent)
+    if isPrivate then
+        parkedParent[frame] = frame:GetParent()
+        HookParked(frame)
+        reparking = true
+        frame:SetParent(hiddenParent)
+        reparking = false
+    else
+        frame:SetParent(hiddenParent)
+    end
     return true
+end
+
+local function HiddenByAddon(frame)
+    return type(frame) == "table" and type(frame.db) == "table" and frame.db.hide == true
 end
 
 local function ParkAllIcons()
     local lib = LibDBIcon()
-    if not lib then return end
-    for _, name in ipairs(lib:GetButtonList() or {}) do ParkIcon(lib:GetMinimapButton(name), name) end
+    if lib then
+        for _, name in ipairs(lib:GetButtonList() or {}) do ParkIcon(lib:GetMinimapButton(name), name) end
+    end
+    for name, frame in pairs(privateLdbFrames) do
+        if not Kept(name) and not HiddenByAddon(frame) then ParkIcon(frame, name, true) end
+    end
 end
 
 -- A button LibDBIcon really made; look-alike names without the library count as foreign buttons
@@ -215,6 +258,20 @@ local function IsLibDBIconButton(frame, name)
     local lib = LibDBIcon()
     local id = name:match("^LibDBIcon10_(.+)$")
     return id ~= nil and lib ~= nil and lib:GetMinimapButton(id) == frame
+end
+
+-- Buttons made by a private/renamed LibDBIcon copy that still register a standard
+-- LibDataBroker-1.1 data object (or carry frame.dataObject): parked like LibDBIcon buttons
+-- so watchdog SetPoint/SetParent ticks and HUD Hide() calls cannot disturb the drawer cell.
+local function PrivateLDBMatch(frame, ldb)
+    if not frame then return nil, nil end
+    local name = frame.GetName and frame:GetName()
+    local id = type(name) == "string" and name:match("^LibDBIcon10_(.+)$")
+    if not id or IsLibDBIconButton(frame, name) then return nil, nil end
+    local object = (ldb and ldb.GetDataObjectByName and ldb:GetDataObjectByName(id))
+        or (type(frame.dataObject) == "table" and frame.dataObject)
+    if type(object) ~= "table" then return nil, nil end
+    return id, object
 end
 
 -- HereBeDragons' pin lookup tables, read once per sweep rather than once per child
@@ -393,11 +450,12 @@ end
 local function CollectEntries()
     wipe(entries)
     wipe(leftOut)
-    local seen = {}
+    local seen, seenLdb = {}, {}
 
     local lib, ldb = LibDBIcon(), LibDataBroker()
     if lib and ldb then
         for _, name in ipairs(lib:GetButtonList() or {}) do
+            seenLdb[name] = true
             local frame = lib:GetMinimapButton(name)
             -- an addon can register its button under another name than its data object
             -- ("RareScannerMinimapIcon" for "RareScannerLDB"): the button carries it
@@ -435,7 +493,7 @@ local function CollectEntries()
     local found, seenFrames = {}, {}
     local sets = PinSets()
     local function Consider(child)
-        if not seenFrames[child] and not adopted[child] and IsForeignButton(child, sets) then
+        if not seenFrames[child] and not adopted[child] and not parked[child] and IsForeignButton(child, sets) then
             seenFrames[child] = true
             found[#found + 1] = child
         end
@@ -466,13 +524,53 @@ local function CollectEntries()
     end
     if #found <= C.MAX_FOREIGN then
         for _, child in ipairs(found) do
-            local label = FrameLabel(child)
-            known["frame:" .. FrameId(child)] = label
-            if Left("frame:" .. FrameId(child)) then
-                leftOut[#leftOut + 1] = { kind = "frame", name = FrameId(child), label = label, frame = child }
-                seen[label:lower()] = true
-            elseif child:IsShown() then
-                if ReleaseCollectors(child) then adopted[child] = true end
+            local pid, pobj = PrivateLDBMatch(child, ldb)
+            if pid and pobj then
+                if not seenLdb[pid] and (Kept(pid) or (child:IsShown() and not HiddenByAddon(child))) then
+                    privateLdbFrames[pid] = child
+                end
+            else
+                local label = FrameLabel(child)
+                known["frame:" .. FrameId(child)] = label
+                if Left("frame:" .. FrameId(child)) then
+                    leftOut[#leftOut + 1] = { kind = "frame", name = FrameId(child), label = label, frame = child }
+                    seen[label:lower()] = true
+                elseif child:IsShown() then
+                    if ReleaseCollectors(child) then adopted[child] = true end
+                end
+            end
+        end
+    end
+    for name, frame in pairs(privateLdbFrames) do
+        if not seenLdb[name] then
+            local object = (ldb and ldb.GetDataObjectByName and ldb:GetDataObjectByName(name))
+                or (type(frame.dataObject) == "table" and frame.dataObject)
+            if type(object) == "table" and frame then
+                local label = Bag.ObjectLabel(object, name)
+                label = label ~= "" and label or name
+                known["ldb:" .. name] = label
+                if Left("compartment:" .. label) and not Kept(name) then
+                    local db = GetDb()
+                    if db then db.bagLeave["ldb:" .. name] = true end
+                end
+                if Kept(name) and parked[frame] then
+                    parked[frame] = nil
+                    privateLdbFrames[name] = nil
+                    local origParent = parkedParent[frame]
+                    parkedParent[frame] = nil
+                    frame:SetParent(origParent or Minimap)
+                    if ns.Minimap and ns.Minimap.PullButtonsIn then ns.Minimap.PullButtonsIn() end
+                    if ns.Minimap and ns.Minimap.LiftMapButtons then ns.Minimap.LiftMapButtons() end
+                end
+                if Kept(name) then
+                    leftOut[#leftOut + 1] = { kind = "ldb", name = name, label = label, object = object, frame = frame }
+                    seen[name:lower()] = true
+                    seen[label:lower()] = true
+                elseif not HiddenByAddon(frame) and ParkIcon(frame, name, true) then
+                    entries[#entries + 1] = { kind = "ldb", name = name, label = label, object = object, frame = frame }
+                    seen[name:lower()] = true
+                    seen[label:lower()] = true
+                end
             end
         end
     end
