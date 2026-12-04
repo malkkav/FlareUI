@@ -115,12 +115,12 @@ local function Enabled()
 end
 
 -- Unidirectional consumer hook (e.g., Cooldown Manager) so ProcGlow drives its own state once
-function PG.RegisterConsumer(key, isOn, update)
-    consumers[key] = { isOn = isOn, update = update }
+function PG.RegisterConsumer(key, isOn, update, collectSpells)
+    consumers[key] = { isOn = isOn, update = update, collectSpells = collectSpells }
 end
 
 local function Readable(v)
-    return v ~= nil and canaccessvalue(v)
+    return canaccessvalue(v) and v ~= nil
 end
 
 local SpellName = ns.SpellNameOf   -- (Core.lua)
@@ -684,7 +684,7 @@ function PG.SpellState(id, name)
     if not (C_Spell and C_Spell.IsSpellUsable) then return false end
     -- query by spell name first so multi-rank reactive spells check the player's highest trained rank
     local ok, usable = pcall(C_Spell.IsSpellUsable, name)
-    if not ok or usable == nil then ok, usable = pcall(C_Spell.IsSpellUsable, id) end
+    if not ok or (canaccessvalue(usable) and usable == nil) then ok, usable = pcall(C_Spell.IsSpellUsable, id) end
     return ReactiveUsable(name, ok, usable)
 end
 
@@ -736,16 +736,28 @@ local function IsOverlayed(id)
     if ok and Readable(on) then return on end
 end
 
+local function SyncFlaggedSpell(id, name)
+    if id and name and not flagged[name] and IsOverlayed(id) then
+        flagged[name] = id
+    end
+end
+
 -- Asks the game what's flagged: none of the events arrive across a /reload or while switched off, and
 -- one missed over a loading screen would leave a glow on
 local function SyncFlagged()
     for name, id in pairs(flagged) do
         if IsOverlayed(id) == false then flagged[name] = nil end
     end
-    if not ActionBarsOn() then return end
-    for _, button in ipairs(buttons) do
-        local id, name = ButtonSpell(button)
-        if id and IsOverlayed(id) then flagged[name] = id end
+    if ActionBarsOn() then
+        for _, button in ipairs(buttons) do
+            local id, name = ButtonSpell(button)
+            SyncFlaggedSpell(id, name)
+        end
+    end
+    for _, consumer in pairs(consumers) do
+        if consumer.isOn() and consumer.collectSpells then
+            consumer.collectSpells(SyncFlaggedSpell)
+        end
     end
 end
 

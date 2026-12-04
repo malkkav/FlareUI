@@ -77,7 +77,7 @@ function CM.Color(key)
     return own or CM.COLORS[key]
 end
 
-local function Readable(v) return v ~= nil and not (issecretvalue and issecretvalue(v)) end
+local function Readable(v) return not (issecretvalue and issecretvalue(v)) and v ~= nil end
 
 local function Nothing() end
 local function ActiveItems(name)
@@ -941,7 +941,8 @@ end
 -- on: a boolean, or a secret usable boolean passed unread to ProcGlow.SetGlow
 function PG_UI.ShowGlow(item, name, on)
     local PG = ns.ProcGlow
-    if not PG or on == nil or (Readable(on) and not on) then PG_UI.HideGlow(item) return false end
+    local isSecret = (issecretvalue and issecretvalue(on)) or (canaccessvalue and not canaccessvalue(on))
+    if not PG or (not isSecret and not on) then PG_UI.HideGlow(item) return false end
     local target = name == "BuffBarCooldownViewer" and item.Icon or item
     if not target then PG_UI.HideGlow(item) return false end
     if name == "BuffBarCooldownViewer" and target.IsShown then
@@ -1070,11 +1071,20 @@ function CM.UpdateProcGlows()
     PG_UI.anyLit = litNow
 end
 
+function PG_UI.CollectSpells(visit)
+    for name in pairs(ABILITY_VIEWERS) do
+        for item in ActiveItems(name) do
+            local id, spellName = PG_UI.ItemSpell(item)
+            if id and spellName then visit(id, spellName) end
+        end
+    end
+end
+
 function PG_UI.Sync()
     local PG = ns.ProcGlow
     if PG and PG.RegisterConsumer and not PG_UI.registered then
         PG_UI.registered = true
-        PG.RegisterConsumer("cdm", CM.ProcGlowOn, CM.UpdateProcGlows)
+        PG.RegisterConsumer("cdm", CM.ProcGlowOn, CM.UpdateProcGlows, PG_UI.CollectSpells)
     end
     local on = CM.ProcGlowOn()
     if on ~= PG_UI.wasOn then

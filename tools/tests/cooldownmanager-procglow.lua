@@ -463,11 +463,60 @@ do
     t.advance(0.1)
     assert(not t.glowing(essOP), "Overpower on cooldown hides glow")
     t.state.cooldowns[7384] = nil
-    t.state.usable["Overpower"] = SECRET
+    -- Name lookup returning readable nil falls back to spell ID lookup
+    t.state.usable["Overpower"] = nil
+    t.state.usable[7384] = true
     t.send("SPELL_UPDATE_USABLE")
     t.advance(0.1)
+    assert(t.glowing(essOP), "nil name lookup falls back to spell ID lookup")
+    -- Hide glow again before secret usable transition so ProcLoop starts fresh
+    t.state.usable[7384] = false
+    t.send("SPELL_UPDATE_USABLE")
+    t.advance(0.1)
+    assert(not t.glowing(essOP), "unusable Overpower hides glow")
+    -- Secret usable from name lookup must never be compared to nil or fall back to ID lookup
+    local origIsUsable = t.env.C_Spell.IsSpellUsable
+    local idCalls = 0
+    t.env.C_Spell.IsSpellUsable = function(q)
+        if q == 7384 then idCalls = idCalls + 1 end
+        return origIsUsable(q)
+    end
+    t.state.usable["Overpower"] = SECRET
+    t.state.usable[7384] = false
+    t.state.secretAlpha = false
+    t.send("SPELL_UPDATE_USABLE")
+    t.advance(0.1)
+    assert(idCalls == 0, "secret usable from name lookup must not trigger nil-check fallback to spell ID")
     assert(t.glowing(essOP) and t.state.secretAlpha and t.glows[essOP].ProcLoop.playing,
         "secret usable passes unread to SetAlphaFromBoolean on CDM icons")
+end
+
+-- CDM-only consumer (Action Bars Proc Glow off): already-active overlay syncs on reload / refresh
+do
+    local essSS
+    local t = setup("SHAMAN", nil, {
+        abProcGlow = false,
+        cmProcGlow = true,
+        setupItems = function(Item, state, _, _, ess)
+            essSS = Item({ info = { spellID = 17364 } })
+            ess[1] = essSS
+            -- Simulate reload with an activation overlay already active (no GLOW_SHOW event replayed)
+            state.overlay[17364] = true
+        end,
+    })
+    assert(t.glowing(essSS), "CDM-only consumer syncs already-active overlay on init/reload")
+    assert(not F.state[t.pgWatch()].events.ACTIONBAR_SLOT_CHANGED,
+        "CDM-only overlay sync does not enable action bar event listeners")
+    -- Clearing overlay on PLAYER_ENTERING_WORLD removes stale glow
+    t.state.overlay[17364] = false
+    t.send("PLAYER_ENTERING_WORLD")
+    t.advance(0.1)
+    assert(not t.glowing(essSS), "cleared overlay hides CDM icon after PLAYER_ENTERING_WORLD sync")
+    -- Re-activating overlay before PLAYER_ENTERING_WORLD lights it up again without GLOW_SHOW
+    t.state.overlay[17364] = true
+    t.send("PLAYER_ENTERING_WORLD")
+    t.advance(0.1)
+    assert(t.glowing(essSS), "PLAYER_ENTERING_WORLD re-syncs active overlay for CDM-only consumer")
 end
 
 -- Mage: cooldown-bearing buff procs light the empowered spell (Fire Blast), not the non-stack buff icon
