@@ -714,4 +714,28 @@ do
     local pin = renv.CreateFrame("Button", "QuestieFrame12", renv.UIParent)
     assert(MMx.IsPinByName(pin) and not MMx.IsPinByName(button))
 end
+-- World map coordinates: restyled by default, yielded to Leatrix Maps and OpenMap
+do
+    local function worldMapCoordsStyled(loadedAddon)
+        local c = setup("square")
+        local e = c.ui.env
+        local origLoaded = e.C_AddOns.IsAddOnLoaded
+        e.C_AddOns.IsAddOnLoaded = function(name) return (loadedAddon and name == loadedAddon) or origLoaded(name) end
+        local wm = e.CreateFrame("Frame", "WorldMapFrame", e.UIParent)
+        local overlay = e.CreateFrame("Frame", nil, wm)
+        overlay.PlayerCoords = e.CreateFrame("Frame", nil, overlay)
+        overlay.PlayerCoords.Label = overlay.PlayerCoords:CreateFontString()
+        overlay.CursorCoords = e.CreateFrame("Frame", nil, overlay)
+        overlay.CursorCoords.Label = overlay.CursorCoords:CreateFontString()
+        wm.overlayFrames = { overlay }
+        c:loadAddon("Blizzard_WorldMap")
+        return overlay.PlayerCoords.Label.FlareUI_Styled, overlay.CursorCoords.Label.FlareUI_Styled
+    end
+    local pDefault, cDefault = worldMapCoordsStyled(nil)
+    assert(pDefault and cDefault, "world map coords restyled when no map addon is loaded")
+    local pOpenMap, cOpenMap = worldMapCoordsStyled("OpenMap")
+    assert(not pOpenMap and not cOpenMap, "world map coords yielded when OpenMap is loaded")
+    local pLeatrix, cLeatrix = worldMapCoordsStyled("Leatrix_Maps")
+    assert(not pLeatrix and not cLeatrix, "world map coords yielded when Leatrix_Maps is loaded")
+end
 print("PASS: minimap borders, info bar, pings, scanning, HUD handoff and edge icons")

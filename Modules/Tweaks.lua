@@ -2101,8 +2101,10 @@ function Tweaks.ZoneLevelText(mapID)
 end
 
 -- Our own line under the map's area label: the label writes the zone's name only when it changes, and
--- the hook reads which zone is under the cursor then. Nothing of Blizzard's is written to.
+-- the hook reads which zone is under the cursor then. Nothing of Blizzard's is written to. OpenMap
+-- replaces the map's area label with its own stitched zone levels: left alone.
 function Tweaks.InitZoneLevels()
+    if C_AddOns.IsAddOnLoaded("OpenMap") then return end
     local map = _G.WorldMapFrame
     if Tweaks.zoneLevelLine or not (map and map.dataProviders) then return end
     local label

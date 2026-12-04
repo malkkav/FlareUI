@@ -215,6 +215,18 @@ do
     function map:GetMapID() return 1 end
     ns.Tweaks.UpdateZoneHere()
 end
+-- OpenMap replaces the world map's area label with its own stitched zone levels: InitZoneLevels yields
+do
+    local savedLine, savedHere = ns.Tweaks.zoneLevelLine, ns.Tweaks.zoneHereLine
+    local loaded = env.C_AddOns.IsAddOnLoaded
+    ns.Tweaks.zoneLevelLine, ns.Tweaks.zoneHereLine = nil, nil
+    env.C_AddOns.IsAddOnLoaded = function(name) return name == "OpenMap" or loaded(name) end
+    ns.Tweaks.InitZoneLevels()
+    assert(ns.Tweaks.zoneLevelLine == nil and ns.Tweaks.zoneHereLine == nil,
+        "InitZoneLevels must yield when OpenMap is loaded")
+    env.C_AddOns.IsAddOnLoaded = loaded
+    ns.Tweaks.zoneLevelLine, ns.Tweaks.zoneHereLine = savedLine, savedHere
+end
 
 env.MerchantFrame_UpdateMerchantInfo()
 assert(item.desaturated and item.tint[1] == 0.6)
