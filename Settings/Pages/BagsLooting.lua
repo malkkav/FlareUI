@@ -228,6 +228,11 @@ S:Row{ key = "bl.lootFeedPosition", kind = "choice", tab = "looting", parent = "
     apply = function() if ns.LootFeed and ns.LootFeed.Refresh then ns.LootFeed:Refresh() end end }
 S:Row{ key = "bl.lootFeedAlign", kind = "choice", tab = "looting", parent = "bl.lootFeed", path = "tweaks.lootFeedAlign",
     choices = { "left", "center", "right" }, disabled = NoFeed }
+-- (BearAE 12-04, accessibility) Line Time: seconds a line takes to rise, 3 (the old speed) to 15
+local FEED_TIMES = {}
+for s = 3, 15 do FEED_TIMES[#FEED_TIMES + 1] = { s, s .. " s" } end
+S:Row{ key = "bl.lootFeedTime", kind = "range", tab = "looting", parent = "bl.lootFeed", path = "tweaks.lootFeedTime",
+    choices = FEED_TIMES, disabled = NoFeed }
 
 -- BANK & VENDOR (the Bags tab had grown too long): the bank window (Bags.lua 4e). Forever's bank is one window
 -- whatever Combined Bags says, so only another bag addon greys these.

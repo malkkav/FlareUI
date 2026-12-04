@@ -196,6 +196,22 @@ db.healthBarPlace = "below"
 tooltips:Refresh()
 healthWatch:RunScript("OnUpdate", 0.1)
 assert(bar:GetPoint() == "TOPLEFT" and select(2, tip:GetPadding()) == 0)
+-- (axlfuy 12-04) Health Numbers: "cur / max" on a taller bar; no readable unit token, no text
+do
+    local token = "mouseover"
+    env.UnitTokenFromGUID = function() return token end
+    env.UnitHealth, env.UnitHealthMax = function() return 307 end, function() return 385 end
+    assert(not bar.fuiText:IsShown() or bar.fuiText:GetText() == "" or bar.fuiText:GetText() == nil)
+    db.healthBarNumbers = true
+    healthWatch:RunScript("OnUpdate", 0.1)
+    assert(bar.fuiText:IsShown() and bar.fuiText:GetText() == "307 / 385" and bar:GetHeight() == 12)
+    token = secret
+    healthWatch:RunScript("OnUpdate", 0.1)
+    assert(not bar.fuiText:IsShown(), "a hidden unit token shows no numbers")
+    db.healthBarNumbers = false
+    healthWatch:RunScript("OnUpdate", 0.1)
+    assert(not bar.fuiText:IsShown() and bar:GetHeight() == 8)
+end
 db.hideHealthBar = true
 healthWatch:RunScript("OnUpdate", 0.1)
 assert(not bar:IsShown())

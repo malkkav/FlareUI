@@ -417,7 +417,7 @@ function Row:ResetValue()
     if key == 'ch.channelNames' then return D('chat.channelNames') or (D('chat.shortChannels') and 'number' or 'full') end
     if key == 'qol.uiScale' then return 'blizzard' end
     if key == 'qol.uiScaleCustom' then return 100 end
-    if key == 'tt.healthBar' then return D('tooltips.hideHealthBar') and 'off' or (D('tooltips.healthBarPlace') == 'inside' and 'inside' or 'below') end
+    if key == 'tt.healthBar' then return D('tooltips.hideHealthBar') and 'off' or ((D('tooltips.healthBarPlace') == 'inside' and 'inside' or 'below') .. (D('tooltips.healthBarNumbers') and ',numbers' or '')) end
     if key == 'tt.classNames' then return D('tooltips.nameColor') == 'class' end
     local hide = ({['ch.social']='chat.socialHide',['ch.channels']='chat.channelHide',['ch.menu']='chat.menuHide'})[key]
     if hide then return not D(hide) end

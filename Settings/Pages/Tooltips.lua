@@ -32,16 +32,27 @@ S:Row{ key = "tt.opacity", kind = "range", path = "tooltips.opacity", choices = 
 S:Row{ key = "tt.corner", kind = "choice", path = "tooltips.corner", apply = Refresh,
     choices = { "auto", "BOTTOMRIGHT", "BOTTOMLEFT", "TOPRIGHT", "TOPLEFT" } }
 -- (Health Bar is content: on the Content tab; see Tweak below)
--- Off, Below the tooltip or Inside it: over hideHealthBar + healthBarPlace
-S:Row{ key = "tt.healthBar", kind = "choice", apply = Refresh, tab = "tweaks", choices = { "off", "below", "inside" },
-    get = function()
-        if S:GetPath("tooltips.hideHealthBar") then return "off" end
-        return S:GetPath("tooltips.healthBarPlace") == "inside" and "inside" or "below"
-    end,
+-- Off, Below the tooltip or Inside it, and under a line Health Numbers (12-04, axlfuy): over
+-- hideHealthBar + healthBarPlace + healthBarNumbers. Health Numbers alone turns the bar on, Below.
+local HEALTH_SPEC = { exclusive = { "off" }, tokens = { "below", "inside", "numbers" }, rivals = { below = "inside", inside = "below" }, empty = "off" }
+local function HealthValue(read)
+    if read("tooltips.hideHealthBar") then return "off" end
+    local value = read("tooltips.healthBarPlace") == "inside" and "inside" or "below"
+    if read("tooltips.healthBarNumbers") then value = value .. ",numbers" end
+    return value
+end
+S:Row{ key = "tt.healthBar", kind = "dropdown", apply = Refresh, tab = "tweaks", toggles = HEALTH_SPEC,
+    choices = { "off", "below", "inside", { divider = true }, "numbers" },
+    get = function() return HealthValue(function(p) return S:GetPath(p) end) end,
     set = function(value)
-        S:SetPath("tooltips.hideHealthBar", value == "off")
-        if value ~= "off" then S:SetPath("tooltips.healthBarPlace", value) end
-    end }
+        local set = (value == nil or value == "" or value == "off") and {} or ns.Conditions.Set(value, HEALTH_SPEC)
+        local on = set.below or set.inside or set.numbers
+        S:SetPath("tooltips.hideHealthBar", not on)
+        if not on then return end
+        S:SetPath("tooltips.healthBarPlace", set.inside and "inside" or "below")
+        S:SetPath("tooltips.healthBarNumbers", set.numbers and true or false)
+    end,
+    resetValue = function() return HealthValue(function(p) return S:DefaultPath(p) end) end }
 
 -- MOUSEOVER: one dropdown of toggles. All Tooltips or None clear the rest; ticking kinds
 -- picks only those (each an exception to the main switch, Tooltips.lua TIP.SetKindMouseover); all six

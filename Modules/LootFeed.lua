@@ -27,7 +27,6 @@ local WIDTH, HEIGHT = 220, 132
 local LIFE = 4.5          -- seconds a line lives
 local RISE = 40           -- pixels a second
 local FADE_IN, FADE_OUT = 0.4, 0.8
-local FADE_DIST = RISE * FADE_OUT -- pixels over which a line fades out at the top
 local SPACING = 22        -- between lines (more for a font over 14)
 local MAX_LINES = 6
 local JOIN = 1.5          -- a repeat this soon joins the line
@@ -202,27 +201,39 @@ local function Smooth(t)
     return t * t * (3 - 2 * t)
 end
 
+-- (BearAE 12-04) Line Time (tweaks.lootFeedTime, 3 s): how long a line takes to rise through the feed.
+-- Longer = a slower rise, so a line stays readable in a fight. 3 s is the old speed (RISE, about 2.9 s).
+LF.MIN_TIME, LF.MAX_TIME, LF.DEFAULT_TIME = 3, 15, 3
+function LF.Timing()
+    local db = GetDb()
+    local seconds = tonumber(db and db.lootFeedTime)
+    if not seconds or seconds <= LF.DEFAULT_TIME then return RISE, LIFE end
+    seconds = math_min(seconds, LF.MAX_TIME)
+    return TOP_Y / seconds, seconds + FADE_OUT
+end
+
 local function OnUpdate(self, elapsed)
     -- newest first: each line rises, kept a line's height above the one below it
     local below
     local spacing = Spacing()
+    local rise, life = LF.Timing()
     for i = #lines, 1, -1 do
         local line = lines[i]
         line.age = line.age + elapsed
-        line.y = line.y + RISE * elapsed
+        line.y = line.y + rise * elapsed
         if below then line.y = math_max(line.y, below.y + spacing) end
         below = line
     end
     for i = #lines, 1, -1 do
         local line = lines[i]
-        if line.age >= LIFE or line.y >= TOP_Y then
+        if line.age >= life or line.y >= TOP_Y then
             Release(i)
         else
             local anchor = line.anchor or "BOTTOMLEFT"
             if line.placedAt ~= anchor then line:ClearAllPoints(); line.placedAt = anchor end
             line:SetPoint(anchor, holder, anchor, 0, line.y)
             local fadeIn = Smooth(line.age / FADE_IN)
-            local fadeOut = Smooth(math_min((LIFE - line.age) / FADE_OUT, (TOP_Y - line.y) / FADE_DIST))
+            local fadeOut = Smooth(math_min((life - line.age) / FADE_OUT, (TOP_Y - line.y) / (rise * FADE_OUT)))
             line:SetAlpha(fadeIn * fadeOut)
         end
     end

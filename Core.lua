@@ -1001,6 +1001,7 @@ local defaults = {
             borderByQuality = true,
             hideHealthBar = true,
             healthBarPlace = "below",   -- Health Bar: "below" the tooltip or "inside" it
+            healthBarNumbers = false,   -- Health Bar > Health Numbers: "385 / 385" on the bar
             -- fonts: Blizzard's tooltip fonts (GameTooltipHeaderText / GameTooltipText), shadow on
             titleFont   = { face = "__global", size = 14, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
             contentFont = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
@@ -1204,6 +1205,7 @@ local defaults = {
             lootFeedAlign = "center",   -- Alignment: left | center (the default) | right (icon on the right, text before it)
             lootFeedSkills = true,      -- skill-ups too ("Mining 76")
             lootFeedOwned = true,       -- how many you own, on each item icon
+            lootFeedTime = 3,           -- Line Time: seconds a line takes to rise through the feed (3 = the old speed)
             lootFeedFont = { face = "__global", size = 14, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
             zoneTextFont = { face = "" },  -- Zone Text font (ZoneText.lua): "" keeps Blizzard's; face only
             -- Bags & Looting (its own module, Settings/Pages/BagsLooting.lua): its switch

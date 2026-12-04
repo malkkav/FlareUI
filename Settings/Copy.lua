@@ -801,6 +801,12 @@ ns.Copy = {
             section = "bl.lootFeedSection",
             tags = { "show money", "show skill-ups", "owned count", "item count", "how many" },
         },
+        ["bl.lootFeedTime"] = {
+            desc = L["How many seconds each line takes to rise and fade. Raise it if lines go by too fast to read."],
+            label = L["Line Time"],
+            section = "bl.lootFeedSection",
+            tags = { "loot feed speed", "slower", "duration", "how long", "fade time", "timer", "scroll speed" },
+        },
         ["bl.lootRolls"] = {
             desc = L["Swaps Blizzard's roll frames for one FlareUI loot roll window:\n* Need, Greed and Pass for each item\n* Everyone's choice and roll as they come in\n* Who leads, then who won"],
             label = L["Loot Roll Window"],
@@ -2972,8 +2978,8 @@ ns.Copy = {
             tags = { "healing", "spell damage", "spell power" },
         },
         ["tt.healthBar"] = {
-            choices = { L["Off"], L["Below"], L["Inside"] },
-            desc = L["A health bar on unit tooltips, in FlareUI's look:\n* Below: under the tooltip\n* Inside: at the tooltip's bottom, which grows to hold it"],
+            choices = { L["Off"], L["Below"], L["Inside"], L["Health Numbers"] },
+            desc = L["A health bar on unit tooltips, in FlareUI's look:\n* Below: under the tooltip\n* Inside: at the tooltip's bottom, which grows to hold it\n* Health Numbers: current and maximum health on the bar"],
             label = L["Health Bar"],
             section = "tt.tweaks",
             tip = L["Its border takes the tooltip's border colour."],
