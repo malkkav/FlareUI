@@ -478,13 +478,13 @@ local function CreateMapArt()
     back:SetColorTexture(0, 0, 0, 1)
     MM.Back = back   -- (sized with the map frame: MM.FitArt)
 
-    -- Keep the stationary border during a scan, but not the opaque backing: with the real map
-    -- away it leaves a black rectangle wherever the scanner has no replacement terrain to draw.
-    -- Both still follow an explicitly hidden map (Toggle Minimap key, a full fade).
+    -- Keep the stationary border during a scan or while the map is reparented away, but not the
+    -- opaque backing: with the real map away it leaves a black rectangle behind any replacement
+    -- view. Both still follow an explicitly hidden map (Toggle Minimap key, a full fade).
     local function FollowMapShown()
         local shown = MinimapFrame:IsShown()
         frame:SetShown(shown)
-        back:SetShown(shown and not Scan.Busy())
+        back:SetShown(shown and not Scan.Busy() and not MM.MapAway())
     end
     Scan.UpdateArt = FollowMapShown
     MinimapFrame:HookScript("OnShow", FollowMapShown)
@@ -2858,6 +2858,7 @@ local function WatchMapHome()
         if MM.MapAway() then
             if not wasAway then
                 wasAway = true
+                if Scan.UpdateArt then Scan.UpdateArt() end
                 MM.UpdateMapMouse()
                 if MM.iconsFaded then SetIcons() end   -- (the HUD's dots show whatever our fade is)
             end
@@ -2867,6 +2868,7 @@ local function WatchMapHome()
         wasAway = false
         local function Home()
             if MM.MapAway() then return end
+            if Scan.UpdateArt then Scan.UpdateArt() end
             MM.UpdateMapMouse()
             if MM.iconsFaded then SetIcons() end
             if MM.mapFaded or squareStyle then SetMask() end
