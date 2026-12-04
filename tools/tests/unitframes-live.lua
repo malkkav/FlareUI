@@ -907,4 +907,17 @@ do
     UF.plumberFood, UF.plumberFace, UF.plumberPetRetry, UF.plumberPetEntered = nil, nil, nil, nil
     env.C_AddOns.IsAddOnLoaded, env.PetFrameHappiness, ns.SettingsReady = prevLoaded, prevHome, prevReady
 end
+-- Two-Line Text (#262): the name on a top line, the numbers under it; off, one line again
+do
+    local function Y(fs) for i = 1, #(fs.points or {}) do local y = select(5, fs:GetPoint(i)); if y and y ~= 0 then return y end end return 0 end
+    assert(not player.btTwoLines and Y(player.Name) == 0, "off: one line")
+    playerDb.twoLineText = true
+    UF.Redraw(player)
+    assert(player.btTwoLines, "two lines on a tall bar")
+    assert(Y(player.Name) > 0 and Y(player.HealthText) < 0, "name above, numbers under")
+    assert(player.btNameNextTo == nil, "the name has the whole top line")
+    playerDb.twoLineText = nil
+    UF.Redraw(player)
+    assert(not player.btTwoLines and Y(player.Name) == 0, "off again: one line")
+end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")

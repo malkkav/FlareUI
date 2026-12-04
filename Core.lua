@@ -2976,7 +2976,7 @@ do
         -- first of their sections' switches: Range Check (Look) and Show Level (Frame)
         -- the resource bars' two texts right under the sliders, before Range Check
         "Bar Text", "Show Timer",
-        "Range Check", "Show Name", "Show Level", "Show Combat Text", "Threat Text", "Values on Mouseover",
+        "Range Check", "Show Name", "Show Level", "Show Combat Text", "Threat Text", "Values on Mouseover", "Two-Line Text",
         "Sort by Role", "Show Player", "Show When Solo", "Show Player Frame in a Party", "Group Numbers", "Main Tank Frames", "Show Player Frame in a Raid", "Show Target Markers",
         "Combo Points@switch", "Flip Portrait", "Mirror Bars", "Portrait@switch", "Only Mana Power Bars",
         "Five-Second Rule", "GCD Spark", "Mana on Shapeshift", "Stand-Still Zone", "Queued Attack Colour", "Waiting State",
@@ -3245,7 +3245,7 @@ do
         -- the frame's look picks: first in its Look section (ns.EditSections takes them there)
         look = { "Portrait", "Flip Portrait", "Mirror Bars", "Combo Points" },
         text = { "Health Text", "Power Text", "Druid Mana Text", "Name Above Frames", "Text", "Show Name", "Show Level", "Show Combat Text",
-                 "Threat Text", "Bar Text", "Show Timer", "Show Icon", "Level Disc Scale", "Values on Mouseover" },
+                 "Threat Text", "Bar Text", "Show Timer", "Show Icon", "Level Disc Scale", "Values on Mouseover", "Two-Line Text" },
     }
     -- the section titles reach ns.L as variables (EditSections): listed here for the phrase list
     -- (tools/enus.js reads L["..."] literals)

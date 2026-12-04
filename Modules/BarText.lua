@@ -240,6 +240,27 @@ function BT.HasNumbers(set)
     for item in pairs(set) do if not BT.NAMES[item] then return true end end
     return false
 end
+-- TWO-LINE TEXT (#262, prankstr; FlareUI and Modern styles, never on Forever Style's plate): the name on
+-- a top line and the numbers on a line under it, inside the health bar. Only when another slot holds
+-- numbers and the bar is tall enough for both lines; else nil (one line, as before).
+-- Returns the name line's and the numbers line's y offsets from the bar's middle.
+BT.TWO_LINE_GAP = 1
+function BT.TwoLines(on, barFrame, nameFs, slots, texts, nameSlot)
+    if not (on and barFrame and nameFs and nameSlot) then return nil end
+    local numberFs
+    for _, slot in ipairs(BT.SLOTS) do
+        if slot ~= nameSlot and BT.HasNumbers(slots[slot]) then numberFs = texts[slot] break end
+    end
+    if not numberFs then return nil end
+    local _, nameSize = nameFs:GetFont()
+    local _, numberSize = numberFs:GetFont()
+    nameSize, numberSize = tonumber(nameSize) or 12, tonumber(numberSize) or 12
+    local gap = BT.TWO_LINE_GAP
+    -- (a point of room above and below the two lines)
+    if (barFrame:GetHeight() or 0) < nameSize + numberSize + gap + 2 then return nil end
+    return (numberSize + gap) / 2, -(nameSize + gap) / 2
+end
+
 -- the slot's name pick: "firstname", "fullname", "lastname" or nil
 function BT.NameOf(set)
     return (set.fullname and "fullname") or (set.lastname and "lastname") or (set.firstname and "firstname") or nil

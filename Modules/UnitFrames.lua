@@ -1249,6 +1249,15 @@ function UF.ValuesOnHoverSetting(get, set)
         get = function() return get() and true or false end, set = set }
 end
 
+-- Two-Line Text (#262, off): the name on a top line, the numbers under it (BarText.lua BT.TwoLines).
+-- hidden: Forever Style's plate (and the party's Raid Style), which place the name themselves
+function UF.TwoLineSetting(get, set, hidden)
+    local LEM = LibStub("FlareEditMode")
+    return { name = L["Two-Line Text"], kind = LEM.SettingType.Checkbox, default = false,
+        desc = L["Puts the name on top and the numbers under it, inside the health bar. Raise Height if it stays on one line."],
+        get = function() return get() and true or false end, set = set, hidden = hidden }
+end
+
 UF.SLOT_KEYS = { health = "HealthText", power = "PowerText", mana = "ShiftManaText" }
 -- the slots' font strings per bar, kept on the frame (read on every health and power tick)
 UF.SLOT_FIELDS = {
@@ -1377,24 +1386,31 @@ function UF.PlaceSlots(f, bar, barFrame, mirror, plate, pad, levelInRow)
         local inset = TEXT_INSET + ((not plate and at == side.left) and (pad or 0) or 0)
         return (at == "LEFT" and inset) or (at == "RIGHT" and -inset) or 0
     end
+    -- the name: in the first slot holding a name pick, alone there (health bar, off the plate)
+    local udb = GetUnitDb(f.fuiUnit)
+    local nameSlot
+    if bar == "health" and not plate then
+        for _, slot in ipairs(BT.SLOTS) do
+            if BT.NameOf(slots[slot]) then nameSlot = slot break end
+        end
+    end
+    -- Two-Line Text: the name on a top line, the numbers under it (BT.TwoLines; nil = one line)
+    local nameY, numberY = BT.TwoLines(udb and udb.twoLineText, barFrame, f.Name, slots, texts, nameSlot)
+    if bar == "health" then f.btTwoLines = nameY and true or nil end
     for _, slot in ipairs(BT.SLOTS) do
         local fs, at = texts[slot], side[slot]
         fs:ClearAllPoints()
         fs:SetJustifyH(at)
         fs:SetWordWrap(false)
-        fs:SetPoint(at, barFrame, at, Inset(at), 0)
+        fs:SetPoint(at, barFrame, at, Inset(at), (slot == nameSlot and nameY) or numberY or 0)
     end
     if bar ~= "health" then return end
     f.btPrefixSlot, f.btNameNextTo = nil, nil
     if plate then return end
+    nameY = nameY or 0
 
-    -- the name: in the first slot holding a name pick, alone there. Show Level puts the level before
-    -- it (Addon Style); a mirrored frame keeps it after the name, at the bar's end
-    local udb = GetUnitDb(f.fuiUnit)
-    local nameSlot
-    for _, slot in ipairs(BT.SLOTS) do
-        if BT.NameOf(slots[slot]) then nameSlot = slot break end
-    end
+    -- Show Level puts the level before the name (Addon Style); a mirrored frame keeps it after the
+    -- name, at the bar's end
     -- (off the plate the name slot alone decides; Show Name is the plate's name box)
     local showName = true
     local lead = levelInRow and f.Level or nil
@@ -1408,15 +1424,16 @@ function UF.PlaceSlots(f, bar, barFrame, mirror, plate, pad, levelInRow)
     -- the next text across the bar, which the name stops short of
     local other = nameSlot == "left" and "right" or "left"
     -- (with no numbers across, the other side's text: empty, or Dead / Offline there: BT.StatusSlot)
-    local nextTo = (nameSlot ~= "middle") and ((BT.HasNumbers(slots.middle) and texts.middle)
+    -- (on two lines the name has the whole top line)
+    local nextTo = (nameSlot ~= "middle" and not f.btTwoLines) and ((BT.HasNumbers(slots.middle) and texts.middle)
         or texts[other]) or nil
     piece:SetJustifyH(at == "RIGHT" and "RIGHT" or (at == "CENTER" and "CENTER" or "LEFT"))
     if at == "LEFT" then
         if lead and not after then
-            lead:SetPoint("LEFT", barFrame, "LEFT", Inset("LEFT"), 0)
+            lead:SetPoint("LEFT", barFrame, "LEFT", Inset("LEFT"), nameY)
             piece:SetPoint("LEFT", lead, "RIGHT", 3, 0)
         else
-            piece:SetPoint("LEFT", barFrame, "LEFT", Inset("LEFT"), 0)
+            piece:SetPoint("LEFT", barFrame, "LEFT", Inset("LEFT"), nameY)
             if lead then lead:SetPoint("LEFT", piece, "RIGHT", 3, 0) end
         end
         if piece == f.Name and not (lead and after) then
@@ -1424,15 +1441,15 @@ function UF.PlaceSlots(f, bar, barFrame, mirror, plate, pad, levelInRow)
                 f.Name:SetPoint("RIGHT", nextTo, "LEFT", -4, 0)
                 f.btNameNextTo = nextTo
             else
-                f.Name:SetPoint("RIGHT", barFrame, "RIGHT", -TEXT_INSET, 0)
+                f.Name:SetPoint("RIGHT", barFrame, "RIGHT", -TEXT_INSET, nameY)
             end
         end
     elseif at == "RIGHT" then
         if lead and after then
-            lead:SetPoint("RIGHT", barFrame, "RIGHT", Inset("RIGHT"), 0)
+            lead:SetPoint("RIGHT", barFrame, "RIGHT", Inset("RIGHT"), nameY)
             piece:SetPoint("RIGHT", lead, "LEFT", -3, 0)
         else
-            piece:SetPoint("RIGHT", barFrame, "RIGHT", Inset("RIGHT"), 0)
+            piece:SetPoint("RIGHT", barFrame, "RIGHT", Inset("RIGHT"), nameY)
             if lead then lead:SetPoint("RIGHT", piece, "LEFT", -3, 0) end
         end
         if piece == f.Name and not (lead and not after) then
@@ -1440,11 +1457,11 @@ function UF.PlaceSlots(f, bar, barFrame, mirror, plate, pad, levelInRow)
                 f.Name:SetPoint("LEFT", nextTo, "RIGHT", 4, 0)
                 f.btNameNextTo = nextTo
             else
-                f.Name:SetPoint("LEFT", barFrame, "LEFT", TEXT_INSET, 0)
+                f.Name:SetPoint("LEFT", barFrame, "LEFT", TEXT_INSET, nameY)
             end
         end
     else
-        piece:SetPoint("CENTER", barFrame, "CENTER", 0, 0)
+        piece:SetPoint("CENTER", barFrame, "CENTER", 0, nameY)
         if lead then
             if after then lead:SetPoint("LEFT", piece, "RIGHT", 3, 0) else lead:SetPoint("RIGHT", piece, "LEFT", -3, 0) end
         end
@@ -6998,6 +7015,8 @@ local function BuildSettings(unit)
     -- (no Show Name: Forever Style's name box always shows the name, as Blizzard's)
     settings[#settings + 1] = { name = L["Show Level"], kind = LEM.SettingType.Checkbox, default = defaults.showLevel ~= false, get = get("showLevel"), set = set("showLevel") }
     settings[#settings + 1] = UF.ValuesOnHoverSetting(get("valuesOnHover"), set("valuesOnHover"))
+    -- (#262) FlareUI and Modern styles: Forever Style's plate has its own name box
+    settings[#settings + 1] = UF.TwoLineSetting(get("twoLineText"), set("twoLineText"), onPlate)
     settings[#settings + 1] = (function()
         local ret = { name = L["Level Disc Scale"], kind = LEM.SettingType.Slider, default = 100, minValue = 50, maxValue = 100, valueStep = 5,
           formatter = function(value) return value end,   -- plain: "100%" clips the value box
@@ -7457,7 +7476,7 @@ UF.Kit = {
     -- Background Opacity's bar background and its Edit Mode slider
     Border = function(name) return ns.UFRing and ns.UFRing.Border(name) or name end,
     NoBorderOptions = function() return ns.UFRing and ns.UFRing.PlateOn() or false end,
-    BAR_BG_OPACITY = UF.BAR_BG_OPACITY, SetBarBackground = UF.SetBarBackground, BgOpacitySetting = UF.BgOpacitySetting, PlatePowerSetting = UF.PlatePowerSetting, SmoothBarsSetting = UF.SmoothBarsSetting, BarEdgeGlowSetting = UF.BarEdgeGlowSetting, DamageTrailSetting = UF.DamageTrailSetting, DamageTrailOn = UF.DamageTrailOn, HideBuffsSetting = UF.HideBuffsSetting, HideDebuffsSetting = UF.HideDebuffsSetting, ClassColorSetting = UF.ClassColorSetting, ValuesOnHover = UF.ValuesOnHover, ValuesOnHoverSetting = UF.ValuesOnHoverSetting,
+    BAR_BG_OPACITY = UF.BAR_BG_OPACITY, SetBarBackground = UF.SetBarBackground, BgOpacitySetting = UF.BgOpacitySetting, PlatePowerSetting = UF.PlatePowerSetting, SmoothBarsSetting = UF.SmoothBarsSetting, BarEdgeGlowSetting = UF.BarEdgeGlowSetting, DamageTrailSetting = UF.DamageTrailSetting, DamageTrailOn = UF.DamageTrailOn, HideBuffsSetting = UF.HideBuffsSetting, HideDebuffsSetting = UF.HideDebuffsSetting, ClassColorSetting = UF.ClassColorSetting, ValuesOnHover = UF.ValuesOnHover, ValuesOnHoverSetting = UF.ValuesOnHoverSetting, TwoLineSetting = UF.TwoLineSetting,
     HealthColorSetting = UF.HealthColorSetting, HealthBarColor = UF.HealthBarColor, HealthColorLive = UF.HealthColorLive, HealthColorMode = UF.HealthColorMode, SampleHealthColor = UF.SampleHealthColor,
     INSET = INSET, BG_OPACITY = BG_OPACITY, BACKDROP_FILE = BACKDROP_FILE,
     SEPARATOR_TEXTURE = SEPARATOR_TEXTURE, SEPARATOR_HEIGHT = SEPARATOR_HEIGHT, TEXT_INSET = TEXT_INSET,

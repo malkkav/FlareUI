@@ -1678,6 +1678,7 @@ L["Puts a macro on your cursor that opens this radial from an action bar or anot
 L["Puts every profile, on every character, back to FlareUI's defaults."] = true
 L["Puts FlareUI's border around each bag slot:\n* Off: Blizzard's slots, for example when another addon skins your bags\n* Thin Borders: a thin border\n* Thick Borders: a thicker frame\n* Colour by Rarity: the border in the item's quality colour\n* Plain Empty Slots: every empty slot looks the same, not like its bag"] = true
 L["Puts FlareUI's border on your action buttons in place of the bronze frame. Nothing else changes."] = true
+L["Puts the name on top and the numbers under it, inside the health bar. Raise Height if it stays on one line."] = true
 L["Puts the profile in use back to FlareUI's defaults. Your other profiles stay as they are."] = true
 L["Puts the sundial and the minimap's icons back in their usual spots, at their normal size."] = true
 L["PvP"] = true
@@ -2365,6 +2366,7 @@ L["Tweaks"] = true
 L["Two buttons:\n* Use Global Font Everywhere: sets every FlareUI font to Global and keeps sizes, outlines and shadows\n* Reset All Fonts: puts every FlareUI font, and the Global Font, back to default"] = true
 L["Two of Blizzard's own meter settings in Edit Mode get in the way. Set its Visibility to Always and its Transparency to 100%, and FlareUI's own Visibility and Opacity take over."] = true
 L["Two windows that match, usually in the bottom corners of your screen."] = true
+L["Two-Line Text"] = true
 L["Type /way and coordinates to pin a spot on the map."] = true
 L["Type |cffffd100/fui|r in chat. Turn parts of FlareUI on or off, and find everything that isn't a frame on your screen: chat options, tooltips, the radial menu."] = true
 L["Type |cffffd100/fui|r whenever you want to change something"] = true
