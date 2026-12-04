@@ -45,6 +45,7 @@ local GROUPS = { "top", "combat", "map", "interface", "bottom" }
 -- FlareUI's version starts with it, until the player has opened the row's page once (db.global.newSeen).
 -- Filled by tools/newtags.js on each release.
 Settings.NEW = {
+    ["bl.lootFeedTime"] = "7.2",
     ["np.font.cc"] = "7.2",
     ["np.hideDebuffs"] = "7.2",
     ["np.softAlpha"] = "7.2",

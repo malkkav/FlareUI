@@ -1,6 +1,58 @@
 # FlareUI changelog history
 
-Versions 7.1.9 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.1.10 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.1.10
+
+Name colours and faction crests for nameplates, equipment sets in the radial, a chat font size that stays put, and a long list of fixes.
+
+## Heads up
+Some things change even if you change nothing:
+- **Restart the game fully** after updating, not just /reload: this update adds a file.
+- **Nameplates, Colour Names by Class:** replaced by **Name Colour**. If you had it on, you start on **Class & Reaction**: players keep their class colour, and NPC names on full plates now show their reaction colour instead of white.
+- **Chat, Font Size:** each chat window's size is now saved per character. Your current sizes carry over.
+- **Bags, Junk Coin:** junk items worth money now also turn grey in your bags. The coin keeps its colour.
+- **Action Bars, Equipped Item Border:** the button of the equipment set you're wearing now lights up too.
+
+## New
+- **Nameplates, Name Colour** (Off), on the Plate tab, for each plate type:
+  - **Reaction:** red for enemies, yellow for neutral, green for friends.
+  - **Class & Reaction:** players by class, everyone else by reaction.
+  - **Same as Bar:** the health bar's colour.
+  - On a bar of the same colour, the name is drawn lighter so you can still read it.
+- **Nameplates, Faction Icon** (off), on the Extras tab: the Alliance or Horde crest on Friendly Player and Enemy Player plates, where the elite dragon sits on NPC plates. It replaces Elite & Rare on those two types.
+- **Nameplates, Combo Point Scale** (100%), on the Extras tab, for each plate type. Shown when **Combo Points** is on. At 100% the points still follow the plate's Width.
+- **Radial menus:**
+  - **Equipment Sets** in the editor's Items list: one click swaps to that set.
+  - **My Professions**, first in the editor's Professions list: one button that fills itself with every profession the character knows, at its current rank. Scroll the mouse wheel, or LB / RB, to pick one.
+
+## Changed
+- **Chat, Font Size:** right-click a chat tab > **Font Size** for FlareUI's own list: **Same as Chat Text** first, then 8 to 24. Whisper windows keep their size until you log out.
+- **Performance:**
+  - Faded frames no longer check for changes every frame when nothing on them reacts to the mouse.
+  - Party and raid frames do less work after group changes and after fights.
+  - Swing timer range, proc glows and the totem timer do less work while you play.
+
+## Fixed
+- **Bags:** with **Keyring in Backpack** on, items in your bags could be blocked from use after you visited the bank.
+- **Raid frames:** **Health Text** and **Power Text** choices didn't save. This started in 7.1.3.
+- **Raid frames:** **Copy Look to All Frames** skipped raid sizes that have their own settings.
+- **Chat:** window font sizes went back to 12 or 14 at login.
+- **Chat:** opening the chat box could cause an error.
+- **Chat:** a font size picked with a controller wasn't kept, and **Mute** didn't work on whisper windows.
+- **Buffs & Debuffs:** party and raid buff icons blinked after group changes and after fights.
+- **Buffs & Debuffs:** getting a second weapon enchant replayed the **Arrival Animation** on every buff.
+- **Party and raid frames:** in a fight, members the game can't measure (another zone, your own frame) faded as if out of range.
+- **Party, boss and flag carrier frames:** the name ran under health numbers placed in the centre.
+- **Party frames:** someone who joined during a ready check showed the last player's answer.
+- **Boss frames:** **High Level Skull** was ignored.
+- **Totem bar:** the timer showed "6s" again in fights. It now stays "6".
+- **Minimap:** some addon buttons lost their icons in the drawer or above the minimap.
+- **Radial menus:** profession buttons disappeared after you trained a new rank.
+- **Tooltips:** tooltips that follow the mouse could lose lines, such as money.
+- **Tooltips:** some units' health in instances could cause an error.
+- **Action Bars:** with another addon moving your bar buttons (such as ClassicUI), fading brought back buttons hidden by **Show Only When Ready**.
+- **French:** the 7.1.9 phrases are translated. By Brainc3ll.
 
 # FlareUI 7.1.9
 
