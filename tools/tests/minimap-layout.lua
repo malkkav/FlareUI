@@ -271,6 +271,23 @@ assert(map.questRing == 0 and map.taskRing == 0 and map.archRing == 0 and env.Ge
 assert(not env.GetCVarBool("rotateMinimap") and not env.MinimapCompassTexture:IsShown())
 assert(cluster:GetScale() == 1.25 and cluster:GetWidth() == 260)
 assert(square.libButton:GetParent() == minimap.ButtonHolder and square.pin:GetFrameStrata() == "BACKGROUND")
+-- (Passage 12-04) HidingBar finds only the map's own children: while it collects, buttons stay on the map
+do
+    local lib = square.libButton
+    local function Lift() lib:SetParent(map); minimap.LiftMapButtons() return lib:GetParent() end
+    env.HidingBarAddon = { pConfig = {} }
+    assert(Lift() == map, "HidingBar collecting: the button stays for it")
+    env.HidingBarAddon.pConfig.grabMinimap = false
+    assert(Lift() == minimap.ButtonHolder, "HidingBar not collecting minimap buttons: lifted as before")
+    env.HidingBarAddon = nil
+    local enableState = env.C_AddOns.GetAddOnEnableState
+    env.UnitName = env.UnitName or function() return "Tester" end
+    env.C_AddOns.GetAddOnEnableState = function(name) return name == "HidingBar" and 2 or 0 end
+    assert(Lift() == map, "HidingBar enabled but not loaded yet: left for it")
+    env.C_AddOns.GetAddOnEnableState = function() return 0 end
+    assert(Lift() == minimap.ButtonHolder, "no HidingBar: lifted")
+    env.C_AddOns.GetAddOnEnableState = enableState
+end
 assert(square.fitEditMode() == minimap.Frame and minimap.SquareBorder().edge == 16)
 assert(env.ObjectiveTrackerFrame:GetScale() == (248 - 3) * 1.25 / 288)
 -- (11-29) Scale: FlareUI's own slider in 5% steps, per Edit Mode layout; Blizzard's Size until it moves

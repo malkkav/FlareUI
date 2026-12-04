@@ -190,4 +190,4 @@ assert(pulls >= 1 and lifts >= 1, "Minimap button helpers notified on restore")
 compassBtn:SetParent(env.Minimap)
 assert(compassBtn:GetParent() == env.Minimap, "SetParent(Minimap) after untick stays on Minimap")
 
-print("OK: minimap-private-ldbicon")
+print("PASS: minimap drawer parks private LibDBIcon buttons")

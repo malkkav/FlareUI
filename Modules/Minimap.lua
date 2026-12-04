@@ -2460,6 +2460,22 @@ function MM.OnMap(button)
     local parent = button and button:GetParent()
     return parent ~= nil and (parent == MinimapFrame or parent == MM.ButtonHolder)
 end
+-- (Passage) HidingBar collects only the direct children of Minimap and MinimapBackdrop (plus LibDBIcon's
+-- new buttons): a button already moved to MM.ButtonHolder is never found, so half the buttons stayed on the
+-- map. While it collects, the buttons stay where their addon put them. FlareUI loads first, so before
+-- HidingBar has loaded, its enable state answers.
+function MM.HidingBarCollects()
+    local bar = _G.HidingBarAddon
+    if type(bar) == "table" then
+        local config = bar.pConfig
+        return not (type(config) == "table" and config.grabMinimap == false)
+    end
+    local addons = C_AddOns
+    if not (addons and addons.GetAddOnEnableState) then return false end
+    local ok, state = pcall(addons.GetAddOnEnableState, "HidingBar", UnitName("player"))
+    return ok and type(state) == "number" and state > 0 or false
+end
+
 function MM.LiftMapButtons()
     local art = MM.Frame
     if not art or lifting or MM.MapAway() then return end
@@ -2481,8 +2497,9 @@ function MM.LiftMapButtons()
     -- border's strata, under the world map. The map draws its children with itself, whatever their
     -- strata, so a border over the map would cover them all: those buttons hang on MM.ButtonHolder,
     -- above the border, still anchored to the map where LibDBIcon puts them.
+    local collector = MM.HidingBarCollects()
     local lib = LibStub and LibStub("LibDBIcon-1.0", true)
-    if lib and lib.GetButtonList then
+    if lib and lib.GetButtonList and not collector then
         for _, name in ipairs(lib:GetButtonList() or {}) do
             local button = lib:GetMinimapButton(name)
             -- (one in the addon drawer is parked off the map)
@@ -2496,7 +2513,7 @@ function MM.LiftMapButtons()
     -- other addons' own buttons left on the map (not in the drawer): the same, on the holder. Their
     -- anchors to the map stay; one that runs its own round drag keeps it (it ignores the map's shape).
     local holder, Bag = MM.ButtonHolder, ns.MinimapBag
-    if holder and Bag and Bag.ForeignButtons then
+    if holder and Bag and Bag.ForeignButtons and not collector then
         for _, button in ipairs(Bag.ForeignButtons(MinimapFrame, sets)) do
             if button:IsShown() and not (InCombatLockdown() and button:IsProtected()) then
                 if button.HasFixedFrameStrata and button:HasFixedFrameStrata() then button:SetFixedFrameStrata(false) end
