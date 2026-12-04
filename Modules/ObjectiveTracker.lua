@@ -912,6 +912,11 @@ end
 
 local function ShowQuestMenu(owner, questID)
     MenuUtil.CreateContextMenu(owner, function(_, root)
+        -- Blizzard's standard tracker menu tag out of combat so addons hooking Menu.ModifyMenu can add
+        -- quest actions without injecting dividers while Forever's Combat restriction is active
+        if root.SetTag and (not ns.MenuLinesAllowed or ns.MenuLinesAllowed()) then
+            root:SetTag("MENU_QUEST_OBJECTIVE_TRACKER")
+        end
         ns.MenuTitle(root, C_QuestLog.GetTitleForQuestID(questID) or "?")
         local focused = C_SuperTrack.GetSuperTrackedQuestID() == questID
         root:CreateButton(focused and TEXT.unfocus or TEXT.focus, function() ToggleFocus(questID) end)
