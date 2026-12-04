@@ -209,25 +209,33 @@ local function HookParked(frame)
 end
 
 -- A LibDBIcon button off the minimap, without touching LibDBIcon's settings
-local function ParkIcon(frame, name)
+local function ParkIcon(frame, name, isPrivate)
     if not frame or (name and Kept(name)) then return false end
-    local available = ReleaseCollectors(frame)
+    local available, released = ReleaseCollectors(frame)
     if not available then return false end
     if parked[frame] then
-        HookParked(frame)
-        if frame:GetParent() ~= hiddenParent then
-            reparking = true
-            frame:SetParent(hiddenParent)
-            reparking = false
+        if isPrivate then HookParked(frame) end
+        if (released or isPrivate) and frame:GetParent() ~= hiddenParent then
+            if isPrivate then
+                reparking = true
+                frame:SetParent(hiddenParent)
+                reparking = false
+            else
+                frame:SetParent(hiddenParent)
+            end
         end
         return true
     end
     parked[frame] = true
-    parkedParent[frame] = frame:GetParent()
-    HookParked(frame)
-    reparking = true
-    frame:SetParent(hiddenParent)
-    reparking = false
+    if isPrivate then
+        parkedParent[frame] = frame:GetParent()
+        HookParked(frame)
+        reparking = true
+        frame:SetParent(hiddenParent)
+        reparking = false
+    else
+        frame:SetParent(hiddenParent)
+    end
     return true
 end
 
@@ -241,7 +249,7 @@ local function ParkAllIcons()
         for _, name in ipairs(lib:GetButtonList() or {}) do ParkIcon(lib:GetMinimapButton(name), name) end
     end
     for name, frame in pairs(privateLdbFrames) do
-        if not Kept(name) and not HiddenByAddon(frame) then ParkIcon(frame, name) end
+        if not Kept(name) and not HiddenByAddon(frame) then ParkIcon(frame, name, true) end
     end
 end
 
@@ -465,7 +473,6 @@ local function CollectEntries()
                 -- (its points cleared first: LibDBIcon's placing never clears them)
                 if Kept(name) and parked[frame] then
                     parked[frame] = nil
-                    parkedParent[frame] = nil
                     frame:SetParent(Minimap)
                     frame:ClearAllPoints()
                     if lib.Refresh then pcall(lib.Refresh, lib, name) end
@@ -559,7 +566,7 @@ local function CollectEntries()
                     leftOut[#leftOut + 1] = { kind = "ldb", name = name, label = label, object = object, frame = frame }
                     seen[name:lower()] = true
                     seen[label:lower()] = true
-                elseif not HiddenByAddon(frame) and ParkIcon(frame, name) then
+                elseif not HiddenByAddon(frame) and ParkIcon(frame, name, true) then
                     entries[#entries + 1] = { kind = "ldb", name = name, label = label, object = object, frame = frame }
                     seen[name:lower()] = true
                     seen[label:lower()] = true

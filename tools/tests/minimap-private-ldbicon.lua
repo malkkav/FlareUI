@@ -138,7 +138,7 @@ cell:Click("LeftButton")
 ui:flushTimers()
 assert(fired[1] == "compass:LeftButton")
 
--- 2. Watchdog SetPoint & SetParent immunity
+-- 2. Watchdog SetPoint & SetParent immunity (scoped strictly to private buttons; standard LibDBIcon untouched)
 badge:Click()
 cell = drawerButtons("Compass")[1]
 local cellPt, cellRel, cellRelPt, cellX, cellY = cell:GetPoint()
@@ -146,10 +146,16 @@ compassBtn:SetPoint("CENTER", env.Minimap, "CENTER", 99, 99)
 local p2, r2, rp2, x2, y2 = cell:GetPoint()
 assert(p2 == cellPt and r2 == cellRel and rp2 == cellRelPt and x2 == cellX and y2 == cellY,
     "watchdog SetPoint on parked frame cannot move drawer cell")
+assert(compassBtn.FlareUI_ParkHooked, "private LibDBIcon frame gets SetParent hook")
+assert(not stdIcon.FlareUI_ParkHooked, "standard LibDBIcon frame is not hooked by HookParked")
 compassBtn:SetParent(env.Minimap)
 assert(compassBtn:GetParent() ~= env.Minimap and compassBtn:GetParent() ~= drawer,
     "watchdog SetParent back to Minimap is immediately re-parked without waiting for layout")
+local otherParent = env.CreateFrame("Frame", "OtherHolder", env.UIParent)
+stdIcon:SetParent(otherParent)
+assert(stdIcon:GetParent() == otherParent, "standard LibDBIcon frame is not fought when moved elsewhere")
 bag:Layout()
+assert(stdIcon:GetParent() == otherParent, "standard LibDBIcon frame is not re-parked on sweep without collector release")
 assert(#drawerButtons("Compass") == 1, "re-parking creates no duplicate cell")
 
 -- 3. HUD Hide() immunity (hiding parked frame without setting db.hide keeps drawer cell intact)
