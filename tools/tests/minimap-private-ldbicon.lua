@@ -147,9 +147,9 @@ local p2, r2, rp2, x2, y2 = cell:GetPoint()
 assert(p2 == cellPt and r2 == cellRel and rp2 == cellRelPt and x2 == cellX and y2 == cellY,
     "watchdog SetPoint on parked frame cannot move drawer cell")
 compassBtn:SetParent(env.Minimap)
-bag:Layout()
 assert(compassBtn:GetParent() ~= env.Minimap and compassBtn:GetParent() ~= drawer,
-    "watchdog SetParent back to Minimap is re-parked cleanly")
+    "watchdog SetParent back to Minimap is immediately re-parked without waiting for layout")
+bag:Layout()
 assert(#drawerButtons("Compass") == 1, "re-parking creates no duplicate cell")
 
 -- 3. HUD Hide() immunity (hiding parked frame without setting db.hide keeps drawer cell intact)
@@ -180,5 +180,8 @@ assert(ap == "CENTER" and ar == env.Minimap and arp == "CENTER" and ax == -42 an
     "unticking preserves original anchor points on Minimap")
 assert(#drawerButtons("Compass") == 0, "unticked private button and its compartment entry stay out of drawer")
 assert(pulls >= 1 and lifts >= 1, "Minimap button helpers notified on restore")
+-- Calling SetParent(Minimap) after untick/unpark stays on Minimap (hook stands down)
+compassBtn:SetParent(env.Minimap)
+assert(compassBtn:GetParent() == env.Minimap, "SetParent(Minimap) after untick stays on Minimap")
 
 print("OK: minimap-private-ldbicon")

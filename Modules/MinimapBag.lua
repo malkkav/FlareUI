@@ -192,18 +192,42 @@ local function ReleaseCollectors(frame)
     return true, ReleaseEnhanceQoL(frame) or released
 end
 
+local reparking = false
+local function HookParked(frame)
+    if frame.FlareUI_ParkHooked or type(frame.SetParent) ~= "function" then return end
+    frame.FlareUI_ParkHooked = true
+    hooksecurefunc(frame, "SetParent", function(self, parent)
+        if reparking or parent == hiddenParent or not (parked[self] and Bag:IsOn()) then return end
+        if (self.IsForbidden and self:IsForbidden())
+            or (self.IsProtected and self:IsProtected() and InCombatLockdown()) then return end
+        local bar = _G.HidingBarAddon
+        if type(bar) == "table" and type(bar.btnParams) == "table" and bar.btnParams[self] then return end
+        reparking = true
+        self:SetParent(hiddenParent)
+        reparking = false
+    end)
+end
+
 -- A LibDBIcon button off the minimap, without touching LibDBIcon's settings
 local function ParkIcon(frame, name)
     if not frame or (name and Kept(name)) then return false end
     local available = ReleaseCollectors(frame)
     if not available then return false end
     if parked[frame] then
-        if frame:GetParent() ~= hiddenParent then frame:SetParent(hiddenParent) end
+        HookParked(frame)
+        if frame:GetParent() ~= hiddenParent then
+            reparking = true
+            frame:SetParent(hiddenParent)
+            reparking = false
+        end
         return true
     end
     parked[frame] = true
     parkedParent[frame] = frame:GetParent()
+    HookParked(frame)
+    reparking = true
     frame:SetParent(hiddenParent)
+    reparking = false
     return true
 end
 
