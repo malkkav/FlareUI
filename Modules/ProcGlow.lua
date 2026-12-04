@@ -737,9 +737,15 @@ local function IsOverlayed(id)
 end
 
 local function SyncFlaggedSpell(id, name)
-    if id and name and not flagged[name] and IsOverlayed(id) then
+    if Readable(id) and type(id) == "number" and name and not flagged[name] and IsOverlayed(id) then
         flagged[name] = id
     end
+end
+
+-- Syncs a newly populated consumer spell against IsSpellOverlayed if it was absent at SyncFlagged
+function PG.SyncSpell(id, name)
+    if not (events and Enabled()) then return end
+    SyncFlaggedSpell(id, name)
 end
 
 -- Asks the game what's flagged: none of the events arrive across a /reload or while switched off, and

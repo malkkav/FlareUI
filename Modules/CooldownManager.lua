@@ -1015,7 +1015,7 @@ function PG_UI.ViewerShown(name)
     return true
 end
 
-function PG_UI.UpdateItem(name, item)
+function PG_UI.UpdateItem(name, item, syncOverlay)
     local PG = ns.ProcGlow
     if not (CM.ProcGlowOn() and PG) or CM.EditModeOpen() or not PG_UI.ViewerShown(name) then
         PG_UI.HideGlow(item)
@@ -1031,6 +1031,7 @@ function PG_UI.UpdateItem(name, item)
     end
     local id, spellName = PG_UI.ItemSpell(item)
     if not (id and spellName) then PG_UI.HideGlow(item) return false end
+    if syncOverlay and PG.SyncSpell then PG.SyncSpell(id, spellName) end
     return PG_UI.ShowGlow(item, name, PG.SpellState(id, spellName))
 end
 
@@ -1189,7 +1190,7 @@ local function Hook()
                 PG_UI.HideGlow(item)
                 if On() then
                     ApplyItem(name, item)
-                    if CM.ProcGlowOn() and PG_UI.UpdateItem(name, item) then PG_UI.anyLit = true end
+                    if CM.ProcGlowOn() and PG_UI.UpdateItem(name, item, true) then PG_UI.anyLit = true end
                 end
             end)
             -- Blizzard gives a frame its spell after acquiring it, and swaps spells in place
@@ -1198,7 +1199,7 @@ local function Hook()
                     if ABILITY_VIEWERS[name] and On() and GetDb().keybinds then UpdateKeys(name) end
                     if CM.ProcGlowOn() then
                         for item in ActiveItems(name) do
-                            if PG_UI.UpdateItem(name, item) then PG_UI.anyLit = true end
+                            if PG_UI.UpdateItem(name, item, true) then PG_UI.anyLit = true end
                         end
                     end
                 end)

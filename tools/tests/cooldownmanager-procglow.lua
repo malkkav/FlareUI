@@ -519,6 +519,35 @@ do
     assert(t.glowing(essSS), "PLAYER_ENTERING_WORLD re-syncs active overlay for CDM-only consumer")
 end
 
+-- Late-populated CDM item (acquired empty, spell populated in RefreshData after init & PEW)
+do
+    local makeItem, essList
+    local t = setup("SHAMAN", nil, {
+        abProcGlow = false,
+        cmProcGlow = true,
+        setupItems = function(Item, state, _, _, ess)
+            makeItem, essList = Item, ess
+            state.overlay[17364] = true
+        end,
+    })
+    -- Initial refresh & PLAYER_ENTERING_WORLD saw zero CDM items
+    t.send("PLAYER_ENTERING_WORLD")
+    t.advance(0.1)
+    -- Blizzard acquires an empty item frame first, then populates cooldownInfo in RefreshData
+    local lateItem = makeItem({})
+    essList[1] = lateItem
+    t.env.EssentialCooldownViewer:OnAcquireItemFrame(lateItem)
+    assert(not t.glowing(lateItem), "empty acquired item does not glow before spell data arrives")
+    lateItem.cooldownInfo = { spellID = 17364 }
+    t.env.EssentialCooldownViewer:RefreshData()
+    assert(t.glowing(lateItem), "RefreshData re-syncs already-active overlay for late-populated CDM item")
+    -- Overlay hide clears the synced flag cleanly
+    t.state.overlay[17364] = false
+    t.send("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 17364)
+    t.advance(0)
+    assert(not t.glowing(lateItem), "GLOW_HIDE clears late-synced CDM overlay")
+end
+
 -- Mage: cooldown-bearing buff procs light the empowered spell (Fire Blast), not the non-stack buff icon
 do
     local buffWoF, essFB
