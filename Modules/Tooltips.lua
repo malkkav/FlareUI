@@ -541,7 +541,7 @@ end
 local ITEM_LEVEL_LINE = Enum.TooltipDataLineType and Enum.TooltipDataLineType.ItemLevel
 local function AddItemLevelLine(tip, data)
     local db = GetDb()
-    if not (db and db.itemLevel) then return end
+    if not (db and db.itemLevel and TIP.DetailsShown(db)) then return end
     local lines = data and data.lines
     if ITEM_LEVEL_LINE and type(lines) == "table" then
         for _, line in ipairs(lines) do
@@ -561,10 +561,16 @@ local function AddItemLevelLine(tip, data)
 end
 
 -- "Item ID 12345" / "Spell ID 678" in grey; a secret id is left out
+-- Hold Shift for Details (tooltips.compareShift; Nokami, Malkkav 12-03): IDs and the item level wait for
+-- Shift, as the comparison with your worn gear does. Off: they always show.
+function TIP.DetailsShown(db)
+    return not (db and db.compareShift) or IsShiftKeyDown() and true or false
+end
+
 local function AddIdLine(tip, key, label, data)
     local db = GetDb()
     local id = data and data.id
-    if not (db and db[key] and canaccessvalue(id) and type(id) == "number") then return end
+    if not (db and db[key] and TIP.DetailsShown(db) and canaccessvalue(id) and type(id) == "number") then return end
     tip:AddDoubleLine(" ", label .. " " .. id, nil, nil, nil, 0.5, 0.5, 0.5)
     -- (no Show: Blizzard lays the tooltip out after the post-calls, TT-1 above)
 end
@@ -775,6 +781,16 @@ function TIP.Mouseover(kind)
     if own ~= nil then return own end
     return db.mouseover == true
 end
+-- At the Cursor > Out of Combat (passage, Malkkav 12-04): in a fight every tooltip goes back to
+-- Blizzard's spot. Read when a tooltip opens; the settings page reads TIP.Mouseover, never this.
+function TIP.AtCursor(kind)
+    if not TIP.Mouseover(kind) then return false end
+    local db = GetDb()
+    if not (db and db.mouseoverOutOfCombat) then return true end
+    local inCombat = UnitAffectingCombat("player")
+    if not canaccessvalue(inCombat) then inCombat = InCombatLockdown() end
+    return not inCombat
+end
 -- a kind's switch: the same as the main one is no exception
 function TIP.SetKindMouseover(kind, on)
     local db = GetDb()
@@ -802,7 +818,7 @@ end
 local function OnAuraTipOwner(tip, owner)
     local kind = owner and ns.auraTipKind[owner]
     if not kind or ns.IsGamepadUI() then return end
-    if TIP.Mouseover(kind == "group" and "groupAuras" or "auras") then pcall(tip.SetAnchorType, tip, "ANCHOR_CURSOR_RIGHT", TIP.CursorOffset()) end
+    if TIP.AtCursor(kind == "group" and "groupAuras" or "auras") then pcall(tip.SetAnchorType, tip, "ANCHOR_CURSOR_RIGHT", TIP.CursorOffset()) end
 end
 local function HookAuraTooltips()
     for _, tip in ipairs({ GameTooltip, _G.AuraButtonTooltip }) do
@@ -822,7 +838,7 @@ local function ApplyAnchor(tooltip, parent)
     tooltip.fuiOther = kind == "other" or nil
 
     -- the Gamepad UI has no cursor to follow
-    if not ns.IsGamepadUI() and TIP.Mouseover(kind) then
+    if not ns.IsGamepadUI() and TIP.AtCursor(kind) then
         -- (the anchor alone, as for aura tooltips above: a second SetOwner clears the tooltip again, and that
         -- clearing - its money, inserted frames, style - then ran as FlareUI). Blizzard's default anchor has
         -- already pinned it to the HUD Tooltip box: that point goes first, or the tooltip hangs off both the
@@ -954,6 +970,12 @@ function TIP:Init()
         EventUtil.ContinueOnAddOnLoaded("Blizzard_AuraContainer", HookAuraTooltips)
     end
 
+    -- Hold Shift for Details: the open tooltip is built again as Shift goes down or up, through Blizzard's
+    -- own refresh, so the IDs and item level come and go with the comparison
+    TIP.shiftWatch = TIP.shiftWatch or CreateFrame("Frame")
+    TIP.shiftWatch:RegisterEvent("MODIFIER_STATE_CHANGED")
+    TIP.shiftWatch:SetScript("OnEvent", function(_, _, key) TIP.OnShiftChanged(key) end)
+
     ns.AfterSettingsLoaded(ApplyCompare)   -- (a Blizzard setting: once the game has loaded its own)
     ApplyFonts()
     ApplyScaleToAll()
@@ -961,6 +983,20 @@ function TIP:Init()
     if EventUtil and EventUtil.ContinueOnAddOnLoaded then
         EventUtil.ContinueOnAddOnLoaded("MultiLanguage", function() TIP.StyleBackdropTip(_G.TranslationTooltipFrame) end)
     end
+end
+
+-- only an item or spell tooltip with IDs or the item level on has something to add or take away
+function TIP.OnShiftChanged(key)
+    if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
+    local db = GetDb()
+    if not (db and db.compareShift and (db.showItemID or db.showSpellID or db.itemLevel)) then return end
+    local tip = GameTooltip
+    if not tip or tip:IsForbidden() or not tip:IsShown() or not tip.RefreshData then return end
+    local data = tip.GetPrimaryTooltipData and tip:GetPrimaryTooltipData()
+    local T = Enum.TooltipDataType
+    local kind = data and canaccessvalue(data.type) and data.type
+    if not (T and (kind == T.Item or kind == T.Spell or kind == T.UnitAura)) then return end
+    pcall(tip.RefreshData, tip)
 end
 
 -- A plain backdrop tooltip from another addon, shown with the main one: its background and border

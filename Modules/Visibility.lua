@@ -340,16 +340,36 @@ end
 -- only out of a fight: as one starts every such bar gets its mouse back for the fight (a condition can show
 -- it there), except one on Never. A bar whose buttons another addon moved is left to that addon.
 Visibility.mouseOff = {}   -- key -> the bar frame whose buttons have no mouse now
+-- (12-04, passage) the micro menu and the bag bar too: on Never they were see-through but still took clicks
 function Visibility.TakesClickRule(key)
-    return key == "pet" or key == "stance" or key:match("^bar[1-8]$") ~= nil
+    return key == "pet" or key == "stance" or key == "menu" or key == "bags" or key:match("^bar[1-8]$") ~= nil
+end
+Visibility.CHILD_BUTTON_KEYS = { menu = true, bags = true }
+-- the buttons a faded bar holds: an action bar's own list; the micro menu's and the bag bar's
+-- buttons (and FlareUI's fold arrows), found among the frame's children two levels down
+function Visibility.ClickButtons(key, frame)
+    if not frame then return nil end
+    if not Visibility.CHILD_BUTTON_KEYS[key] then return frame.actionButtons end
+    local list = {}
+    local function Add(parent, depth)
+        for _, child in ipairs({ parent:GetChildren() }) do
+            if child.IsObjectType and child:IsObjectType("Button") then list[#list + 1] = child
+            elseif depth < 2 then Add(child, depth + 1) end
+        end
+    end
+    Add(frame, 1)
+    return list
 end
 function Visibility.SetBarMouse(key, frame, on)
     local off = Visibility.mouseOff
     if (off[key] == nil) == on or InCombatLockdown() then return end
-    if not on and not (frame and frame.actionButtons and frame.actionButtons[1] and not ButtonsTaken(frame)) then return end
+    if not on then
+        if not frame then return end
+        if not Visibility.CHILD_BUTTON_KEYS[key] and not (frame.actionButtons and frame.actionButtons[1] and not ButtonsTaken(frame)) then return end
+    end
     frame = on and off[key] or frame
     off[key] = not on and frame or nil
-    for _, button in ipairs(frame.actionButtons or {}) do button:EnableMouse(on) end
+    for _, button in ipairs(Visibility.ClickButtons(key, frame) or {}) do pcall(button.EnableMouse, button, on) end
 end
 -- every bar not kept in the table gets its mouse back
 function Visibility.RestoreBarMouse(kept)

@@ -1327,9 +1327,10 @@ end
 -- a tile's fonts: its context's (raid, boss), else the party frames'
 function PF.FontKey(f) return f and f.ctx and f.ctx.fontKey or "party" end
 
--- inside the frame: no timer, whatever the Aura Timer setting (it would cover the bars and names)
+-- the unit frames' Aura Timer; inside the frame (Malkkav 12-03) in the middle of the icon, never under it
 local function LaneLook(size, isDebuff, inside, f)
-    local timer = inside and "none" or UFAura("auraTimer", "none")
+    local timer = UFAura("auraTimer", "none")
+    if inside and timer ~= "none" then timer = "middle" end
     return ns.AuraLook and ns.AuraLook.ForUnit(size, isDebuff, false, UFAura("auraStyle", "square"), "both", timer, PF.FontKey(f))
 end
 
@@ -1551,7 +1552,7 @@ local function ConfigurePosition(f, pos, lanes, extra)
     local max, perRow, line = AuraFit(st, pos, f)
     if portrait then max, perRow = 4, 2 end
     local inside = portrait or pos:find("^INSIDE") ~= nil
-    local showTimer = not inside and UFAura("auraTimer", "none") ~= "none"
+    local showTimer = UFAura("auraTimer", "none") ~= "none"
     local font = K.Font(PF.FontKey(f), "auras")
     local unit = f.fuiUnit
     -- Aura Ordering: the buffs and debuffs rows (dispel icons keep Blizzard's)
@@ -3866,6 +3867,7 @@ local function BuildSettings()
           get = getS("debuffs"), set = PF.StackSetter("debuffs", S, setS("debuffs")),
           desc = L["Debuffs as Blizzard's raid frames pick them: boss and role debuffs, priority debuffs, and the ones you can dispel."] },
         K.HideBuffsSetting("OFF", function() return getS("hideBuffs")() or "OFF" end, setS("hideBuffs")),
+        K.HideDebuffsSetting("OFF", function() return getS("hideDebuffs")() or "OFF" end, setS("hideDebuffs")),
         { name = L["Dispel Highlight"], kind = LEM.SettingType.Dropdown, default = D.dispelHighlight,
           values = { { text = L["Off"], value = "off", isRadio = true }, { text = L["Dispellable by Me"], value = "mine", isRadio = true },
                      { text = L["Dispellable by the Group"], value = "all", isRadio = true } },

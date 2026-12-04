@@ -856,7 +856,7 @@ end
 -- Which buffs a frame leaves out, by their full duration: one choice, as Blizzard's filter for a longest
 -- duration always leaves out the permanent ones too
 function UF.HideBuffsSetting(default, get, set)
-    return { name = L["Hide Buffs"], kind = LEM.SettingType.Dropdown, default = default,
+    return { name = L["Filter Buffs"], kind = LEM.SettingType.Dropdown, default = default,
         values = {
             { text = L["Off"], value = "OFF", isRadio = true },
             { text = L["Permanent"], value = "PERMANENT", isRadio = true },
@@ -867,6 +867,13 @@ function UF.HideBuffsSetting(default, get, set)
         },
         get = get, set = set,
         desc = L["Leaves long buffs off this frame:\n* Permanent: buffs with no duration\n* Longer Than: buffs whose full duration is longer, and permanent ones"] }
+end
+-- Hide Debuffs (Edvard, Malkkav 12-03): the same choices for debuffs, always right below Hide Buffs
+function UF.HideDebuffsSetting(default, get, set)
+    local row = UF.HideBuffsSetting(default, get, set)
+    row.name = L["Filter Debuffs"]
+    row.desc = L["Leaves long debuffs off this frame:\n* Permanent: debuffs with no duration\n* Longer Than: debuffs whose full duration is longer, and permanent ones"]
+    return row
 end
 
 -- Right below Absorb Texture
@@ -7318,6 +7325,8 @@ local function BuildSettings(unit)
         }
         table.insert(auraItems, 3, UF.HideBuffsSetting("OFF",
             function() local u = GetUnitDb(unit); return u and u.hideBuffs or "OFF" end, set("hideBuffs")))
+        table.insert(auraItems, 4, UF.HideDebuffsSetting("OFF",
+            function() local u = GetUnitDb(unit); return u and u.hideDebuffs or "OFF" end, set("hideDebuffs")))
         -- the player: Only My Buffs, after the sizes, and the party frames' Dispel Highlight
         if unit == "player" then
             auraItems[#auraItems + 1] = { name = L["Only My Buffs"], kind = LEM.SettingType.Checkbox, default = false,
@@ -7325,7 +7334,7 @@ local function BuildSettings(unit)
                 desc = L["Only the buffs you cast on yourself."] }
             auraItems[#auraItems + 1] = { name = L["Weapon Enchants"], search = L["Show Weapon Enchants"], kind = LEM.SettingType.Checkbox, default = true,
                 get = function() local u = GetUnitDb(unit); return not (u and u.showEnchants == false) end, set = set("showEnchants"),
-                desc = L["Poisons, sharpening stones, oils and shaman weapon spells, at the start of the buffs. They follow Hide Buffs too."] }
+                desc = L["Poisons, sharpening stones, oils and shaman weapon spells, at the start of the buffs. They follow Filter Buffs too."] }
             auraItems[#auraItems + 1] = { name = L["Dispel Highlight"], kind = LEM.SettingType.Dropdown, default = "off",
                 values = { { text = L["Off"], value = "off", isRadio = true }, { text = L["Dispellable by Me"], value = "mine", isRadio = true },
                            { text = L["Dispellable by the Group"], value = "all", isRadio = true } },
@@ -7448,7 +7457,7 @@ UF.Kit = {
     -- Background Opacity's bar background and its Edit Mode slider
     Border = function(name) return ns.UFRing and ns.UFRing.Border(name) or name end,
     NoBorderOptions = function() return ns.UFRing and ns.UFRing.PlateOn() or false end,
-    BAR_BG_OPACITY = UF.BAR_BG_OPACITY, SetBarBackground = UF.SetBarBackground, BgOpacitySetting = UF.BgOpacitySetting, PlatePowerSetting = UF.PlatePowerSetting, SmoothBarsSetting = UF.SmoothBarsSetting, BarEdgeGlowSetting = UF.BarEdgeGlowSetting, DamageTrailSetting = UF.DamageTrailSetting, DamageTrailOn = UF.DamageTrailOn, HideBuffsSetting = UF.HideBuffsSetting, ClassColorSetting = UF.ClassColorSetting, ValuesOnHover = UF.ValuesOnHover, ValuesOnHoverSetting = UF.ValuesOnHoverSetting,
+    BAR_BG_OPACITY = UF.BAR_BG_OPACITY, SetBarBackground = UF.SetBarBackground, BgOpacitySetting = UF.BgOpacitySetting, PlatePowerSetting = UF.PlatePowerSetting, SmoothBarsSetting = UF.SmoothBarsSetting, BarEdgeGlowSetting = UF.BarEdgeGlowSetting, DamageTrailSetting = UF.DamageTrailSetting, DamageTrailOn = UF.DamageTrailOn, HideBuffsSetting = UF.HideBuffsSetting, HideDebuffsSetting = UF.HideDebuffsSetting, ClassColorSetting = UF.ClassColorSetting, ValuesOnHover = UF.ValuesOnHover, ValuesOnHoverSetting = UF.ValuesOnHoverSetting,
     HealthColorSetting = UF.HealthColorSetting, HealthBarColor = UF.HealthBarColor, HealthColorLive = UF.HealthColorLive, HealthColorMode = UF.HealthColorMode, SampleHealthColor = UF.SampleHealthColor,
     INSET = INSET, BG_OPACITY = BG_OPACITY, BACKDROP_FILE = BACKDROP_FILE,
     SEPARATOR_TEXTURE = SEPARATOR_TEXTURE, SEPARATOR_HEIGHT = SEPARATOR_HEIGHT, TEXT_INSET = TEXT_INSET,

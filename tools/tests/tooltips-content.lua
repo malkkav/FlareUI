@@ -137,6 +137,16 @@ ui.world = true
 env.GameTooltip_SetDefaultAnchor(tip, world)
 assert(tip.anchorType and tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT" and tip.anchorType[2] == 6 and tip.anchorType[3] == -4)
 assert(tip:GetNumPoints() == 0, "a mouseover tooltip drops the HUD box point, or it hangs off both and jumps")
+-- (12-04) At the Cursor > Out of Combat: in a fight the tooltip stays in Blizzard's spot
+db.mouseoverOutOfCombat = true
+ui.combat = true; tip.anchorType = nil
+env.GameTooltip_SetDefaultAnchor(tip, world)
+assert(not tip.anchorType, "in a fight: not at the cursor")
+assert(tooltips.Mouseover("world"), "the setting itself still reads on")
+ui.combat = false
+env.GameTooltip_SetDefaultAnchor(tip, world)
+assert(tip.anchorType and tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT", "out of combat: at the cursor again")
+db.mouseoverOutOfCombat = nil
 ui.world = false
 db.corner = "BOTTOMRIGHT"
 env.GameTooltip_SetDefaultAnchor(tip, unitFrame)
@@ -223,6 +233,38 @@ callbacks[kinds.Item](tip, { id = secret, lines = { { type = env.Enum.TooltipDat
 assert(#tip.lines == 0, "a native item level line is not duplicated")
 callbacks[kinds.Spell](tip, { id = 168 })
 assert(tip.lines[1] == " Spell ID 168")
+-- (Nokami, Malkkav 12-03) Hold Shift for Details: the IDs and the item level wait for Shift, as the
+-- comparison does, and the open tooltip is built again as Shift goes down or up
+do
+    db.compareShift = true
+    ui.shift = false
+    tip.lines = {}
+    callbacks[kinds.Item](tip, { id = 128, lines = {} })
+    callbacks[kinds.Spell](tip, { id = 168 })
+    assert(#tip.lines == 0, "no IDs or item level without Shift")
+    ui.shift = true
+    callbacks[kinds.Item](tip, { id = 128, lines = {} })
+    assert(tip.lines[1] == "Item Level 42" and tip.lines[2] == " Item ID 128", "Shift held: they show")
+    local refreshed, data = 0, { type = kinds.Item }
+    tip.RefreshData = function() refreshed = refreshed + 1 end
+    tip.GetPrimaryTooltipData = function() return data end
+    tip:Show()
+    tooltips.OnShiftChanged("LSHIFT")
+    assert(refreshed == 1, "Shift rebuilds an open item tooltip")
+    tooltips.OnShiftChanged("LCTRL")
+    data = { type = kinds.Unit }
+    tooltips.OnShiftChanged("RSHIFT")
+    assert(refreshed == 1, "only Shift, and only item, spell and aura tooltips")
+    db.compareShift = false
+    data = { type = kinds.Item }
+    tooltips.OnShiftChanged("LSHIFT")
+    assert(refreshed == 1, "off: nothing to rebuild")
+    ui.shift = false
+    tip.lines = {}
+    callbacks[kinds.Spell](tip, { id = 168 })
+    assert(tip.lines[1] == " Spell ID 168", "off: IDs always show")
+    tip.RefreshData, tip.GetPrimaryTooltipData = nil, nil
+end
 
 db.visibility = { auras = "never", actionBars = "combat", worldObjects = "never", frameUnits = "never", other = "never" }
 callbacks[kinds.UnitAura](tip, { id = 69 })

@@ -82,9 +82,12 @@ function LW.NameWithCount(name, count)
     return name
 end
 
+function LW.PlumberLoaded()
+    return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Plumber") and true or false
+end
+
 function LW.PlumberOwnsLoot()
-    return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Plumber")
-        and type(_G.PlumberDB) == "table" and _G.PlumberDB.LootUI == true or false
+    return LW.PlumberLoaded() and type(_G.PlumberDB) == "table" and _G.PlumberDB.LootUI == true or false
 end
 
 function LW:ShouldLoad()
@@ -1046,7 +1049,7 @@ function LW:Init()
     LootFrame:UnregisterEvent("LOOT_CLOSED")
     -- If another loot UI (Plumber) is toggled off mid-session and restores Blizzard's LootFrame events,
     -- re-mute them so FlareUI resumes owning loot without opening Blizzard's frame alongside it.
-    if hooksecurefunc and LootFrame.RegisterEvent then
+    if LW.PlumberLoaded() and LootFrame.RegisterEvent then   -- (only with Plumber: nothing changes without it)
         hooksecurefunc(LootFrame, "RegisterEvent", function(frame, ev)
             if (ev == "LOOT_OPENED" or ev == "LOOT_CLOSED") and not (LW.gamepad or LW.blizzard or LW.PlumberOwnsLoot()) then
                 frame:UnregisterEvent(ev)

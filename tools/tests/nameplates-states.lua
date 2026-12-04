@@ -1442,6 +1442,18 @@ petThreat = 1
 assert(not plates.PetHolds(token))
 plates.UpdateColor(live)
 assert(live.threatKey == "lost", "tank: nobody of ours holds it -> " .. tostring(live.threatKey))
+-- (12-04) Keep Mob Colour: as a tank, a mob you hold keeps its own colour; the key stays for Bigger Plate
+testMob.threat = 3
+plates.UpdateColor(live)
+assert(live.threatKey == "holding" and live.threatRGB, "held: the holding colour while Keep Mob Colour is off")
+plates.TypeSet(live.kind or "enemyNpc", "threatKeepHeld", true)
+plates.UpdateColor(live)
+assert(live.threatKey == "holding" and live.threatRGB == nil, "Keep Mob Colour: no threat colour on a held mob")
+testMob.threat = 2
+plates.UpdateColor(live)
+assert(live.threatKey == "losing" and live.threatRGB, "a mob you're losing still turns the threat colour")
+plates.TypeSet(live.kind or "enemyNpc", "threatKeepHeld", false)
+testMob.threat = 0
 -- (11-25) a hunter's plates don't fade up close: no Wing Clip yet, or between it and the shots' reach
 do
     local names = { "UnitClass", "C_Spell" }

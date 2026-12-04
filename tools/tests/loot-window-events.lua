@@ -79,8 +79,12 @@ local env = setmetatable({
 setfenv(assert(loadfile('Modules/LootWindow.lua')), env)('FlareUI', ns)
 
 local LW = ns.LootWindow
+local hooked
+env.hooksecurefunc = function(target, method) if target == env.LootFrame then hooked = method end end
 LW:Init()
 local win = LW.frame
+-- without Plumber, Blizzard's loot frame keeps its own RegisterEvent: the Plumber hook stays out
+assert(not hooked and not LW.PlumberLoaded(), 'no loot hook without Plumber')
 -- (Malkkav 11-27) the close button: a header icon button 16 px from the right edge, not Blizzard's red one
 local closePoint = win.close.points[1]
 assert(closePoint[1] == "CENTER" and closePoint[3] == "TOPRIGHT" and closePoint[4] == -16 and closePoint[5] == -15)

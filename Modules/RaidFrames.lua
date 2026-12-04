@@ -273,7 +273,7 @@ end
 local FIXED = { castbar = false, auraMax = 3, auraPerRow = 3 }
 -- main tank settings of their own (db.mainTanks), falling back to the raid's
 local TANK_OWN = { powerHeight = true, buffs = true, debuffs = true, dispels = true, dispelHighlight = true,
-                   auraSize = true, buffSize = true, debuffSize = true, hideBuffs = true, onlyMyBuffs = true, dispellableOnly = true,
+                   auraSize = true, buffSize = true, debuffSize = true, hideBuffs = true, hideDebuffs = true, onlyMyBuffs = true, dispellableOnly = true,
                    auraSort = true, auraReverse = true, auraMineFirst = true,
                    powerManaOnly = true, powerText = true, tankTargets = true }
 local function View(sizeFn, own)
@@ -1037,6 +1037,7 @@ local function AuraItems(get, set, d, view)
           desc = L["Debuffs as Blizzard's raid frames pick them: boss and role debuffs, priority debuffs, and the ones you can dispel."] },
         -- (the shared Hide Buffs, as on every other frame)
         K.HideBuffsSetting("OFF", get("hideBuffs", "OFF"), set("hideBuffs")),
+        K.HideDebuffsSetting("OFF", get("hideDebuffs", "OFF"), set("hideDebuffs")),
         { name = L["Dispel Highlight"], kind = LEM.SettingType.Dropdown, default = d.dispelHighlight or "mine",
           values = { { text = L["Off"], value = "off", isRadio = true }, { text = L["Dispellable by Me"], value = "mine", isRadio = true },
                      { text = L["Dispellable by the Group"], value = "all", isRadio = true } },

@@ -853,6 +853,112 @@ do
             Fold(false)
             _G.BagsBar:Layout()   -- the first slot back on the backpack
         end
+        ActionBars.ApplyMicroFold(wantMenu)
+    end
+
+    -- Collapsible Micro Menu (Pinkbomb; Malkkav 12-03, a test: it took Borderless Micro Menu's place and its
+    -- saved switch): the frame art goes, as before, and an arrow beside the menu hides or shows its buttons,
+    -- kept per character. Only while the menu sits in its own box: a vehicle or a pet battle borrows it.
+    -- The arrow points where a click moves the buttons (Blizzard's bag arrow art points left at 0).
+    local micro = { on = false }
+    ActionBars.micro = micro
+    local function MicroFolded() return ns.CharDB().microMenuFolded and true or false end
+    local function MicroHome()
+        local menu = _G.MicroMenu
+        return menu and _G.MicroMenuContainer and menu:GetParent() == _G.MicroMenuContainer or false
+    end
+    function ActionBars.PlaceMicroArrow()
+        local a, box, menu = micro.arrow, _G.MicroMenuContainer, _G.MicroMenu
+        if not (a and box and menu) then return end
+        if not (micro.on and MicroHome()) then a:Hide() return end
+        local folded = MicroFolded()
+        local horizontal = menu.isHorizontal ~= false
+        local bx, by = box:GetCenter()
+        local cx, cy = UIParent:GetCenter()
+        a:SetSize(horizontal and 10 or 16, horizontal and 16 or 10)
+        a:ClearAllPoints()
+        local rotation
+        if horizontal then
+            -- on the right half the buttons sit against the right edge and come out to the left
+            local edge, far = "RIGHT", "LEFT"
+            if (bx or 0) < (cx or 0) then edge, far = "LEFT", "RIGHT" end
+            if folded then
+                a:SetPoint(edge, box, edge, 0, 0)
+            else
+                a:SetPoint(edge, box, far, edge == "RIGHT" and -2 or 2, 0)
+            end
+            local out = edge == "RIGHT" and 0 or math.pi   -- left or right: the way they come out
+            rotation = folded and out or (out + math.pi)
+        else
+            local edge, far = "BOTTOM", "TOP"
+            if (by or 0) > (cy or 0) then edge, far = "TOP", "BOTTOM" end
+            if folded then
+                a:SetPoint(edge, box, edge, 0, 0)
+            else
+                a:SetPoint(edge, box, far, 0, edge == "TOP" and -2 or 2)
+            end
+            local up, down = 3 * math.pi / 2, math.pi / 2
+            local out = edge == "BOTTOM" and up or down
+            rotation = folded and out or (out == up and down or up)
+        end
+        a.Art:SetRotation(rotation)
+        a.Glow:SetRotation(rotation)
+        a:Show()
+    end
+    function ActionBars.ApplyMicroFold(on)
+        local menu, box = _G.MicroMenu, _G.MicroMenuContainer
+        if not (menu and box) then return end
+        micro.on = on and true or false
+        if micro.on and not micro.arrow then
+            local a = CreateFrame("Button", "FlareUI_MicroMenuToggle", box)
+            a:SetFrameLevel(box:GetFrameLevel() + 60)
+            a.Art = a:CreateTexture(nil, "ARTWORK")
+            a.Art:SetAtlas("bag-arrow")
+            a.Art:SetSize(10, 16)
+            a.Art:SetPoint("CENTER")
+            a.Glow = a:CreateTexture(nil, "HIGHLIGHT")
+            a.Glow:SetAtlas("bag-arrow")
+            a.Glow:SetSize(10, 16)
+            a.Glow:SetPoint("CENTER")
+            a.Glow:SetBlendMode("ADD")
+            a.Glow:SetAlpha(0.4)
+            a:RegisterForClicks("LeftButtonUp")
+            a:SetScript("OnClick", function()
+                local char = ns.CharDB()
+                char.microMenuFolded = not char.microMenuFolded or nil
+                ActionBars.ApplyMicroFold(micro.on)
+            end)
+            a:SetScript("OnMouseDown", function(self) self.Art:SetPoint("CENTER", 1, -1) end)
+            a:SetScript("OnMouseUp", function(self) self.Art:SetPoint("CENTER") end)
+            micro.arrow = a
+        end
+        if micro.on and not micro.hooked then
+            micro.hooked = true
+            -- Blizzard shows the menu again after a pet battle or a vehicle: folded, it goes again
+            menu:HookScript("OnShow", function(self)
+                if micro.on and MicroFolded() and MicroHome() then micro.hidByUs = true self:Hide() end
+            end)
+            -- (back home without a Show, after a pet battle: the box lays itself out again)
+            hooksecurefunc(box, "Layout", function()
+                if micro.on and MicroFolded() and MicroHome() and menu:IsShown() then micro.hidByUs = true menu:Hide() end
+                ActionBars.PlaceMicroArrow()
+            end)
+            -- Gamepad Mode hides the menu itself: then it is Blizzard's hide, never ours to undo
+            for _, fn in ipairs({ "MainActionBar_InitializeGamepad", "MainActionBar_UnInitializeMKB" }) do
+                if _G[fn] then hooksecurefunc(fn, function() micro.hidByUs = nil end) end
+            end
+        end
+        if MicroHome() then
+            if micro.on and MicroFolded() then
+                if menu:IsShown() then micro.hidByUs = true end
+                menu:Hide()
+            elseif micro.hidByUs then
+                -- unfolded, or the switch turned off: back only if FlareUI hid it (Gamepad Mode hides it too)
+                micro.hidByUs = nil
+                menu:Show()
+            end
+        end
+        ActionBars.PlaceMicroArrow()
     end
 end
 

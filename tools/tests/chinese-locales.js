@@ -96,7 +96,7 @@ for (const locale of ['zhCN', 'zhTW']) {
     [chatNamesDescription, 'Level Before Names'],
     ['With Category Rows, each section fills this way under its header.', 'Category Rows'],
     ['Where the loot starts:\n* Top to Bottom: the first item at the top, the next below it\n* Bottom to Top: the first item at the bottom, the next above it', 'Bottom to Top'],
-    ['Poisons, sharpening stones, oils and shaman weapon spells, at the start of the buffs. They follow Hide Buffs too.', 'Hide Buffs'],
+    ['Poisons, sharpening stones, oils and shaman weapon spells, at the start of the buffs. They follow Filter Buffs too.', 'Filter Buffs'],
     ["The unit frames' bar effects, as many as you like:\n* Bar Animations: health glides to its new value\n* Bar Edge Glow: a glow at the front of the bar\n* Damage Trail: lost health fades away behind the bar", 'Damage Trail'],
     ['A sound as Pull Warning starts, so you hear it without watching the meter.', 'Pull Warning'],
     ['Needs Pull Warning. It plays once each time, and never while you hold the mob.', 'Pull Warning'],

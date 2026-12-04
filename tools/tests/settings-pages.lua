@@ -2,6 +2,10 @@
 local setup = dofile("tools/tests/fixtures/settings-addon.lua")
 local ui, ns = setup()
 local E, S = ui.env, ns.Settings
+-- the real Conditions (Core.lua): the Tooltips page needs SplitKeep for its Out of Combat tick
+local coreUi, coreNs = dofile("tools/tests/fixtures/core.lua")()
+coreUi.env.tContains = function(list, value) for _, v in ipairs(list) do if v == value then return true end end return false end
+ns.Conditions = coreNs.Conditions
 local calls, cvars, bits = {}, { combinedBags = "1", WorldTextScale = "1" }, {}
 local function record(name) return function() calls[name] = (calls[name] or 0) + 1 end end
 local function getCVar(key) return cvars[key] end
@@ -187,6 +191,20 @@ set("tt.mouseover", "world,auras")
 assert(row("tt.mouseover"):Get() == "world,auras" and not row("tt.cursorX"):IsDisabled())
 set("tt.mouseover", "all")
 assert(row("tt.mouseover"):Get() == "all" and ns.Tooltips.Mouseover("other"))
+-- (12-04) Out of Combat: its own tick, which All Tooltips and None never clear
+do
+    local spec = row("tt.mouseover").toggles
+    local C = ns.Conditions
+    set("tt.mouseover", C.Toggle(row("tt.mouseover"):Get(), "outOfCombat", spec))
+    assert(row("tt.mouseover"):Get() == "all,outOfCombat" and setting("tooltips.mouseoverOutOfCombat") == true)
+    assert(C.Ticked("all,outOfCombat", "all", spec) and C.Ticked("all,outOfCombat", "outOfCombat", spec))
+    set("tt.mouseover", C.Toggle(row("tt.mouseover"):Get(), "world", spec))
+    assert(row("tt.mouseover"):Get() == "world,outOfCombat", "a kind ticked: Out of Combat stays")
+    set("tt.mouseover", C.Toggle(row("tt.mouseover"):Get(), "all", spec))
+    assert(row("tt.mouseover"):Get() == "all,outOfCombat", "All Tooltips keeps it")
+    set("tt.mouseover", C.Toggle(row("tt.mouseover"):Get(), "outOfCombat", spec))
+    assert(row("tt.mouseover"):Get() == "all" and setting("tooltips.mouseoverOutOfCombat") == nil)
+end
 set("tt.showWorld", "combat")
 assert(setting("tooltips.visibility.worldUnits") == "combat" and setting("tooltips.visibility.worldObjects") == "combat")
 set("tt.ids", true)

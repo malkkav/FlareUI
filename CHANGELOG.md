@@ -1,3 +1,52 @@
+# FlareUI 7.2.3
+
+Debuff filters, tooltips that leave your cursor in a fight, a mob colour option for tanks, and quivers in the backpack.
+
+A big thank you to jonasherfort, who sent seven of this update's changes, from Syndicator search in your bags to quiver sections.
+
+Please tell us on Discord how these work for you:
+- Quiver and ammo pouch sections in the backpack.
+- Syndicator's search words in the bag and bank search box.
+- The Collapsible Micro Menu.
+
+## Heads up
+Some things change even if you change nothing:
+- **Nameplates:** buff and debuff icons no longer show tooltips or catch the mouse, as on Blizzard's plates.
+- **Party and raid frames:** aura icons now show their timer, following **Aura Timer** on the Unit Frames page (Centre of the Icon by default). Inside the frame, the timer sits in the middle of the icon.
+
+## New
+- **Filter Debuffs** (Off), right below Filter Buffs, with the same choices. On every frame that has Filter Buffs:
+  - Unit frames, party, raid and boss frames, in their Edit Mode window.
+  - Nameplates, in the Debuffs section.
+- **Tooltips, At the Cursor:** new **Out of Combat** tick (off). In a fight, every tooltip goes back to its fixed spot.
+  - All Tooltips and None don't clear it.
+- **Nameplates, Keep Mob Colour** (off), in **Threat Effects** on the Extras tab, for each plate type:
+  - As a tank, a mob you hold keeps its normal colour. If you start losing it, the threat colour comes back.
+  - Needs **Colour by Threat** on.
+- **Bags:** quivers and ammo pouches get their own backpack section, like soul bags. By jonasherfort.
+  - With **Crafting Bag in Backpack** on, or in the **By Category** view.
+- **Bags:** with Syndicator installed, the bag and bank search boxes understand its search words, like "boe", "junk" or ">400". By jonasherfort.
+- **Quest Tracker:** the right-click menu shows other addons' quest actions. By jonasherfort.
+
+## Changed
+- **Buffs:** **Hide Buffs** is now called **Filter Buffs**. Your setting carries over.
+- **Tooltips, Compare with Shift** is now **Hold Shift for Details** (off), on the Tweaks tab:
+  - Item and spell IDs and item level also wait for Shift, along with your worn gear.
+  - The tooltip updates as soon as you press Shift.
+- **Action Bars, Borderless Micro Menu** is now **Collapsible Micro Menu**. Your setting carries over.
+  - An arrow beside the menu shows or hides it. Each character remembers whether it's open.
+- **Polestar:** /way goes to Polestar when it's installed, as it does for TomTom. By jonasherfort.
+- **Plumber:** By jonasherfort.
+  - The pet food menu shows on FlareUI's pet frame right after login.
+  - FlareUI's loot window steps aside while Plumber's loot window is on.
+- **OpenMap:** FlareUI's zone levels and world map coordinates step aside for it. By jonasherfort.
+- **Translations:** French updated. By Brainc3ll.
+- **Translations:** Hungarian updated. By Xentinus.
+- **Translations:** Russian updated, 596 new phrases. By tierggg.
+
+## Fixed
+- **Visibility, Never:** the micro menu and the bag bar were invisible but still clickable.
+
 # FlareUI 7.2.2
 
 Fixes from your reports, a clearer bag count in the Loot Feed, and a Player Cast Bar that flinches when you get kicked.
@@ -184,43 +233,3 @@ Some things change even if you change nothing:
 - **Tooltips:** some units' health in instances could cause an error.
 - **Action Bars:** with another addon moving your bar buttons (such as ClassicUI), fading brought back buttons hidden by **Show Only When Ready**.
 - **French:** the 7.1.9 phrases are translated. By Brainc3ll.
-
-# FlareUI 7.1.9
-
-Total RP 3 names on your frames and nameplates, mail contacts for your friends' alts, and a fix for blinking buffs.
-
-## Heads up
-Some things change even if you change nothing:
-- **Total RP 3:** with Total RP 3 installed, unit frames and nameplates show roleplay names instead of game names. To get game names back, set Total RP 3's nameplate **Customize Names** to the original name.
-- **Party frames, Raid Style, aggro:** the border no longer pulses while a member has aggro. It stays lit in the threat colour.
-
-## New
-- **Total RP 3 support:**
-  - **Unit frames** (player, target, focus, party, raid): the roleplay name. Each frame's First, Full or Last Name choice picks that part of it.
-  - **Nameplates:** what Total RP 3's own nameplate settings ask for: the name, icon, OOC marker, colour, and the full title under a Name Only name.
-- **Party frames, Raid Style:** the health bar flashes before aggro changes, by role:
-  - Tanks: when they're about to lose aggro.
-  - Everyone else: when they're about to pull it.
-  - With no roles set, nobody counts as a tank.
-- **Mail Address Book** (Settings > Quality of Life):
-  - **Contacts:** type a name in "To:", open the list beside it and pick Add. Shared by all your characters on that realm and faction.
-  - **Recently Sent To:** your last 5 recipients, not only the last one.
-  - **Remove from the List** covers contacts and recent names too.
-- **Chat, Icons** (Settings > Chat > Tweaks): **Recent Ally Icon** (on). Untick it, or pick None, to remove the yellow figure after the name of someone you grouped with lately.
-- **Buff Reminders, Tooltips** (Always): **Never**, **Always** or **Hide in Combat**, on the When and Where tab. Hold Shift to see a hidden tooltip.
-- **Target and Focus, Show Combat Text** (off): hits and heals taken show on the portrait, as on the player frame. In Edit Mode, in Text.
-- **About:** a **Supporters** section to thank our Patreon supporters.
-- **For addon authors:**
-  - `FlareUI_UnitFramesAPI` can now tell you when a portrait changes size or shape, or shows or hides.
-  - `FlareUI_NameplatesAPI` says whether FlareUI's nameplates are on.
-  - See API.md.
-
-## Changed
-- **Settings window:** a little taller, so every page in the list fits without a scroll bar. It still shows at full size at 1080p with 125% UI scale and up.
-
-## Fixed
-- **Buffs & Debuffs:** buff and debuff icons blinked when you got hit, or when one buff replaced another. This started in 7.1.7.
-- **Chat, Visibility:** with **Fade Delay** at 0s, Mouseover and the other conditions never brought the chat back.
-- **Totem bar:** the timer showed "6s" again after your first totem. It now stays "6".
-- **French:** the 7.1.8 phrases are translated. By Brainc3ll.
-

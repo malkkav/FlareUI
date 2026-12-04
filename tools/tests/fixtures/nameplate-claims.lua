@@ -1,6 +1,7 @@
 -- The whole Modules/Nameplates.lua, started with NP:Init() on the settings UI doubles (as in
 -- nameplates-states.lua), and driven through its own NAME_PLATE_UNIT_ADDED / _REMOVED events.
 -- T.plate(unit) makes a game plate the client hands out for that unit token.
+local setup = ...
 local ui, ns = dofile("tools/tests/fixtures/unitframes-ui.lua")({
     styleStart = true, auraSwipe = false, auraTimer = "none", auraTimerColor = true,
     frameFontsSeeded = true, castTimeSeeded = true,
@@ -89,6 +90,8 @@ ns.SetBarValue = function(bar, value) bar:SetValue(value) end
 local T = { ui = ui, env = env, ns = ns, errors = {} }
 ns.LogError = function(where, err) T.errors[#T.errors + 1] = where .. ": " .. tostring(err) end
 
+-- setup: optional, run on the doubles before the module loads (loadfile(this)(setup))
+if setup then setup(env, ns) end
 ui:load("Modules/Nameplates.lua", ns)
 local NP = ns.Nameplates
 T.NP = NP

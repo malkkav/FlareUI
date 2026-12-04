@@ -80,6 +80,24 @@ assert(aura.PlacePolicy(party) == "processDispellable")
 assert(party[3].kind == "dispels" and party[3].candidates.processedAuraType == 2)
 -- (DanielOKT 12-02) Only My Buffs = Blizzard's raid rules + PLAYER, as its own raid frames (7.2 had PLAYER alone)
 assert(party[4].filter == "HELPFUL|PLAYER" and party[4].policy == "process" and party[4].candidates.processedAuraType == 1)
+-- (Edvard, Malkkav 12-03) Filter Debuffs: Filter Buffs' rule on the debuff rows of every frame that has
+-- Filter Buffs; the dispel icons keep theirs; off and Edit Mode leave the debuffs alone
+do
+    settings.hideDebuffs = "600"
+    local unitLanes = aura.UnitLanes("target", settings, false)
+    assert(unitLanes[1].key == "debuffs" and unitLanes[1].candidates.maxDuration == 600, "unit frames")
+    local bossLanes = aura.TileLanes(settings, { hostile = true, place = "boss" })
+    assert(bossLanes[1].key == "debuffs" and bossLanes[1].candidates.maxDuration == 600, "boss tiles")
+    local tiles = aura.TileLanes(settings, { place = "party", dispelPlace = "TOP" })
+    assert(tiles[1].key == "debuffs" and tiles[1].candidates.maxDuration == 600, "party and raid tiles")
+    assert(tiles[3].kind == "dispels" and not tiles[3].candidates.maxDuration, "dispel icons keep theirs")
+    settings.hideDebuffs = "PERMANENT"
+    assert(aura.UnitLanes("focus", settings, false)[1].candidates.maxDuration == 999999)
+    assert(not (aura.UnitLanes("focus", settings, true)[1].candidates or {}).maxDuration, "Edit Mode: samples have no duration")
+    settings.hideDebuffs = "OFF"
+    assert(not (aura.UnitLanes("focus", settings, false)[1].candidates or {}).maxDuration, "Off: no filter")
+    settings.hideDebuffs = nil
+end
 party = aura.TileLanes(settings, { place = "party", dispelPlace = "TOP", editing = true })
 assert(#party == 3 and aura.PlacePolicy(party) == "process")
 assert(party[1].policy == "none" and party[2].policy == "process" and not party[3].candidates.processedAuraType)
