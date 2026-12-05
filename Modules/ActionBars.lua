@@ -2141,10 +2141,6 @@ local PAGE_SNIPPET = [[
 ]]
 local classPager
 
-function ActionBars.DruidPagerLoaded()
-    return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("DruidActionBarPager") and true or false
-end
-
 -- the class's paging driver for the toggles that are on, or nil
 function ActionBars.ClassPagingDriver()
     local db = GetBarConfig()
@@ -2152,10 +2148,6 @@ function ActionBars.ClassPagingDriver()
     local _, class = UnitClass("player")
     local paging = CLASS_PAGING[class]
     if not paging then return nil end
-    -- (Chand 12-05) DruidActionBarPager pages a druid's bars itself, writing "actionpage" on the same bar 1
-    -- buttons (its UI/Snippets.lua): two pagers fight and the bar ends up on the wrong page. It does the job
-    -- FlareUI's druid paging does, so FlareUI steps aside while it's loaded
-    if class == "DRUID" and ActionBars.DruidPagerLoaded() then return nil end
     local on = db.enabled and db[paging.key]
     -- a class whose default is paged by FlareUI too (druids' Prowl): the pager runs either way
     local driver = on and paging.driver or (db.enabled and paging.offDriver) or nil
