@@ -375,6 +375,40 @@ do
     root.ownSettings[key], root.profiles[key] = true, { plateHealth = false }
     S.ApplyAll()
     assert(next(bars) == nil)
+    root.ownSettings[key] = nil
+
+    -- its apiVersion 2 takes the plates' tokens: each plate goes over as its own unit, so every enemy's plate gets
+    -- your DoTs, not only your target's
+    local api = env.SmoothAnimatedBars
+    api.apiVersion = 2
+    api.AddBar = function(bar, token, kind, options)
+        assert(kind == "health" and options.name == "FlareUI")
+        bars[bar], themed[bar] = token, options.theme
+        return true
+    end
+    friend.tdb.height = 12
+    enemy.targetShown = false
+    S.ApplyAll()
+    assert(bars[enemy.health] == "nameplate5" and bars[friend.health] == "nameplate6", "the plates' own tokens")
+    enemy.targetShown = true
+    S.Apply(enemy)
+    assert(bars[enemy.health] == "nameplate5", "your target's plate too")
+    enemy.targetShown = false
+    local fifth = Plate(true, "nameplate9")
+    S.Prepare(fifth, "nameplate9")
+    assert(bars[fifth.health] == "nameplate9", "a plate new to the liquid goes over with the unit it is about to show")
+    S.Prepare(fifth, "nameplate10")
+    fifth.unit = "nameplate10"
+    S.Apply(fifth)
+    assert(bars[fifth.health] == "nameplate10", "and again with the next unit")
+    env.SmoothAnimatedBars.RemoveBar(fifth.health)
+    held[fifth] = nil
+    -- Your Colours on Their Bars paints each plate in its nameplates' own colours there, Game Colour too
+    root.global.externalColors, root.global.plateHealthColor = true, "game"
+    S.ApplyAll()
+    assert(bars[enemy.health] == "nameplate5" and not themed[enemy.health], "Game Colour on plates: still taken")
+    root.global.externalColors, root.global.plateHealthColor = nil, nil
+    api.apiVersion = nil
 end
 
 print("PASS: nameplate extras hold In Combat plates and draw combo points without Quality of Life")
