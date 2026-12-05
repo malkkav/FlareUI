@@ -333,8 +333,9 @@ end
 
 -- whether it takes a plate's nameplate token (its apiVersion 2 on)
 function Sab.TakesTokens()
-    local ok, version = pcall(function() return _G.SmoothAnimatedBars.apiVersion end)
-    return ok and type(version) == "number" and version >= 2
+    local api = _G.SmoothAnimatedBars
+    local version = type(api) == "table" and api.apiVersion
+    return type(version) == "number" and version >= 2
 end
 
 -- the unit a plate goes over as: its nameplate token where it takes one; before that "target" on your target's enemy
