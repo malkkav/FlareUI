@@ -86,7 +86,9 @@ end
 
 -- Colours only (the border and background tints): no layout is touched, so the width isn't read. Reading it
 -- while an item tooltip is still being built laid it out early, against a half-built embedded item, and a recipe
--- tooltip whose name only just fits then switched between two widths on every refresh (capo, ricdoric 12-03)
+-- tooltip whose name only just fits then switched between two widths on every refresh (capo, ricdoric 12-03).
+-- 12-05: every handler but the unit restyle and the health bar's padding uses this, OnShow included (the jump
+-- went on through the width reads left there). ElvUI, EllesmereUI, EnhanceQoL and DaylightUI check IsForbidden only.
 local function SafeToColor(tip)
     if type(tip) ~= "table" or not tip.GetObjectType then return false end
     if tip:IsForbidden() then return false end
@@ -122,7 +124,7 @@ end
 -- 5. COLOURS
 --------------------------------------------------
 local function GetReactionColor(unit)
-    local reaction = Readable(UnitReaction("player", unit))
+    local reaction = Readable(UnitReaction(unit, "player"))
     if not reaction then return nil end
     return REACTION_COLORS[reaction]
 end
@@ -218,15 +220,49 @@ end
 -- border takes the tooltip's border colour. Inside: the tooltip grows at the bottom to hold it.
 local INSIDE_PAD = 14          -- the room Inside adds under the lines
 local INSIDE_X, INSIDE_Y = 10, 10
+-- (axlfuy 12-04) Health Numbers: "385 / 385" on the bar, which grows to hold the text
+local BAR_HEIGHT, NUMBERS_HEIGHT = 8, 12
 function TIP.HealthBarMode(db)
     db = db or GetDb()
     if not db or db.hideHealthBar then return "off" end
     return db.healthBarPlace == "inside" and "inside" or "below"
 end
+function TIP.HealthNumbers(db)
+    db = db or GetDb()
+    return db and not db.hideHealthBar and db.healthBarNumbers == true or false
+end
+-- the room an Inside bar needs under the lines
+function TIP.InsidePad(numbers)
+    return INSIDE_PAD + (numbers and NUMBERS_HEIGHT - BAR_HEIGHT or 0)
+end
+-- the bar's number text, made once per bar, over its border
+function TIP.HealthText(bar)
+    if bar.fuiText then return bar.fuiText end
+    local holder = CreateFrame("Frame", nil, bar)
+    holder:SetAllPoints()
+    holder:SetFrameLevel(bar:GetFrameLevel() + 2)
+    local text = holder:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
+    text:SetPoint("CENTER", 0, 0)
+    bar.fuiText = text
+    return text
+end
+-- The numbers of the unit behind a GUID. Health can be secret: handed to the text unread
+-- (SetFormattedText takes secrets). No readable unit token: no text.
+function TIP.SetHealthText(text, guid)
+    local unit = guid and UnitTokenFromGUID and UnitTokenFromGUID(guid)
+    if not (unit and canaccessvalue(unit)) then
+        text:SetText("")
+        text:Hide()
+        return
+    end
+    local cur, max = UnitHealth(unit), UnitHealthMax(unit)
+    if not pcall(text.SetFormattedText, text, "%s / %s", cur, max) then text:SetText("") end
+    text:Show()
+end
 -- where a bar of FlareUI's sits on its tooltip
-function TIP.PlaceHealthBar(bar, tip, mode)
+function TIP.PlaceHealthBar(bar, tip, mode, numbers)
     bar:ClearAllPoints()
-    bar:SetHeight(8)
+    bar:SetHeight(numbers and NUMBERS_HEIGHT or BAR_HEIGHT)
     if mode == "inside" then
         bar:SetPoint("BOTTOMLEFT", tip, "BOTTOMLEFT", INSIDE_X, INSIDE_Y)
         bar:SetPoint("BOTTOMRIGHT", tip, "BOTTOMRIGHT", -INSIDE_X, INSIDE_Y)
@@ -250,7 +286,8 @@ end
 -- backdrop styles, embedded items) and the bar's GUID can arrive after the unit post-call.
 -- Returns whether the room is there; false = the bar must not sit inside (it would cover the last line).
 local paddedTip
-local function SetInsidePadding(tip, on)
+local function SetInsidePadding(tip, on, pad)
+    pad = pad or INSIDE_PAD
     -- (never on a tooltip FlareUI leaves alone: SetPadding there would poison Blizzard's layout, section 4)
     if on and not SafeToTouch(tip) then on = false end
     if on then
@@ -258,8 +295,8 @@ local function SetInsidePadding(tip, on)
         if not (ok and canaccessvalue(bottom) and canaccessvalue(right) and canaccessvalue(left) and canaccessvalue(top)) then
             return false
         end
-        if (bottom or 0) < INSIDE_PAD then
-            if not pcall(tip.SetPadding, tip, right or 0, INSIDE_PAD, left or 0, top or 0) then return false end
+        if (bottom or 0) < pad then
+            if not pcall(tip.SetPadding, tip, right or 0, pad, left or 0, top or 0) then return false end
         end
         paddedTip = tip
         return true
@@ -284,7 +321,8 @@ local function SetupHealthOverlay()
     TIP.healthOverlay = bar
     -- the Inside room goes with the tooltip (a plain text tooltip after it has none)
     tip:HookScript("OnHide", function() SetInsidePadding(tip, false) end)
-    local watcher, wait, lastMode, lastColor = CreateFrame("Frame", nil, tip), 0, nil, nil
+    local watcher, wait, lastMode, lastColor, lastNumbers = CreateFrame("Frame", nil, tip), 0, nil, nil, nil
+    local text = TIP.HealthText(bar)
     watcher:SetScript("OnUpdate", function(_, elapsed)
         wait = wait + elapsed
         if wait < 0.05 then return end
@@ -297,8 +335,13 @@ local function SetupHealthOverlay()
         end
         -- Inside only with the room under the lines (made here too: the GUID may come after the
         -- post-call); without it, Below for this tooltip, so it never covers a line
-        if mode == "inside" and not SetInsidePadding(tip, true) then mode = "below" end
-        if mode ~= lastMode then lastMode = mode; TIP.PlaceHealthBar(bar, tip, mode) end
+        local numbers = TIP.HealthNumbers()
+        if mode == "inside" and not SetInsidePadding(tip, true, TIP.InsidePad(numbers)) then mode = "below" end
+        if mode ~= lastMode or numbers ~= lastNumbers then
+            lastMode, lastNumbers = mode, numbers
+            TIP.PlaceHealthBar(bar, tip, mode, numbers)
+        end
+        TIP.SetHealthText(text, numbers and guid)
         -- (the health can be secret in restricted content: never compared then, only handed to the bar.
         -- A truth test is allowed on a secret, a comparison is not)
         local value = UnitPercentHealthFromGUID and UnitPercentHealthFromGUID(guid)
@@ -541,7 +584,7 @@ end
 local ITEM_LEVEL_LINE = Enum.TooltipDataLineType and Enum.TooltipDataLineType.ItemLevel
 local function AddItemLevelLine(tip, data)
     local db = GetDb()
-    if not (db and db.itemLevel) then return end
+    if not (db and db.itemLevel and TIP.DetailsShown(db)) then return end
     local lines = data and data.lines
     if ITEM_LEVEL_LINE and type(lines) == "table" then
         for _, line in ipairs(lines) do
@@ -561,10 +604,16 @@ local function AddItemLevelLine(tip, data)
 end
 
 -- "Item ID 12345" / "Spell ID 678" in grey; a secret id is left out
+-- Hold Shift for Details (tooltips.compareShift; Nokami, Malkkav 12-03): IDs and the item level wait for
+-- Shift, as the comparison with your worn gear does. Off: they always show.
+function TIP.DetailsShown(db)
+    return not (db and db.compareShift) or IsShiftKeyDown() and true or false
+end
+
 local function AddIdLine(tip, key, label, data)
     local db = GetDb()
     local id = data and data.id
-    if not (db and db[key] and canaccessvalue(id) and type(id) == "number") then return end
+    if not (db and db[key] and TIP.DetailsShown(db) and canaccessvalue(id) and type(id) == "number") then return end
     tip:AddDoubleLine(" ", label .. " " .. id, nil, nil, nil, 0.5, 0.5, 0.5)
     -- (no Show: Blizzard lays the tooltip out after the post-calls, TT-1 above)
 end
@@ -672,7 +721,7 @@ local function OnTooltipSetAny(tip)
     local db = GetDb()
     local mode = db and db.visibility and db.visibility[CAT_ACTION] or "always"
     if mode == "always" then return end
-    if SafeToTouch(tip) and OwnerIsActionButton(tip) then HideIfNeeded(tip, CAT_ACTION) end
+    if SafeToColor(tip) and OwnerIsActionButton(tip) then HideIfNeeded(tip, CAT_ACTION) end
 end
 
 -- quality -> muted border colour, one table per quality (item tooltips refresh several times a second)
@@ -705,21 +754,21 @@ local function OnTooltipSetItem(tip, data)
 end
 
 local function OnTooltipSetSpell(tip, data)
-    if not SafeToTouch(tip) then return end
+    if not SafeToColor(tip) then return end
     ApplyColors(tip, nil)
     AddIdLine(tip, "showSpellID", L["Spell ID"], data)
 end
 
 local function OnTooltipSetAura(tip, data)
     if tip == GameTooltip and not tip:IsForbidden() and HideIfNeeded(tip, CAT_AURA) then return end
-    if not SafeToTouch(tip) then return end
+    if not SafeToColor(tip) then return end
     ApplyColors(tip, nil)
     AddIdLine(tip, "showSpellID", L["Spell ID"], data)
 end
 
 -- Anything not a unit / item / spell / aura: world objects and plain UI frames
 local function OnTooltipShow(tip)
-    if tip ~= GameTooltip or not SafeToTouch(tip) then return end
+    if tip ~= GameTooltip or not SafeToColor(tip) then return end
     -- a secret name still means a unit, handled in its own post-call
     local unitName = tip:GetUnit()
     if issecretvalue(unitName) or unitName then return end
@@ -775,6 +824,16 @@ function TIP.Mouseover(kind)
     if own ~= nil then return own end
     return db.mouseover == true
 end
+-- At the Cursor > Out of Combat (passage, Malkkav 12-04): in a fight every tooltip goes back to
+-- Blizzard's spot. Read when a tooltip opens; the settings page reads TIP.Mouseover, never this.
+function TIP.AtCursor(kind)
+    if not TIP.Mouseover(kind) then return false end
+    local db = GetDb()
+    if not (db and db.mouseoverOutOfCombat) then return true end
+    local inCombat = UnitAffectingCombat("player")
+    if not canaccessvalue(inCombat) then inCombat = InCombatLockdown() end
+    return not inCombat
+end
 -- a kind's switch: the same as the main one is no exception
 function TIP.SetKindMouseover(kind, on)
     local db = GetDb()
@@ -802,7 +861,7 @@ end
 local function OnAuraTipOwner(tip, owner)
     local kind = owner and ns.auraTipKind[owner]
     if not kind or ns.IsGamepadUI() then return end
-    if TIP.Mouseover(kind == "group" and "groupAuras" or "auras") then pcall(tip.SetAnchorType, tip, "ANCHOR_CURSOR_RIGHT", TIP.CursorOffset()) end
+    if TIP.AtCursor(kind == "group" and "groupAuras" or "auras") then pcall(tip.SetAnchorType, tip, "ANCHOR_CURSOR_RIGHT", TIP.CursorOffset()) end
 end
 local function HookAuraTooltips()
     for _, tip in ipairs({ GameTooltip, _G.AuraButtonTooltip }) do
@@ -822,7 +881,9 @@ local function ApplyAnchor(tooltip, parent)
     tooltip.fuiOther = kind == "other" or nil
 
     -- the Gamepad UI has no cursor to follow
-    if not ns.IsGamepadUI() and TIP.Mouseover(kind) then
+    local atCursor = not ns.IsGamepadUI() and TIP.AtCursor(kind)
+    TIP.worldAtCursor = (atCursor and kind == "world") or nil
+    if atCursor then
         -- (the anchor alone, as for aura tooltips above: a second SetOwner clears the tooltip again, and that
         -- clearing - its money, inserted frames, style - then ran as FlareUI). Blizzard's default anchor has
         -- already pinned it to the HUD Tooltip box: that point goes first, or the tooltip hangs off both the
@@ -941,7 +1002,7 @@ function TIP:Init()
     end
 
     GameTooltip:HookScript("OnShow", OnTooltipShow)
-    GameTooltip:HookScript("OnHide", function(tip) tip.fuiOther = nil end)
+    GameTooltip:HookScript("OnHide", function(tip) tip.fuiOther = nil; TIP.worldAtCursor = nil end)
 
     -- Blizzard restyles tooltips often: the colours go back on after each restyle
     hooksecurefunc("SharedTooltip_SetBackdropStyle", function(tip)
@@ -954,6 +1015,15 @@ function TIP:Init()
         EventUtil.ContinueOnAddOnLoaded("Blizzard_AuraContainer", HookAuraTooltips)
     end
 
+    -- Hold Shift for Details: the open tooltip is built again as Shift goes down or up, through Blizzard's
+    -- own refresh, so the IDs and item level come and go with the comparison
+    TIP.shiftWatch = TIP.shiftWatch or CreateFrame("Frame")
+    TIP.shiftWatch:RegisterEvent("MODIFIER_STATE_CHANGED")
+    TIP.shiftWatch:SetScript("OnEvent", function(_, _, key) TIP.OnShiftChanged(key) end)
+    TIP.worldWatch = TIP.worldWatch or CreateFrame("Frame")
+    TIP.worldWatch:RegisterEvent("WORLD_CURSOR_TOOLTIP_UPDATE")
+    TIP.worldWatch:SetScript("OnEvent", function() TIP.OnWorldCursor() end)
+
     ns.AfterSettingsLoaded(ApplyCompare)   -- (a Blizzard setting: once the game has loaded its own)
     ApplyFonts()
     ApplyScaleToAll()
@@ -961,6 +1031,33 @@ function TIP:Init()
     if EventUtil and EventUtil.ContinueOnAddOnLoaded then
         EventUtil.ContinueOnAddOnLoaded("MultiLanguage", function() TIP.StyleBackdropTip(_G.TranslationTooltipFrame) end)
     end
+end
+
+-- At the Cursor, a world unit or object: Blizzard fades its tooltip out over 1-2 s once the mouse leaves
+-- it, and a tooltip on the pointer trails it all that time (Kelsim 12-05). Blizzard hides one it put at
+-- the cursor itself at once; so does this (EllesmereUI hides on the same fade). Only with nothing left
+-- under the mouse: a soft target's tooltip still has content and stays.
+function TIP.OnWorldCursor()
+    local tip = GameTooltip
+    if not (TIP.worldAtCursor and tip and not tip:IsForbidden() and tip:IsShown()) then return end
+    local get = C_TooltipInfo and C_TooltipInfo.GetWorldCursor
+    if not get or get() then return end
+    TIP.worldAtCursor = nil
+    tip:Hide()
+end
+
+-- only an item or spell tooltip with IDs or the item level on has something to add or take away
+function TIP.OnShiftChanged(key)
+    if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
+    local db = GetDb()
+    if not (db and db.compareShift and (db.showItemID or db.showSpellID or db.itemLevel)) then return end
+    local tip = GameTooltip
+    if not tip or tip:IsForbidden() or not tip:IsShown() or not tip.RefreshData then return end
+    local data = tip.GetPrimaryTooltipData and tip:GetPrimaryTooltipData()
+    local T = Enum.TooltipDataType
+    local kind = data and canaccessvalue(data.type) and data.type
+    if not (T and (kind == T.Item or kind == T.Spell or kind == T.UnitAura)) then return end
+    pcall(tip.RefreshData, tip)
 end
 
 -- A plain backdrop tooltip from another addon, shown with the main one: its background and border

@@ -113,7 +113,7 @@ ns.SettingsPanel:Open("about")
 button("Wago.io"):Click()
 assert(copied == "https://addons.wago.io/addons/flareui", "About opens its listed site in the copy box")
 -- (11-29) the Supporters card names every Patreon supporter
-assert(ui:find(function(w) local t = w.GetText and w:GetText() return type(t) == "string" and t:find("chriiiiiiiiisss", 1, true) and t:find("juneberri", 1, true) and t:find("kiwislop", 1, true) and t:find("seabeard", 1, true) and w:IsVisible() end), "Supporters card")
+assert(ui:find(function(w) local t = w.GetText and w:GetText() return type(t) == "string" and t:find("chriiiiiiiiisss", 1, true) and t:find("juneberri", 1, true) and t:find("kiwislop", 1, true) and t:find("seabeard", 1, true) and t:find("sphrog", 1, true) and w:IsVisible() end), "Supporters card")
 button("Start Tour"):Click()
 assert(tour:IsShown() and not ns.SettingsPanel:IsShown())
 button("Show Me Around"):Click()

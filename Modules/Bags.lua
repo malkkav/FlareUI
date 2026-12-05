@@ -248,7 +248,12 @@ function Bags.UpdateReagentProbe(button, bagID, slot)
     SetItemButtonCount(button, count or 0)
     SetItemButtonDesaturated(button, locked == true)
     Bags.DressReagentProbe(button, bagID, slot, info)
-    if button.SetMatchesSearch then button:SetMatchesSearch(not filtered) end
+    local query = Bags.Search and Bags.Search.Query()
+    if query then
+        if Bags.Search.ApplyButton(button, bagID, slot, query) then Bags.Search.QueueRetry() end
+    elseif button.SetMatchesSearch then
+        button:SetMatchesSearch(not filtered)
+    end
 end
 
 -- a slot's place in the combined backpack: filled from the bottom right, right to left, upwards
@@ -729,10 +734,11 @@ local function ItemCategory(button, setOf)
     return "other"
 end
 
--- SOUL BAGS (with Crafting Bag in Backpack): a soul bag in one of the four bag slots gets a section of its own too, at
--- the bottom above the crafting bag. Its buttons are the backpack's own already: only their place changes.
-Bags.SoulBags = { SUBCLASS = 1 }
-function Bags.SoulBags.Is(bagID)
+-- SPECIALTY BAGS (with Crafting Bag in Backpack, or in By Category): soul bags, quivers, and ammo pouches
+-- in the four bag slots get a section of their own at the bottom above the crafting bag. Their buttons are
+-- the backpack's own already: only their place changes.
+Bags.SoulBags = { SUBCLASS = 1, QUIVER_CLASS = 11, AMMO_SUBCLASS = 3 }
+function Bags.SoulBags.Kind(bagID)
     if not (bagID and bagID >= 1 and bagID <= (_G.NUM_BAG_SLOTS or 4)) then return false end
     local toSlot = C_Container.ContainerIDToInventoryID
     local slot = toSlot and toSlot(bagID)
@@ -740,20 +746,34 @@ function Bags.SoulBags.Is(bagID)
     if not itemID then return false end
     local classID, subclassID = select(6, C_Item.GetItemInfoInstant(itemID))
     local container = Enum.ItemClass and Enum.ItemClass.Container or 1
-    return classID == container and subclassID == Bags.SoulBags.SUBCLASS
+    if classID == container and subclassID == Bags.SoulBags.SUBCLASS then return "soul" end
+    local quiver = Enum.ItemClass and Enum.ItemClass.Quiver or Bags.SoulBags.QUIVER_CLASS
+    if classID == quiver then
+        return subclassID == Bags.SoulBags.AMMO_SUBCLASS and "ammo" or "quiver"
+    end
+    return false
 end
--- items split: the rest, and { bag, label, items } per soul bag (the last bag first, as the grid fills)
+function Bags.SoulBags.Is(bagID)
+    return Bags.SoulBags.Kind(bagID) ~= false
+end
+function Bags.SoulBags.Label(kind)
+    if kind == "quiver" then return L["Quiver"] end
+    if kind == "ammo" then return L["Ammo Pouch"] end
+    return L["Soul Bag"]
+end
+-- items split: the rest, and { bag, label, items } per specialty bag (the last bag first, as the grid fills)
 function Bags.SoulBags.Split(items, db)
-    if not (db and db.bagReagent) then return items, {} end
-    local rest, list, of, is = {}, {}, {}, {}
+    if not (db and (db.bagReagent or CategoryRows(db))) then return items, {} end
+    local rest, list, of, kind = {}, {}, {}, {}
     for _, button in ipairs(items) do
         local bag = button:GetBagID()
-        if is[bag] == nil then is[bag] = Bags.SoulBags.Is(bag) end
-        if is[bag] then
+        if kind[bag] == nil then kind[bag] = Bags.SoulBags.Kind(bag) end
+        if kind[bag] then
             local section = of[bag]
             if not section then
                 local name = C_Container.GetBagName and C_Container.GetBagName(bag)
-                section = { bag = bag, key = "soul" .. bag, label = name or L["Soul Bag"], items = {} }
+                if not name or name == "" then name = Bags.SoulBags.Label(kind[bag]) end
+                section = { bag = bag, key = "soul" .. bag, label = name, items = {} }
                 of[bag], list[#list + 1] = section, section
             end
             section.items[#section.items + 1] = button
@@ -761,7 +781,7 @@ function Bags.SoulBags.Split(items, db)
             rest[#rest + 1] = button
         end
     end
-    -- (nothing but soul bags: the plain grid)
+    -- (nothing but specialty bags: the plain grid)
     if #rest == 0 then return items, {} end
     return rest, list
 end
@@ -1612,7 +1632,9 @@ local function GetOverlay(button)
     ov.set:SetVertexColor(1, 0.25, 0.25)
     ov.set:SetPoint("TOPLEFT", 2, -2)
     ov.set:Hide()
-    ov.plain = ov:CreateTexture(nil, "BACKGROUND")
+    -- (/var/log/whispers 12-05) on the button itself, just over the bag's picture (EmptyBagIcon, ARTWORK):
+    -- on the overlay it covered the button's mouseover highlight and the bag bar's BagIndicator (OVERLAY)
+    ov.plain = button:CreateTexture(nil, "ARTWORK", nil, 7)
     ov.plain:SetAllPoints()
     ov.plain:SetAtlas("bags-item-slot64")
     ov.plain:Hide()
@@ -2030,6 +2052,7 @@ local function UpdateFrameItems(frame)
     if not db or Bags:GetOtherBagAddon() or not frame.EnumerateValidItems then return end
     if not Bags.Sized(frame) then return end
     for _, button in frame:EnumerateValidItems() do UpdateButton(button, db) end
+    if Bags.Search then Bags.Search.ApplyFrame(frame) end
 end
 
 --------------------------------------------------
@@ -2044,6 +2067,232 @@ local function BagFrames()
         if type(frame) == "table" and frame.EnumerateValidItems then list[#list + 1] = frame end
     end
     return list
+end
+
+--------------------------------------------------
+-- 4a. SYNDICATOR BAG & BANK SEARCH
+-- With Syndicator installed, BagItemSearchBox and BankItemSearchBox queries run through
+-- Syndicator's search engine (boe, junk, uncollected, set, >ilvl, boolean ops) on every bag
+-- slot, probe slot, and BankPanel slot. Without Syndicator, or while the active search box is
+-- empty, Blizzard's own search stays untouched.
+--------------------------------------------------
+Bags.Search = {
+    cache = {},
+    hooked = setmetatable({}, { __mode = "k" }),
+    prevText = setmetatable({}, { __mode = "k" }),
+    MAX_RETRIES = 5,
+    retries = 0,
+}
+
+function Bags.Search.Engine()
+    local syn = _G.Syndicator and _G.Syndicator.Search
+    if type(syn) == "table" and type(syn.CheckItem) == "function" and type(syn.GetBaseInfo) == "function" then
+        return syn
+    end
+end
+
+function Bags.Search.Visible(frame)
+    if not frame then return false end
+    if frame.IsVisible then return frame:IsVisible() == true end
+    return not frame.IsShown or frame:IsShown() == true
+end
+
+function Bags.Search.BoxShown(box)
+    return Bags.Search.Visible(box) and box.GetText ~= nil
+end
+
+function Bags.Search.HookBox(box)
+    if not (box and box.HookScript and not Bags.Search.hooked[box]) then return end
+    Bags.Search.hooked[box] = true
+    Bags.Search.prevText[box] = box.GetText and box:GetText() or ""
+    box:HookScript("OnTextChanged", function(self, userInput)
+        local text = self.GetText and self:GetText() or ""
+        if userInput or text ~= Bags.Search.prevText[self] then
+            Bags.Search.prevText[self] = text
+            Bags.Search.activeBox = self
+        end
+    end)
+end
+
+function Bags.Search.Box()
+    local active = Bags.Search.activeBox
+    if active then
+        if Bags.Search.BoxShown(active) then return active end
+        Bags.Search.activeBox = nil
+    end
+    local panel = _G.BankFrame and _G.BankFrame.BankPanel
+    local boxes = { _G.BagItemSearchBox, _G.BankItemSearchBox, panel and panel.SearchBox }
+    for i = 1, 3 do
+        local box = boxes[i]
+        if Bags.Search.BoxShown(box) then
+            local text = box:GetText()
+            if type(text) == "string" and text:match("^%s*(.-)%s*$") ~= "" then return box end
+        end
+    end
+end
+
+function Bags.Search.Query()
+    if GamepadUI() or Bags:GetOtherBagAddon() or not Bags.Search.Engine() then return nil end
+    local box = Bags.Search.Box()
+    if not box then
+        Bags.Search.lastQuery, Bags.Search.retries = nil, 0
+        return nil
+    end
+    local text = box:GetText()
+    if type(text) ~= "string" then return nil end
+    text = text:match("^%s*(.-)%s*$")
+    if text == "" then
+        Bags.Search.lastQuery, Bags.Search.retries = nil, 0
+        return nil
+    end
+    if text ~= Bags.Search.lastQuery then
+        Bags.Search.lastQuery, Bags.Search.retries = text, 0
+    end
+    return text
+end
+
+function Bags.Search.ClearCache()
+    wipe(Bags.Search.cache)
+    Bags.Search.retries = 0
+end
+
+-- returns (matched, pending): pending is true only when Syndicator returned nil for uncached item data,
+-- never for secret/unreadable slots or errors (so those never trigger retry loops)
+function Bags.Search.MatchSlot(bagID, slot, query)
+    local syn = Bags.Search.Engine()
+    if not (syn and query) then return nil, false end
+    local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bagID, slot)
+    if not info then return false, false end
+    if canaccessvalue and not (canaccessvalue(info.hyperlink) and canaccessvalue(info.itemID)) then return nil, false end
+    if not (info.hyperlink and info.itemID) then return false, false end
+    local key = tostring(bagID) .. ":" .. tostring(slot)
+    local entry = Bags.Search.cache[key]
+    if not (entry and entry.link == info.hyperlink and entry.bound == info.isBound and entry.count == info.stackCount) then
+        local okBase, details = pcall(syn.GetBaseInfo, {
+            itemLink = info.hyperlink,
+            itemID = info.itemID,
+            quality = info.quality,
+            itemCount = info.stackCount,
+            isBound = info.isBound,
+            hasLoot = info.hasLoot,
+        })
+        if not (okBase and type(details) == "table") then return nil, false end
+        if ItemLocation and ItemLocation.CreateFromBagAndSlot then
+            local okLoc, loc = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, bagID, slot)
+            if okLoc and loc then details.itemLocation = loc end
+        end
+        if C_TooltipInfo and C_TooltipInfo.GetBagItem then
+            details.tooltipGetter = function() return C_TooltipInfo.GetBagItem(bagID, slot) end
+        end
+        if C_Container.GetContainerItemEquipmentSetInfo then
+            local okSet, inSet, setList = pcall(C_Container.GetContainerItemEquipmentSetInfo, bagID, slot)
+            if okSet and (not canaccessvalue or (canaccessvalue(inSet) and canaccessvalue(setList))) and inSet == true then
+                local sets = {}
+                if type(setList) == "string" then
+                    for name in setList:gmatch("[^,]+") do
+                        name = name:match("^%s*(.-)%s*$")
+                        if name ~= "" then sets[#sets + 1] = { name = name } end
+                    end
+                end
+                details.setInfo = sets
+            end
+        end
+        entry = { link = info.hyperlink, bound = info.isBound, count = info.stackCount, details = details }
+        Bags.Search.cache[key] = entry
+    end
+    local ok, matched = pcall(syn.CheckItem, entry.details, query)
+    if not ok then return nil, false end
+    if matched == nil then return nil, true end
+    return matched == true, false
+end
+
+function Bags.Search.ApplyButton(button, bagID, slot, query)
+    if not (button and button.SetMatchesSearch) then return false end
+    local matched, pending = Bags.Search.MatchSlot(bagID, slot, query)
+    if pending then return true end
+    if matched ~= nil then button:SetMatchesSearch(matched) end
+    return false
+end
+
+function Bags.Search.QueueRetry()
+    if Bags.Search.retryQueued or Bags.Search.retries >= Bags.Search.MAX_RETRIES then return end
+    Bags.Search.retryQueued = true
+    Bags.Search.retries = Bags.Search.retries + 1
+    C_Timer.After(0.15, function()
+        Bags.Search.retryQueued = nil
+        Bags.Search.ApplyAll()
+    end)
+end
+
+function Bags.Search.ApplyFrame(frame)
+    local query = Bags.Search.Query()
+    if not (query and Bags.Search.Visible(frame) and frame.EnumerateValidItems) then return end
+    local pending = false
+    for _, button in frame:EnumerateValidItems() do
+        local bagID = button.GetBagID and button:GetBagID()
+        local slot = button.GetID and button:GetID()
+        if bagID ~= nil and slot ~= nil then
+            if Bags.Search.ApplyButton(button, bagID, slot, query) then pending = true end
+        end
+    end
+    if pending then Bags.Search.QueueRetry() end
+end
+
+function Bags.Search.ApplyBank(panel)
+    local query = Bags.Search.Query()
+    panel = panel or (_G.BankFrame and _G.BankFrame.BankPanel)
+    if not (query and Bags.Search.Visible(panel) and panel.EnumerateValidItems) then return end
+    local pending = false
+    for a, b in panel:EnumerateValidItems() do
+        local button = type(a) == "table" and a or b
+        if button and Bags.Search.Visible(button) then
+            local bagID = (button.GetBankTabID and button:GetBankTabID()) or (button.GetBagID and button:GetBagID())
+            local slot = (button.GetContainerSlotID and button:GetContainerSlotID()) or (button.GetID and button:GetID())
+            if bagID ~= nil and slot ~= nil then
+                if Bags.Search.ApplyButton(button, bagID, slot, query) then pending = true end
+            end
+        end
+    end
+    if pending then Bags.Search.QueueRetry() end
+end
+
+function Bags.Search.HookBank()
+    if not Bags.Search.Engine() then return end
+    Bags.Search.HookBox(_G.BagItemSearchBox)
+    Bags.Search.HookBox(_G.BankItemSearchBox)
+    local bank = _G.BankFrame
+    local panel = bank and bank.BankPanel
+    if panel then
+        Bags.Search.HookBox(panel.SearchBox)
+        if not Bags.Search.hooked[panel] then
+            Bags.Search.hooked[panel] = true
+            if panel.GenerateItemSlotsForSelectedTab then hooksecurefunc(panel, "GenerateItemSlotsForSelectedTab", Bags.Search.ApplyBank) end
+            if panel.RefreshAllItemsForSelectedTab then hooksecurefunc(panel, "RefreshAllItemsForSelectedTab", Bags.Search.ApplyBank) end
+            if panel.UpdateSearchResults then hooksecurefunc(panel, "UpdateSearchResults", Bags.Search.ApplyBank) end
+        end
+    end
+    if bank and bank.UpdateSearchResults and not Bags.Search.hooked[bank] then
+        Bags.Search.hooked[bank] = true
+        hooksecurefunc(bank, "UpdateSearchResults", function() Bags.Search.ApplyBank() end)
+    end
+end
+
+function Bags.Search.ApplyAll()
+    local query = Bags.Search.Query()
+    if not query then return end
+    for _, frame in ipairs(BagFrames()) do
+        if Bags.Search.Visible(frame) then Bags.Search.ApplyFrame(frame) end
+    end
+    Bags.Search.ApplyBank()
+    local pending = false
+    for id, e in pairs(extras) do
+        if e and e.probe and next(e.probe) and not e.window and e.holder:IsVisible() then
+            for slot, button in pairs(e.probe) do
+                if button:IsShown() and Bags.Search.ApplyButton(button, id, slot, query) then pending = true end
+            end
+        end
+    end
+    if pending then Bags.Search.QueueRetry() end
 end
 
 --------------------------------------------------
@@ -2406,10 +2655,13 @@ function Bags:Init()
     Bags.StyleMoney()
     Bags.GoldList.Hook()
     Bags.Bank.Hook()       -- section 4e
+    local hasSyndicatorSearch = Bags.Search.Engine() ~= nil
+    if hasSyndicatorSearch then Bags.Search.HookBank() end
     local useFilterButtons = C_Container.GetContainerItemQuestInfo and C_Item.GetItemInventoryTypeByID
         and Enum.InventoryType and not self:GetOtherBagAddon()
     for _, frame in ipairs(BagFrames()) do
         if frame.UpdateItems then hooksecurefunc(frame, "UpdateItems", UpdateFrameItems) end
+        if hasSyndicatorSearch and frame.UpdateSearchResults then hooksecurefunc(frame, "UpdateSearchResults", Bags.Search.ApplyFrame) end
         -- the search box fits the window, whatever its Columns
         if frame.UpdateSearchBox then hooksecurefunc(frame, "UpdateSearchBox", function(bag) Bags.FitSearchBox(bag, true) end) end
         -- Category Filters: the button follows Blizzard's search box (it's placed again on each open)
@@ -2491,6 +2743,11 @@ function Bags:Init()
     for _, event in ipairs({ "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "PLAYER_REGEN_ENABLED", "EQUIPMENT_SETS_CHANGED" }) do
         pcall(bagEvents.RegisterEvent, bagEvents, event)
     end
+    if hasSyndicatorSearch then
+        for _, event in ipairs({ "BANKFRAME_OPENED", "PLAYERBANKSLOTS_CHANGED" }) do
+            pcall(bagEvents.RegisterEvent, bagEvents, event)
+        end
+    end
     bagEvents:SetScript("OnEvent", function(self, event, bagID, slotID)
         if event == "CURSOR_CHANGED" or event == "GAME_PAD_ACTIVE_CHANGED" or event == "CVAR_UPDATE" then
             RefreshBagClickProxies()
@@ -2516,6 +2773,7 @@ function Bags:Init()
                 end
             end
             end
+            if event == "INVENTORY_SEARCH_UPDATE" then Bags.Search.ApplyAll() end
             return
         end
         if event == "QUEST_LOG_UPDATE" then
@@ -2525,6 +2783,7 @@ function Bags:Init()
         -- By Category: a set saved, renamed or deleted moves its items between sections
         local db = GetDb()
         if event == "EQUIPMENT_SETS_CHANGED" then
+            Bags.Search.ClearCache()
             local backpack = db and Bags.View(db) == "rowsSets" and Combined()
             if backpack and backpack:IsShown() then Relayout(backpack) end
             -- (the Equipment Set Icon comes and goes with the set)
@@ -2533,9 +2792,24 @@ function Bags:Init()
                     if frame:IsShown() then UpdateFrameItems(frame) end
                 end
             end
+            Bags.Search.ApplyAll()
+            return
+        end
+        if event == "BANKFRAME_OPENED" then
+            Bags.Search.HookBank()
+            Bags.Search.ApplyBank()
+            return
+        end
+        if event == "PLAYERBANKSLOTS_CHANGED" then
+            Bags.Search.ClearCache()
+            Bags.Search.ApplyBank()
             return
         end
         local contentsChanged = event == "BAG_UPDATE_DELAYED" or event == "PLAYER_REGEN_ENABLED"
+        if event == "BAG_UPDATE_DELAYED" then
+            Bags.Search.ClearCache()
+            Bags.Search.ApplyAll()
+        end
         if event == "PLAYER_REGEN_ENABLED" then
             ParkExtraWindows()
             -- A hidden or reused window may still own buttons that could not be returned in combat.
@@ -2580,6 +2854,8 @@ function Bags:Init()
     local wardrobeQueued = false
     wardrobe:SetScript("OnEvent", function()
         Bags.ForgetAppearances()
+        Bags.Search.ClearCache()
+        Bags.Search.ApplyAll()
         local db = GetDb()
         if not (db and db.bagUncollected) or wardrobeQueued then return end
         wardrobeQueued = true

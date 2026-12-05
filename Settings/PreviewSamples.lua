@@ -8,7 +8,8 @@ local function Get(path, default)
         if spec.key == 'tt.healthBar' and path == 'tooltips.hideHealthBar' then return spec.value == 'off' end
         if spec.key == 'mm.barBelow' and path == 'minimap.infoBarBelow' then return spec.value == 'below' end
         if spec.key == 'dm.chatTab' and path == 'damagemeter.chatTab' then return spec.value ~= 'off' end
-        if spec.key == 'tt.healthBar' and path == 'tooltips.healthBarPlace' then return spec.value end
+        if spec.key == 'tt.healthBar' and path == 'tooltips.healthBarPlace' then return tostring(spec.value):find('inside', 1, true) and 'inside' or 'below' end
+        if spec.key == 'tt.healthBar' and path == 'tooltips.healthBarNumbers' then return tostring(spec.value):find('numbers', 1, true) ~= nil end
         if spec.key == 'tt.classNames' and path == 'tooltips.nameColor' then return spec.value and 'class' or 'none' end
         if spec.key == 'tt.borders' and path:match('^tooltips.borderBy') then return spec.value end
         if spec.key == 'ab.xpQuest' then
@@ -551,6 +552,11 @@ function R.tooltip(c, spec)
         c:Bar('tooltipHealthBack', 15, y, c.width - 30, 10, 1, { 0.04, 0.04, 0.04 })
         c:Bar('tooltipHealth', 15, y, c.width - 30, 10, 0.8, ns.HEALTH_GREEN, 'FlareUI Dark'):SetFrameLevel(c.frame:GetFrameLevel() + 3)
         c:Box('tooltipHealthEdge', 11, y - 4, c.width - 22, 18, 'FlareUI Thin', 0):SetFrameLevel(c.frame:GetFrameLevel() + 4)
+        if Get('tooltips.healthBarNumbers') then
+            local t = c:Text('tooltipHealthText', '307 / 385', 15, y - 1, c.width - 30, { size = 10, flags = 'OUTLINE' })
+            t:SetJustifyH('CENTER')
+            t:SetDrawLayer('OVERLAY', 7)
+        end
     end
     -- Compare with Shift: the item and the one equipped, side by side, whichever way it is set
     if spec.key == 'tt.compareShift' then

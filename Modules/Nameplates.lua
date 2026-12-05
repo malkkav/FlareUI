@@ -207,7 +207,7 @@ C.FRIENDLY = { friendlyPlayer = true, friendlyNpc = true }
 C.TYPE_KEYS = {
     plate = true, width = true, height = true, level = true, levelSide = true, barText = true, hideTextAtFull = true,
     healthColor = true, castbar = true, castHeight = true, debuffs = true, debuffSize = true, debuffMax = true,
-    buffs = true, buffSize = true, buffMax = true, hideBuffs = true, cc = true, ccSize = true, defensives = true,
+    buffs = true, buffSize = true, buffMax = true, hideBuffs = true, hideDebuffs = true, cc = true, ccSize = true, defensives = true,
     ccStyle = true, ccSwipe = true, ccTimer = true,
     -- (every row on the Style tab is the type's own) the look rows and Name Only Size
     texture = true, border = true, bgOpacity = true, smoothBars = true, edgeGlow = true, damageTrail = true, nameOnlySize = true,
@@ -215,7 +215,7 @@ C.TYPE_KEYS = {
     -- Targeting, Visibility and Fonts stay shared. Role stays shared: it is yours, not the plate's;
     -- so do the colours, picked in their own window)
     rarityIcon = true, factionIcon = true, combo = true, comboScale = true, questIcon = true, questProgress = true,
-    threat = true, threatGlow = true, aggroFlash = true, threatScale = true, threatPercent = true, threatSafe = true,
+    threat = true, threatGlow = true, aggroFlash = true, threatScale = true, threatPercent = true, threatSafe = true, threatKeepHeld = true,
     execute = true, colorBoss = true, colorElite = true, colorCaster = true, colorTrivial = true, mobTypesWhere = true,
     groupColor = true, raidColor = true,
     castIcon = true, castTimer = true, castTarget = true, kickReady = true, castKickMark = true, castTargetedFlash = true, castImportant = true,
@@ -281,7 +281,7 @@ C.OLD_TYPE_BASE = {
         execute = "auto", raidColor = false, combo = false,
         castbar = false, castHeight = 10, castIcon = false, castTarget = false,
         kickReady = true, castKickMark = true, castTargetedFlash = true,
-        debuffs = "off", debuffSize = 20, debuffMax = 6, buffs = "off", buffSize = 16, buffMax = 3, hideBuffs = "OFF",
+        debuffs = "off", debuffSize = 20, debuffMax = 6, buffs = "off", buffSize = 16, buffMax = 3, hideBuffs = "OFF", hideDebuffs = "OFF",
         cc = false, ccSize = 28, defensives = false,
         typeScale = 80,   -- (Malkkav 11-29: Minor at 80% for every account)
     },
@@ -1474,7 +1474,9 @@ local function AuraLanes(db)
         local tokens = C.DEBUFF_SPEC.tokens
         lanes[#lanes + 1] = { key = "debuffs", kind = "debuffs", place = "debuffs", isDebuff = true, policy = "none",
                               filters = { NP.FilterFor("HARMFUL", set, tokens, "|INCLUDE_NAME_PLATE_ONLY|!CROWD_CONTROL"),
-                                          NP.FilterFor("HARMFUL", set, tokens) } }
+                                          NP.FilterFor("HARMFUL", set, tokens) },
+                              -- Hide Debuffs: the same rule
+                              candidates = ns.AuraPolicy and ns.AuraPolicy.HideBuffs(db.hideDebuffs, false) or nil }
     end
     if db.buffs ~= "off" then
         local set = CS.Set(db.buffs, C.BUFF_SPEC)
@@ -1587,6 +1589,10 @@ local function LayoutAuras(p, db)
                     initializeFrame = function(button)
                         button.FlareUI_AuraOwner = p.root   -- (its side hides the dispel type icons: NP.DispelSide)
                         K.InitAuraButton(button, size, lane.isDebuff, "target", nil, false, look)
+                        -- (Malkkav 12-03) no tooltips and no mouse, as Blizzard's plates: pointing or
+                        -- clicking through a crowd reaches the plate, not the icons on it
+                        if button.SetMouseMotionEnabled then pcall(button.SetMouseMotionEnabled, button, false) end
+                        if button.SetMouseClickEnabled then pcall(button.SetMouseClickEnabled, button, false) end
                     end,
                     layout = {
                         elementWidth = size, elementHeight = look and look.cellHeight or size,
@@ -1817,7 +1823,9 @@ function NP.Layout(p)
     p.quest:SetTexture(C.QUEST_FILE, nil, nil, "TRILINEAR")
     p.quest:SetSize(markSize * C.QUEST_WIDTH, markSize)
     p.questPad = math_floor(markSize * C.QUEST_WIDTH * C.QUEST_PAD + 0.5)
-    ApplyFontTo(p.questText, db.healthFont)
+    -- Quest Progress font (m.hrstv): split off Health Text, so it starts as the player's Health Text font
+    ns.SeedFont(DB(), "healthFont", "questFont", "questFontSeeded")
+    ApplyFontTo(p.questText, db.questFont or db.healthFont)
     p.questText:SetTextColor(1, 0.82, 0)
     p.raid:SetSize(markSize, markSize)
     NP.PlaceSides(p)
@@ -2168,6 +2176,9 @@ local function ThreatRGB(unit, db)
         elseif NP.PetHolds(unit) then key = "offtank"
         elseif db.threatSafe then key = "safe" end
     end
+    -- Keep Mob Colour (tanks, Malkkav 12-04): a mob you hold keeps its own colour (mob type, reaction);
+    -- the key stays, so Bigger Plate still shrinks it
+    if key == "holding" and db.threatKeepHeld then return nil, nil, nil, key end
     if key then
         local c = NP.Color(key)
         return c[1], c[2], c[3], key
@@ -2317,6 +2328,8 @@ end
 function NP.ThreatPercentOn(db)
     local mode = db.threatPercent
     if mode == "groups" then return state.inGroup and true or false end
+    -- (Ein) In a Group or with a Pet: a pet that tanks solo counts as a group
+    if mode == "groupsPet" then return (state.inGroup or Readable(UnitExists("pet"))) and true or false end
     if mode == "instances" then return state.inInstance and true or false end
     return mode and mode ~= "off" and true or false
 end

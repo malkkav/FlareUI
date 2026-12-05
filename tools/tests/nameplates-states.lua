@@ -467,6 +467,13 @@ do
     assert(shown(true, false, false) and not shown(false, true, true) and not shown("off", true, true))
     assert(not shown("groups", false, true) and shown("groups", true, false))
     assert(not shown("instances", true, false) and shown("instances", false, true))
+    -- (Ein) In a Group or with a Pet: your pet out counts as a group
+    local exists = env.UnitExists
+    env.UnitExists = function(token) return token == "pet" or exists(token) end
+    assert(shown("groupsPet", false, false) and not shown("groups", false, false))
+    env.UnitExists = function(token) return token ~= "pet" and exists(token) end
+    assert(not shown("groupsPet", false, false) and shown("groupsPet", true, false))
+    env.UnitExists = exists
     env.IsInGroup, env.IsInInstance = group, instance
     plates.UpdateGroup()
     live.tdb = tdb
@@ -1442,6 +1449,18 @@ petThreat = 1
 assert(not plates.PetHolds(token))
 plates.UpdateColor(live)
 assert(live.threatKey == "lost", "tank: nobody of ours holds it -> " .. tostring(live.threatKey))
+-- (12-04) Keep Mob Colour: as a tank, a mob you hold keeps its own colour; the key stays for Bigger Plate
+testMob.threat = 3
+plates.UpdateColor(live)
+assert(live.threatKey == "holding" and live.threatRGB, "held: the holding colour while Keep Mob Colour is off")
+plates.TypeSet(live.kind or "enemyNpc", "threatKeepHeld", true)
+plates.UpdateColor(live)
+assert(live.threatKey == "holding" and live.threatRGB == nil, "Keep Mob Colour: no threat colour on a held mob")
+testMob.threat = 2
+plates.UpdateColor(live)
+assert(live.threatKey == "losing" and live.threatRGB, "a mob you're losing still turns the threat colour")
+plates.TypeSet(live.kind or "enemyNpc", "threatKeepHeld", false)
+testMob.threat = 0
 -- (11-25) a hunter's plates don't fade up close: no Wing Clip yet, or between it and the shots' reach
 do
     local names = { "UnitClass", "C_Spell" }
@@ -1525,6 +1544,18 @@ assert(ThreatTextRed(3) == 30 and ThreatTextRed(2) == 20 and ThreatTextRed(0) ==
 live = assert(plates.PartsFor(gamePlate))
 plates.UpdateRole()
 
+-- Quest Progress font: once per profile it starts as the player's Health Text font, then is its own
+do
+    local health, quest, seeded = db.healthFont, db.questFont, db.questFontSeeded
+    db.healthFont, db.questFont, db.questFontSeeded = { face = "Expressway", size = 14, flags = "OUTLINE" }, { size = 9 }, nil
+    plates.Layout(live)
+    assert(db.questFontSeeded and db.questFont.size == 14 and db.questFont.face == "Expressway")
+    db.questFont.size = 20
+    plates.Layout(live)
+    assert(db.questFont.size == 20 and db.healthFont.size == 14, "Quest Progress keeps its own size")
+    db.healthFont, db.questFont, db.questFontSeeded = health, quest, seeded
+    plates.Layout(live)
+end
 -- the threat box moves to the left when the level sits on the right; with no level, it stays right
 plates.TypeSet("enemyNpc", "level", "box")
 plates.TypeSet("enemyNpc", "levelSide", "right")

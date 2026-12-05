@@ -2379,6 +2379,9 @@ local function TimerTick(part, entry)
         part.second = nil
         return
     end
+    -- (Kelvan) refilling breath: the game's progress runs on past the timer's full amount; the text stops there
+    local max = readable(entry.max)
+    if type(max) == "number" and ms > max then ms = max end
     -- a timer that drains faster (scale under -1) runs out sooner than its amount says
     local seconds = ms / 1000
     local scale = entry.scale

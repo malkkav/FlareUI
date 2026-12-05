@@ -388,6 +388,8 @@ local function BuildSettings()
         -- (no Show Name: Forever Style's name box always shows the name, as Blizzard's)
         { name = L["Show Level"], kind = LEM.SettingType.Checkbox, default = D.showLevel ~= false, get = get("showLevel"), set = set("showLevel") },
         K.ValuesOnHoverSetting(get("valuesOnHover"), set("valuesOnHover")),
+        -- (#262) not on Forever Style's plate (its name box)
+        K.TwoLineSetting(get("twoLineText"), set("twoLineText"), onPlate),
         -- Level Disc Scale (per frame): the ring styles' level disc, with Show Level on
         { name = L["Level Disc Scale"], kind = LEM.SettingType.Slider, default = 100, minValue = 50, maxValue = 100, valueStep = 5,
           formatter = function(value) return value end,   -- plain: "100%" clips the value box
@@ -509,6 +511,7 @@ local function BuildSettings()
         { name = L["Debuffs"], kind = LEM.SettingType.Dropdown, default = D.debuffs, values = places, generator = Place("debuffs", "buffs"),
           get = get("debuffs"), set = PF.StackSetter("debuffs", GetDb, set("debuffs")), desc = L["Debuffs on the boss. With Only My Debuffs, just yours."] },
         K.HideBuffsSetting("OFF", function() return get("hideBuffs")() or "OFF" end, set("hideBuffs")),
+        K.HideDebuffsSetting("OFF", function() return get("hideDebuffs")() or "OFF" end, set("hideDebuffs")),
         { name = L["Buff Size"], kind = LEM.SettingType.Slider, default = D.auraSize, minValue = 8, maxValue = 48, valueStep = 1,
           get = function() return ns.AuraSize(GetDb(), false, D.auraSize) end, set = set("buffSize") },
         { name = L["Debuff Size"], kind = LEM.SettingType.Slider, default = D.auraSize, minValue = 8, maxValue = 48, valueStep = 1,

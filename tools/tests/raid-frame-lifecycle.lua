@@ -254,6 +254,13 @@ do
     option(holder, "Buffs").set("Modern", "INSIDE_TOP")
     assert(db.sizes.small.buffs == "INSIDE_TOP" and db.buffs == "OFF")
     db.sizes.small.buffs = nil
+    -- (Malkkav 12-03) Filter Debuffs, right below Filter Buffs, saved per size as Filter Buffs
+    local rowAt = {}
+    for i, row in ipairs(holder.settings) do rowAt[row.name] = i end
+    assert(rowAt["Filter Debuffs"] == rowAt["Filter Buffs"] + 1, "Filter Debuffs sits right below Filter Buffs")
+    option(holder, "Filter Debuffs").set("Modern", "300")
+    assert(db.sizes.small.hideDebuffs == "300" and option(holder, "Filter Debuffs").get("Modern") == "300")
+    db.sizes.small.hideDebuffs = nil
     size.set("Modern", "all")
     ui.editing = false
     edit.callbacks.exit()

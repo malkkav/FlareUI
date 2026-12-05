@@ -271,6 +271,23 @@ assert(map.questRing == 0 and map.taskRing == 0 and map.archRing == 0 and env.Ge
 assert(not env.GetCVarBool("rotateMinimap") and not env.MinimapCompassTexture:IsShown())
 assert(cluster:GetScale() == 1.25 and cluster:GetWidth() == 260)
 assert(square.libButton:GetParent() == minimap.ButtonHolder and square.pin:GetFrameStrata() == "BACKGROUND")
+-- (Passage 12-04) HidingBar finds only the map's own children: while it collects, buttons stay on the map
+do
+    local lib = square.libButton
+    local function Lift() lib:SetParent(map); minimap.LiftMapButtons() return lib:GetParent() end
+    env.HidingBarAddon = { pConfig = {} }
+    assert(Lift() == map, "HidingBar collecting: the button stays for it")
+    env.HidingBarAddon.pConfig.grabMinimap = false
+    assert(Lift() == minimap.ButtonHolder, "HidingBar not collecting minimap buttons: lifted as before")
+    env.HidingBarAddon = nil
+    local enableState = env.C_AddOns.GetAddOnEnableState
+    env.UnitName = env.UnitName or function() return "Tester" end
+    env.C_AddOns.GetAddOnEnableState = function(name) return name == "HidingBar" and 2 or 0 end
+    assert(Lift() == map, "HidingBar enabled but not loaded yet: left for it")
+    env.C_AddOns.GetAddOnEnableState = function() return 0 end
+    assert(Lift() == minimap.ButtonHolder, "no HidingBar: lifted")
+    env.C_AddOns.GetAddOnEnableState = enableState
+end
 assert(square.fitEditMode() == minimap.Frame and minimap.SquareBorder().edge == 16)
 assert(env.ObjectiveTrackerFrame:GetScale() == (248 - 3) * 1.25 / 288)
 -- (11-29) Scale: FlareUI's own slider in 5% steps, per Edit Mode layout; Blizzard's Size until it moves
@@ -548,9 +565,16 @@ ui:flushTimers()
 assert(scanFinished == 1 and map.mask == wantedMask and minimap.Back:IsShown() and surface.wheelEnabled)
 
 local home = map:GetParent()
-map:SetParent(env.CreateFrame("Frame", nil, env.UIParent))
+local away = env.CreateFrame("Frame", nil, env.UIParent)
+map:SetParent(away)
 ui:flushTimers()
 assert(minimap.MapAway())
+assert(not minimap.Back:IsShown(), "reparenting the map away hides the opaque backing")
+assert(minimap.Frame:IsShown(), "stationary border stays visible while map is reparented away")
+map:Hide()
+assert(not minimap.Back:IsShown() and not minimap.Frame:IsShown())
+map:Show()
+assert(not minimap.Back:IsShown() and minimap.Frame:IsShown(), "OnShow while away must not restore backing")
 map:SetMaskTexture("FarmHud")
 assert(map.mask == "FarmHud", "the HUD keeps its own terrain while borrowing the map")
 do
@@ -571,6 +595,21 @@ map:SetParent(home)
 ui:flushTimers()
 ui:flushTimers()
 assert(not minimap.MapAway() and map.mask == wantedMask)
+assert(minimap.Back:IsShown() and minimap.Frame:IsShown(), "returning home restores backing and border")
+-- returning home while hidden keeps both hidden until shown again
+map:SetParent(away)
+ui:flushTimers()
+map:Hide()
+map:SetParent(home)
+ui:flushTimers()
+ui:flushTimers()
+assert(not minimap.Back:IsShown() and not minimap.Frame:IsShown(), "hidden return keeps art hidden")
+map:Show()
+assert(minimap.Back:IsShown() and minimap.Frame:IsShown(), "normal show restores backing and border")
+map:Hide()
+assert(not minimap.Back:IsShown() and not minimap.Frame:IsShown(), "normal hide hides backing and border")
+map:Show()
+assert(minimap.Back:IsShown() and minimap.Frame:IsShown())
 
 -- a Shared Media map border: the Info Bar's plates are boxes in it, under the cells
 do
@@ -713,5 +752,29 @@ do
     round.ns.MinimapBag = round.ns.MinimapBag or { PIN_NAMES = { "^Questie" } }   -- (the drawer's list)
     local pin = renv.CreateFrame("Button", "QuestieFrame12", renv.UIParent)
     assert(MMx.IsPinByName(pin) and not MMx.IsPinByName(button))
+end
+-- World map coordinates: restyled by default, yielded to Leatrix Maps and OpenMap
+do
+    local function worldMapCoordsStyled(loadedAddon)
+        local c = setup("square")
+        local e = c.ui.env
+        local origLoaded = e.C_AddOns.IsAddOnLoaded
+        e.C_AddOns.IsAddOnLoaded = function(name) return (loadedAddon and name == loadedAddon) or origLoaded(name) end
+        local wm = e.CreateFrame("Frame", "WorldMapFrame", e.UIParent)
+        local overlay = e.CreateFrame("Frame", nil, wm)
+        overlay.PlayerCoords = e.CreateFrame("Frame", nil, overlay)
+        overlay.PlayerCoords.Label = overlay.PlayerCoords:CreateFontString()
+        overlay.CursorCoords = e.CreateFrame("Frame", nil, overlay)
+        overlay.CursorCoords.Label = overlay.CursorCoords:CreateFontString()
+        wm.overlayFrames = { overlay }
+        c:loadAddon("Blizzard_WorldMap")
+        return overlay.PlayerCoords.Label.FlareUI_Styled, overlay.CursorCoords.Label.FlareUI_Styled
+    end
+    local pDefault, cDefault = worldMapCoordsStyled(nil)
+    assert(pDefault and cDefault, "world map coords restyled when no map addon is loaded")
+    local pOpenMap, cOpenMap = worldMapCoordsStyled("OpenMap")
+    assert(not pOpenMap and not cOpenMap, "world map coords yielded when OpenMap is loaded")
+    local pLeatrix, cLeatrix = worldMapCoordsStyled("Leatrix_Maps")
+    assert(not pLeatrix and not cLeatrix, "world map coords yielded when Leatrix_Maps is loaded")
 end
 print("PASS: minimap borders, info bar, pings, scanning, HUD handoff and edge icons")

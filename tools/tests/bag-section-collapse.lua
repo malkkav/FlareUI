@@ -256,12 +256,13 @@ for _, view in ipairs({'filters', 'all'}) do
     end
     assert(slotsVisible(0) == 3 and slotsVisible(-1) == 2 and slotsVisible(5) == 2, 'uncategorized items restored')
 end
--- soul bags in the bag slots: a section each, with Crafting Bag in Backpack on
+-- specialty bags (soul bags, quivers, ammo pouches): a section each with Crafting Bag in Backpack or By Category
 do
-    local kinds = {[1] = {1, 1}, [2] = {1, 0}, [3] = {1, 1}}
-    local container, item = env.C_Container, env.C_Item
+    local kinds = {[1] = {1, 1}, [2] = {1, 0}, [3] = {11, 2}, [4] = {11, 3}}
+    local names = {[1] = 'Pouch 1', [3] = 'Quiver 3', [4] = 'Bandolier 4'}
+    local container, item, invID = env.C_Container, env.C_Item, env.GetInventoryItemID
     env.C_Container = setmetatable({ContainerIDToInventoryID = function(bag) return 30 + bag end,
-        GetBagName = function(bag) return 'Pouch ' .. bag end}, {__index = container})
+        GetBagName = function(bag) return names[bag] end}, {__index = container})
     env.GetInventoryItemID = function(_, slot) return kinds[slot - 30] and slot end
     env.C_Item = setmetatable({GetItemInfoInstant = function(id)
         local kind = kinds[id - 30]
@@ -269,30 +270,63 @@ do
         return id, nil, nil, nil, nil, kind[1], kind[2]
     end}, {__index = item})
     local function slot(bag) return {GetBagID = function() return bag end} end
-    local list = {slot(3), slot(3), slot(2), slot(1), slot(0)}
+    assert(Bags.SoulBags.Kind(1) == 'soul' and Bags.SoulBags.Is(1))
+    assert(Bags.SoulBags.Kind(3) == 'quiver' and Bags.SoulBags.Is(3))
+    assert(Bags.SoulBags.Kind(4) == 'ammo' and Bags.SoulBags.Is(4))
+    assert(not Bags.SoulBags.Is(0) and not Bags.SoulBags.Is(5))
+    assert(not Bags.SoulBags.Is(2) and not Bags.SoulBags.Is(nil))
+    kinds[2] = {1, 2} -- profession bag (Herb Bag): must not match
+    assert(not Bags.SoulBags.Is(2) and Bags.SoulBags.Kind(2) == false)
+    kinds[2] = {11, 0} -- legacy Quiver subclass
+    assert(Bags.SoulBags.Kind(2) == 'quiver')
+    kinds[2] = nil -- empty bag slot
+    assert(not Bags.SoulBags.Is(2))
+    kinds[2] = {1, 0}
+
+    local list = {slot(4), slot(3), slot(3), slot(2), slot(1), slot(0)}
     local left, sections = Bags.SoulBags.Split(list, {bagReagent = true})
-    assert(#left == 2 and #sections == 2 and sections[1].bag == 3 and #sections[1].items == 2 and sections[2].label == 'Pouch 1')
-    left, sections = Bags.SoulBags.Split(list, {})
-    assert(left == list and #sections == 0, 'only with the option on')
+    assert(#left == 2 and #sections == 3)
+    assert(sections[1].bag == 4 and sections[1].key == 'soul4' and sections[1].label == 'Bandolier 4')
+    assert(sections[2].bag == 3 and #sections[2].items == 2 and sections[2].label == 'Quiver 3')
+    assert(sections[3].bag == 1 and sections[3].label == 'Pouch 1')
+    for _, view in ipairs({'rows', 'rowsSets'}) do
+        left, sections = Bags.SoulBags.Split(list, {bagReagent = false, bagView = view})
+        assert(#left == 2 and #sections == 3, 'specialty bags separate in ' .. view .. ' without bagReagent')
+    end
+    for _, view in ipairs({nil, 'all', 'filters'}) do
+        left, sections = Bags.SoulBags.Split(list, {bagReagent = false, bagView = view})
+        assert(left == list and #sections == 0, 'flat view stays unsplit without bagReagent: ' .. tostring(view))
+    end
+    left, sections = Bags.SoulBags.Split(list, nil)
+    assert(left == list and #sections == 0, 'nil db stays unsplit')
     left, sections = Bags.SoulBags.Split({slot(1)}, {bagReagent = true})
     assert(#left == 1 and #sections == 0, 'nothing else in the backpack: the plain grid')
-    assert(not Bags.SoulBags.Is(0) and not Bags.SoulBags.Is(5) and not Bags.SoulBags.Is(2))
-    -- laid out: their own header, folded with a click
+
+    -- fallback labels when GetBagName returns nil or empty string
+    names[1], names[3], names[4] = nil, '', nil
+    left, sections = Bags.SoulBags.Split(list, {bagView = 'rows'})
+    assert(sections[1].label == 'Ammo Pouch' and sections[2].label == 'Quiver' and sections[3].label == 'Soul Bag')
+    names[1], names[3], names[4] = 'Pouch 1', 'Quiver 3', 'Bandolier 4'
+
+    -- laid out in Category Rows even with Crafting Bag in Backpack off: own headers, folded with a click
     local moved = {}
-    for i = 3, 4 do moved[i], items[i].bagID = items[i].bagID, 1 end
-    db.bagView, db.bagCombineEmpty = 'rows', false
+    moved[3], items[3].bagID = items[3].bagID, 3
+    moved[4], items[4].bagID = items[4].bagID, 4
+    db.bagView, db.bagCombineEmpty, db.bagReagent = 'rows', false, false
     layout()
-    assert(visibleHeader('Pouch 1'), 'a header of its own')
+    assert(visibleHeader('Quiver 3') and visibleHeader('Bandolier 4'), 'quiver and ammo headers without bagReagent')
     local before = combined:GetHeight()
-    click('Pouch 1')
-    assert(not items[3]:IsShown() and not items[4]:IsShown() and combined:GetHeight() < before)
-    click('Pouch 1')
+    click('Quiver 3')
+    assert(not items[3]:IsShown() and items[4]:IsShown() and combined:GetHeight() < before)
+    click('Quiver 3')
     assert(items[3]:IsShown())
     db.bagView = 'all'
     layout()
-    assert(not visibleHeader('Pouch 1') and items[3]:IsShown())
+    assert(not visibleHeader('Quiver 3') and not visibleHeader('Bandolier 4'))
+    assert(items[3]:IsShown() and items[4]:IsShown())
     for i, bag in pairs(moved) do items[i].bagID = bag end
-    env.C_Container, env.C_Item = container, item
+    db.bagReagent = true
+    env.C_Container, env.C_Item, env.GetInventoryItemID = container, item, invID
 end
 db.bagView, db.bagCombineEmpty, db.bagKeyring, db.bagReagent = 'rows', false, false, false
 layout()

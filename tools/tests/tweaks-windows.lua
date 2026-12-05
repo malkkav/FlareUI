@@ -187,6 +187,25 @@ way("elwynn forest 42.5, 60")
 assert(pin[1] == 1429 and pin[2] == 0.425 and pin[3] == 0.6 and tracked)
 way("20 30")
 assert(pin[2] == 0.2 and pin[3] == 0.3)
+-- (KushGene #273) TomTom's forms: decimal commas, a comma between, a note after the numbers
+way("70,0 51,5")
+assert(pin[2] == 0.7 and pin[3] == 0.515, "decimal commas")
+way("elwynn forest 42,5 60,25 Goldshire Inn")
+assert(pin[1] == 1429 and pin[2] == 0.425 and pin[3] == 0.6025, "zone, decimal commas and a note")
+way("33.5 44.5 Hogger")
+assert(pin[2] == 0.335 and pin[3] == 0.445, "a note after the numbers")
+do
+    local P = ns.Tweaks.ParseWay
+    local z, x, y = P("70,51")
+    assert(z == nil and x == 70 and y == 51, "a comma between whole numbers still splits them")
+    z, x, y = P("70.5,51.2")
+    assert(x == 70.5 and y == 51.2)
+    z, x, y = P("70, 51")
+    assert(x == 70 and y == 51)
+    z, x, y = P("#1429 40 50")
+    assert(z == "#1429" and x == 40 and y == 50)
+    assert(P("hello") == nil and select(2, P("hello")) == nil)
+end
 local oldPin = pin
 way("#5 20 40")
 assert(pin == oldPin and notes[#notes]:find("not allowed", 1, true))
@@ -214,6 +233,18 @@ do
     db.zoneLevels = true
     function map:GetMapID() return 1 end
     ns.Tweaks.UpdateZoneHere()
+end
+-- OpenMap replaces the world map's area label with its own stitched zone levels: InitZoneLevels yields
+do
+    local savedLine, savedHere = ns.Tweaks.zoneLevelLine, ns.Tweaks.zoneHereLine
+    local loaded = env.C_AddOns.IsAddOnLoaded
+    ns.Tweaks.zoneLevelLine, ns.Tweaks.zoneHereLine = nil, nil
+    env.C_AddOns.IsAddOnLoaded = function(name) return name == "OpenMap" or loaded(name) end
+    ns.Tweaks.InitZoneLevels()
+    assert(ns.Tweaks.zoneLevelLine == nil and ns.Tweaks.zoneHereLine == nil,
+        "InitZoneLevels must yield when OpenMap is loaded")
+    env.C_AddOns.IsAddOnLoaded = loaded
+    ns.Tweaks.zoneLevelLine, ns.Tweaks.zoneHereLine = savedLine, savedHere
 end
 
 env.MerchantFrame_UpdateMerchantInfo()

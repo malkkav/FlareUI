@@ -137,6 +137,37 @@ ui.world = true
 env.GameTooltip_SetDefaultAnchor(tip, world)
 assert(tip.anchorType and tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT" and tip.anchorType[2] == 6 and tip.anchorType[3] == -4)
 assert(tip:GetNumPoints() == 0, "a mouseover tooltip drops the HUD box point, or it hangs off both and jumps")
+-- (12-04) At the Cursor > Out of Combat: in a fight the tooltip stays in Blizzard's spot
+db.mouseoverOutOfCombat = true
+ui.combat = true; tip.anchorType = nil
+env.GameTooltip_SetDefaultAnchor(tip, world)
+assert(not tip.anchorType, "in a fight: not at the cursor")
+assert(tooltips.Mouseover("world"), "the setting itself still reads on")
+ui.combat = false
+env.GameTooltip_SetDefaultAnchor(tip, world)
+assert(tip.anchorType and tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT", "out of combat: at the cursor again")
+-- (Kelsim 12-05) the mouse leaves a world unit with the tooltip at the cursor: hidden at once, not
+-- faded out over 1-2 s on the pointer
+local underMouse
+env.C_TooltipInfo = { GetWorldCursor = function() return underMouse end }
+local function worldCursor() tooltips.worldWatch:RunScript("OnEvent", "WORLD_CURSOR_TOOLTIP_UPDATE", 1) end
+assert(tooltips.worldWatch:IsEventRegistered("WORLD_CURSOR_TOOLTIP_UPDATE"))
+tip:Show()
+underMouse = { type = 2 }
+worldCursor()
+assert(tip:IsShown(), "still something under the mouse (or a soft target): the tooltip stays")
+underMouse = nil
+worldCursor()
+assert(not tip:IsShown(), "nothing left under the mouse: hidden at once")
+-- in Blizzard's spot (here: in a fight with Out of Combat) the fade stays Blizzard's
+ui.combat = true
+env.GameTooltip_SetDefaultAnchor(tip, world)
+tip:Show()
+worldCursor()
+assert(tip:IsShown(), "not at the cursor: Blizzard's own fade, untouched")
+tip:Hide()
+ui.combat = false
+db.mouseoverOutOfCombat = nil
 ui.world = false
 db.corner = "BOTTOMRIGHT"
 env.GameTooltip_SetDefaultAnchor(tip, unitFrame)
@@ -186,6 +217,22 @@ db.healthBarPlace = "below"
 tooltips:Refresh()
 healthWatch:RunScript("OnUpdate", 0.1)
 assert(bar:GetPoint() == "TOPLEFT" and select(2, tip:GetPadding()) == 0)
+-- (axlfuy 12-04) Health Numbers: "cur / max" on a taller bar; no readable unit token, no text
+do
+    local token = "mouseover"
+    env.UnitTokenFromGUID = function() return token end
+    env.UnitHealth, env.UnitHealthMax = function() return 307 end, function() return 385 end
+    assert(not bar.fuiText:IsShown() or bar.fuiText:GetText() == "" or bar.fuiText:GetText() == nil)
+    db.healthBarNumbers = true
+    healthWatch:RunScript("OnUpdate", 0.1)
+    assert(bar.fuiText:IsShown() and bar.fuiText:GetText() == "307 / 385" and bar:GetHeight() == 12)
+    token = secret
+    healthWatch:RunScript("OnUpdate", 0.1)
+    assert(not bar.fuiText:IsShown(), "a hidden unit token shows no numbers")
+    db.healthBarNumbers = false
+    healthWatch:RunScript("OnUpdate", 0.1)
+    assert(not bar.fuiText:IsShown() and bar:GetHeight() == 8)
+end
 db.hideHealthBar = true
 healthWatch:RunScript("OnUpdate", 0.1)
 assert(not bar:IsShown())
@@ -215,6 +262,9 @@ tip.GetWidth = function(self) widthReads = widthReads + 1 return getWidth(self) 
 callbacks[kinds.Item](tip, { id = 128, lines = {} })
 assert(shows == 0, "a post-call never shows the tooltip itself")
 assert(widthReads == 0, "an item post-call never reads the width")
+-- (12-05) nor does the OnShow hook, nor the spell post-call: the jump went on through those reads
+tip:RunScript("OnShow")
+assert(widthReads == 0, "OnShow never reads the width")
 tip.Show, tip.GetWidth = show, getWidth
 assert(tip.lines[1] == "Item Level 42" and tip.lines[2] == " Item ID 128")
 assert(tip.NineSlice.borderColor[1] == 0.8 * 0.85)
@@ -223,6 +273,38 @@ callbacks[kinds.Item](tip, { id = secret, lines = { { type = env.Enum.TooltipDat
 assert(#tip.lines == 0, "a native item level line is not duplicated")
 callbacks[kinds.Spell](tip, { id = 168 })
 assert(tip.lines[1] == " Spell ID 168")
+-- (Nokami, Malkkav 12-03) Hold Shift for Details: the IDs and the item level wait for Shift, as the
+-- comparison does, and the open tooltip is built again as Shift goes down or up
+do
+    db.compareShift = true
+    ui.shift = false
+    tip.lines = {}
+    callbacks[kinds.Item](tip, { id = 128, lines = {} })
+    callbacks[kinds.Spell](tip, { id = 168 })
+    assert(#tip.lines == 0, "no IDs or item level without Shift")
+    ui.shift = true
+    callbacks[kinds.Item](tip, { id = 128, lines = {} })
+    assert(tip.lines[1] == "Item Level 42" and tip.lines[2] == " Item ID 128", "Shift held: they show")
+    local refreshed, data = 0, { type = kinds.Item }
+    tip.RefreshData = function() refreshed = refreshed + 1 end
+    tip.GetPrimaryTooltipData = function() return data end
+    tip:Show()
+    tooltips.OnShiftChanged("LSHIFT")
+    assert(refreshed == 1, "Shift rebuilds an open item tooltip")
+    tooltips.OnShiftChanged("LCTRL")
+    data = { type = kinds.Unit }
+    tooltips.OnShiftChanged("RSHIFT")
+    assert(refreshed == 1, "only Shift, and only item, spell and aura tooltips")
+    db.compareShift = false
+    data = { type = kinds.Item }
+    tooltips.OnShiftChanged("LSHIFT")
+    assert(refreshed == 1, "off: nothing to rebuild")
+    ui.shift = false
+    tip.lines = {}
+    callbacks[kinds.Spell](tip, { id = 168 })
+    assert(tip.lines[1] == " Spell ID 168", "off: IDs always show")
+    tip.RefreshData, tip.GetPrimaryTooltipData = nil, nil
+end
 
 db.visibility = { auras = "never", actionBars = "combat", worldObjects = "never", frameUnits = "never", other = "never" }
 callbacks[kinds.UnitAura](tip, { id = 69 })

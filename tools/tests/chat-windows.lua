@@ -471,6 +471,49 @@ chat:StyleEditBox(trade, db)
 assert(select(5, eb:GetPoint(1)) == -3, "Blizzard art: as before")
 db.editBoxStyle = "modern"
 chat:StyleEditBox(trade, db)
+-- (12-05) Arrow Keys for History: on, Up / Down alone recall; off puts Blizzard's Alt mode back only after FlareUI
+-- changed it (off from the start never touches it: the box above errors on any call)
+do
+    local guard, modes = eb.SetAltArrowKeyMode, {}
+    eb.SetAltArrowKeyMode = function(_, value) modes[#modes + 1] = value end
+    db.arrowHistory = true
+    chat:StyleEditBox(trade, db)
+    assert(modes[1] == false, "on: the arrows alone go through the history")
+    -- (7.2.5 did nothing: the box is ignoreArrows) FlareUI's own key hook recalls the saved lines
+    local ctrl, lockdown = env.IsControlKeyDown, env.C_ChatInfo
+    env.IsControlKeyDown = function() return false end
+    local list = char.sentHistory
+    local newest, older = list[#list], list[#list - 1]
+    eb:SetText("half typed")
+    eb:RunScript("OnKeyDown", "UP")
+    assert(eb:GetText() == newest and eb.cursor == #newest, "Up: the newest sent line")
+    eb:RunScript("OnKeyDown", "UP")
+    assert(eb:GetText() == older, "Up again: the one before")
+    eb:RunScript("OnKeyDown", "LEFT")
+    assert(eb:GetText() == older, "other keys left alone")
+    eb:RunScript("OnKeyDown", "DOWN"); eb:RunScript("OnKeyDown", "DOWN")
+    assert(eb:GetText() == "half typed", "Down past the newest: the draft back")
+    eb:RunScript("OnKeyDown", "DOWN")
+    assert(eb:GetText() == "half typed")
+    env.C_ChatInfo = { InChatMessagingLockdown = function() return true end }
+    eb:RunScript("OnKeyDown", "UP")
+    assert(eb:GetText() == "half typed", "chat lockdown: the game refuses addon text, so nothing")
+    env.C_ChatInfo = lockdown
+    eb:RunScript("OnKeyDown", "UP")
+    eb:AddHistoryLine("/s A new line")
+    assert(not eb.FlareUI_HistoryPos, "a line sent starts the recall again")
+    chat:StyleEditBox(trade, db)   -- (hooked once)
+    db.arrowHistory = false
+    chat:StyleEditBox(trade, db)
+    assert(modes[3] == true, "off again: Blizzard's Alt+arrows come back")
+    chat:StyleEditBox(trade, db)
+    assert(#modes == 3, "off: left alone")
+    eb:SetText("x")
+    eb:RunScript("OnKeyDown", "UP")
+    assert(eb:GetText() == "x", "off: the hook stays quiet")
+    env.IsControlKeyDown = ctrl
+    eb.SetAltArrowKeyMode, db.arrowHistory = guard, nil
+end
 db.editBoxPosition = "inside"
 
 cv.chatStyle = "classic"

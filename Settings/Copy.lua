@@ -152,11 +152,11 @@ ns.Copy = {
             tip = L["Always clears the others; nothing ticked means Always. Opening your spellbook always shows it."],
         },
         ["ab.borderlessMenu"] = {
-            desc = L["Removes the frame around the micro menu."],
-            label = L["Borderless Micro Menu"],
+            desc = L["Removes the micro menu's frame and adds an arrow beside it that shows or hides the menu."],
+            label = L["Collapsible Micro Menu"],
             section = "ab.barAppearance",
-            tags = { "micro menu border", "menu frame" },
-            tip = L["Turn this on if you move the menu: Blizzard's frame only fits its usual spot."],
+            tags = { "micro menu border", "menu frame", "borderless micro menu", "collapse micro menu", "fold menu", "hide micro menu" },
+            tip = L["Edit Mode's Orientation for the micro menu turns the arrow too."],
         },
         ["ab.buttonArt"] = {
             desc = L["Shows Blizzard's slot frame on every button of bars 1 to 8 and the pet bar, even on bars that hide their art."],
@@ -422,7 +422,7 @@ ns.Copy = {
             kind = "text",
             label = L["Supporters"],
             section = "about.supporters",
-            text = L["Thank you to our Patreon supporters for helping keep FlareUI going:\n|cffffd100chriiiiiiiiisss|r · |cffffd100juneberri|r · |cffffd100kiwislop|r · |cffffd100seabeard|r"],
+            text = L["Thank you to our Patreon supporters for helping keep FlareUI going:\n|cffffd100chriiiiiiiiisss|r · |cffffd100juneberri|r · |cffffd100kiwislop|r · |cffffd100seabeard|r · |cffffd100sphrog|r"],
         },
         ["about.thanks"] = {
             kind = "text",
@@ -477,7 +477,7 @@ ns.Copy = {
         },
         ["au.*.filterOn"] = {
             choices = { L["Buffs & Debuffs"], L["Player"], L["Pet"], L["Target"], L["Focus"], L["Party"], L["Raid"], L["Boss"], L["Nameplates"] },
-            desc = L["|cffffd100Hide|r: the aura never shows on the ticked frames.\n|cffffd100Show|r: it always shows there, even when Only My Buffs, Only My Debuffs or Hide Buffs would leave it out. It comes after the frame's other buffs or debuffs."],
+            desc = L["|cffffd100Hide|r: the aura never shows on the ticked frames.\n|cffffd100Show|r: it always shows there, even when Only My Buffs, Only My Debuffs or Filter Buffs would leave it out. It comes after the frame's other buffs or debuffs."],
             label = L["Filter On"],
             section = "au.hideList",
             tip = L["The Buffs & Debuffs frames show every aura already, so Show leaves them off its list."],
@@ -664,7 +664,7 @@ ns.Copy = {
             desc = L["Your crafting material bag sits at the bottom of the combined backpack instead of in its own window."],
             label = L["Crafting Bag in Backpack"],
             section = "bl.bagWindow",
-            tip = L["Soul bags in your other bag slots get their own section too."],
+            tip = L["Soul bags, quivers and ammo pouches in your other bag slots get their own section too."],
         },
         ["bl.bagReverse"] = {
             desc = L["Fills the backpack from the top left, left to right and down. The combined empty slot stays last."],
@@ -800,6 +800,12 @@ ns.Copy = {
             label = L["Show"],
             section = "bl.lootFeedSection",
             tags = { "show money", "show skill-ups", "owned count", "item count", "how many" },
+        },
+        ["bl.lootFeedTime"] = {
+            desc = L["How many seconds each line takes to rise and fade. Raise it if lines go by too fast to read."],
+            label = L["Line Time"],
+            section = "bl.lootFeedSection",
+            tags = { "loot feed speed", "slower", "duration", "how long", "fade time", "timer", "scroll speed" },
         },
         ["bl.lootRolls"] = {
             desc = L["Swaps Blizzard's roll frames for one FlareUI loot roll window:\n* Need, Greed and Pass for each item\n* Everyone's choice and roll as they come in\n* Who leads, then who won"],
@@ -1091,6 +1097,12 @@ ns.Copy = {
             label = L["Soften Active Overlay"],
             section = "cdm.icons",
             tags = { "aura swipe", "yellow overlay" },
+        },
+        ["ch.arrowHistory"] = {
+            desc = L["Lets Up and Down alone go through the messages you sent, instead of Alt + Up and Alt + Down."],
+            label = L["Arrow Keys for History"],
+            section = "ch.editBoxSection",
+            tags = { "up arrow", "previous message", "sent history", "last message", "alt arrow", "repeat message" },
         },
         ["ch.border"] = {
             desc = L["The border around the chat. None hides it."],
@@ -1926,6 +1938,12 @@ ns.Copy = {
             tags = { "name only font", "names only", "title font" },
             tip = L["Name Only Scale, on the Plate tab, makes it bigger or smaller for each unit type."],
         },
+        ["np.font.quest"] = {
+            desc = L["The quest count beside the quest mark, like \"3/8\"."],
+            label = L["Quest Progress"],
+            section = "np.fonts",
+            tags = { "quest text", "quest count", "quest font", "objective" },
+        },
         ["np.friendlyShow"] = {
             choices = { L["Off"], L["Always"], L["In Combat"] },
             desc = L["Whether friends get a plate:\n* Always: whenever they're in view\n* In Combat: only during fights, so you see who is low without them cluttering the world"],
@@ -1970,9 +1988,16 @@ ns.Copy = {
         ["np.hideBuffs"] = {
             choices = { L["Off"], L["Permanent"], L["Longer Than 15 Minutes"], L["Longer Than 10 Minutes"], L["Longer Than 5 Minutes"], L["Longer Than 1 Minute"] },
             desc = L["Leaves long buffs off the plates:\n* Permanent: buffs with no duration\n* Longer Than: buffs whose full duration is longer, and permanent ones"],
-            label = L["Hide Buffs"],
+            label = L["Filter Buffs"],
             section = "np.buffSection",
-            tags = { "long buffs", "duration", "permanent buffs" },
+            tags = { "hide buffs", "long buffs", "duration", "permanent buffs" },
+        },
+        ["np.hideDebuffs"] = {
+            choices = { L["Off"], L["Permanent"], L["Longer Than 15 Minutes"], L["Longer Than 10 Minutes"], L["Longer Than 5 Minutes"], L["Longer Than 1 Minute"] },
+            desc = L["Leaves long debuffs off the plates:\n* Permanent: debuffs with no duration\n* Longer Than: debuffs whose full duration is longer, and permanent ones"],
+            label = L["Filter Debuffs"],
+            section = "np.debuffSection",
+            tags = { "hide debuffs", "long debuffs", "duration", "permanent debuffs" },
         },
         ["np.hideTextAtFull"] = {
             desc = L["Health numbers show only once the unit has taken damage. The name always shows."],
@@ -2208,19 +2233,19 @@ ns.Copy = {
             tip = L["Threat colours only show while the mob is fighting. A mob your pet holds gets the Another Tank Has It colour."],
         },
         ["np.threatEffects"] = {
-            choices = { L["None"], L["Glow"], L["Aggro Flash"], L["Bigger Plate"], L["Safe Colour"] },
-            desc = L["Extra threat effects:\n* Glow: the border pulses in the threat colour\n* Aggro Flash: the plate flashes once when a mob turns on you, or away from you as a tank\n* Bigger Plate: as a tank, a mob you lost grows, one you hold shrinks a little\n* Safe Colour: as damage or healer, a mob fighting someone else turns green"],
+            choices = { L["None"], L["Glow"], L["Aggro Flash"], L["Bigger Plate"], L["Safe Colour"], L["Keep Mob Colour"] },
+            desc = L["Extra threat effects:\n* Glow: the border pulses in the threat colour\n* Aggro Flash: the plate flashes once when a mob turns on you, or away from you as a tank\n* Bigger Plate: as a tank, a mob you lost grows, one you hold shrinks a little\n* Safe Colour: as damage or healer, a mob fighting someone else turns green\n* Keep Mob Colour: as a tank, a mob you hold keeps its normal colour"],
             label = L["Threat Effects"],
             section = "np.threatSection",
-            tags = { "aggro glow", "threat border", "aggro", "flash", "warning", "threat size", "threat scale", "tank", "safe", "green", "healer" },
-            tip = L["Bigger Plate and Safe Colour need Colour by Threat on."],
+            tags = { "aggro glow", "threat border", "aggro", "flash", "warning", "threat size", "threat scale", "tank", "safe", "green", "healer", "keep colour", "mob colour", "holding" },
+            tip = L["Bigger Plate, Safe Colour and Keep Mob Colour need Colour by Threat on."],
         },
         ["np.threatPercent"] = {
-            choices = { L["Off"], L["In a Group"], L["In an Instance"], L["Always"] },
-            desc = L["Shows your threat on the unit as a percentage beside the plate, while you have threat:\n* In a Group: in a party or raid\n* In an Instance: in dungeons, raids, battlegrounds and arenas\n* Always: solo too"],
+            choices = { L["Off"], L["In a Group"], L["In a Group or with a Pet"], L["In an Instance"], L["Always"] },
+            desc = L["Shows your threat on the unit as a percentage beside the plate, while you have threat:\n* In a Group: in a party or raid\n* In a Group or with a Pet: also solo while your pet is out\n* In an Instance: in dungeons, raids, battlegrounds and arenas\n* Always: solo too"],
             label = L["Threat Text"],
             section = "np.threatSection",
-            tags = { "threat percent", "threat number", "aggro percent" },
+            tags = { "threat percent", "threat number", "aggro percent", "pet", "hunter", "warlock" },
             tip = L["Holding the mob, 200% is twice the next player's threat, and near 100% you're about to lose it. Not holding it, you pull at 100%. Green is safe, red is danger (tanks also get orange)."],
         },
         ["np.typeScale"] = {
@@ -2914,10 +2939,11 @@ ns.Copy = {
             section = "tt.look",
         },
         ["tt.compareShift"] = {
-            desc = L["Your worn gear shows beside an item's tooltip only while you hold Shift."],
-            label = L["Compare with Shift"],
+            desc = L["Shows these only while you hold Shift:\n* Item and spell IDs\n* Item level\n* Your worn gear beside the item"],
+            label = L["Hold Shift for Details"],
             section = "tt.items",
-            tip = L["Turning it off restores your own setting."],
+            tags = { "compare with shift", "compare items", "ids", "item level", "modifier" },
+            tip = L["Turning it off restores your own comparison setting."],
         },
         ["tt.corner"] = {
             choices = { L["Automatic"], L["Bottom Right"], L["Bottom Left"], L["Top Right"], L["Top Left"] },
@@ -2964,8 +2990,8 @@ ns.Copy = {
             tags = { "healing", "spell damage", "spell power" },
         },
         ["tt.healthBar"] = {
-            choices = { L["Off"], L["Below"], L["Inside"] },
-            desc = L["A health bar on unit tooltips, in FlareUI's look:\n* Below: under the tooltip\n* Inside: at the tooltip's bottom, which grows to hold it"],
+            choices = { L["Off"], L["Below"], L["Inside"], L["Health Numbers"] },
+            desc = L["A health bar on unit tooltips, in FlareUI's look:\n* Below: under the tooltip\n* Inside: at the tooltip's bottom, which grows to hold it\n* Health Numbers: current and maximum health on the bar"],
             label = L["Health Bar"],
             section = "tt.tweaks",
             tip = L["Its border takes the tooltip's border colour."],
@@ -2983,12 +3009,12 @@ ns.Copy = {
             tags = { "ilvl", "item level" },
         },
         ["tt.mouseover"] = {
-            choices = { L["None"], L["All Tooltips"], L["World"], L["Unit Frames"], L["Action/Data Bars"], L["Buffs/Debuffs"], L["Party/Raid Auras"], L["Everything Else"] },
-            desc = L["Which tooltips appear at your mouse and follow it. The rest stay in Blizzard's spot, the HUD Tooltip box you move in Edit Mode."],
+            choices = { L["None"], L["All Tooltips"], L["World"], L["Unit Frames"], L["Action/Data Bars"], L["Buffs/Debuffs"], L["Party/Raid Auras"], L["Everything Else"], L["Out of Combat"] },
+            desc = L["Which tooltips appear at your mouse and follow it. The rest stay in Blizzard's spot, the HUD Tooltip box you move in Edit Mode.\n* Out of Combat: in a fight, they all go back to Blizzard's spot"],
             label = L["At the Cursor"],
             section = "tt.mouseoverSection",
-            tags = { "anchor", "cursor", "tooltip position", "mouse", "mouseover" },
-            tip = L["All Tooltips and None clear the others. Tick only the kinds you want at your mouse."],
+            tags = { "anchor", "cursor", "tooltip position", "mouse", "mouseover", "out of combat", "in combat", "fixed position" },
+            tip = L["All Tooltips and None clear the kinds you ticked, but not Out of Combat."],
         },
         ["tt.opacity"] = {
             desc = L["How dark the tooltips' background is."],

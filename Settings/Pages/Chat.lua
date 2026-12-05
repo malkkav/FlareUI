@@ -89,6 +89,8 @@ S:Row{ key = "ch.editBoxBorder", kind = "choice", choices = { "none", "thin", "t
     hidden = function() return S:GetPath("chat.editBoxStyle") == "flareui" end }
 S:Row{ key = "ch.editBox", kind = "choice", path = "chat.editBoxPosition",
     choices = { "inside", "below", "above" }, apply = Refresh, section = "ch.editBoxSection" }
+-- Arrow Keys for History (off): Up / Down alone go through what you sent (Modules/Chat.lua Chat.ApplyArrowHistory)
+S:Row{ key = "ch.arrowHistory", path = "chat.arrowHistory", apply = Refresh, section = "ch.editBoxSection" }
 -- Notifications: Tab Glow and Whisper Sound, a section of their own below Edit Box
 -- Tab Glow: which kinds of lines light an unseen tab; None (or nothing ticked) lights
 -- none. Mute Tab on a tab's right click keeps one tab dark (Modules/Chat.lua TAB GLOW).

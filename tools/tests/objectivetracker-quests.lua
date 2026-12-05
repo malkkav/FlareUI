@@ -136,8 +136,9 @@ env.C_Item = {
 local menu, dialog
 env.MenuUtil = {
     CreateContextMenu = function(owner, draw)
-        menu = {}
+        menu = { owner = owner }
         local root = {
+            SetTag = function(_, tag) menu.tag = tag end,
             CreateTitle = function(_, title) menu.title = title end,
             CreateDivider = noop,
             CreateButton = function(_, label, callback)
@@ -311,7 +312,8 @@ click("Collect the Oats", "MiddleButton")
 assert(not lineContains("Ready to turn in"))
 
 click("Patrol Moonbrook", "RightButton")
-assert(menu.title == "Patrol Moonbrook" and menu["Share Quest"].enabled)
+assert(menu.title == "Patrol Moonbrook" and menu.tag == "MENU_QUEST_OBJECTIVE_TRACKER" and menu.owner.questID == 21
+    and menu["Share Quest"].enabled)
 menu["Share Quest"].run()
 menu["Wowhead Link"].run()
 menu["|cffff4040Abandon Quest|r"].run()
@@ -319,6 +321,10 @@ assert(shared == 21 and abandoned == 21 and dialog[1] == "FLAREUI_QUEST_LINK" an
 menu["Pin to Top"].run()
 ui:flushTimers()
 assert(char.objectiveTracker.pinned[21])
+ui.combat = true
+click("Patrol Moonbrook", "RightButton")
+ui.combat = false
+assert(menu.tag == nil, "combat menu omits tag while Forever's Combat restriction is active")
 
 ui.control = true
 click("Patrol Moonbrook", "LeftButton")
@@ -354,7 +360,7 @@ menu["Track Quest"].run()
 assert(watched[23])
 
 click("Linen Boots", "RightButton")
-assert(menu.title == "Linen Boots")
+assert(menu.title == "Linen Boots" and menu.tag == nil)
 menu["Open Recipe"].run()
 assert(openedRecipe == 101)
 ui.shift = true

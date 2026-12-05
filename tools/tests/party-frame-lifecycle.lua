@@ -475,4 +475,19 @@ do
     party.style, party.classic.barText = style, text
     pf:Refresh()
 end
+-- Two-Line Text (#262) on the party tiles (Classic style): the name above the numbers, then one line
+-- again; Raid Style keeps its name on top of the tile
+do
+    local function Y(fs) for k = 1, #(fs.points or {}) do local y = select(5, fs:GetPoint(k)); if y and y ~= 0 then return y end end return 0 end
+    local wasStyle = party.style
+    party.style = "classic"
+    party.classic.twoLineText = true
+    pf:Refresh()
+    assert(a.Name:IsShown() and Y(a.Name) > 0 and Y(a.HealthText) < 0, "party: name above, numbers under")
+    party.classic.twoLineText = nil
+    pf:Refresh()
+    assert(Y(a.Name) == 0 and Y(a.HealthText) == 0, "party: one line again")
+    party.style = wasStyle
+    pf:Refresh()
+end
 print("PASS: party frames live health, role/order, secure registration, pets, targets and Edit Mode")

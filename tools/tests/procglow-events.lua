@@ -6,11 +6,12 @@ local names = {
     [30455] = "Ice Lance", [400669] = "Fingers of Frost",
     [5143] = "Arcane Missiles", [400588] = "Missile Barrage",
     [17364] = "Stormstrike",
+    [403] = "Lightning Bolt", [408505] = "Maelstrom Weapon",
 }
 
 local function setup(class, slots)
     local now, timers, events = 0, {}
-    local facts = { auras = {}, locked = false, flagged = {}, cooldowns = {}, usable = {}, reads = {} }
+    local facts = { auras = {}, locked = false, flagged = {}, cooldowns = {}, usable = {}, reads = {}, spellInfo = {}, spellCost = {} }
     local buttons = {}
     local env = setmetatable({}, { __index = _G })
     env._G = env
@@ -52,6 +53,8 @@ local function setup(class, slots)
     env.C_Spell = {
         GetSpellName = function(id) return names[id] end,
         GetSpellCooldown = function(id) return facts.cooldowns[id] end,
+        GetSpellInfo = function(query) return facts.spellInfo[query] end,
+        GetSpellPowerCost = function(query) return facts.spellCost[query] end,
     }
     env.C_ActionBar = { IsUsableAction = function(slot) return facts.usable[slot] end }
     env.C_Secrets = { ShouldAurasBeSecret = function() return facts.locked end }
@@ -311,7 +314,154 @@ local function stormstrike()
     assert(not t.shown(1))
 end
 
+-- Maelstrom Weapon: only lights Lightning Bolt at 5 stacks (free and instant), not at 1-4 stacks
+local function maelstrom()
+    local t = setup("SHAMAN", { { "spell", 403 } })
+    local info, cost = t.facts.spellInfo, t.facts.spellCost
+    info["Lightning Bolt"] = { castTime = 2000 }
+    cost["Lightning Bolt"] = { { type = 0, cost = 200 } }
+    t.enable(true)
+
+    -- Out of combat: buff present, but Lightning Bolt still has a cast time / cost (1-4 stacks)
+    t.facts.auras[408505] = { expirationTime = 30 }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "Maelstrom Weapon below 5 stacks must not glow Lightning Bolt")
+
+    -- Out of combat expiry clears spellReady so entering combat before UNIT_AURA does not flash
+    t.facts.auras[408505] = { expirationTime = 2 }
+    info["Lightning Bolt"] = { castTime = 0 }
+    cost["Lightning Bolt"] = { { type = 0, cost = 0 } }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(t.shown(1), "free and instant Lightning Bolt glows out of combat")
+    t.advance(2.1)
+    assert(not t.shown(1), "timed buff expires out of combat")
+    info["Lightning Bolt"] = { castTime = 2000 }
+    cost["Lightning Bolt"] = { { type = 0, cost = 200 } }
+    t.facts.locked = true
+    t.send("PLAYER_REGEN_DISABLED")
+    assert(not t.shown(1), "entering combat after expiry does not flash stale spellReady")
+    t.advance(0)
+
+    -- Combat WITHOUT Maelstrom Weapon tracked in Cooldown Manager still detects 5 stacks
+    info["Lightning Bolt"] = { castTime = 0 }
+    cost["Lightning Bolt"] = { { type = 0, cost = 0 } }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(t.shown(1), "5 stacks in combat glows even without Cooldown Manager tracking")
+
+    -- Casting Lightning Bolt clears immediately without flickering back on if UNIT_AURA lags a frame
+    t.send("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 403)
+    t.advance(0)
+    assert(not t.shown(1), "casting Lightning Bolt stays dark even before UNIT_AURA strips the buff")
+
+    -- Return out of combat at 5 stacks and enter combat with CDM tracking
+    t.facts.locked = false
+    t.facts.auras[408505] = { expirationTime = 30 }
+    t.send("PLAYER_REGEN_ENABLED")
+    t.advance(0)
+    assert(t.shown(1), "5 stacks out of combat glows Lightning Bolt")
+
+    -- Entering combat at 5 stacks stays lit cleanly
+    local icon = { cooldownID = 99, isActive = true }
+    local viewer = F.frame("Frame")
+    function viewer:GetChildren() return icon end
+    function viewer:UpdateShownState() end
+    function t.env.hooksecurefunc(frame, method, callback)
+        local original = frame[method]
+        frame[method] = function(...) original(...); callback(...) end
+    end
+    t.env.BuffIconCooldownViewer = viewer
+    t.env.C_CooldownViewer = {
+        GetCooldownViewerCooldownInfo = function(id)
+            if id == 99 then return { spellID = 408505, linkedSpellIDs = {} } end
+        end,
+    }
+    t.facts.locked = true
+    t.send("PLAYER_REGEN_DISABLED")
+    t.advance(0)
+    assert(t.shown(1), "stays glowing into combat at 5 stacks")
+
+    -- Passing the stale pre-combat expiry time while refreshed in combat must not drop a live glow
+    t.advance(31)
+    assert(t.shown(1), "stale pre-combat expiry timer does not clear live in-combat spellReady")
+
+    -- If combat readiness becomes unreadable while an out-of-combat snapshot is still live, fail closed
+    info["Lightning Bolt"] = { castTime = SECRET }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "unknown combat readiness fails closed instead of reusing stale auraUntil")
+    info["Lightning Bolt"] = { castTime = 0 }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(t.shown(1), "glow returns when combat readiness is readable again")
+
+    -- Casting Lightning Bolt spends the 5 stacks
+    info["Lightning Bolt"] = { castTime = 2000 }
+    cost["Lightning Bolt"] = { { type = 0, cost = 200 } }
+    icon.isActive = false
+    t.send("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 403)
+    t.advance(0)
+    assert(not t.shown(1), "casting Lightning Bolt puts the glow out")
+
+    -- In combat with 1-4 stacks: CDM icon is active, but Lightning Bolt still has a cast time
+    icon.isActive = true
+    info["Lightning Bolt"] = { castTime = 400 }
+    cost["Lightning Bolt"] = { { type = 0, cost = 40 } }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "active CDM icon at 4 stacks must not glow")
+
+    -- Nature's Swiftness (instant, still costs mana): must not trigger Maelstrom glow
+    info["Lightning Bolt"] = { castTime = 0 }
+    cost["Lightning Bolt"] = { { type = 0, cost = 40 } }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "instant with mana cost must not glow")
+
+    -- 5 stacks in combat: free and instant -> glows
+    cost["Lightning Bolt"] = { { type = 0, cost = 0 } }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(t.shown(1), "5 stacks in combat (free and instant) glows Lightning Bolt")
+
+    -- Secret castTime, secret costs table, secret entry, secret cost, or nil costs: all fail closed
+    info["Lightning Bolt"] = { castTime = SECRET }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "secret castTime fails safely without glowing")
+    info["Lightning Bolt"] = { castTime = 0 }
+    cost["Lightning Bolt"] = { { type = 0, cost = SECRET } }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "secret cost fails safely without glowing")
+    cost["Lightning Bolt"] = { SECRET }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "secret cost entry fails closed without glowing")
+    cost["Lightning Bolt"] = SECRET
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "secret costs table fails closed without glowing")
+    cost["Lightning Bolt"] = nil
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(not t.shown(1), "nil costs table fails closed without glowing")
+
+    -- Falls back to spellID when name lookup returns nil
+    info["Lightning Bolt"], cost["Lightning Bolt"] = nil, nil
+    info[403], cost[403] = { castTime = 0 }, { { type = 0, cost = 0 } }
+    t.send("UNIT_AURA", "player")
+    t.advance(0)
+    assert(t.shown(1), "falls back to spell ID when name lookup returns nil")
+
+    t.enable(false)
+    assert(not t.shown(1))
+end
+
 revenge()
 mage()
 stormstrike()
+maelstrom()
 print("PASS: reactive action glows, cooldowns, buff expiry and combat Cooldown Manager tracking")

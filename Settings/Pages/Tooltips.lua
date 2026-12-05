@@ -32,36 +32,53 @@ S:Row{ key = "tt.opacity", kind = "range", path = "tooltips.opacity", choices = 
 S:Row{ key = "tt.corner", kind = "choice", path = "tooltips.corner", apply = Refresh,
     choices = { "auto", "BOTTOMRIGHT", "BOTTOMLEFT", "TOPRIGHT", "TOPLEFT" } }
 -- (Health Bar is content: on the Content tab; see Tweak below)
--- Off, Below the tooltip or Inside it: over hideHealthBar + healthBarPlace
-S:Row{ key = "tt.healthBar", kind = "choice", apply = Refresh, tab = "tweaks", choices = { "off", "below", "inside" },
-    get = function()
-        if S:GetPath("tooltips.hideHealthBar") then return "off" end
-        return S:GetPath("tooltips.healthBarPlace") == "inside" and "inside" or "below"
-    end,
+-- Off, Below the tooltip or Inside it, and under a line Health Numbers (12-04, axlfuy): over
+-- hideHealthBar + healthBarPlace + healthBarNumbers. Health Numbers alone turns the bar on, Below.
+local HEALTH_SPEC = { exclusive = { "off" }, tokens = { "below", "inside", "numbers" }, rivals = { below = "inside", inside = "below" }, empty = "off" }
+local function HealthValue(read)
+    if read("tooltips.hideHealthBar") then return "off" end
+    local value = read("tooltips.healthBarPlace") == "inside" and "inside" or "below"
+    if read("tooltips.healthBarNumbers") then value = value .. ",numbers" end
+    return value
+end
+S:Row{ key = "tt.healthBar", kind = "dropdown", apply = Refresh, tab = "tweaks", toggles = HEALTH_SPEC,
+    choices = { "off", "below", "inside", { divider = true }, "numbers" },
+    get = function() return HealthValue(function(p) return S:GetPath(p) end) end,
     set = function(value)
-        S:SetPath("tooltips.hideHealthBar", value == "off")
-        if value ~= "off" then S:SetPath("tooltips.healthBarPlace", value) end
-    end }
+        local set = (value == nil or value == "" or value == "off") and {} or ns.Conditions.Set(value, HEALTH_SPEC)
+        local on = set.below or set.inside or set.numbers
+        S:SetPath("tooltips.hideHealthBar", not on)
+        if not on then return end
+        S:SetPath("tooltips.healthBarPlace", set.inside and "inside" or "below")
+        S:SetPath("tooltips.healthBarNumbers", set.numbers and true or false)
+    end,
+    resetValue = function() return HealthValue(function(p) return S:DefaultPath(p) end) end }
 
 -- MOUSEOVER: one dropdown of toggles. All Tooltips or None clear the rest; ticking kinds
 -- picks only those (each an exception to the main switch, Tooltips.lua TIP.SetKindMouseover); all six
 -- ticked is All Tooltips again. Saved in tooltips.mouseover + tooltips.mouseoverKinds.
 local KINDS = { "world", "frames", "bars", "auras", "groupAuras", "other" }
-local MOUSE_SPEC = { exclusive = { "all", "none" }, tokens = KINDS, empty = "none" }
+-- (12-04) Out of Combat: a tick under its own divider that All Tooltips and None never clear
+-- (spec.keep); in a fight every tooltip goes back to Blizzard's spot (TIP.AtCursor). tooltips.mouseoverOutOfCombat
+local MOUSE_SPEC = { exclusive = { "all", "none" }, tokens = KINDS, empty = "none", keep = { outOfCombat = true } }
 S:Row{ key = "tt.mouseover", kind = "dropdown", apply = Refresh, toggles = MOUSE_SPEC,
-    choices = { "none", "all", { divider = true }, "world", "frames", "bars", "auras", "groupAuras", "other" },
+    choices = { "none", "all", { divider = true }, "world", "frames", "bars", "auras", "groupAuras", "other", { divider = true }, "outOfCombat" },
     resetValue = function() return "none" end,
     get = function()
         local TIP = ns.Tooltips
         if not (TIP and TIP.Mouseover) then return "none" end
         local on = {}
         for _, kind in ipairs(KINDS) do if TIP.Mouseover(kind) then on[#on + 1] = kind end end
-        if #on == #KINDS then return "all" end
-        return #on > 0 and table.concat(on, ",") or "none"
+        local value = #on == #KINDS and "all" or (#on > 0 and table.concat(on, ",") or "none")
+        if S:GetPath("tooltips.mouseoverOutOfCombat") then value = value .. ",outOfCombat" end
+        return value
     end,
     set = function(value)
         local TIP = ns.Tooltips
         if not (TIP and TIP.SetMouseover) then return end
+        local rest, kept = ns.Conditions.SplitKeep(value, MOUSE_SPEC)
+        S:SetPath("tooltips.mouseoverOutOfCombat", #kept > 0 or nil)
+        value = rest
         local set = ns.Conditions.Set(value, MOUSE_SPEC)
         local count = 0
         for _, kind in ipairs(KINDS) do if set[kind] then count = count + 1 end end
@@ -129,8 +146,9 @@ Tweak{ key = "tt.showTarget", path = "tooltips.showTarget", apply = Refresh }
 Tweak{ key = "tt.showThreat", path = "tooltips.showThreat" }
 Tweak{ key = "tt.ids", get = ids.get, set = ids.set, apply = Refresh }
 Tweak{ key = "tt.itemLevel", path = "tooltips.itemLevel" }
-Tweak{ key = "tt.compareShift", path = "tooltips.compareShift", apply = Refresh }
 Tweak{ key = "tt.shortItemStats", path = "tooltips.shortItemStats" }
+-- (Malkkav 12-03) after Simplified Item Stats; once Compare with Shift, now also the IDs and item level
+Tweak{ key = "tt.compareShift", path = "tooltips.compareShift", apply = Refresh }
 -- after the switches (rank 3.5), a whole row, greyed while Simplified Item Stats is off (no indent)
 S:Row{ key = "tt.healingDamage", kind = "choice", tab = "tweaks", path = "tooltips.healingDamage", rank = 3.5, needs = "tt.shortItemStats",
     choices = { "off", "damage", "power" },

@@ -46,6 +46,10 @@ foreign:SetScript("OnClick", function() fired[#fired + 1] = "foreign" end)
 local pin = env.CreateFrame("Button", "QuestiePin12", env.Minimap)
 pin:SetSize(14, 14)
 pin:SetScript("OnClick", function() error("a pin cannot be an addon button") end)
+-- (12-05) TomTom's waypoint pins are pins, not an addon (the list showed "TTMinimapButton2")
+local waypoint = env.CreateFrame("Button", "TTMinimapButton2", env.Minimap)
+waypoint:SetSize(16, 16)
+waypoint:SetScript("OnClick", function() error("a TomTom waypoint cannot be an addon button") end)
 local brokerCallback
 env.LibStub = function(name)
     if name == "LibSharedMedia-3.0" then
@@ -119,6 +123,21 @@ menuOpen = false
 button("Zephyr"):Click()
 ui:flushTimers()
 assert(not drawer:IsShown() and fired[4] == "zephyr:LeftButton")
+assert(waypoint:GetParent() == env.Minimap, "TomTom's waypoint stays a pin on the map")
+-- (DireStráits 12-05) an addon's own menu docked to the icon (ItemRack's set list) keeps the drawer open too
+do
+    badge:Click()
+    env.ItemRackMenuFrame = env.CreateFrame("Frame", "ItemRackMenuFrame", env.UIParent)
+    button("Zephyr"):Click()
+    ui:flushTimers()
+    assert(drawer:IsShown(), "ItemRack's menu open: the drawer it docks to stays")
+    env.ItemRackMenuFrame:Hide()
+    button("Zephyr"):Click()
+    ui:flushTimers()
+    assert(not drawer:IsShown(), "no menu: the drawer closes after the click")
+    env.ItemRackMenuFrame = nil
+    fired[#fired] = nil; fired[#fired] = nil
+end
 
 badge:RunScript("OnEnter")
 assert(drawer:IsShown() and badge.Add:IsShown())

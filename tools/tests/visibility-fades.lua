@@ -401,6 +401,26 @@ vis:SetShow("bar2", "always")
 assert(bButton:IsMouseEnabled())
 ns.ActionBars = nil
 
+-- (12-04, passage) the micro menu and the bag bar on Never: see-through and no clicks either, their
+-- buttons found among the children (the menu's sit one level down, in MicroMenu)
+do
+    local box = env.CreateFrame("Frame", "MicroMenuContainer", env.UIParent)
+    local menu = env.CreateFrame("Frame", "MicroMenu", box)
+    local micro = env.CreateFrame("Button", nil, menu)
+    local bags = env.CreateFrame("Frame", "BagsBar", env.UIParent)
+    local backpack = env.CreateFrame("Button", nil, bags)
+    assert(micro:IsMouseEnabled() and backpack:IsMouseEnabled())
+    vis:SetShow("menu", "never")
+    vis:SetShow("bags", "never")
+    vis:Refresh()
+    assert(box:GetAlpha() == 0 and not micro:IsMouseEnabled(), "micro menu on Never takes no clicks")
+    assert(bags:GetAlpha() == 0 and not backpack:IsMouseEnabled(), "bag bar on Never takes no clicks")
+    vis:SetShow("menu", "always")
+    vis:SetShow("bags", "always")
+    vis:Refresh()
+    assert(micro:IsMouseEnabled() and backpack:IsMouseEnabled(), "back to Always: clickable again")
+end
+
 -- Sharp Outline's texts go with a bar faded right out, and come back with it; other outlines are left alone
 do
     local function Text(flags)

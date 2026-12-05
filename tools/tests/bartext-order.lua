@@ -134,4 +134,19 @@ do
     assert(not menus[1].menu.boxes["Health Max"].isOn(), "not mirrored: Left is the stored left")
     _G.LibStub = nil
 end
+-- Two-Line Text (#262): both lines only on a bar tall enough for them, and only with numbers to put under
+do
+    local function font(size) return { GetFont = function() return "font", size end } end
+    local function bar(h) return { GetHeight = function() return h end } end
+    local name = font(12)
+    local slots = { left = { fullname = 1 }, middle = {}, right = { value = 1 } }
+    local texts = { left = font(12), middle = font(12), right = font(10) }
+    local nameY, numberY = BT.TwoLines(true, bar(30), name, slots, texts, "left")
+    assert(nameY == (10 + 1) / 2 and numberY == -(12 + 1) / 2, "the two lines, centred together")
+    assert(BT.TwoLines(true, bar(24), name, slots, texts, "left") == nil, "too short: one line")
+    assert(BT.TwoLines(false, bar(30), name, slots, texts, "left") == nil, "off: one line")
+    assert(BT.TwoLines(true, bar(30), name, slots, texts, nil) == nil, "no name in the bar: one line")
+    local nameOnly = { left = { fullname = 1 }, middle = {}, right = {} }
+    assert(BT.TwoLines(true, bar(30), name, nameOnly, texts, "left") == nil, "no numbers: one line")
+end
 print("bartext-order: ok")

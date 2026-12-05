@@ -942,8 +942,8 @@ Row{ key = "np.role", kind = "choice", path = "role", choices = { "auto", "tank"
         Refresh()
     end }
 -- Threat Effects: Threat Glow, Aggro Flash and Threat Scale (each the type's own switch) as toggles
-local THREAT_FX = { { "glow", "threatGlow" }, { "flash", "aggroFlash" }, { "scale", "threatScale" }, { "safe", "threatSafe" } }
-local THREAT_FX_SPEC = { exclusive = { "none" }, tokens = { "glow", "flash", "scale", "safe" }, empty = "none" }
+local THREAT_FX = { { "glow", "threatGlow" }, { "flash", "aggroFlash" }, { "scale", "threatScale" }, { "safe", "threatSafe" }, { "keep", "threatKeepHeld" } }
+local THREAT_FX_SPEC = { exclusive = { "none" }, tokens = { "glow", "flash", "scale", "safe", "keep" }, empty = "none" }
 local function TypeToggles(list, spec, defaults)
     return function()
         local on = {}
@@ -962,10 +962,10 @@ end
 do
     local get, set, reset = TypeToggles(THREAT_FX, THREAT_FX_SPEC)
     Row{ key = "np.threatEffects", kind = "dropdown", tab = "extras", section = "np.threatSection", toggles = THREAT_FX_SPEC,
-        choices = { "none", { divider = true }, "glow", "flash", "scale", "safe" }, get = get, set = set, resetValue = reset }
+        choices = { "none", { divider = true }, "glow", "flash", "scale", "safe", "keep" }, get = get, set = set, resetValue = reset }
 end
 -- (a switch before; Always and Off keep its saved true and false)
-Row{ key = "np.threatPercent", kind = "choice", choices = { "off", "groups", "instances", "always" }, tab = "extras", section = "np.threatSection",
+Row{ key = "np.threatPercent", kind = "choice", choices = { "off", "groups", "groupsPet", "instances", "always" }, tab = "extras", section = "np.threatSection",
     get = function()
         local v = TV("threatPercent")
         if v == true then return "always" end
@@ -1082,6 +1082,9 @@ Row{ key = "np.buffMax", kind = "range", path = "buffMax", choices = Steps(1, 16
 Row{ key = "np.debuffs", kind = "dropdown", path = "debuffs", tab = "auras", section = "np.debuffSection",
     choices = { "off", "all", { divider = true }, "mine", "dispel" },
     toggles = { exclusive = { "off", "all" }, tokens = { "mine", "dispel" }, empty = "all" } }
+-- Hide Debuffs: the same choices, in the Debuffs section where Hide Buffs sits in Buffs
+Row{ key = "np.hideDebuffs", kind = "choice", path = "hideDebuffs", choices = { "OFF", "PERMANENT", "900", "600", "300", "60" },
+    tab = "auras", section = "np.debuffSection", disabled = function() return TV("debuffs") == "off" end }
 Row{ key = "np.debuffSize", kind = "range", path = "debuffSize", choices = Steps(12, 50, 1), tab = "auras", section = "np.debuffSection",
     disabled = function() return TV("debuffs") == "off" end }
 Row{ key = "np.debuffMax", kind = "range", path = "debuffMax", choices = Steps(1, 16, 1), tab = "auras", section = "np.debuffSection",
@@ -1308,6 +1311,7 @@ S:FontRows{ module = "np", tab = "fonts", section = "np.fonts", apply = Refresh,
     { key = "nameOnly", path = "nameplates.nameOnlyFont" },
     { key = "health", path = "nameplates.healthFont" },
     { key = "level", path = "nameplates.levelFont" },
+    { key = "quest", path = "nameplates.questFont" },
     { key = "cast", path = "nameplates.castFont" },
     { key = "cc", path = "nameplates.ccFont", autoSize = true },
 } }

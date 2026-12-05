@@ -2001,6 +2001,23 @@ local function GetMapIDByName(targetName)
     return mapNameCache[target]
 end
 
+-- (KushGene #273) The forms TomTom takes, as websites print them: "70.5 51.2", "70.5, 51.2", decimal
+-- commas with a space between the numbers ("70,5 51,2"), a zone or "#mapID" in front, and a note after the
+-- numbers (left out: Blizzard's pin has no title). Returns the zone text (nil: none) and x, y in 0-100.
+function Tweaks.ParseWay(msg)
+    local N = "(%d+[%.,]?%d*)"
+    for _, tail in ipairs({ "$", "%s+%D.*$" }) do
+        local zone, a, b = msg:match("^(.-)%s*" .. N .. "%s*[,%s]%s*" .. N .. tail)
+        if zone then
+            local x, y = tonumber((a:gsub(",", "."))), tonumber((b:gsub(",", ".")))
+            if x and y then
+                zone = zone:match("^%s*(.-)%s*$")
+                return zone ~= "" and zone or nil, x, y
+            end
+        end
+    end
+end
+
 local function HandleWay(msg)
     local db = GetDb()
     if not db or not db.way then
@@ -2017,9 +2034,8 @@ local function HandleWay(msg)
         return
     end
 
-    local zonePart, xStr, yStr = msg:match("^(.*%S)%s+(%d+%.?%d*)%s*[,%s]%s*(%d+%.?%d*)$")
-    if not zonePart then xStr, yStr = msg:match("^(%d+%.?%d*)%s*[,%s]%s*(%d+%.?%d*)$") end
-    if not xStr or not yStr then
+    local zonePart, xNum, yNum = Tweaks.ParseWay(msg)
+    if not xNum or not yNum then
         print("|cffff0000FlareUI:|r " .. L["Invalid coordinates. Try |cffffff00/way|r for usage."])
         return
     end
@@ -2041,7 +2057,7 @@ local function HandleWay(msg)
         return
     end
 
-    local x, y = tonumber(xStr) / 100, tonumber(yStr) / 100
+    local x, y = xNum / 100, yNum / 100
     if x > 1 or y > 1 then print("|cffff0000FlareUI:|r " .. L["Coordinates must be between 0 and 100."]) return end
 
     C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(mapID, x, y))
@@ -2049,7 +2065,7 @@ local function HandleWay(msg)
 
     local mapInfo = C_Map.GetMapInfo(mapID)
     local mapName = mapInfo and mapInfo.name or ("Map #" .. mapID)
-    print(string.format("|cff00ff00FlareUI:|r " .. L["Pin set for %s at %.1f, %.1f"], mapName, tonumber(xStr), tonumber(yStr)))
+    print(string.format("|cff00ff00FlareUI:|r " .. L["Pin set for %s at %.1f, %.1f"], mapName, xNum, yNum))
 end
 
 -- ZONE LEVELS ON THE WORLD MAP (tweaks.zoneLevels, off): on a continent map, the zone under the cursor
@@ -2101,8 +2117,10 @@ function Tweaks.ZoneLevelText(mapID)
 end
 
 -- Our own line under the map's area label: the label writes the zone's name only when it changes, and
--- the hook reads which zone is under the cursor then. Nothing of Blizzard's is written to.
+-- the hook reads which zone is under the cursor then. Nothing of Blizzard's is written to. OpenMap
+-- replaces the map's area label with its own stitched zone levels: left alone.
 function Tweaks.InitZoneLevels()
+    if C_AddOns.IsAddOnLoaded("OpenMap") then return end
     local map = _G.WorldMapFrame
     if Tweaks.zoneLevelLine or not (map and map.dataProviders) then return end
     local label
@@ -2150,12 +2168,17 @@ function Tweaks.InitZoneLevels()
     end)
 end
 
--- TomTom keeps /way: two addons on one slash command means either could win
+-- TomTom keeps /way; Polestar only claims /way when its answerTomTom option is enabled (off by default)
+-- or once it has registered SLASH_POLESTARWAY1
 function Tweaks:TomTomOwnsWay()
-    return C_AddOns.IsAddOnLoaded("TomTom")
+    if C_AddOns.IsAddOnLoaded("TomTom") then return true end
+    if not C_AddOns.IsAddOnLoaded("Polestar") then return false end
+    if _G.SLASH_POLESTARWAY1 then return true end
+    local nav = type(_G.PolestarDB) == "table" and type(_G.PolestarDB.settings) == "table" and _G.PolestarDB.settings.nav
+    return type(nav) == "table" and nav.answerTomTom == true
 end
 
-local function InitWay()
+function Tweaks.InitWay()
     local db = GetDb()
     if db and db.way and not SLASH_FLAREWAY1 and not Tweaks:TomTomOwnsWay() then
         SLASH_FLAREWAY1 = "/way"
@@ -2974,7 +2997,7 @@ function Tweaks:Init()
     InitAutoQuests()
     InitTrainAll()
     InitBagTooltip()
-    InitWay()
+    Tweaks.InitWay()
     if C_AddOns.IsAddOnLoaded("Blizzard_WorldMap") then Tweaks.InitZoneLevels()
     else EventUtil.ContinueOnAddOnLoaded("Blizzard_WorldMap", Tweaks.InitZoneLevels) end
     InitLayoutPerMode()

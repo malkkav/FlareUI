@@ -478,13 +478,13 @@ local function CreateMapArt()
     back:SetColorTexture(0, 0, 0, 1)
     MM.Back = back   -- (sized with the map frame: MM.FitArt)
 
-    -- Keep the stationary border during a scan, but not the opaque backing: with the real map
-    -- away it leaves a black rectangle wherever the scanner has no replacement terrain to draw.
-    -- Both still follow an explicitly hidden map (Toggle Minimap key, a full fade).
+    -- Keep the stationary border during a scan or while the map is reparented away, but not the
+    -- opaque backing: with the real map away it leaves a black rectangle behind any replacement
+    -- view. Both still follow an explicitly hidden map (Toggle Minimap key, a full fade).
     local function FollowMapShown()
         local shown = MinimapFrame:IsShown()
         frame:SetShown(shown)
-        back:SetShown(shown and not Scan.Busy())
+        back:SetShown(shown and not Scan.Busy() and not MM.MapAway())
     end
     Scan.UpdateArt = FollowMapShown
     MinimapFrame:HookScript("OnShow", FollowMapShown)
@@ -1229,9 +1229,9 @@ local function PlaceCoords()
 end
 
 -- The world map's coordinates in the same style; one anchor per label so the bigger font is not cut
--- by its 100 px frame. Leatrix Maps has its own coordinate footer there: left alone.
+-- by its 100 px frame. Leatrix Maps and OpenMap draw their own coordinate footers there: left alone.
 local function RestyleWorldMapCoords()
-    if C_AddOns.IsAddOnLoaded("Leatrix_Maps") then return end
+    if C_AddOns.IsAddOnLoaded("Leatrix_Maps") or C_AddOns.IsAddOnLoaded("OpenMap") then return end
     local map = _G.WorldMapFrame
     for _, frame in ipairs(map and map.overlayFrames or {}) do
         if frame.PlayerCoords and frame.CursorCoords then
@@ -2460,6 +2460,22 @@ function MM.OnMap(button)
     local parent = button and button:GetParent()
     return parent ~= nil and (parent == MinimapFrame or parent == MM.ButtonHolder)
 end
+-- (Passage) HidingBar collects only the direct children of Minimap and MinimapBackdrop (plus LibDBIcon's
+-- new buttons): a button already moved to MM.ButtonHolder is never found, so half the buttons stayed on the
+-- map. While it collects, the buttons stay where their addon put them. FlareUI loads first, so before
+-- HidingBar has loaded, its enable state answers.
+function MM.HidingBarCollects()
+    local bar = _G.HidingBarAddon
+    if type(bar) == "table" then
+        local config = bar.pConfig
+        return not (type(config) == "table" and config.grabMinimap == false)
+    end
+    local addons = C_AddOns
+    if not (addons and addons.GetAddOnEnableState) then return false end
+    local ok, state = pcall(addons.GetAddOnEnableState, "HidingBar", UnitName("player"))
+    return ok and type(state) == "number" and state > 0 or false
+end
+
 function MM.LiftMapButtons()
     local art = MM.Frame
     if not art or lifting or MM.MapAway() then return end
@@ -2481,8 +2497,9 @@ function MM.LiftMapButtons()
     -- border's strata, under the world map. The map draws its children with itself, whatever their
     -- strata, so a border over the map would cover them all: those buttons hang on MM.ButtonHolder,
     -- above the border, still anchored to the map where LibDBIcon puts them.
+    local collector = MM.HidingBarCollects()
     local lib = LibStub and LibStub("LibDBIcon-1.0", true)
-    if lib and lib.GetButtonList then
+    if lib and lib.GetButtonList and not collector then
         for _, name in ipairs(lib:GetButtonList() or {}) do
             local button = lib:GetMinimapButton(name)
             -- (one in the addon drawer is parked off the map)
@@ -2496,7 +2513,7 @@ function MM.LiftMapButtons()
     -- other addons' own buttons left on the map (not in the drawer): the same, on the holder. Their
     -- anchors to the map stay; one that runs its own round drag keeps it (it ignores the map's shape).
     local holder, Bag = MM.ButtonHolder, ns.MinimapBag
-    if holder and Bag and Bag.ForeignButtons then
+    if holder and Bag and Bag.ForeignButtons and not collector then
         for _, button in ipairs(Bag.ForeignButtons(MinimapFrame, sets)) do
             if button:IsShown() and not (InCombatLockdown() and button:IsProtected()) then
                 if button.HasFixedFrameStrata and button:HasFixedFrameStrata() then button:SetFixedFrameStrata(false) end
@@ -2858,6 +2875,7 @@ local function WatchMapHome()
         if MM.MapAway() then
             if not wasAway then
                 wasAway = true
+                if Scan.UpdateArt then Scan.UpdateArt() end
                 MM.UpdateMapMouse()
                 if MM.iconsFaded then SetIcons() end   -- (the HUD's dots show whatever our fade is)
             end
@@ -2867,6 +2885,7 @@ local function WatchMapHome()
         wasAway = false
         local function Home()
             if MM.MapAway() then return end
+            if Scan.UpdateArt then Scan.UpdateArt() end
             MM.UpdateMapMouse()
             if MM.iconsFaded then SetIcons() end
             if MM.mapFaded or squareStyle then SetMask() end

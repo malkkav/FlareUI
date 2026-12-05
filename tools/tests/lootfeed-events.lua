@@ -142,4 +142,24 @@ callbacks.enter()
 assert(holder.preview:IsShown() and holder.preview.lines[1].text:GetText() == "Linen Cloth x2")
 callbacks.exit()
 assert(not holder.preview:IsShown() and holder:GetPoint() == "TOP")
+-- (BearAE 12-04) Line Time: 3 s (or unset) keeps the old speed; longer = a slower rise and a longer life
+do
+    local rise, life = feed.Timing()
+    assert(rise == 40 and life == 4.5, "default: the old speed")
+    db.lootFeedTime = 3
+    rise, life = feed.Timing()
+    assert(rise == 40 and life == 4.5, "3 s: the old speed")
+    db.lootFeedTime = 10
+    rise, life = feed.Timing()
+    assert(math.abs(rise * 10 - (132 - 18)) < 1e-6 and life == 10.8, "10 s: rises through the feed in 10 s")
+    db.lootFeedTime = 99
+    rise = feed.Timing()
+    assert(math.abs(rise * 15 - (132 - 18)) < 1e-6, "capped at 15 s")
+    loot("Received " .. linen .. ".")
+    holder:RunScript("OnUpdate", 5)
+    assert(textIs("Linen Cloth"), "still up after 5 s at Line Time 15")
+    holder:RunScript("OnUpdate", 11)
+    assert(not textIs("Linen Cloth"), "gone after its time")
+    db.lootFeedTime = nil
+end
 print("PASS: loot feed localization, aggregation, money pairing, placement and Edit Mode")
