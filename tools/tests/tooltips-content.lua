@@ -241,6 +241,9 @@ tip.GetWidth = function(self) widthReads = widthReads + 1 return getWidth(self) 
 callbacks[kinds.Item](tip, { id = 128, lines = {} })
 assert(shows == 0, "a post-call never shows the tooltip itself")
 assert(widthReads == 0, "an item post-call never reads the width")
+-- (12-05) nor does the OnShow hook, nor the spell post-call: the jump went on through those reads
+tip:RunScript("OnShow")
+assert(widthReads == 0, "OnShow never reads the width")
 tip.Show, tip.GetWidth = show, getWidth
 assert(tip.lines[1] == "Item Level 42" and tip.lines[2] == " Item ID 128")
 assert(tip.NineSlice.borderColor[1] == 0.8 * 0.85)

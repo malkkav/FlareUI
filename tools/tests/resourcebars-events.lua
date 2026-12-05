@@ -224,6 +224,11 @@ playerClass = wasClass
 
 ui:emit("MIRROR_TIMER_START", "BREATH", 29000, 60000, -1, 0, "Breath")
 assert(timer:IsShown() and not timer.Bar:IsShown() and rb.Timer.parts[1].Time:GetText() == "29")
+-- refilling breath: the game's progress runs past the full minute; the text stops at 1:00 (Kelvan)
+state.progress.BREATH = 64000
+timer:RunScript("OnUpdate", 0.1)
+assert(rb.Timer.parts[1].Time:GetText() == "1:00", "breath text should stop at the timer's maximum")
+state.progress.BREATH = nil
 ui:emit("MIRROR_TIMER_START", "EXHAUSTION", 95000, 120000, -2, 1, "Fatigue")
 assert(rb.Timer.parts[2].Time:GetText() == "48" and rb.Timer.parts[2]:IsShown())
 ui:emit("MIRROR_TIMER_PAUSE", "BREATH", 1)

@@ -46,7 +46,9 @@ local GROUPS = { "top", "combat", "map", "interface", "bottom" }
 -- Filled by tools/newtags.js on each release.
 Settings.NEW = {
     ["bl.lootFeedTime"] = "7.2",
+    ["ch.arrowHistory"] = "7.2",
     ["np.font.cc"] = "7.2",
+    ["np.font.quest"] = "7.2",
     ["np.hideDebuffs"] = "7.2",
     ["np.softAlpha"] = "7.2",
     ["np.softScale"] = "7.2",

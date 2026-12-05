@@ -587,6 +587,7 @@ local defaults = {
 
             -- Edit Box (fixed look: black background + tooltip border tinted ns.BORDER_COLOR)
             editBoxOpacity = 1.0,
+            arrowHistory = false,        -- Arrow Keys for History: Up / Down alone recall sent lines (Chat.ApplyArrowHistory)
             editBoxPosition = "inside",  -- inside | below | above the chat window
             editBoxStyle = "modern",     -- Edit Box Style: modern | flareui (Blizzard's own art); Edit Box Border: editBoxBorder, unset reads the chat's (Chat.lua Chat.EditBoxBorder)
 
@@ -1180,6 +1181,8 @@ local defaults = {
             nameOnlyFont = { face = "__global", size = 11, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },   -- Name Only plates
             healthFont = { face = "__global", size = 9, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
             levelFont = { face = "__global", size = 10, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
+            -- Quest Progress ("3/8" by the quest mark); starts as a copy of Health Text (ns.SeedFont)
+            questFont = { face = "__global", size = 9, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
             castFont = { face = "__global", size = 9, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
             -- Crowd Control and Defensives: their timers and stacks (size 0: Auto, by the icon's size)
             ccFont = { face = "__global", size = 0, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },

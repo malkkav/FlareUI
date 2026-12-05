@@ -86,7 +86,9 @@ end
 
 -- Colours only (the border and background tints): no layout is touched, so the width isn't read. Reading it
 -- while an item tooltip is still being built laid it out early, against a half-built embedded item, and a recipe
--- tooltip whose name only just fits then switched between two widths on every refresh (capo, ricdoric 12-03)
+-- tooltip whose name only just fits then switched between two widths on every refresh (capo, ricdoric 12-03).
+-- 12-05: every handler but the unit restyle and the health bar's padding uses this, OnShow included (the jump
+-- went on through the width reads left there). ElvUI, EllesmereUI, EnhanceQoL and DaylightUI check IsForbidden only.
 local function SafeToColor(tip)
     if type(tip) ~= "table" or not tip.GetObjectType then return false end
     if tip:IsForbidden() then return false end
@@ -719,7 +721,7 @@ local function OnTooltipSetAny(tip)
     local db = GetDb()
     local mode = db and db.visibility and db.visibility[CAT_ACTION] or "always"
     if mode == "always" then return end
-    if SafeToTouch(tip) and OwnerIsActionButton(tip) then HideIfNeeded(tip, CAT_ACTION) end
+    if SafeToColor(tip) and OwnerIsActionButton(tip) then HideIfNeeded(tip, CAT_ACTION) end
 end
 
 -- quality -> muted border colour, one table per quality (item tooltips refresh several times a second)
@@ -752,21 +754,21 @@ local function OnTooltipSetItem(tip, data)
 end
 
 local function OnTooltipSetSpell(tip, data)
-    if not SafeToTouch(tip) then return end
+    if not SafeToColor(tip) then return end
     ApplyColors(tip, nil)
     AddIdLine(tip, "showSpellID", L["Spell ID"], data)
 end
 
 local function OnTooltipSetAura(tip, data)
     if tip == GameTooltip and not tip:IsForbidden() and HideIfNeeded(tip, CAT_AURA) then return end
-    if not SafeToTouch(tip) then return end
+    if not SafeToColor(tip) then return end
     ApplyColors(tip, nil)
     AddIdLine(tip, "showSpellID", L["Spell ID"], data)
 end
 
 -- Anything not a unit / item / spell / aura: world objects and plain UI frames
 local function OnTooltipShow(tip)
-    if tip ~= GameTooltip or not SafeToTouch(tip) then return end
+    if tip ~= GameTooltip or not SafeToColor(tip) then return end
     -- a secret name still means a unit, handled in its own post-call
     local unitName = tip:GetUnit()
     if issecretvalue(unitName) or unitName then return end

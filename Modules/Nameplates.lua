@@ -1823,7 +1823,9 @@ function NP.Layout(p)
     p.quest:SetTexture(C.QUEST_FILE, nil, nil, "TRILINEAR")
     p.quest:SetSize(markSize * C.QUEST_WIDTH, markSize)
     p.questPad = math_floor(markSize * C.QUEST_WIDTH * C.QUEST_PAD + 0.5)
-    ApplyFontTo(p.questText, db.healthFont)
+    -- Quest Progress font (m.hrstv): split off Health Text, so it starts as the player's Health Text font
+    ns.SeedFont(DB(), "healthFont", "questFont", "questFontSeeded")
+    ApplyFontTo(p.questText, db.questFont or db.healthFont)
     p.questText:SetTextColor(1, 0.82, 0)
     p.raid:SetSize(markSize, markSize)
     NP.PlaceSides(p)
@@ -2326,6 +2328,8 @@ end
 function NP.ThreatPercentOn(db)
     local mode = db.threatPercent
     if mode == "groups" then return state.inGroup and true or false end
+    -- (Ein) In a Group or with a Pet: a pet that tanks solo counts as a group
+    if mode == "groupsPet" then return (state.inGroup or Readable(UnitExists("pet"))) and true or false end
     if mode == "instances" then return state.inInstance and true or false end
     return mode and mode ~= "off" and true or false
 end

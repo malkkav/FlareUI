@@ -3183,6 +3183,20 @@ Chat.EDIT_BG_IN = 1   -- (30 px tall)
 function Chat.EditBoxEdgeIn(db) return Chat.EditBoxStyle(db) == "flareui" and -2 or Chat.EDIT_BG_IN end
 local EditExtras = { SENT_MAX = 200, SEED = 100, PUSH_GAP = 2 }
 
+-- Arrow Keys for History (highbrowtripod, Malkkav 12-05; off): Up / Down alone go through the sent lines, as
+-- FlareUI did before 7.0.12. The game has two modes only (SetAltArrowKeyMode), so no other modifier. Off leaves
+-- Blizzard's Alt mode alone, and puts it back only on a box FlareUI changed.
+function Chat.ApplyArrowHistory(eb, db)
+    if not (eb and eb.SetAltArrowKeyMode) then return end
+    if db and db.arrowHistory then
+        eb:SetAltArrowKeyMode(false)
+        eb.FlareUI_ArrowHistory = true
+    elseif eb.FlareUI_ArrowHistory then
+        eb:SetAltArrowKeyMode(true)
+        eb.FlareUI_ArrowHistory = nil
+    end
+end
+
 function EditExtras.Sent()
     local char = ns.CharDB()
     char.sentHistory = char.sentHistory or {}
@@ -3521,6 +3535,7 @@ function Chat:StyleEditBox(chatFrame, db)
     bg:SetShown(not blizzardArt)
 
     eb:SetHistoryLines(100)
+    Chat.ApplyArrowHistory(eb, db)
     EditExtras.Setup(eb)
 
     local path, size, flags = GetFontData(db.editBoxFont)

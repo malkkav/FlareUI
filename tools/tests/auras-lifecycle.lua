@@ -91,6 +91,20 @@ end
 local buff, debuff = auraButton(buffs), auraButton(debuffs)
 assert(buff.auraIcon == buff.FlareUI_Icon and buff.auraCooldown == buff.FlareUI_Cooldown)
 assert(buff.arrival and buff.cancelClick == "RightButtonUp" and not debuff.cancelClick)
+-- (#278) an aura re-applied (gone and back within half a second) skips Arrival Animation; a new one plays it
+do
+    local arrive = buff.FlareUI_Arrive
+    ui.time = 200
+    buff:Show(); buff:Hide()
+    ui.time = 200.2
+    arrive:Play(); arrive:RunScript("OnPlay")
+    assert(not arrive:IsPlaying(), "a re-applied aura should not replay Arrival Animation")
+    ui.time = 201
+    arrive:Play(); arrive:RunScript("OnPlay")
+    assert(arrive:IsPlaying(), "a new aura should play Arrival Animation")
+    arrive:Stop(); buff:Show()
+    ui.time = nil
+end
 do
     local options = debuff.dispelTextures[debuff.FlareUI_DispelIcon]
     local assets = options.customDispelAssetMap

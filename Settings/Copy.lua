@@ -1098,6 +1098,12 @@ ns.Copy = {
             section = "cdm.icons",
             tags = { "aura swipe", "yellow overlay" },
         },
+        ["ch.arrowHistory"] = {
+            desc = L["Lets Up and Down alone go through the messages you sent, instead of Alt + Up and Alt + Down."],
+            label = L["Arrow Keys for History"],
+            section = "ch.editBoxSection",
+            tags = { "up arrow", "previous message", "sent history", "last message", "alt arrow", "repeat message" },
+        },
         ["ch.border"] = {
             desc = L["The border around the chat. None hides it."],
             label = L["Border"],
@@ -1932,6 +1938,12 @@ ns.Copy = {
             tags = { "name only font", "names only", "title font" },
             tip = L["Name Only Scale, on the Plate tab, makes it bigger or smaller for each unit type."],
         },
+        ["np.font.quest"] = {
+            desc = L["The quest count beside the quest mark, like \"3/8\"."],
+            label = L["Quest Progress"],
+            section = "np.fonts",
+            tags = { "quest text", "quest count", "quest font", "objective" },
+        },
         ["np.friendlyShow"] = {
             choices = { L["Off"], L["Always"], L["In Combat"] },
             desc = L["Whether friends get a plate:\n* Always: whenever they're in view\n* In Combat: only during fights, so you see who is low without them cluttering the world"],
@@ -2229,11 +2241,11 @@ ns.Copy = {
             tip = L["Bigger Plate, Safe Colour and Keep Mob Colour need Colour by Threat on."],
         },
         ["np.threatPercent"] = {
-            choices = { L["Off"], L["In a Group"], L["In an Instance"], L["Always"] },
-            desc = L["Shows your threat on the unit as a percentage beside the plate, while you have threat:\n* In a Group: in a party or raid\n* In an Instance: in dungeons, raids, battlegrounds and arenas\n* Always: solo too"],
+            choices = { L["Off"], L["In a Group"], L["In a Group or with a Pet"], L["In an Instance"], L["Always"] },
+            desc = L["Shows your threat on the unit as a percentage beside the plate, while you have threat:\n* In a Group: in a party or raid\n* In a Group or with a Pet: also solo while your pet is out\n* In an Instance: in dungeons, raids, battlegrounds and arenas\n* Always: solo too"],
             label = L["Threat Text"],
             section = "np.threatSection",
-            tags = { "threat percent", "threat number", "aggro percent" },
+            tags = { "threat percent", "threat number", "aggro percent", "pet", "hunter", "warlock" },
             tip = L["Holding the mob, 200% is twice the next player's threat, and near 100% you're about to lose it. Not holding it, you pull at 100%. Green is safe, red is danger (tanks also get orange)."],
         },
         ["np.typeScale"] = {

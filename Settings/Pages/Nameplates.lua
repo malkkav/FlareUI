@@ -965,7 +965,7 @@ do
         choices = { "none", { divider = true }, "glow", "flash", "scale", "safe", "keep" }, get = get, set = set, resetValue = reset }
 end
 -- (a switch before; Always and Off keep its saved true and false)
-Row{ key = "np.threatPercent", kind = "choice", choices = { "off", "groups", "instances", "always" }, tab = "extras", section = "np.threatSection",
+Row{ key = "np.threatPercent", kind = "choice", choices = { "off", "groups", "groupsPet", "instances", "always" }, tab = "extras", section = "np.threatSection",
     get = function()
         local v = TV("threatPercent")
         if v == true then return "always" end
@@ -1311,6 +1311,7 @@ S:FontRows{ module = "np", tab = "fonts", section = "np.fonts", apply = Refresh,
     { key = "nameOnly", path = "nameplates.nameOnlyFont" },
     { key = "health", path = "nameplates.healthFont" },
     { key = "level", path = "nameplates.levelFont" },
+    { key = "quest", path = "nameplates.questFont" },
     { key = "cast", path = "nameplates.castFont" },
     { key = "cc", path = "nameplates.ccFont", autoSize = true },
 } }
