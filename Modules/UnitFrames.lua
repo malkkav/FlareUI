@@ -7626,6 +7626,7 @@ function UF:Init()
             end
         end
     end
+    if ns.UFDoesItDie then ns.UFDoesItDie:AttachAdvanced() end
     -- Player Cast Bar (its own switch in the settings): off, Blizzard's bar stays
     if db.playerCastbar and db.playerCastbar.enabled then
         local holder = CreatePlayerCastBar()
