@@ -932,6 +932,7 @@ local defaults = {
             keybinds = false,           -- Show Keybinds: the action button's key on the Essential and Utility icons
             keybindFont = { face = "__global", size = 0, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
             press = false,              -- Show Button Presses: an icon lights up while its spell's key is held
+            procGlow = false,           -- Proc Glow: icons glow when a proc or reaction ability is ready
             -- Icon Shape in each icon viewer's Edit Mode dialog: blizzard | rect
             shape = { essential = "blizzard", utility = "blizzard", buffs = "blizzard" },
             -- Growth in the viewers' Edit Mode dialogs: blizzard | CENTER, and START | END for the tracked buffs and bars

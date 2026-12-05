@@ -97,15 +97,30 @@ local pending, pendingNow = false, false
 local events
 local playerClass
 local boosted = {}          -- localised spell name -> true while a buff proc empowers it
+local consumers = {}        -- key -> { isOn = fn, update = fn }
+local abWasOn = false
 local ScheduleNow           -- section 3
 
-local function Enabled()
+local function ActionBarsOn()
     local db = ns.db and ns.db.profile and ns.db.profile.actionbars
     return db and db.enabled and db.procGlow and true or false
 end
 
+local function Enabled()
+    if ActionBarsOn() then return true end
+    for _, consumer in pairs(consumers) do
+        if consumer.isOn() then return true end
+    end
+    return false
+end
+
+-- Unidirectional consumer hook (e.g., Cooldown Manager) so ProcGlow drives its own state once
+function PG.RegisterConsumer(key, isOn, update, collectSpells)
+    consumers[key] = { isOn = isOn, update = update, collectSpells = collectSpells }
+end
+
 local function Readable(v)
-    return v ~= nil and canaccessvalue(v)
+    return canaccessvalue(v) and v ~= nil
 end
 
 local SpellName = ns.SpellNameOf   -- (Core.lua)
@@ -144,32 +159,39 @@ local function Glow(button)
     return glow
 end
 
-local function HideGlow(button)
-    local glow = button.FlareUI_ProcGlow
+function PG.ClearGlow(glow)
     if not glow or not glow:IsShown() then return end
-    glow.ProcStartAnim:Stop()
-    glow.ProcLoop:Stop()
+    if glow.ProcStartAnim then glow.ProcStartAnim:Stop() end
+    if glow.ProcLoop then glow.ProcLoop:Stop() end
     glow:Hide()
     glow:SetAlpha(1)
 end
 
 -- on: a boolean, or a secret "usable" fed to SetAlphaFromBoolean unread
-local function ShowGlow(button, on)
-    local glow = Glow(button)
+function PG.SetGlow(glow, on)
     if not canaccessvalue(on) then
         glow:SetAlphaFromBoolean(on, 1, 0)
         if not glow:IsShown() then
             glow:Show()
-            glow.ProcLoop:Play()
+            if glow.ProcLoop then glow.ProcLoop:Play() end
         end
         return
     end
-    if not on then HideGlow(button) return end
+    if not on then PG.ClearGlow(glow) return end
     glow:SetAlpha(1)
     if not glow:IsShown() then
         glow:Show()
-        glow.ProcStartAnim:Play()
+        if glow.ProcStartAnim then glow.ProcStartAnim:Play() end
     end
+end
+
+local function HideGlow(button)
+    PG.ClearGlow(button.FlareUI_ProcGlow)
+end
+
+local function ShowGlow(button, on)
+    if canaccessvalue(on) and not on then HideGlow(button) return end
+    PG.SetGlow(Glow(button), on)
 end
 
 --------------------------------------------------
@@ -366,25 +388,29 @@ function BP.OnOverlay(event, spellID)
     end
 end
 
+-- The proc a Cooldown Manager info table matches (by the spells Blizzard ties to it)
+function BP.ProcFromInfo(info)
+    if type(info) ~= "table" then return nil end
+    local function Check(v)
+        if Readable(v) and type(v) == "number" then return BP.ForSpell(v) end
+    end
+    local proc = Check(info.spellID) or Check(info.overrideSpellID) or Check(info.overrideTooltipSpellID)
+    if proc then return proc end
+    local linked = info.linkedSpellIDs
+    if Readable(linked) and type(linked) == "table" then
+        for _, id in ipairs(linked) do
+            proc = Check(id)
+            if proc then return proc end
+        end
+    end
+end
+
 -- The proc a Cooldown Manager entry follows (by the spells Blizzard ties to it), cached per entry
 function BP.CDMProcFor(cooldownID)
     local cached = BP.cdmProc[cooldownID]
     if cached ~= nil then return cached or nil end
     local ok, info = pcall(C_CooldownViewer.GetCooldownViewerCooldownInfo, cooldownID)
-    local proc
-    if ok and type(info) == "table" then
-        local ids = {}
-        local function Add(v) if Readable(v) and type(v) == "number" then ids[#ids + 1] = v end end
-        Add(info.spellID); Add(info.overrideSpellID); Add(info.overrideTooltipSpellID)
-        local linked = info.linkedSpellIDs
-        if Readable(linked) and type(linked) == "table" then
-            for _, id in ipairs(linked) do Add(id) end
-        end
-        for _, id in ipairs(ids) do
-            proc = BP.ForSpell(id)
-            if proc then break end
-        end
-    end
+    local proc = ok and BP.ProcFromInfo(info) or nil
     BP.cdmProc[cooldownID] = proc or false
     return proc
 end
@@ -398,6 +424,7 @@ function BP.IconActive(f)
     if not canaccessvalue(inst) then return true end
     if inst ~= nil then return true end
 end
+PG.IconActive = BP.IconActive
 
 -- one icon of a viewer: the proc it follows, and whether it's lit
 local function VisitIcon(f, seen, on)
@@ -607,6 +634,20 @@ local function NoteCooldowns()
     end
 end
 
+-- Evaluates a reaction ability once cooldown is cleared (shared by action buttons and CDM icons)
+local function ReactiveUsable(name, ok, usable)
+    if not ok then return false end
+    if name == oneUseName and spentUntil > 0 then
+        -- the window has closed: the next "usable" is a new one
+        if GetTime() >= spentUntil or (canaccessvalue(usable) and not usable) then
+            spentUntil = 0
+        else
+            return false
+        end
+    end
+    return usable
+end
+
 local function UpdateButton(button, enabled)
     if not enabled then HideGlow(button) return end
     local id, name, slot = ButtonSpell(button)
@@ -623,26 +664,47 @@ local function UpdateButton(button, enabled)
         cooldownIDs[id] = true
         if OnCooldown(id) then HideGlow(button) return end
         local ok, usable = pcall(C_ActionBar.IsUsableAction, slot)
-        if not ok then HideGlow(button) return end
-        if name == oneUseName and spentUntil > 0 then
-            -- the window has closed: the next "usable" is a new one
-            if GetTime() >= spentUntil or (canaccessvalue(usable) and not usable) then
-                spentUntil = 0
-            else
-                HideGlow(button)
-                return
-            end
-        end
-        ShowGlow(button, usable)
+        ShowGlow(button, ReactiveUsable(name, ok, usable))
     else
         HideGlow(button)
     end
 end
 
+function PG.HasAny()
+    return (next(flagged) or next(boosted) or next(reactive) or next(RS.lit)) ~= nil
+end
+
+-- State of an ability for consumers (true, false, or a secret usable boolean)
+function PG.SpellState(id, name)
+    if not (events and name and Enabled()) then return false end
+    if flagged[name] or boosted[name] or RS.lit[name] then return true end
+    if not (reactive[name] and Readable(id) and type(id) == "number") then return false end
+    cooldownIDs[id] = true
+    if OnCooldown(id) then return false end
+    if not (C_Spell and C_Spell.IsSpellUsable) then return false end
+    -- query by spell name first so multi-rank reactive spells check the player's highest trained rank
+    local ok, usable = pcall(C_Spell.IsSpellUsable, name)
+    if not ok or (canaccessvalue(usable) and usable == nil) then ok, usable = pcall(C_Spell.IsSpellUsable, id) end
+    return ReactiveUsable(name, ok, usable)
+end
+
+-- Whether a Cooldown Manager buff entry tracks a stack-threshold buff proc that is now saturated
+function PG.BuffSaturated(cooldownID, cooldownInfo)
+    if not (events and Enabled()) then return false end
+    local proc = (type(cooldownInfo) == "table" and BP.ProcFromInfo(cooldownInfo))
+        or (Readable(cooldownID) and type(cooldownID) == "number" and BP.CDMProcFor(cooldownID))
+    if not (proc and proc.data.freeInstant) then return false end
+    return BP.IsOn(proc)
+end
+
 local function UpdateAll()
     -- nothing flagged, empowered or reactive: every button ends dark, so no slot needs reading
-    local enabled = Enabled() and (next(flagged) or next(boosted) or next(reactive) or next(RS.lit)) ~= nil
-    for _, button in ipairs(buttons) do UpdateButton(button, enabled) end
+    local abOn = ActionBarsOn() and PG.HasAny()
+    if abOn or abWasOn then
+        abWasOn = abOn
+        for _, button in ipairs(buttons) do UpdateButton(button, abOn) end
+    end
+    for _, consumer in pairs(consumers) do consumer.update() end
 end
 
 local function UpdateThrottled()
@@ -674,15 +736,34 @@ local function IsOverlayed(id)
     if ok and Readable(on) then return on end
 end
 
+local function SyncFlaggedSpell(id, name)
+    if Readable(id) and type(id) == "number" and name and not flagged[name] and IsOverlayed(id) then
+        flagged[name] = id
+    end
+end
+
+-- Syncs a newly populated consumer spell against IsSpellOverlayed if it was absent at SyncFlagged
+function PG.SyncSpell(id, name)
+    if not (events and Enabled()) then return end
+    SyncFlaggedSpell(id, name)
+end
+
 -- Asks the game what's flagged: none of the events arrive across a /reload or while switched off, and
 -- one missed over a loading screen would leave a glow on
 local function SyncFlagged()
     for name, id in pairs(flagged) do
         if IsOverlayed(id) == false then flagged[name] = nil end
     end
-    for _, button in ipairs(buttons) do
-        local id, name = ButtonSpell(button)
-        if id and IsOverlayed(id) then flagged[name] = id end
+    if ActionBarsOn() then
+        for _, button in ipairs(buttons) do
+            local id, name = ButtonSpell(button)
+            SyncFlaggedSpell(id, name)
+        end
+    end
+    for _, consumer in pairs(consumers) do
+        if consumer.isOn() and consumer.collectSpells then
+            consumer.collectSpells(SyncFlaggedSpell)
+        end
     end
 end
 
@@ -747,13 +828,12 @@ end
 
 local EVENTS = {
     "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
-    "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
     "UPDATE_SHAPESHIFT_FORM", "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED",
 }
+local BAR_EVENTS = { "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR" }
 -- only for classes with reaction abilities: they come in bursts
-local REACTIVE_EVENTS = {
-    "ACTIONBAR_UPDATE_USABLE", "SPELL_UPDATE_USABLE", "ACTIONBAR_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN",
-}
+local REACTIVE_EVENTS = { "SPELL_UPDATE_USABLE", "SPELL_UPDATE_COOLDOWN" }
+local BAR_REACTIVE_EVENTS = { "ACTIONBAR_UPDATE_USABLE", "ACTIONBAR_UPDATE_COOLDOWN" }
 
 --------------------------------------------------
 -- 4. PUBLIC
@@ -784,13 +864,22 @@ end
 function PG:Refresh()
     if not events and not Enabled() then return end
     Setup()
+    events:UnregisterAllEvents()
+    wipe(slotSpell)
     if Enabled() then
+        local barsOn = ActionBarsOn()
         for _, event in ipairs(EVENTS) do pcall(events.RegisterEvent, events, event) end
+        if barsOn then
+            for _, event in ipairs(BAR_EVENTS) do pcall(events.RegisterEvent, events, event) end
+        end
         if #RS.spells > 0 then
             pcall(events.RegisterEvent, events, "SPELL_UPDATE_COOLDOWN")
         end
         if next(reactive) then
             for _, event in ipairs(REACTIVE_EVENTS) do pcall(events.RegisterEvent, events, event) end
+            if barsOn then
+                for _, event in ipairs(BAR_REACTIVE_EVENTS) do pcall(events.RegisterEvent, events, event) end
+            end
             if TARGET_HEALTH_CLASSES[playerClass] then
                 pcall(events.RegisterUnitEvent, events, "UNIT_HEALTH", "target")
             end
@@ -813,12 +902,10 @@ function PG:Refresh()
         end
         SyncFlagged()
     else
-        events:UnregisterAllEvents()
         BP.Stop()
         RS.Stop()
         -- HIDE events are missed while off: a kept flag would glow on return
         wipe(flagged)
-        wipe(slotSpell)
         wipe(cooldownIDs)
         wipe(onGCD)
         spentUntil = 0

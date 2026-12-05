@@ -74,11 +74,12 @@ S:Row{ key = "cdm.barColor", section = "cdm.look", kind = "button", half = true,
     apply = function() if ns.ColorPicker then ns.ColorPicker.Open("cdm") end end }
 
 -- ICONS: the Essential and Utility icons, in pairs: the action buttons' two (keys and presses), then
--- the two about a running effect
+-- the two about a running effect, then Proc Glow (which also glows tracked stack procs)
 S:Row{ key = "cdm.keybinds", section = "cdm.icons", path = "cooldownmanager.keybinds", half = true, apply = Refresh, disabled = BlizzardOff }
 S:Row{ key = "cdm.press", section = "cdm.icons", path = "cooldownmanager.press", half = true, apply = Refresh, disabled = BlizzardOff }
 S:Row{ key = "cdm.softOverlay", section = "cdm.icons", path = "cooldownmanager.softOverlay", half = true, apply = Refresh, disabled = BlizzardOff }
 S:Row{ key = "cdm.effectCooldown", section = "cdm.icons", path = "cooldownmanager.effectCooldown", half = true, apply = Refresh, disabled = BlizzardOff }
+S:Row{ key = "cdm.procGlow", section = "cdm.icons", path = "cooldownmanager.procGlow", half = true, apply = Refresh, disabled = BlizzardOff }
 
 -- FONTS: two titled sections, as the Action Bars' (Keybinds, Counts first, the order of the action
 -- buttons' fonts). Keybinds greys with Show Keybinds, the rest with the skin; Auto keeps Blizzard's size.
