@@ -271,11 +271,13 @@ end
 -- Its liquid on our plates' health, as on the unit frames (UnitFrames.lua ns.SAB). No option of ours: its own
 -- Nameplates switches decide (enemy and friendly plates, off by default there), with its Other Addons' Bars on and
 -- as many plates as it takes itself. Its settings are only read (it has no function for these two).
--- Its AddBar takes no nameplate token, so a bar is handed over with no unit ("none": it follows the bar's own
--- value and colour), or as "target" on your target's plate, which gets its DoT marker there when it is on for
--- nameplates. Colours (linowena): a theme picked for its nameplates is asked for (options.theme); Same as Target and
--- Game Colour keep ours. With its Your Colours on Their Bars it ignores that and paints every plate as the target
--- frame (Game Colour: plain green), so there it gets the plates only with real themes for both.
+-- From its apiVersion 2 its AddBar takes a plate's nameplate token, so each plate goes over with its own and every
+-- enemy's plate gets its DoT marker when that is on for nameplates. Before that it took no nameplate token: a bar went
+-- over with no unit ("none": it follows the bar's own value and colour), or as "target" on your target's plate, which
+-- got the target's DoT marker there. Colours (linowena): a theme picked for its nameplates is asked for
+-- (options.theme); Same as Target and Game Colour keep ours. With its Your Colours on Their Bars before apiVersion 2
+-- it ignores that and paints every plate as the target frame (Game Colour: plain green), so there it gets the plates
+-- only with real themes for both; from 2 it paints a plate in its nameplates' colours, Game Colour being ours.
 -- A plate's size can't be read under addon restrictions, and it reads a bar's size when it is first added: so that
 -- happens before the plate goes on the unit (Prepare), and a size it can't know keeps our own fill.
 --------------------------------------------------
@@ -329,9 +331,25 @@ function Sab.Theme(s, side)
     return Sab.Real(choice) and choice or nil
 end
 
--- with Your Colours on Their Bars: whether what it would paint is what the player picked for plates
+-- whether it takes a plate's nameplate token (its apiVersion 2 on)
+function Sab.TakesTokens()
+    local api = _G.SmoothAnimatedBars
+    local version = type(api) == "table" and api.apiVersion
+    return type(version) == "number" and version >= 2
+end
+
+-- the unit a plate goes over as: its nameplate token where it takes one; before that "target" on your target's enemy
+-- plate with its DoTs on Nameplates on (side and s given), else "none"
+function Sab.Token(p, unit, side, s)
+    if Sab.TakesTokens() and type(unit) == "string" and unit:find("^nameplate%d+$") then return unit end
+    return (side == "enemy" and p.targetShown and s and s.plateDots == true) and "target" or "none"
+end
+
+-- with Your Colours on Their Bars: whether what it would paint is what the player picked for plates (from its
+-- apiVersion 2 it paints a plate in its nameplates' colours)
 function Sab.Painted(s, side)
-    return s.externalColors ~= true or (Sab.Real(Sab.Choice(s, side)) and Sab.Real(Sab.Choice(s, "target")))
+    if s.externalColors ~= true or Sab.TakesTokens() then return true end
+    return Sab.Real(Sab.Choice(s, side)) and Sab.Real(Sab.Choice(s, "target"))
 end
 
 -- "enemy" or "friend" (which of its switches the plate is under), or nil: not wanted
@@ -369,7 +387,7 @@ local function Own(p, on)
     for _, t in ipairs({ p.execTint, p.targetTint, p.highlight, p.execMark }) do t:SetParent(parent) end
 end
 
--- token: "none" or "target". False: declined.
+-- token: the plate's nameplate token, or "none" or "target" (Sab.Token). False: declined.
 local function Add(p, token, theme)
     local api = _G.SmoothAnimatedBars
     local ok, taken = pcall(api.AddBar, p.health, token, "health", { name = "FlareUI", level = Sab.LEVEL, theme = theme })
@@ -390,7 +408,9 @@ function Sab.Prepare(p, unit)
     if not side then return end
     p.root:ClearAllPoints()
     p.root:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-    if SizeKnown(p) and Add(p, "none", Sab.Theme(Sab.Settings(), side)) then p.sabSize = p.plateW .. "x" .. p.boxH end
+    if SizeKnown(p) and Add(p, Sab.Token(p, unit), Sab.Theme(Sab.Settings(), side)) then
+        p.sabSize = p.plateW .. "x" .. p.boxH
+    end
     p.root:ClearAllPoints()
 end
 
@@ -417,7 +437,7 @@ function Sab.Apply(p)
         return
     end
     local s = Sab.Settings()
-    local token = (p.targetShown and side == "enemy" and s and s.plateDots == true) and "target" or "none"
+    local token = Sab.Token(p, p.unit, side, s)
     local theme = s and Sab.Theme(s, side)
     if p.sab and p.sabUnit == token and p.sabTheme == theme then return end
     Add(p, token, theme)
