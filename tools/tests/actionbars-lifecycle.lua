@@ -399,6 +399,28 @@ do
     bars:Refresh()
 end
 
+-- (Chand 12-05) DruidActionBarPager pages a druid's bar 1 itself: FlareUI's druid paging steps aside
+do
+    local class, db, register, loaded = env.UnitClass, ns.db.profile.actionbars, env.RegisterStateDriver, env.C_AddOns.IsAddOnLoaded
+    env.UnitClass = function() return "Druid", "DRUID" end
+    local drivers = {}
+    env.RegisterStateDriver = function(frame, key, value)
+        if key ~= "page" then return register(frame, key, value) end
+        drivers[#drivers + 1] = value
+    end
+    env.C_AddOns.IsAddOnLoaded = function(name) return name == "DruidActionBarPager" end
+    db.keepFormPage = true
+    bars:Refresh()
+    assert(drivers[#drivers] == "default" and bars.pagerDriver == nil, "DruidActionBarPager loaded: bar 1 handed back")
+    env.UnitClass = function() return "Rogue", "ROGUE" end
+    db.keepStealthPage = true
+    bars:Refresh()
+    assert(drivers[#drivers] ~= "default", "other classes keep FlareUI's paging")
+    db.keepFormPage, db.keepStealthPage = nil, false
+    env.UnitClass, env.RegisterStateDriver, env.C_AddOns.IsAddOnLoaded = class, register, loaded
+    bars:Refresh()
+end
+
 spellCount = 3
 cursor = "item"
 send("LEARNED_SPELL_IN_SKILL_LINE", 13)

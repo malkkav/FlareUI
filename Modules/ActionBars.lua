@@ -2128,6 +2128,10 @@ local PAGE_SNIPPET = [[
 ]]
 local classPager
 
+function ActionBars.DruidPagerLoaded()
+    return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("DruidActionBarPager") and true or false
+end
+
 -- out of combat (secure frames)
 local function ApplyClassPaging()
     if InCombatLockdown() then
@@ -2159,6 +2163,10 @@ local function ApplyClassPaging()
         driver = on and paging.bothDriver or paging.formDriver
     end
     if class == "DRUID" and driver then driver = ActionBars.WithDruidForms(driver, paging.formKey and db[paging.formKey]) end
+    -- (Chand 12-05) DruidActionBarPager pages a druid's bars itself, writing "actionpage" on the same bar 1
+    -- buttons (its UI/Snippets.lua): two pagers fight and the bar ends up on the wrong page. It does the job
+    -- FlareUI's druid paging does, so FlareUI steps aside while it's loaded
+    if class == "DRUID" and ActionBars.DruidPagerLoaded() then driver = nil end
     ActionBars.pagerDriver = driver
     if driver and not classPager then
         classPager = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")

@@ -3186,15 +3186,61 @@ local EditExtras = { SENT_MAX = 200, SEED = 100, PUSH_GAP = 2 }
 -- Arrow Keys for History (highbrowtripod, Malkkav 12-05; off): Up / Down alone go through the sent lines, as
 -- FlareUI did before 7.0.12. The game has two modes only (SetAltArrowKeyMode), so no other modifier. Off leaves
 -- Blizzard's Alt mode alone, and puts it back only on a box FlareUI changed.
+-- 7.2.5 set the mode only, which did nothing: Blizzard's chat box is ignoreArrows="true"
+-- (ChatFrameEditBoxTemplate), so out of Alt mode the box drops plain arrows instead of recalling lines. The
+-- recall is FlareUI's own, as before 7.0.12: a key hook, put on a box only once the switch is on, walking the
+-- saved lines (the same ones Blizzard's own list is seeded with). In chat lockdown (boss fights, rated PvP) the
+-- game refuses text an addon puts in the box, so the arrows do nothing there.
 function Chat.ApplyArrowHistory(eb, db)
     if not (eb and eb.SetAltArrowKeyMode) then return end
     if db and db.arrowHistory then
         eb:SetAltArrowKeyMode(false)
         eb.FlareUI_ArrowHistory = true
+        if not eb.FlareUI_ArrowHooked and eb.HookScript then
+            eb.FlareUI_ArrowHooked = true
+            eb:HookScript("OnKeyDown", EditExtras.OnArrow)
+            eb:HookScript("OnEditFocusLost", EditExtras.ResetRecall)
+        end
     elseif eb.FlareUI_ArrowHistory then
         eb:SetAltArrowKeyMode(true)
         eb.FlareUI_ArrowHistory = nil
     end
+end
+
+function EditExtras.ChatLocked()
+    if not (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown) then return false end
+    local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
+    return not ok or not canaccessvalue(locked) or locked and true or false
+end
+
+function EditExtras.ResetRecall(eb)
+    eb.FlareUI_HistoryPos, eb.FlareUI_Draft = nil, nil
+end
+
+function EditExtras.OnArrow(eb, key)
+    if not eb.FlareUI_ArrowHistory or (key ~= "UP" and key ~= "DOWN") or IsControlKeyDown() then return end
+    -- the name list under a half-typed whisper uses the arrows itself
+    local auto = _G.AutoCompleteBox
+    if auto and auto:IsShown() and auto.parent == eb then return end
+    if EditExtras.ChatLocked() then return end
+    local list = EditExtras.Sent()
+    if #list == 0 then return end
+    local pos = eb.FlareUI_HistoryPos or 0
+    if key == "UP" then
+        if pos == 0 then
+            local text = eb:GetText()
+            eb.FlareUI_Draft = canaccessvalue(text) and text or ""
+        end
+        pos = math_min(pos + 1, #list)
+    elseif pos == 0 then
+        return
+    else
+        pos = pos - 1
+    end
+    eb.FlareUI_HistoryPos = pos
+    local text = (pos == 0) and (eb.FlareUI_Draft or "") or list[#list - pos + 1]
+    eb:SetText(text)
+    eb:SetCursorPosition(#text)
 end
 
 function EditExtras.Sent()
@@ -3210,6 +3256,7 @@ end
 -- by addon code at the next login they would not run (Blizzard keeps them for the session).
 function EditExtras.Record(eb, text)
     if EditExtras.seeding then return end
+    EditExtras.ResetRecall(eb)   -- a line sent: Arrow Keys for History starts again from the newest
     if not (canaccessvalue(text) and type(text) == "string" and text ~= "") then return end
     local command = text:match("^(/%S+)")
     if command and IsSecureCmd then

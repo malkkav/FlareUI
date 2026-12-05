@@ -32,7 +32,10 @@ local C = {
     -- (also read by Minimap.lua: MM.IsPinByName, through Bag.PIN_NAMES)
     PINS = { "^Questie", "^HandyNotes", "^GatherMate", "^GatherNote", "^TomTom", "^Archy", "^ZGV",
              "^DugisArrow", "^poiMinimap", "^Spy_Map", "^RareTracker", "^Routes", "^WestPointer",
-             "^MapNote", "^Carbonite", "^NxMinimap", "Pin%d*$", "^HereBeDragons" },
+             "^MapNote", "^Carbonite", "^NxMinimap", "Pin%d*$", "^HereBeDragons",
+             -- TomTom's waypoint pins (TTMinimapButton1, 2...), as OneForAll skips them (MinimapCollector.lua);
+             -- the drawer's list showed one as an addon (DireStráits 12-05)
+             "^TTMinimapButton" },
     MAX_FOREIGN = 40,         -- more than this many "buttons" means something is drawing pins
     BUTTON_BORDER_FILE = 136430,   -- Interface\Minimap\MiniMap-TrackingBorder
 }
@@ -763,12 +766,19 @@ local function OnIconLeave(self)
     GameTooltip:Hide()
 end
 
--- a menu an addon opened from its icon (Blizzard's menus, or the old dropdown list)
+-- a menu an addon opened from its icon (Blizzard's menus, the old dropdown list, or an addon's own menu
+-- frame docked to the icon: ItemRack's set list, ItemRack.DockWindows; DireStráits 12-05)
+Bag.ADDON_MENUS = { "ItemRackMenuFrame" }
 local function AnyMenuOpen()
     local manager = Menu and Menu.GetManager and Menu.GetManager()
     if manager and manager:IsAnyMenuOpen() then return true end
     local list = _G.DropDownList1
-    return list and list:IsShown() or false
+    if list and list:IsShown() then return true end
+    for _, name in ipairs(Bag.ADDON_MENUS) do
+        local menu = _G[name]
+        if type(menu) == "table" and menu.IsShown and menu:IsShown() then return true end
+    end
+    return false
 end
 
 -- The click runs first and the bag closes a frame later: Blizzard closes a menu whose owner is hidden,

@@ -1,3 +1,25 @@
+# FlareUI 7.2.6
+
+Smooth Animated Bars on every nameplate, and fixes for the 7.2.5 login error and arrow-key chat history.
+
+A big thank you to Jordanburch101, the author of Smooth Animated Bars, who added nameplate support to their addon and sent FlareUI's side of it too.
+
+Please tell us on Discord if **Arrow Keys for History** misbehaves with your keyboard layout.
+
+## New
+- **Nameplates:** with Smooth Animated Bars 1.16.0 or later, every FlareUI nameplate gets its liquid health bar, and its DoT marker shows on every mob you've dotted, not only your target. By Jordanburch101.
+
+## Changed
+- **Action Bars:** while DruidActionBarPager is loaded, FlareUI leaves druid form paging to it, so your bar no longer lands on the wrong page.
+
+## Fixed
+- **Buffs & Debuffs:** no more "Cannot assign script handler for 'onhide'" Lua error at login and on /reload. It came with 7.2.5's **Arrival Animation** change.
+- **Chat:** **Arrow Keys for History** now works. With it ticked, Up and Down alone go through the messages you sent.
+- **Bags:** with **Skin Item Slots** set to **Plain Empty Slots**, empty slots light up again when you point at them, or at their bag on the bag bar.
+- **Minimap drawer:** clicking ItemRack in the drawer no longer closes the drawer, and ItemRack's set list with it.
+- **Minimap drawer:** TomTom's waypoint pins no longer show up as an addon in **Addons in the Drawer**.
+- **French:** translations for the 7.2.5 changes. By Brainc3ll.
+
 # FlareUI 7.2.5
 
 Arrow keys for chat history, Threat Text with your pet, a Quest Progress font for nameplates, and fixes for jumping recipe tooltips and flickering buffs.
@@ -116,51 +138,3 @@ Please tell us on Discord whether these are fixed for you:
 - **Buff Reminders:** the Elixir reminder showed under **Only Items in Your Bags** with no elixir in your bags.
 - **Tooltips:** recipe tooltips should no longer jump.
 - **Korean:** the search results title caused an error.
-
-# FlareUI 7.2.1
-
-A batch of your ideas and fixes: a third threat colour for healers and damage dealers, nameplates that follow Blizzard's action targeting, a minimap you can resize without shrinking its border, and more.
-
-Please tell us on Discord whether these are fixed for you:
-- Show Enemy Plates switching itself off from In Combat.
-- A meter row with Blizzard's flat bar after someone joins the group.
-- Weapon reminders missing on one hand, or in battlegrounds.
-- Kerzo Classic Quest Log not opening from the tracker.
-
-## Heads up
-Some things change even if you change nothing:
-- **Nameplates, Show Enemy Plates / Show Friendly Plates, In Combat:** now only changes when you change it in FlareUI. Plates turned on or off outside a fight, with Blizzard's keys or settings, stay that way until your next fight ends. Before, that quietly switched In Combat off.
-- **Nameplates, Crowd Control & Defensives:** their timers and stacks have their own font now, starting at FlareUI's default. Before, they used the unit frames' aura font.
-
-## New
-- **Nameplates, Safe Colour** (off), in **Threat Effects** on the Extras tab, for each plate type:
-  - As a damage dealer or healer, a mob fighting someone else turns green.
-  - Its colour is **On Someone Else** in the nameplate colours.
-  - Needs **Colour by Threat** on.
-- **Nameplates, Action Target:** the plate Blizzard's action targeting has picked gets a lighter version of your target's border, as on Blizzard's plates.
-  - Targeting tab, Scale & Opacity: **State** gets **Action Target**, with its own **Scale** and **Opacity** (both Off).
-- **Nameplates, Crowd Control & Defensives** font, on the Fonts tab.
-- **Minimap, Map Size** (100%), in the minimap's Edit Mode window under Scale:
-  - The map gets bigger or smaller while its border and text keep their size.
-  - Square styles only. Kept per Edit Mode layout, like Scale.
-- **Damage Meter, Auto Reset:** new choice **Each Fight**. A new fight clears the meter.
-- **Cooldowns, Growth** (Edit Mode, Essential and Utility): new choice **From the Middle, Rows Up**. The next row goes above the first. On a vertical layout it's **From the Middle, Columns Left**.
-- **XP Bar:** snaps in Edit Mode, with Snap to Elements on, onto or under the bottom action bars and to the top and bottom of the screen.
-- **World map, Zone Levels on the World Map:** a zone's own map shows its level range at the top.
-- **Tooltips:** the MultiLanguage addon's translation tooltip takes FlareUI's look.
-
-## Changed
-- **Nameplates, Faction Icon** (Extras tab) is now a choice: **Off**, **All Players** or **Only Flagged for PvP**. Your setting carries over.
-
-## Fixed
-- **Nameplates:** Show Enemy Plates could switch itself from In Combat to Always or Off.
-- **Damage Meter:** a player joining the group could get Blizzard's flat bar instead of your **Bar Texture**.
-- **Buff Reminders:** weapon reminders (poisons, imbues, stones) didn't show in battlegrounds.
-- **Buff Reminders:** when both weapon buffs wore off, often only one hand reminded you.
-- **Quest Tracker:** with Kerzo Classic Quest Log, some quests opened Blizzard's details window instead of Kerzo's log.
-- **Minimap, drawer:** an addon you left out of the drawer showed a second icon inside it.
-- **Minimap, drawer:** a button faded at the map's edge left an empty cell in the drawer.
-- **Minimap, Addons in the Drawer:** some addons were listed twice.
-- **Wider Vendor Window:** the vendor window updating in a fight caused an "action blocked" error.
-- **French:** the 7.2 phrases are translated. By Brainc3ll.
-

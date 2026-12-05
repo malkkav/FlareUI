@@ -247,6 +247,8 @@ do
     assert(green())
 end
 assert(junk.junk:IsShown() and not junk.ilvl:IsShown() and empty.plain:IsShown())
+-- (12-05) Plain Empty Slots drawn on the button, under its highlight and the bag bar's BagIndicator, not on the overlay above them
+assert(empty.plain:GetParent() == items[5], "the plain slot sits on the button itself")
 -- (Oath 11-30) Junk Coin greys the junk's icon, and keeps it grey after Blizzard unlocks the slot
 assert(items[2].Icon.desaturated == true and not items[1].Icon.desaturated, "junk in grey, gear in colour")
 env.SetItemButtonDesaturated(items[2], false)

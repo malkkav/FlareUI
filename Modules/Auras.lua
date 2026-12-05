@@ -507,7 +507,24 @@ end
 -- plays it as a hidden button is shown, in combat too. Moves and fades only: a scale would draw the
 -- masked icon square
 local ARRIVE_DROP, ARRIVE_TIME, ARRIVE_REFRESH = 6, 0.25, 0.5
-AU.auraHiddenAt = setmetatable({}, { __mode = "k" })   -- frame -> when an icon in it last went
+-- (DevForlaxos, #278) a re-applied aura (Demonic Knowledge, many times a minute) leaves and comes straight
+-- back: an icon that shows within moments of an aura going is no arrival. Told by the player's UNIT_AURA
+-- (removals), never a script on Blizzard's button: Forever refuses those ("blocked by secret aspects", 7.2.5)
+AU.arrivedAt = setmetatable({}, { __mode = "k" })   -- animation group -> when it last started
+function AU.AuraGone()
+    local now = GetTime()
+    AU.auraGoneAt = now
+    -- the container may show the returning icon before this event reaches us: stop what started this frame
+    for g, at in pairs(AU.arrivedAt) do
+        if at == now and g:IsPlaying() then g:Stop() end
+        AU.arrivedAt[g] = nil
+    end
+end
+local function ArrivalStarted(g)
+    local now = GetTime()
+    if AU.auraGoneAt and now - AU.auraGoneAt < ARRIVE_REFRESH then g:Stop() return end
+    AU.arrivedAt[g] = now
+end
 local function SetArrival(button, on)
     pcall(button.ClearAuraShownAnimations, button)
     if not on then return end
@@ -534,16 +551,7 @@ local function SetArrival(button, on)
         fade:SetDuration(ARRIVE_TIME)
         fade:SetOrder(2)
         button.FlareUI_Arrive = g
-        -- (DevForlaxos, #278) a re-applied aura (Demonic Knowledge, many times a minute) leaves and comes
-        -- straight back: an icon that shows within moments of one going in the same frame is no arrival
-        button:HookScript("OnHide", function(self)
-            local parent = self:GetParent()
-            if parent then AU.auraHiddenAt[parent] = GetTime() end
-        end)
-        g:SetScript("OnPlay", function(self)
-            local at = AU.auraHiddenAt[button:GetParent() or button]
-            if at and GetTime() - at < ARRIVE_REFRESH then self:Stop() end
-        end)
+        g:SetScript("OnPlay", ArrivalStarted)   -- (our own group: fine, unlike the button)
     end
     pcall(button.AddAuraShownAnimation, button, g)
 end
@@ -1313,7 +1321,14 @@ function AU:Init()
     -- no weapon event follows the resurrection (an enchant still on would lose its icon)
     local AFTER_DEATH = { PLAYER_DEAD = true, PLAYER_ALIVE = true, PLAYER_UNGHOST = true, PLAYER_ENTERING_WORLD = true }
     for event in pairs(AFTER_DEATH) do pcall(events.RegisterEvent, events, event) end
-    events:SetScript("OnEvent", function(_, event)
+    pcall(events.RegisterUnitEvent, events, "UNIT_AURA", "player")   -- Arrival Animation's refresh check
+    events:SetScript("OnEvent", function(_, event, _, info)
+        if event == "UNIT_AURA" then
+            -- (as Blizzard's own bars read it: removedAuraInstanceIDs ~= nil and #... > 0)
+            local ok, gone = pcall(function() return info and info.removedAuraInstanceIDs and #info.removedAuraInstanceIDs > 0 end)
+            if ok and gone then AU.AuraGone() end
+            return
+        end
         if AFTER_DEATH[event] then
             UpdateEnchants("buffs")
             C_Timer.After(1, function() UpdateEnchants("buffs") end)
