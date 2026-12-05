@@ -156,7 +156,17 @@ local HIDE_FRAMES = {
     possess = "PossessActionBar", totem = "MultiCastActionBarFrame", raid = "CompactRaidFrameManager",
 }
 
+-- FlareUI's own bars 1-8 and gryphons, while they're in use (ActionBarsOwn.lua)
+local function OwnFrame(key)
+    local own = ns.OwnBars
+    if not (own and own.Active and own.Active()) then return nil end
+    return own.Holder(key) or own.Cap(key)
+end
+Visibility.OwnFrame = OwnFrame
+
 local function GetFrame(key)
+    local ownFrame = OwnFrame(key)
+    if ownFrame then return ownFrame end
     if key == "xp" then
         return ns.XPBar and ns.XPBar.GetFrame and ns.XPBar:GetFrame() or nil
     elseif key == "buffs" or key == "debuffs" then
@@ -193,6 +203,13 @@ end
 -- On Forever each end cap is its own Edit Mode system and ignores its parent's alpha: bar 1's fade
 -- is applied to them too
 local function ForEachEndCap(func, ...)
+    -- FlareUI's own gryphons, while they're in use
+    local left, right = OwnFrame("capLeft"), OwnFrame("capRight")
+    if left or right then
+        if left then func(left, ...) end
+        if right then func(right, ...) end
+        return
+    end
     local caps = _G.MainActionBar and _G.MainActionBar.EndCaps
     if not caps then return end
     if caps.LeftEndCap then func(caps.LeftEndCap, ...) end
@@ -1532,10 +1549,23 @@ end
 -- added once each, as its module and frame exist (Blizzard's systems at once, FlareUI's frames on
 -- entering Edit Mode)
 local frameAdded = {}
+-- Where a bar's or gryphon's rows go with FlareUI's own bars (ActionBarsOwn.lua): its own frame; false while they
+-- are still to be built (the rows wait: Build calls this again); nil for Blizzard's own dialog
+local OWN_KEYS = { bar1 = true, bar2 = true, bar3 = true, bar4 = true, bar5 = true, bar6 = true, bar7 = true, bar8 = true,
+                   capLeft = true, capRight = true }
+local function OwnTarget(key)
+    local own = ns.OwnBars
+    if not (OWN_KEYS[key] and own) then return nil end
+    if own.Active and own.Active() then return OwnFrame(key) or false end
+    if own.tried then return nil end
+    return own.Wanted and own.Wanted() and false or nil
+end
+
 local function AddEditModeSettings()
     for _, e in ipairs(Enum.EditModeSystem and ELEMENTS or {}) do
         local system = e.system and not frameAdded[e.key] and ElementOn(e) and Enum.EditModeSystem[e.system]
-        if system then
+        local ownTarget = system and OwnTarget(e.key)
+        if system and ownTarget ~= false then
             local indices = Enum[e.indices or "EditModeActionBarSystemIndices"]
             local index = e.index and indices and indices[e.index]
             if not e.index or index then
@@ -1594,7 +1624,13 @@ local function AddEditModeSettings()
                 if e.key == "bags" and ns.ActionBars and ns.ActionBars.BagBarSizeSetting then
                     table_insert(rows, 1, ns.ActionBars.BagBarSizeSetting())
                 end
-                LEM:AddSystemSettings(system, rows, index)
+                local ownSettings = ownTarget and LEM.GetFrameSettings and LEM:GetFrameSettings(ownTarget)
+                if ownSettings then
+                    -- FlareUI's own bar or gryphon: after its own rows (Blizzard's names)
+                    for _, row in ipairs(rows) do ownSettings[#ownSettings + 1] = row end
+                else
+                    LEM:AddSystemSettings(system, rows, index)
+                end
             end
         end
     end

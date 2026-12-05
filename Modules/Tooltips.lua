@@ -84,6 +84,15 @@ local function SafeToTouch(tip)
     return not AnySecretWidgetCount(tip:GetChildren())
 end
 
+-- Colours only (the border and background tints): no layout is touched, so the width isn't read. Reading it
+-- while an item tooltip is still being built laid it out early, against a half-built embedded item, and a recipe
+-- tooltip whose name only just fits then switched between two widths on every refresh (capo, ricdoric 12-03)
+local function SafeToColor(tip)
+    if type(tip) ~= "table" or not tip.GetObjectType then return false end
+    if tip:IsForbidden() then return false end
+    return not AnySecretWidgetCount(tip:GetChildren())
+end
+
 -- The value, or nil when it is secret
 local function Readable(value)
     if canaccessvalue(value) then return value end
@@ -147,7 +156,7 @@ end
 local applyingBackdrop = false
 
 local function ApplyColors(tip, borderColor)
-    if applyingBackdrop or not SafeToTouch(tip) or not tip.NineSlice then return end
+    if applyingBackdrop or not SafeToColor(tip) or not tip.NineSlice then return end
     applyingBackdrop = true
 
     local bg = BACKGROUND
@@ -670,7 +679,7 @@ end
 local qualityBorder = {}
 
 local function OnTooltipSetItem(tip, data)
-    if not SafeToTouch(tip) then return end
+    if not SafeToColor(tip) then return end   -- (colours and added lines only: no width read, see SafeToColor)
 
     local db = GetDb()
     local color

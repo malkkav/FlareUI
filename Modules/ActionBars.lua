@@ -77,6 +77,12 @@ local buttonsByKey = {}
 local function GetButtonsForBarKey(key)
     local buttons = buttonsByKey[key]
     if buttons then return buttons end
+    -- bars 1-8: FlareUI's own buttons while they're in use (ActionBarsOwn.lua)
+    local own = ns.OwnBars and ns.OwnBars.Buttons and ns.OwnBars.Buttons(key)
+    if own then
+        buttonsByKey[key] = own
+        return own
+    end
     for _, data in ipairs(BAR_DATA) do
         if data.key == key then
             buttons = {}
@@ -92,6 +98,12 @@ local function GetButtonsForBarKey(key)
 end
 
 local allButtons
+-- the lists are built again (FlareUI's own bars were made after a list was first asked for)
+function ActionBars.ForgetButtons()
+    wipe(buttonsByKey)
+    allButtons, ActionBars.ourButtons = nil, nil
+    if ActionBars.ForgetArtButtons then ActionBars.ForgetArtButtons() end
+end
 local function GetAllActionButtons()
     if allButtons then return allButtons end
     local all = {}
@@ -110,6 +122,7 @@ end
 local ART_BAR_KEYS = { bar1 = true, bar2 = true, bar3 = true, bar4 = true, bar5 = true, bar6 = true, bar7 = true, bar8 = true, pet = true }
 
 local artButtons
+function ActionBars.ForgetArtButtons() artButtons = nil end
 local function GetAllArtButtons()
     if artButtons then return artButtons end
     local all = {}
@@ -2022,6 +2035,36 @@ local PAGE_SNIPPET = [[
 ]]
 local classPager
 
+-- the class's paging driver for the toggles that are on, or nil
+function ActionBars.ClassPagingDriver()
+    local db = GetBarConfig()
+    if not db then return nil end
+    local _, class = UnitClass("player")
+    local paging = CLASS_PAGING[class]
+    if not paging then return nil end
+    local on = db.enabled and db[paging.key]
+    -- a class whose default is paged by FlareUI too (druids' Prowl): the pager runs either way
+    local driver = on and paging.driver or (db.enabled and paging.offDriver) or nil
+    if paging.formKey and db.enabled and db[paging.formKey] then
+        driver = on and paging.bothDriver or paging.formDriver
+    end
+    if class == "DRUID" and driver then driver = ActionBars.WithDruidForms(driver, paging.formKey and db[paging.formKey]) end
+    return driver
+end
+
+-- the same driver's own page clauses, without its "default" ones (FlareUI's own bar 1 has its own order
+-- around them: ActionBarsOwn.lua OB.PageDriver), "" when there are none
+function ActionBars.ClassPagingClauses()
+    local driver = ActionBars.ClassPagingDriver()
+    if not driver then return "" end
+    local out = {}
+    for clause in driver:gmatch("[^;]+") do
+        clause = clause:match("^%s*(.-)%s*$")
+        if clause ~= "" and not clause:find("default$") then out[#out + 1] = clause end
+    end
+    return table.concat(out, "; ")
+end
+
 -- out of combat (secure frames)
 local function ApplyClassPaging()
     if InCombatLockdown() then
@@ -2043,16 +2086,12 @@ local function ApplyClassPaging()
         if db.stealthPaging == false then db.keepStealthPage = true end
         db.stealthPaging = nil
     end
-    local _, class = UnitClass("player")
-    local paging = CLASS_PAGING[class]
-    if not paging then return end
-    local on = db.enabled and db[paging.key]
-    -- a class whose default is paged by FlareUI too (druids' Prowl): the pager runs either way
-    local driver = on and paging.driver or (db.enabled and paging.offDriver) or nil
-    if paging.formKey and db.enabled and db[paging.formKey] then
-        driver = on and paging.bothDriver or paging.formDriver
+    -- FlareUI's own bars page bar 1 themselves, with these clauses in (ActionBarsOwn.lua OB.ApplyPaging)
+    if ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() then
+        if ns.OwnBars.swapped then ns.OwnBars.ApplyPaging() end
+        return
     end
-    if class == "DRUID" and driver then driver = ActionBars.WithDruidForms(driver, paging.formKey and db[paging.formKey]) end
+    local driver = ActionBars.ClassPagingDriver()
     ActionBars.pagerDriver = driver
     if driver and not classPager then
         classPager = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
@@ -2077,7 +2116,8 @@ ActionBars.formWatch = CreateFrame("Frame")
 ActionBars.formWatch:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
 ActionBars.formWatch:SetScript("OnEvent", function()
     local _, class = UnitClass("player")
-    if class ~= "DRUID" or not classPager then return end
+    local own = ns.OwnBars and ns.OwnBars.swapped
+    if class ~= "DRUID" or not (classPager or own) then return end
     local db = GetBarConfig()
     local paging = CLASS_PAGING.DRUID
     local want = db and ActionBars.WithDruidForms("default", paging.formKey and db[paging.formKey]) or "default"
@@ -2208,6 +2248,10 @@ function ActionBars:Refresh(event)
     UpdateButtonArtAll()
     UpdateBordersAll()
     UpdateActiveAll()
+    if ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() then
+        ActionBars.OwnButtonColors()
+        ActionBars.WatchOwnCooldowns()
+    end
     ActionBars.SetupPetAutoCast()
     SetupRangeColors()
     SetupCooldowns()
@@ -2335,12 +2379,16 @@ function ActionBars:Init()
     local db = GetBarConfig()
     if not db or not db.enabled then return end
 
+    -- FlareUI's own bars 1-8 first (ActionBarsOwn.lua): every list below then holds their buttons
+    if ns.OwnBars and ns.OwnBars.Build and ns.OwnBars.Build() then ActionBars.ForgetButtons() end
+
     self:Refresh()
     ApplyBagBarSize()
 
-    -- hooked per button: the mixin's functions are copied onto each frame
+    -- hooked per button: the mixin's functions are copied onto each frame (FlareUI's own buttons report
+    -- through LibActionButton instead: ActionBars.OwnButtonUpdated)
     for _, btn in ipairs(GetAllActionButtons()) do
-        if not btn.FlareUI_ButtonHooked then
+        if not btn.FlareUI_ButtonHooked and not btn.flareBar then
             btn.FlareUI_ButtonHooked = true
             if btn.UpdateHotkeys then ActionBars:SecureHook(btn, "UpdateHotkeys", UpdateHotkeyText) end
             -- (the pet bar's buttons set theirs in SetHotkeys: the range dot as on the others)
@@ -2364,6 +2412,64 @@ function ActionBars:Init()
     self:RegisterEvent("UPDATE_EXTRA_ACTIONBAR", "OnExtraActionBarUpdate")
     self:RegisterEvent("UPDATE_BINDINGS", "OnBindingsUpdate")
     self:RegisterEvent("LEARNED_SPELL_IN_SKILL_LINE", "OnSpellLearned")
+end
+
+--------------------------------------------------
+-- 13d. FLAREUI'S OWN BUTTONS (ActionBarsOwn.lua): LibActionButton updates a button (a new action, page or
+-- state), then FlareUI's looks go on as they do after Blizzard's updates: range, equipped border, keys, cooldown
+-- dim. Its icon colours (range, mana) are FlareUI's Status Colours.
+--------------------------------------------------
+function ActionBars.OwnButtonUpdated(button)
+    local db = GetBarConfig()
+    if not (db and db.enabled) then return end
+    if not button.FlareUI_OwnCDHooked and button.cooldown then
+        button.FlareUI_OwnCDHooked = true
+        button.cooldown:HookScript("OnCooldownDone", OnCooldownDone)
+    end
+    OnUpdateAction(button)
+    OnUpdateUsable(button)
+    OnUpdateCooldown(button)
+    UpdateHotkeyText(button)
+    if ActionBars.PaintEquipped then ActionBars.PaintEquipped(button) end
+end
+
+-- LibActionButton's range and mana tints in FlareUI's Status Colours (Blizzard's with them off)
+function ActionBars.OwnButtonColors()
+    local buttons = {}
+    for i = 1, 8 do
+        local own = ns.OwnBars and ns.OwnBars.Buttons and ns.OwnBars.Buttons("bar" .. i)
+        if own then for _, b in ipairs(own) do buttons[#buttons + 1] = b end end
+    end
+    if #buttons == 0 then return end
+    local db = GetBarConfig()
+    local on = db and db.colors and db.colors.enableRange
+    local range = on and ActionBars.StatusColor("range") or ActionBars.STATUS_PALETTES.blizzard.range
+    local mana = on and ActionBars.StatusColor("mana") or ActionBars.STATUS_PALETTES.blizzard.mana
+    if not (range[1] and mana[1]) then return end
+    for _, button in ipairs(buttons) do
+        local config = button.config
+        local colors = config and config.colors
+        if colors and (colors.range[1] ~= range[1] or colors.range[2] ~= range[2] or colors.range[3] ~= range[3]
+            or colors.mana[1] ~= mana[1] or colors.mana[2] ~= mana[2] or colors.mana[3] ~= mana[3]) then
+            config.colors = { range = { range[1], range[2], range[3] }, mana = { mana[1], mana[2], mana[3] } }
+            button:UpdateConfig(config)
+        end
+    end
+end
+
+-- the game's cooldown updates reach FlareUI's own buttons too (Blizzard's hook only fires for its own)
+do
+    local cdEvents = CreateFrame("Frame")
+    cdEvents:SetScript("OnEvent", function()
+        for i = 1, 8 do
+            local own = ns.OwnBars and ns.OwnBars.Buttons and ns.OwnBars.Buttons("bar" .. i)
+            if own then for _, b in ipairs(own) do OnUpdateCooldown(b) end end
+        end
+    end)
+    function ActionBars.WatchOwnCooldowns()
+        cdEvents:RegisterEvent("ACTIONBAR_UPDATE_COOLDOWN")
+        cdEvents:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+    end
 end
 
 --------------------------------------------------
@@ -2422,6 +2528,8 @@ end
 --------------------------------------------------
 ActionBars.CAPS_LEVEL = 501
 function ActionBars.RaiseEndCaps()
+    -- (FlareUI's own gryphons and page number sit over the keys already: ActionBarsOwn.lua)
+    if ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() then return true end
     local bar = _G.MainActionBar
     local caps = bar and bar.EndCaps
     if not (caps and caps.SetFrameLevel) then return false end

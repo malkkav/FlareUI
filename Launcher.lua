@@ -239,6 +239,13 @@ loader:SetScript("OnEvent", function(self)
         elseif msg == "scale reset" then
             -- UI Scale back to Off, for an interface too small to use (Tweaks.lua 17b)
             if ns.Tweaks and ns.Tweaks.UIScale then ns.Tweaks.UIScale.Reset() end
+        elseif msg == "ownbars on" or msg == "ownbars off" then
+            -- a test switch: FlareUI's own action bars, or Blizzard's (ActionBarsOwn.lua); applies after a reload
+            local ab = ns.db and ns.db.profile and ns.db.profile.actionbars
+            if ab then
+                if msg == "ownbars off" then ab.ownBars = false else ab.ownBars = nil end
+                print("|cffFF8000FlareUI|r: " .. (msg == "ownbars off" and "Blizzard's action bars" or "FlareUI's action bars") .. " after a /reload.")
+            end
         elseif msg == "errors" or msg:find("^errors%s") then
             ns.ErrorsCommand(msg:sub(8))
         elseif msg == "taint" or msg:find("^taint%s") then

@@ -2516,7 +2516,7 @@ do
 
     function Wide.On()
         local db = GetDb()
-        return db and db.enabled ~= false and db.merchantWide and ns.BagModuleOn() and not ns.IsGamepadUI() or false
+        return db and db.merchantWide and ns.BagModuleOn() and not ns.IsGamepadUI() or false
     end
 
     local rightBorder

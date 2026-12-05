@@ -729,8 +729,10 @@ function XPB.SnapTarget(frame)
             bestX, bestY, bestDistance = x, y, distance
         end
     end
-    for _, name in ipairs(S.frames) do
-        local other = _G[name]
+    for n, name in ipairs(S.frames) do
+        -- FlareUI's own bars 1-3 while they're in use (ActionBarsOwn.lua)
+        local own = ns.OwnBars and ns.OwnBars.Holder and ns.OwnBars.Holder("bar" .. n)
+        local other = own or _G[name]
         if other and other:IsShown() and other.GetTop then
             local k = other:GetEffectiveScale() / scale
             local otop, obottom, oleft, oright = other:GetTop(), other:GetBottom(), other:GetLeft(), other:GetRight()

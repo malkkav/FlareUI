@@ -2696,7 +2696,7 @@ L["The Defias Brotherhood"] = "La Confrérie des Défias"
 L["The Night Watch"] = "La Garde de nuit"
 L["Voidwalker"] = "Marcheur du Vide"
 L["Westfall Stew"] = "Ragoût de Marche de l'Ouest"
-L["What else the feed shows:\n* Money: the money you loot\n* Skill-Ups: skill gains, like \"Mining 76\"\n* Owned Count: how many you have in your bags, on each item's icon"] = "Ce que le fil affiche d'autre :\n* Argent : l'argent que vous ramassez\n* Gains de compétence : les gains de compétence, comme « Minage 76 »\n* Quantité possédée : combien vous en avez dans vos sacs, sur l'icône de chaque objet"
+L["What else the feed shows:\n* Money: the money you loot\n* Skill-Ups: skill gains, like \"Mining 76\"\n* Owned Count: how many you have in your bags, after the amount looted"] = "Ce que le fil affiche d'autre :\n* Argent : l'argent que vous ramassez\n* Gains de compétence : les gains de compétence, comme « Minage 76 »\n* Quantité possédée : combien vous en avez dans vos sacs, après la quantité ramassée"
 L["Wolf"] = "Loup"
 L["Wolves Across the Border"] = "Des loups à la frontière"
 
@@ -2780,3 +2780,4 @@ L["Each raid size keeps its own settings."] = "Chaque taille de raid garde ses p
 L["Which raids your changes here apply to (all but Fading):\n* All Sizes: every raid size\n* A size: only raids of that size, and its sample shows"] = "À quels raids s'appliquent vos changements ici (tous sauf Fondu) :\n* Toutes les tailles : toutes les tailles de raid\n* Une taille : seulement les raids de cette taille, et son exemple s'affiche"
 L["Safe Colour"] = "Couleur sûre"
 L["On Someone Else"] = "Sur quelqu'un d'autre"
+L["(%d in bags)"] = "(%d dans les sacs)"

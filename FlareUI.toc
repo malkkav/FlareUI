@@ -62,6 +62,7 @@ EditModeOverlays.lua
 Modules\Chat.lua
 Modules\DamageMeter.lua
 Modules\ActionBars.lua
+Modules\ActionBarsOwn.lua
 Modules\ProcGlow.lua
 Modules\XPBar.lua
 Modules\Visibility.lua

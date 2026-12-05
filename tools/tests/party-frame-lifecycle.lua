@@ -67,25 +67,37 @@ assert(not buffLane.groups[buffKey].candidates.maxDuration)
 unit.party1.far = false
 a:RunScript("OnEvent", "UNIT_IN_RANGE_UPDATE", "party1")
 assert(buffLane.groups[buffKey].candidates.maxDuration == 30)
--- (11-24, 12-01 audit GF-1) Always Show: plain rules, as the buffs now use too (PLAYER filter alone, no Blizzard
--- raid rule), so its row shares the buffs' own container: no second container is made for it
+-- (11-24) Always Show: its row needs plain rules, so it has a container of its own, on past the buffs
 do
     local oldAuras = ns.db.profile.auras
     ns.db.profile.auras = ns.db.profile.auras or {}
     local HA = ns.HiddenAuras
+    assert(not a.AuraPos["RIGHT+"], "none made until it is needed")
     HA.Add(1243, "shown")
     pf:Refresh()
-    assert(not a.AuraPos["RIGHT+"], "no second container: the place has one set of rules")
-    local container = a.AuraPos.RIGHT.container
-    assert(container.auraPolicy == 0, "the buffs' place takes plain rules")
-    local always
-    for key, group in pairs(container.groups) do
-        if key:find("always") and group.enabled then always = group end
+    local extra = a.AuraPos["RIGHT+"].container
+    local _, always = next(extra.groups)
+    assert(extra:IsShown() and always.filter == "HELPFUL" and always.candidates.includeSpellIDs[1243])
+    assert(extra.auraPolicy == 0 and a.AuraPos.RIGHT.container.auraPolicy == 1, "plain rules beside Blizzard's")
+    assert(extra.unit[1] == "party1")
+    local _, over = extra:GetPoint()
+    assert(over == a.AuraPos.RIGHT.container)
+    for key, group in pairs(a.AuraPos.RIGHT.container.groups) do
+        assert(not key:find("always") or not group.enabled, "not in the first one too")
     end
-    assert(always and always.filter == "HELPFUL" and always.candidates.includeSpellIDs[1243])
+    -- stacked past the buffs, the other kind clears the second container's own line
+    local buffs, debuffs, outer = party.classic.buffs, party.classic.debuffs, party.classic.auraOuter
+    party.classic.buffs, party.classic.debuffs, party.classic.auraOuter = "ABOVE_WIDE", "ABOVE", "debuffs"
+    pf:Refresh()
+    assert(a.AuraPos["ABOVE_WIDE+"].lineOwn)
+    local _, under = a.AuraStackStrip:GetPoint(3)
+    assert(under == a.AuraPos["ABOVE_WIDE+"].container)
+    assert(a.AuraStackStrip.template == "DisableUntrustedLayoutScriptsTemplate"
+        and under.template:find("DisableUntrustedLayoutScriptsTemplate", 1, true), "both may be anchored to a container")
+    party.classic.buffs, party.classic.debuffs, party.classic.auraOuter = buffs, debuffs, outer
     HA.Remove(1243, "shown")
     pf:Refresh()
-    assert(not always.enabled)
+    assert(not extra:IsShown() and not always.enabled)
     ns.db.profile.auras = oldAuras
 end
 -- (11-25) a member under Mind Control: no dispel type icons until they are back

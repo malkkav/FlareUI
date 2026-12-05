@@ -507,4 +507,18 @@ do
     tick(0.05)
     assert(driver:GetScript("OnUpdate") == nil, "asleep again after its check")
 end
+-- (12-02) FlareUI's own action bars: their frames stand in for Blizzard's bars and gryphons while in use
+do
+    local ownBar, ownCap = env.CreateFrame("Frame", nil, env.UIParent), env.CreateFrame("Frame", nil, env.UIParent)
+    local on = false
+    ns.OwnBars = {
+        Active = function() return on end,
+        Holder = function(key) return key == "bar4" and ownBar or nil end,
+        Cap = function(key) return key == "capLeft" and ownCap or nil end,
+    }
+    assert(vis.OwnFrame("bar4") == nil, "Blizzard's bars while ours aren't built")
+    on = true
+    assert(vis.OwnFrame("bar4") == ownBar and vis.OwnFrame("capLeft") == ownCap and vis.OwnFrame("xp") == nil)
+    ns.OwnBars = nil
+end
 print("PASS: visibility migrates fades, groups bars, handles mouse and combat, and restores native opacity")

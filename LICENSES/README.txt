@@ -14,6 +14,8 @@ Libraries (Libs/)
   FlareEditMode
       FlareUI's modified fork of LibEditMode by Adrian L Lange (p3lim), distributed under the
       derivative-works terms of its licence ................ Libs/FlareEditMode/LICENSE.txt
+  LibActionButton-1.0 (unmodified)
+      Hendrik "nevcairiel" Leppkes, BSD 3-Clause ........... LibActionButton-1.0_BSD-3-Clause.txt
 
 Code
   The CVar list in Modules/TweaksCVars.lua

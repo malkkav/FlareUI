@@ -796,7 +796,7 @@ ns.Copy = {
         },
         ["bl.lootFeedShow"] = {
             choices = { L["None"], L["Money"], L["Skill-Ups"], L["Owned Count"] },
-            desc = L["What else the feed shows:\n* Money: the money you loot\n* Skill-Ups: skill gains, like \"Mining 76\"\n* Owned Count: how many you have in your bags, on each item's icon"],
+            desc = L["What else the feed shows:\n* Money: the money you loot\n* Skill-Ups: skill gains, like \"Mining 76\"\n* Owned Count: how many you have in your bags, after the amount looted"],
             label = L["Show"],
             section = "bl.lootFeedSection",
             tags = { "show money", "show skill-ups", "owned count", "item count", "how many" },
@@ -854,11 +854,11 @@ ns.Copy = {
             tip = L["Choose where they show on the When and Where tab."],
         },
         ["br.consumablesInBags"] = {
-            desc = L["Shows the Food and Flask reminders only while you carry one. Food counts the last buff food you ate."],
+            desc = L["Shows the Food, Flask and Elixir reminders only while you carry one."],
             label = L["Only Items in Your Bags"],
             section = "br.consumablesSection",
             tags = { "bags", "carry", "have", "food", "flask", "consumables", "only in bags" },
-            tip = L["Elixirs do the same with All in Your Bags. Weapon Oil / Stone already shows only while you carry one."],
+            tip = L["Food counts the last buff food you ate. Weapon Oil / Stone always works this way."],
         },
         ["br.consumablesWhere"] = {
             choices = { L["Always"], L["In Dungeons and Raids"], L["In Raids"], L["Mouseover"] },
@@ -2228,7 +2228,7 @@ ns.Copy = {
             label = L["Scale"],
             section = "np.frameSection",
             tags = { "plate scale", "plate size", "smaller plates", "minor plates", "nameplate size" },
-            tip = L["Minor plates start at 80%. Your target's Scale applies on top."],
+            tip = L["Minor NPC plates start at 80%. Your target's Scale applies on top."],
         },
         ["np.underName"] = {
             choices = { L["None"], L["Title"], L["Guild"] },
@@ -2236,7 +2236,7 @@ ns.Copy = {
             label = L["Under the Name"],
             section = "np.nameOnlySection",
             tags = { "title", "npc title", "player title", "rank", "guild", "guild name", "show titles", "show guild name" },
-            tip = L["Title starts on for NPCs, off for players and Minor."],
+            tip = L["Title starts on for NPCs, off for players and Minor NPCs."],
         },
         ["np.wholePlate"] = {
             choices = { L["None"], L["When You Fight"], L["When It Fights"] },

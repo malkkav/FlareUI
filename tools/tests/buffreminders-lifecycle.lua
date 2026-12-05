@@ -545,6 +545,18 @@ auras.player = {}
 bag[9206], db.elixirSource = 0, "bags"
 br.Update()
 assert(iconFor("elixirStock").tipText == "No elixir in your bags.")
+-- (Duenke, GitHub #254) Only Items in Your Bags quiets the elixirs too: no "none in your bags" icons
+db.consumablesInBags = true
+br.Update()
+assert(not iconFor("elixirStock"), "no elixir carried, no reminder about it")
+db.elixirSource, db.elixirMode = nil, nil
+br.Update()
+assert(not iconFor("mongoose") and not iconFor("giants"), "a ticked elixir you carry none of stays quiet")
+db.consumablesInBags = false
+br.Update()
+assert(iconFor("mongoose") or iconFor("giants"), "off: the ticked ones remind again")
+db.elixirSource, db.elixirMode = "bags", "any"
+br.Update()
 bag[3383] = 19
 br.Update()
 assert(iconFor("greaterIntellect"):GetAttribute("item") == "item:3383")

@@ -393,6 +393,11 @@ do
     bars:Refresh()
     rule = drivers[#drivers]
     assert(PageFor(rule, { actionbar = 1, form = 2, nostealth = true }) == 1 and PageFor(rule, { actionbar = 1, form = 1, nostealth = true }) == 1, rule)
+    -- FlareUI's own bars take the same clauses into their one page driver, without the "default" fallbacks
+    local clauses = bars.ClassPagingClauses()
+    assert(clauses ~= "" and not clauses:find("default"), clauses)
+    assert(PageFor(clauses .. "; 99", { actionbar = 1, form = 2, nostealth = true }) == 1)
+    assert(PageFor(clauses .. "; 99", { actionbar = 1, nostealth = true }) == 99, "caster form falls through")
     db.keepFormPage = nil
     env.GetNumShapeshiftForms, env.GetShapeshiftFormInfo = nil, nil
     env.UnitClass, env.RegisterStateDriver = class, register

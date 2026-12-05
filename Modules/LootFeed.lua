@@ -88,15 +88,12 @@ local function NewLine(parent)
     line.text = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     line.text:SetPoint("LEFT", line.icon, "RIGHT", 5, 0)
     line.text:SetJustifyH("LEFT")
-    -- Show > Owned Count: how many of the item are in your bags, in the icon's corner as a stack count
-    line.owned = line:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-    line.owned:SetPoint("BOTTOMRIGHT", line.icon, "BOTTOMRIGHT", 2, -2)
-    line.owned:Hide()
     return line
 end
 
 -- (arpeks, on by default) an item line's owned count, read from your bags: again on BAG_UPDATE_DELAYED,
--- so the item just looted counts too
+-- so the item just looted counts too. (kiwi 12-02) In the text, after the looted amount, in the Loot Window's
+-- grey: "Linen Cloth x3 (25 in bags)". A number in the icon's corner read as the amount looted.
 function LF.UpdateOwned(line)
     local db = GetDb()
     local id = type(line.key) == "number" and line.key or nil
@@ -105,8 +102,10 @@ function LF.UpdateOwned(line)
         local ok, count = pcall(C_Item.GetItemCount, id)
         if ok and type(count) == "number" then n = count end
     end
-    line.owned:SetText(n > 0 and n or "")
-    line.owned:SetShown(n > 0)
+    line.ownedCount = n
+    if line.base then
+        line.text:SetText(n > 0 and (line.base .. " |cff999999" .. L["(%d in bags)"]:format(n) .. "|r") or line.base)
+    end
 end
 function LF.UpdateAllOwned()
     for _, line in ipairs(lines) do LF.UpdateOwned(line) end
@@ -242,7 +241,8 @@ local function Add(key, icon, label, count, r, g, b, plain)
         if key and line.key == key and line.age < JOIN then
             line.count = line.count + count
             line.age = math_min(line.age, FADE_IN)
-            Fill(line, icon, plain and label or ItemText(line.count, label), r or 1, g or 1, b or 1)
+            line.base = plain and label or ItemText(line.count, label)
+            Fill(line, icon, line.base, r or 1, g or 1, b or 1)
             LF.UpdateOwned(line)
             return
         end
@@ -263,7 +263,8 @@ local function Add(key, icon, label, count, r, g, b, plain)
     end
     local line = tremove(pool) or NewLine(holder)
     line.key, line.count, line.age, line.y = key, count, 0, 0
-    Fill(line, icon, (key and not plain) and ItemText(count, label) or label, r or 1, g or 1, b or 1)
+    line.base = (key and not plain) and ItemText(count, label) or label
+    Fill(line, icon, line.base, r or 1, g or 1, b or 1)
     LF.UpdateOwned(line)
     line:ClearAllPoints()
     line:SetPoint(line.anchor or "BOTTOMLEFT", holder, line.anchor or "BOTTOMLEFT", 0, 0)

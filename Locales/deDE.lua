@@ -2475,3 +2475,4 @@ L["Your bag slots down the side of the combined backpack:\n* Drag bags in and ou
 L["Your controller rumbles for:\n* Ready checks\n* Queue invites\n* Summons and resurrections\n* Group invites"] = "Dein Controller vibriert bei:\n* Bereitschaftschecks\n* Warteschlangeneinladungen\n* Beschwörungen und Wiederbelebungen\n* Gruppeneinladungen"
 L["Your guild's members show in Blizzard's guild green."] = "Mitglieder deiner Gilde erscheinen in Blizzards Gildengrün."
 L["Your party, in one of two styles:\n* Classic: like the player frame\n* Raid Style: compact tiles"] = "Deine Gruppe in einem von zwei Stilen:\n* Klassisch: wie das Spielerfenster\n* Schlachtzugsstil: kompakte Kacheln"
+L["(%d in bags)"] = "(%d in Taschen)"

@@ -12,4 +12,7 @@ UI.xsd">
 
 	<Script file="LibSharedMedia-3.0\LibSharedMedia-3.0.lua"/>
 	<Include file="FlareEditMode\FlareEditMode.xml"/>
+
+	<!-- FlareUI's own action bars (Modules\ActionBarsOwn.lua); BSD, unmodified, LICENSES\LibActionButton-1.0_BSD-3-Clause.txt -->
+	<Script file="LibActionButton-1.0\LibActionButton-1.0.lua"/>
 </Ui>
