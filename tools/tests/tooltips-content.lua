@@ -146,6 +146,27 @@ assert(tooltips.Mouseover("world"), "the setting itself still reads on")
 ui.combat = false
 env.GameTooltip_SetDefaultAnchor(tip, world)
 assert(tip.anchorType and tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT", "out of combat: at the cursor again")
+-- (Kelsim 12-05) the mouse leaves a world unit with the tooltip at the cursor: hidden at once, not
+-- faded out over 1-2 s on the pointer
+local underMouse
+env.C_TooltipInfo = { GetWorldCursor = function() return underMouse end }
+local function worldCursor() tooltips.worldWatch:RunScript("OnEvent", "WORLD_CURSOR_TOOLTIP_UPDATE", 1) end
+assert(tooltips.worldWatch:IsEventRegistered("WORLD_CURSOR_TOOLTIP_UPDATE"))
+tip:Show()
+underMouse = { type = 2 }
+worldCursor()
+assert(tip:IsShown(), "still something under the mouse (or a soft target): the tooltip stays")
+underMouse = nil
+worldCursor()
+assert(not tip:IsShown(), "nothing left under the mouse: hidden at once")
+-- in Blizzard's spot (here: in a fight with Out of Combat) the fade stays Blizzard's
+ui.combat = true
+env.GameTooltip_SetDefaultAnchor(tip, world)
+tip:Show()
+worldCursor()
+assert(tip:IsShown(), "not at the cursor: Blizzard's own fade, untouched")
+tip:Hide()
+ui.combat = false
 db.mouseoverOutOfCombat = nil
 ui.world = false
 db.corner = "BOTTOMRIGHT"

@@ -881,7 +881,9 @@ local function ApplyAnchor(tooltip, parent)
     tooltip.fuiOther = kind == "other" or nil
 
     -- the Gamepad UI has no cursor to follow
-    if not ns.IsGamepadUI() and TIP.AtCursor(kind) then
+    local atCursor = not ns.IsGamepadUI() and TIP.AtCursor(kind)
+    TIP.worldAtCursor = (atCursor and kind == "world") or nil
+    if atCursor then
         -- (the anchor alone, as for aura tooltips above: a second SetOwner clears the tooltip again, and that
         -- clearing - its money, inserted frames, style - then ran as FlareUI). Blizzard's default anchor has
         -- already pinned it to the HUD Tooltip box: that point goes first, or the tooltip hangs off both the
@@ -1000,7 +1002,7 @@ function TIP:Init()
     end
 
     GameTooltip:HookScript("OnShow", OnTooltipShow)
-    GameTooltip:HookScript("OnHide", function(tip) tip.fuiOther = nil end)
+    GameTooltip:HookScript("OnHide", function(tip) tip.fuiOther = nil; TIP.worldAtCursor = nil end)
 
     -- Blizzard restyles tooltips often: the colours go back on after each restyle
     hooksecurefunc("SharedTooltip_SetBackdropStyle", function(tip)
@@ -1018,6 +1020,9 @@ function TIP:Init()
     TIP.shiftWatch = TIP.shiftWatch or CreateFrame("Frame")
     TIP.shiftWatch:RegisterEvent("MODIFIER_STATE_CHANGED")
     TIP.shiftWatch:SetScript("OnEvent", function(_, _, key) TIP.OnShiftChanged(key) end)
+    TIP.worldWatch = TIP.worldWatch or CreateFrame("Frame")
+    TIP.worldWatch:RegisterEvent("WORLD_CURSOR_TOOLTIP_UPDATE")
+    TIP.worldWatch:SetScript("OnEvent", function() TIP.OnWorldCursor() end)
 
     ns.AfterSettingsLoaded(ApplyCompare)   -- (a Blizzard setting: once the game has loaded its own)
     ApplyFonts()
@@ -1026,6 +1031,19 @@ function TIP:Init()
     if EventUtil and EventUtil.ContinueOnAddOnLoaded then
         EventUtil.ContinueOnAddOnLoaded("MultiLanguage", function() TIP.StyleBackdropTip(_G.TranslationTooltipFrame) end)
     end
+end
+
+-- At the Cursor, a world unit or object: Blizzard fades its tooltip out over 1-2 s once the mouse leaves
+-- it, and a tooltip on the pointer trails it all that time (Kelsim 12-05). Blizzard hides one it put at
+-- the cursor itself at once; so does this (EllesmereUI hides on the same fade). Only with nothing left
+-- under the mouse: a soft target's tooltip still has content and stays.
+function TIP.OnWorldCursor()
+    local tip = GameTooltip
+    if not (TIP.worldAtCursor and tip and not tip:IsForbidden() and tip:IsShown()) then return end
+    local get = C_TooltipInfo and C_TooltipInfo.GetWorldCursor
+    if not get or get() then return end
+    TIP.worldAtCursor = nil
+    tip:Hide()
 end
 
 -- only an item or spell tooltip with IDs or the item level on has something to add or take away
