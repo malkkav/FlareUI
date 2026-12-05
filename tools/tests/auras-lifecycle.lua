@@ -85,25 +85,26 @@ assert(anchors[debuffs.privateAnchors[4].anchorID].auraIndex == 4)
 
 local function auraButton(holder)
     local frame = env.CreateFrame("Frame", nil, holder.container)
+    -- Aura buttons cannot have visibility scripts assigned once their shown state is secret.
+    frame.HookScript = function(_, script)
+        error("Cannot hook " .. script .. " on a restricted aura button")
+    end
     holder.container.groups[holder.groupKey].opts.initializeFrame(frame)
     return frame
 end
 local buff, debuff = auraButton(buffs), auraButton(debuffs)
 assert(buff.auraIcon == buff.FlareUI_Icon and buff.auraCooldown == buff.FlareUI_Cooldown)
 assert(buff.arrival and buff.cancelClick == "RightButtonUp" and not debuff.cancelClick)
--- (#278) an aura re-applied (gone and back within half a second) skips Arrival Animation; a new one plays it
+-- Arrival Animation must still be configured when aura buttons reject visibility hooks.
 do
-    local arrive = buff.FlareUI_Arrive
-    ui.time = 200
-    buff:Show(); buff:Hide()
-    ui.time = 200.2
-    arrive:Play(); arrive:RunScript("OnPlay")
-    assert(not arrive:IsPlaying(), "a re-applied aura should not replay Arrival Animation")
-    ui.time = 201
-    arrive:Play(); arrive:RunScript("OnPlay")
-    assert(arrive:IsPlaying(), "a new aura should play Arrival Animation")
-    arrive:Stop(); buff:Show()
-    ui.time = nil
+    local buffArrival, debuffArrival = buff.FlareUI_Arrive, debuff.FlareUI_Arrive
+    assert(buff.arrival == buffArrival and debuff.arrival == debuffArrival)
+    db.arrive = false
+    auras:Refresh()
+    assert(not buff.arrival and not debuff.arrival, "turning Arrival Animation off clears it")
+    db.arrive = true
+    auras:Refresh()
+    assert(buff.arrival == buffArrival and debuff.arrival == debuffArrival, "turning it back on reuses the animation")
 end
 do
     local options = debuff.dispelTextures[debuff.FlareUI_DispelIcon]

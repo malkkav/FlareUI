@@ -506,8 +506,7 @@ end
 -- Arrival Animation: the icon fades in while dropping into place. Handed to Blizzard's button, which
 -- plays it as a hidden button is shown, in combat too. Moves and fades only: a scale would draw the
 -- masked icon square
-local ARRIVE_DROP, ARRIVE_TIME, ARRIVE_REFRESH = 6, 0.25, 0.5
-AU.auraHiddenAt = setmetatable({}, { __mode = "k" })   -- frame -> when an icon in it last went
+local ARRIVE_DROP, ARRIVE_TIME = 6, 0.25
 local function SetArrival(button, on)
     pcall(button.ClearAuraShownAnimations, button)
     if not on then return end
@@ -534,16 +533,7 @@ local function SetArrival(button, on)
         fade:SetDuration(ARRIVE_TIME)
         fade:SetOrder(2)
         button.FlareUI_Arrive = g
-        -- (DevForlaxos, #278) a re-applied aura (Demonic Knowledge, many times a minute) leaves and comes
-        -- straight back: an icon that shows within moments of one going in the same frame is no arrival
-        button:HookScript("OnHide", function(self)
-            local parent = self:GetParent()
-            if parent then AU.auraHiddenAt[parent] = GetTime() end
-        end)
-        g:SetScript("OnPlay", function(self)
-            local at = AU.auraHiddenAt[button:GetParent() or button]
-            if at and GetTime() - at < ARRIVE_REFRESH then self:Stop() end
-        end)
+        -- A button's shown state can be secret, so listening for OnHide is not allowed.
     end
     pcall(button.AddAuraShownAnimation, button, g)
 end
