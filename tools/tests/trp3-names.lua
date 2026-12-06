@@ -43,17 +43,16 @@ env.AddOn_TotalRP3 = { Player = { CreateFromUnit = Player } }
 assert(ns.UnitDisplayName("target") == "Kaldalar Rainmist")
 
 -- TRP3's own nameplate setting at Original Name turns it off
-local setting = "CustomizeNames"
-env.TRP3_NamePlatesSettings = { CustomizeNames = setting }
-local value = "OriginalName"
-env.TRP3_API = { configuration = { getValue = function(key) assert(key == setting); return value end } }
+env.TRP3_NamePlateUnitNameDisplayMode = { FullName = 1, FirstName = 2, OriginalName = 3 }
+env.TRP3_NamePlatesSettings = { CustomizeNames = 3 }
 assert(ns.UnitDisplayName("target") == "Kaldalar Waterlight", "TRP3 set to original names")
-value = "FirstName"
+env.TRP3_NamePlatesSettings = { CustomizeNames = 2 }
 assert(ns.UnitDisplayName("target") == "Kaldalar Rainmist")
 
 -- TRP3's events redraw the names once, after a short wait
 local registered = {}
 env.TRP3_Addon = { Events = { REGISTER_DATA_UPDATED = "REGISTER_DATA_UPDATED" } }
+env.TRP3_API = {}
 env.TRP3_API.RegisterCallback = function(owner, event, fn)
     assert(owner == env.TRP3_Addon)
     registered[event] = fn

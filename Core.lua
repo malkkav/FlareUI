@@ -205,10 +205,8 @@ end
 -- TRP3's "Customize Names" nameplate setting at Original Name: the player wants game names
 function ns.RP.Wanted()
     local settings = _G.TRP3_NamePlatesSettings
-    local config = _G.TRP3_API and _G.TRP3_API.configuration
-    if not (settings and settings.CustomizeNames and config and config.getValue) then return true end
-    local ok, value = pcall(config.getValue, settings.CustomizeNames)
-    return not (ok and value == "OriginalName")
+    local modes = _G.TRP3_NamePlateUnitNameDisplayMode
+    return not (settings and modes and modes.OriginalName and settings.CustomizeNames == modes.OriginalName)
 end
 -- the roleplay name for this pick (full: false first, true full, "lastname" last), or nil
 function ns.RP.Name(unit, full)
