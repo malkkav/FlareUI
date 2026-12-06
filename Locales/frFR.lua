@@ -2723,7 +2723,7 @@ L["Your action target's plate always gets a lighter version of your target's bor
 L["(%d in bags)"] = "(%d dans les sacs)"
 
 L["* Pick the plate type to change in Plate Types: enemy or friendly players, enemy or friendly NPCs, or Minor NPC (minor mobs, pets, totems and guardians).\n* The first four tabs change that type. Pick its Preset at their top; change any setting and it becomes Custom.\n* Live Preview shows everything the plate can show. Test in Game puts it on the plates around you."] = "* Choisissez le type de barre d'info à modifier dans Types de barre d'info : joueurs ennemis ou amicaux, PNJ ennemis ou amicaux, ou PNJ mineur (mobs mineurs, familiers, totems et gardiens).\n* Les quatre premiers onglets modifient ce type. Choisissez son Préréglage en haut ; changez un réglage et il devient Personnalisé.\n* L'Aperçu en direct montre tout ce que la barre d'info peut afficher. Tester en jeu l'applique aux barres d'info autour de vous."
-L["Food counts the last buff food you ate. Weapon Oil / Stone always works this way."] = "Nourriture compte la dernière nourriture à bonus que vous avez mangée. Huile / pierre d'arme fonctionne toujours ainsi."
+L["Food counts any food in your bags that gives Well Fed. Weapon Oil / Stone always works this way."] = "Nourriture compte toute nourriture de vos sacs qui donne Bien nourri. Huile / pierre d'arme fonctionne toujours ainsi."
 L["Minor NPC"] = "PNJ mineur"
 L["Minor NPC plates start at 80%. Your target's Scale applies on top."] = "Les barres d'info des PNJ mineurs démarrent à 80 %. L'Échelle de votre cible s'applique en plus."
 L["Shows the Food, Flask and Elixir reminders only while you carry one."] = "N'affiche les rappels de Nourriture, de Flacon et d'Élixir que quand vous en portez un."

@@ -1533,6 +1533,9 @@ local function Check(entry, before)
             end
         end
         if not missing then return 0, 1 end
+        -- (Duenke, GitHub #254) the Weapon Oil / Stone reminder only while an oil or stone that suits
+        -- the weapon is in your bags, as its tip says (it showed "none in bags" before)
+        if def.weapon == "oil" and not PickWeapon(entry) then return 0, 1 end
         local castID, icon, action = WeaponFix(entry)
         return 1, 1, "player", castID, icon, running, action, running and seconds or nil, running and charges or nil
     end
@@ -1780,6 +1783,8 @@ local function Check(entry, before)
         local food = def.key == "food" and ns.CharDB().buffFood
         -- (a drink saved as the food, in older versions: forgotten)
         if food and BR.IsDrink and BR.IsDrink(food) then food, ns.CharDB().buffFood = nil, nil end
+        -- (not that one in the bags: any other buff food there)
+        if def.key == "food" and not (food and ItemCount(food) > 0) and BR.BuffFoodInBags then food = BR.BuffFoodInBags() end
         if food and ItemCount(food) > 0 then
             return 1, 1, "player", nil, ItemIcon(food), running, { item = "item:" .. food, tipItem = food },
                 running and left or nil
@@ -1791,7 +1796,7 @@ local function Check(entry, before)
                 running and left or nil
         end
         -- Only Items in Your Bags (auras.reminder.consumablesInBags, off; Duenke, GitHub #230): food and
-        -- flask stay quiet while you carry none (food: the last buff food you ate, as above)
+        -- flask stay quiet while you carry none (food: the last buff food you ate, or any other buff food)
         if def.consumable and (GetDb() or {}).consumablesInBags then return 0, 1 end
         return 1, 1, "player", nil, nil, running, def.items and { text = L["Flask"], none = true } or nil,
             running and left or nil
@@ -2923,6 +2928,42 @@ function BR:Init()
             end
         end
         if dropped then MatchFood() end
+    end
+    -- (damngedellimist 12-06) Any buff food in the bags, not only the last one eaten: a food whose
+    -- tooltip names Well Fed, in the game's own words (EasyController's ConsumableWheel and
+    -- ControllerForever's Potions tell buff food the same way). 19705 is Well Fed; 1248422 Forever's
+    -- Nutritious Food. Each item is read once (nil: its tooltip wasn't loaded yet, read again later).
+    BR.WELL_FED_SPELLS = { 19705, 1248422 }
+    BR.buffFoods = {}
+    function BR.IsBuffFood(id)
+        local known = BR.buffFoods[id]
+        if known ~= nil then return known end
+        if not (C_TooltipInfo and C_TooltipInfo.GetItemByID) then return false end
+        local ok, data = pcall(C_TooltipInfo.GetItemByID, id)
+        if not (ok and type(data) == "table" and type(data.lines) == "table" and #data.lines > 1) then return nil end
+        local names = {}
+        for _, spell in ipairs(BR.WELL_FED_SPELLS) do
+            local name = C_Spell.GetSpellName(spell)
+            if type(name) == "string" and name ~= "" then names[#names + 1] = name:lower() end
+        end
+        local found = false
+        for _, line in ipairs(data.lines) do
+            local text = line.leftText
+            if Readable(text) and type(text) == "string" then
+                text = text:lower()
+                for _, name in ipairs(names) do
+                    if text:find(name, 1, true) then found = true end
+                end
+            end
+        end
+        BR.buffFoods[id] = found
+        return found
+    end
+    -- the first buff food in the bags (never a drink), or nil
+    function BR.BuffFoodInBags()
+        for id, count in pairs(eaten.counts or {}) do
+            if count > 0 and BR.IsDrink(id) == false and BR.IsBuffFood(id) then return id end
+        end
     end
     function BR.FoodSpell(spellID)
         eaten.spells[spellID] = GetTime()

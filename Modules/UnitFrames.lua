@@ -1678,10 +1678,19 @@ local timerFormatter
 local function GetTimerFormatter()
     if timerFormatter ~= nil then return timerFormatter or nil end
     timerFormatter = false
-    -- one decimal
+    -- one decimal; (sojik 12-06) from a minute up minutes and seconds, "80:00" (a craft batch's whole
+    -- timer ran to "4800.0"). The m:ss rule as EllesmereUI's (EllesmereUI_AuraKit.lua): step and
+    -- rounding on the breakpoint, the components only divide.
     local ok, fmt = pcall(C_StringUtil.CreateNumericRuleFormatter)
-    if ok and fmt and pcall(fmt.SetBreakpoints, fmt, { { threshold = 0, format = "%.1f" } }) then
-        timerFormatter = fmt
+    if ok and fmt then
+        local seconds = { threshold = 0, format = "%.1f" }
+        local minutes = { threshold = 60, format = "%d:%02d", step = 1,
+            rounding = Enum.NumericRuleFormatRounding and Enum.NumericRuleFormatRounding.Down or 2,
+            components = { { div = 60 }, { mod = 60 } } }
+        if pcall(fmt.SetBreakpoints, fmt, { seconds, minutes })
+            or pcall(fmt.SetBreakpoints, fmt, { seconds }) then
+            timerFormatter = fmt
+        end
     end
     -- fallback: whole seconds
     if not timerFormatter then

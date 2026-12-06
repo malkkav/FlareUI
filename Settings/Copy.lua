@@ -864,7 +864,7 @@ ns.Copy = {
             label = L["Only Items in Your Bags"],
             section = "br.consumablesSection",
             tags = { "bags", "carry", "have", "food", "flask", "consumables", "only in bags" },
-            tip = L["Food counts the last buff food you ate. Weapon Oil / Stone always works this way."],
+            tip = L["Food counts any food in your bags that gives Well Fed. Weapon Oil / Stone always works this way."],
         },
         ["br.consumablesWhere"] = {
             choices = { L["Always"], L["In Dungeons and Raids"], L["In Raids"], L["Mouseover"] },

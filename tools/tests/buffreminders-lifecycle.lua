@@ -345,6 +345,29 @@ do
     bag[123] = 0
     br.Update()
     assert(not iconFor("food"), "the last food eaten is gone from the bags: no icon")
+    -- any other buff food in the bags counts: its tooltip names Well Fed (damngedellimist 12-06)
+    local spell, had126 = env.C_Item.GetItemSpell, bag[126]
+    names[19705] = "Well Fed"
+    env.C_Item.GetItemSpell = function(id) if id == 126 then return "Food", 1126 end return spell(id) end
+    local tips = { [126] = "Use: Restores health. If you spend at least 10 seconds eating you will become well fed." }
+    env.C_TooltipInfo = { GetItemByID = function(id)
+        return { lines = { { leftText = "Item " .. id }, { leftText = tips[id] or "Use: Restores health." } } }
+    end }
+    bag[126] = 2
+    ui:emit("BAG_UPDATE_DELAYED")
+    br.pendingFood = nil
+    br.Update()
+    assert(iconFor("food") and iconFor("food"):GetAttribute("item") == "item:126", "another buff food in the bags reminds")
+    br.buffFoods[126], tips[126] = nil, nil
+    br.Update()
+    assert(not iconFor("food"), "plain food without Well Fed: no icon")
+    env.C_TooltipInfo = { GetItemByID = function() return { lines = {} } end }
+    br.buffFoods[126] = nil
+    assert(br.IsBuffFood(126) == nil and br.buffFoods[126] == nil, "a tooltip not loaded yet is read again later")
+    env.C_TooltipInfo, env.C_Item.GetItemSpell, bag[126] = nil, spell, had126
+    br.buffFoods[126] = nil
+    ui:emit("BAG_UPDATE_DELAYED")
+    br.pendingFood = nil
     db.consumablesInBags = false
     br.Update()
     assert(iconFor("food") and iconFor("flask"), "off: both remind as before")
@@ -469,6 +492,19 @@ br.Update()
 assert(iconFor("poison") and iconFor("poisonOff"), "both worn off: both remind")
 env.C_Item.GetWeaponEnchantInfo = function() return {} end
 gear[17] = nil
+-- (#254 Duenke) Weapon Oil / Stone reminds only while an oil or stone is in your bags
+do
+    local wasOil, wasScope = db.weaponOil, db.weaponScope
+    class, known, db.weaponOil, db.weaponScope = "MAGE", {}, true, "always"
+    gear[16] = 100
+    br.Resolve()
+    br.Update()
+    assert(not iconFor("oil"), "no oil or stone in the bags: no reminder")
+    bag[20749] = 1                    -- Minor Wizard Oil
+    br.Update()
+    assert(iconFor("oil"), "an oil in the bags: the reminder shows")
+    bag[20749], db.weaponOil, db.weaponScope = nil, wasOil, wasScope
+end
 
 class, role, group = "PALADIN", "TANK", true
 known = { [19740] = true, [19742] = true, [465] = true, [19746] = true, [25780] = true }

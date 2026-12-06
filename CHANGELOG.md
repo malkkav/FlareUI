@@ -1,3 +1,30 @@
+# FlareUI 7.2.7
+
+Pick which side Threat Text sits on, centre both lines of Two-Line Text, buff food reminders for any food in your bags, and fixes for loot, chat links, the minimap drawer and controller rumble.
+
+## Heads up
+- **Nameplates, Threat Text:** it now always sits further out than the level, on the side you pick (default **Right**). If your level is on the right, the threat text moves from the left side over to the right, past the level. Pick **Left** to have it back where it was.
+
+## New
+- **Nameplates, Threat Text:** new **Left** and **Right** choices under the line in the dropdown. The text always sits further out than the level box: past it when both are on the same side, beside the bar when the level is across or set to Follow Name.
+- **Unit Frames and Party Frames, Two-Line Text:** with it on, a name can share a Health Text slot with numbers, with the name on top and the numbers under it. Put both in the Centre slot to centre both lines.
+
+## Changed
+- **Unit Frames, Tint Health:** with **By Health** and Class Colours both on, players start from their class colour instead of green. They still turn yellow at half health and red near death.
+- **Buff Reminders, Food:** any food in your bags that gives Well Fed counts, not only the last one you ate. This matters most with **Only Items in Your Bags** on.
+- **Cast Bars:** timers over a minute now read in minutes, like "80:00", so a long **Show Craft Batch** timer no longer shows as "4800.0".
+- **Chat:** with IM style and the edit box **Inside**, the box stays faintly in sight when you're not typing, and the chat lines stay pushed up above it.
+
+## Fixed
+- **Bags & Looting, Faster Auto Loot:** the loot window no longer stays open now and then on corpses. Slots the server turned down are asked for again.
+- **Chat:** with IM style and the edit box **Inside**, a link on the bottom chat line can be clicked again.
+- **Minimap drawer:** Dungeon Journal opens from the drawer again and has its round icon back.
+- **Quality of Life, Rumble:** with **Procs** picked, the controller now rumbles on FlareUI's **Proc Glow** glows, which are most procs in Forever.
+- **Buffs:** auras that refresh over and over, like Demonic Knowledge's, no longer make the row flash with **Arrival Animation** on.
+- **Buff Reminders, Weapon Oil / Stone:** with **Only Items in Your Bags** on, the reminder stays quiet while you carry no oil or stone that suits your weapon.
+- **Tooltips, At the Cursor:** a world tooltip no longer lingers on the pointer for a second after you move off the unit.
+- **Nameplates, Total RP 3:** TRP3's Original Name setting turns roleplay names off again. With **Colour By Class**, plates use TRP3's custom health colour. By z0n.
+
 # FlareUI 7.2.6
 
 Smooth Animated Bars on every nameplate, and fixes for the 7.2.5 login error and arrow-key chat history.
@@ -104,37 +131,3 @@ Some things change even if you change nothing:
 
 ## Fixed
 - **Visibility, Never:** the micro menu and the bag bar were invisible but still clickable.
-
-# FlareUI 7.2.2
-
-Fixes from your reports, a clearer bag count in the Loot Feed, and a Player Cast Bar that flinches when you get kicked.
-
-Please tell us on Discord whether these are fixed for you:
-- Recipe tooltips jumping around.
-- A meter row with Blizzard's flat bar after someone joins the group.
-- Totem buffs on the party and raid frames.
-
-## New
-- **Cast Bar:** the standalone **Player Cast Bar** shakes when your cast is interrupted or fails, as Blizzard's does.
-  - Only while Accessibility > Camera Shake is on.
-  - The cast bar on the player frame stays still.
-
-## Changed
-- **Loot Feed, Owned Count** (off): your bag count now follows the looted amount, in grey: "Linen Cloth x3 (25 in bags)".
-  - The number in the icon's corner is gone.
-- **Nameplates, Plate Types:** the last type is now called **Minor NPC**.
-- **Nameplates, Combo Points** and **Combo Point Scale** no longer show for Friendly Player and Friendly NPC.
-- **Translations:** Korean updated. By ithiel.
-- **Translations:** French phrases from 7.2.1 translated. By Brainc3ll.
-
-## Fixed
-- **Tooltips and portraits:** neutral and hostile colours were sometimes swapped. By jdrobertso.
-- **Proc Glow:** Maelstrom Weapon lights up Lightning Bolt only at 5 stacks. By jonasherfort.
-- **Unit Frames, Portrait Scale:** under 100%, the portrait covered the start of the health and power bars.
-- **Unit Frames:** party and raid buffs follow Blizzard's rules again, so totem buffs show as they do on Blizzard's frames.
-- **Text Scale:** Blizzard's combat text letters were spread apart.
-- **Damage Meter:** a player joining mid-fight could still get Blizzard's flat bar.
-- **Wider Vendor:** didn't work with **Sync to Blizzard UI** on.
-- **Buff Reminders:** the Elixir reminder showed under **Only Items in Your Bags** with no elixir in your bags.
-- **Tooltips:** recipe tooltips should no longer jump.
-- **Korean:** the search results title caused an error.

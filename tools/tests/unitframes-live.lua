@@ -85,8 +85,18 @@ local functions = {
 }
 for name, callback in pairs(functions) do env[name] = callback end
 env.C_AddOns.DoesAddOnExist, env.C_AddOns.IsAddOnLoaded = function() return false end, function() return false end
+local castFormatter
+env.C_StringUtil = { CreateNumericRuleFormatter = function()
+    castFormatter = castFormatter or { SetBreakpoints = function(self, list) self.rules = list end }
+    return castFormatter
+end }
 env.C_DurationUtil = {
-    CreateDurationTextBinding = function() end,
+    CreateDurationTextBinding = function()
+        local b = {}
+        for _, m in ipairs({ "SetFontString", "SetZeroDurationText", "SetUpdateInterval", "Enable", "SetDuration" }) do b[m] = function() end end
+        function b:SetFormatter(fmt) self.formatter = fmt end
+        return b
+    end,
     CreateDuration = function()
         return { SetTimeFromStart = function(self, start, duration) self.start, self.duration = start, duration end }
     end,
@@ -989,5 +999,13 @@ do
     assert(near(r, green[1]), "a sample without a class colour: green")
     state.player.health = health
     env.C_CurveUtil, env.UnitHealthPercent, env.Enum.LuaCurveType = saved[1], saved[2], saved[3]
+end
+-- (sojik 12-06) cast timers past a minute read minutes and seconds (a craft batch's whole timer)
+do
+    local rules = assert(castFormatter and castFormatter.rules, "the cast timer formatter was set up")
+    assert(rules[1].threshold == 0 and rules[1].format == "%.1f", "under a minute: one decimal")
+    local m = rules[2]
+    assert(m and m.threshold == 60 and m.format == "%d:%02d" and m.components[1].div == 60 and m.components[2].mod == 60,
+        "from a minute: m:ss")
 end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")
