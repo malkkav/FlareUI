@@ -2385,8 +2385,8 @@ end
 function NP.UpdateColor(p)
     local db, unit = PDB(p), p.unit
     if not (db and unit) then return end
-    local tapped = Readable(UnitIsTapDenied(unit))
-    if tapped then
+    local tapped = UnitIsTapDenied(unit)
+    if Readable(tapped) then
         -- no threat look: not one it had before the tap, nor the last unit's on this plate
         p.threatRGB = nil
         if p.threatKey then
@@ -2427,7 +2427,11 @@ function NP.UpdateColor(p)
     r, g, b = NP.MobRGB(unit, db)
     if r then NP.BarColor(p, r, g, b) return end
     local mode = db.healthColor
-    if mode == "health" and UF and UF.HealthBarColor then
+    local rpColor = mode == "class" and NP.RP.active and canaccessvalue(tapped) and NP.RPHealthColor(p)
+    if rpColor then
+        NP.BarColor(p, rpColor:GetRGB())
+        return
+    elseif mode == "health" and UF and UF.HealthBarColor then
         r, g, b = UF.HealthBarColor(unit, true, db, true)
     elseif mode == "reaction" then
         r, g, b = ReactionRGB(unit)
@@ -4349,7 +4353,7 @@ function NP:OnEvent(event, unit)
         NP.ReleaseUnit(unit)
         -- (TRP3's plate text goes with the game's plate, not with a release: a plate re-claimed for the same
         -- unit (a target change, a fight, a settings change) keeps its roleplay name)
-        if NP.RP and unit then NP.RP.info[unit] = nil end
+        if NP.RP and canaccessvalue(unit) and unit then NP.RP.info[unit] = nil end
     elseif event == "PLAYER_TARGET_CHANGED" then
         QueueWorld(D.TARGET)
         if NP.AnyTargetFull() then NP.Relayout() end
@@ -5392,13 +5396,13 @@ function NP.RP.Module()
     if type(mod) == "table" and type(mod.RegisterCallback) == "function" then return mod end
 end
 -- TRP3 calls this for each plate it decorates: its CallbackHandler passes (event, nameplate, unitToken,
--- displayInfo). The plate is redrawn on the next frame (name and the line under it, once however many
+-- displayInfo). The plate is redrawn on the next frame (name, title and bar colour, once however many
 -- passes came, under the queue's error guard)
 function NP.RP:OnNamePlateDataUpdated(_, _, unit, info)
-    if type(unit) ~= "string" then return end
+    if not canaccessvalue(unit) or type(unit) ~= "string" then return end
     NP.RP.info[unit] = type(info) == "table" and info or nil
     local p = NP.byUnit[unit]
-    if p and p.unit == unit then NP.QueuePlate(p, D.NAME) end
+    if p and p.unit == unit then NP.QueuePlate(p, bor(D.NAME, D.COLOR)) end
 end
 function NP.RP.Stop()
     if not NP.RP.active then return end
@@ -5406,6 +5410,7 @@ function NP.RP.Stop()
     if mod and type(mod.UnregisterCallback) == "function" then pcall(mod.UnregisterCallback, NP.RP, "OnNamePlateDataUpdated") end
     NP.RP.active = false
     wipe(NP.RP.info)
+    for _, p in pairs(NP.byUnit) do NP.QueuePlate(p, bor(D.NAME, D.COLOR)) end
 end
 function NP.RP.Start()
     if NP.RP.active then return end
@@ -5420,13 +5425,23 @@ function NP.RP.Start()
                 local got, info = pcall(mod.GetUnitDisplayInfo, mod, unit)
                 if got and type(info) == "table" then NP.RP.info[unit] = info end
             end
-            NP.QueuePlate(p, D.NAME)
+            NP.QueuePlate(p, bor(D.NAME, D.COLOR))
         end
     end
 end
 local function RPInfo(p)
     if not (NP.RP.active and p and p.unit) then return nil end
     return NP.RP.info[p.unit]
+end
+function NP.RPHealthColor(p)
+    if p.nameOnly or p.hiddenPlate or p.unitHidden then return end
+    local info = RPInfo(p)
+    if not info or info.shouldHide or not info.shouldColorHealth then return end
+    local c = info.color
+    if type(c) ~= "table" or type(c.GetRGB) ~= "function" then return end
+    -- Keep the host's fallback for an unknown unit type or a disconnected player.
+    local player = UnitIsPlayer(p.unit)
+    if canaccessvalue(player) and (not player or Readable(UnitIsConnected(p.unit))) then return c end
 end
 -- the name text for this plate, or nil for the game name
 function NP.RPText(p)
