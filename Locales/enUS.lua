@@ -893,6 +893,7 @@ L["Global Font"] = true
 L["Glow"] = true
 L["Glow When Missing"] = true
 L["Glow When Running Out"] = true
+L["Glows Cooldown Manager icons when a proc is ready, like:\n* Overpower, Revenge, Stormstrike resets\n* Maelstrom Weapon at 5 stacks"] = true
 L["Gnomeregan Is Fine, Actually"] = true
 L["Go Back"] = true
 L["Go Now"] = true
@@ -1091,6 +1092,7 @@ L["In Caster Form: the bar stays up in caster form too, not only in Bear and Cat
 L["In Combat"] = true
 L["In Combat keeps your own setting and gives it back when you pick another choice."] = true
 L["In combat, a buff proc only glows if the buff is in the Cooldown Manager's `Tracked Buffs` (or the game shows a proc alert)."] = true
+L["In combat, buff procs glow when the buff is tracked in Tracked Buffs or Tracked Bars."] = true
 L["In combat, it waits until combat ends."] = true
 L["In Dungeons and Raids"] = true
 L["In Gamepad mode the controller's buttons belong to its action bar."] = true
