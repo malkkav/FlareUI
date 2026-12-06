@@ -169,6 +169,9 @@ local function ShowGlow(button, on)
     if not glow:IsShown() then
         glow:Show()
         glow.ProcStartAnim:Play()
+        -- Quality of Life's Rumble on Procs (GamepadMode.lua); a secret "usable" above can't be told apart
+        -- from a dark button, so only a glow known to be lit rumbles
+        if ns.ProcRumble then ns.ProcRumble() end
     end
 end
 

@@ -1132,6 +1132,7 @@ local defaults = {
             combatPlates = "friendlyPlayer", -- Show Whole Plate > When You Fight (Name Only Mode): types that leave Name Only in your fights
             fightingPlates = "friendlyPlayer", -- Show Whole Plate > When It Fights: types that leave Name Only while the unit itself fights
             threatPercent = false,      -- Threat Percentage (false | "groups" | "instances" | true): your threat % in the bar's middle, coloured as the unit frames' Threat Text
+            threatSide = "right",       -- Threat Text's side (left | right): outside the level box or disc on its side
             peacefulNames = true,       -- Name Only While Unattackable: enemy NPCs you can't attack show only their name
             enemyPlayers = true, enemyNpcs = true,   -- Enemy Types: FlareUI's plates for enemy players / NPCs
             kickReady = false,          -- Kick Ready: interruptible casts in their own colour while your interrupt is ready
@@ -3355,10 +3356,12 @@ do
         if spec and spec.keep then
             local rest, kept = C.SplitKeep(value, spec)
             if spec.keep[choice] then
-                local on = not C.Has(value, choice)
+                -- (kept ticks with a rival are a radio pair: Nameplates' Threat Text Left / Right)
+                local rival = spec.rivals and spec.rivals[choice]
+                local on = rival and true or not C.Has(value, choice)
                 local list = { rest }
                 for token in pairs(spec.keep) do
-                    if (token == choice and on) or (token ~= choice and C.Has(value, token)) then list[#list + 1] = token end
+                    if (token == choice and on) or (token ~= choice and token ~= rival and C.Has(value, token)) then list[#list + 1] = token end
                 end
                 return table.concat(list, ",")
             end

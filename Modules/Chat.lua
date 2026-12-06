@@ -3350,6 +3350,11 @@ function EditExtras.Setup(eb)
     end, EditExtras)
     EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusLost", function(_, box)
         if not (box and box.FlareUI_EditExtras) then return end
+        -- IM Inside: the idle box stays over its own window, and so do the lines (Chat.IdlePush)
+        if Chat.IMKeepsPush(GetDb()) and not box.isGM then
+            if box.FlareUI_PushedFrame ~= box.chatFrame then Chat.IdlePush(box, GetDb()) end
+            return
+        end
         if box.FlareUI_PushedFrame then
             EditExtras.Push(box.FlareUI_PushedFrame, 0)
             box.FlareUI_PushedFrame = nil
@@ -3484,18 +3489,37 @@ function Chat.SampleEditArt(eb, db)
     eb.Bg:SetShown(not show)
 end
 
--- An idle IM-style edit box (see StyleEditBox): hidden under the window when it sits Inside, else
--- Blizzard's own idle look (ChatFrameEditBoxMixin:Deactivate: 0.35, LOW), also after a move out
+-- An idle IM-style edit box (see StyleEditBox): Blizzard's own idle look (ChatFrameEditBoxMixin:Deactivate:
+-- 0.35, LOW) wherever it sits. (Obliged 12-05, Malkkav's fix) Inside, it was hidden under the window, yet a
+-- link on the last line under it took no click: now it stays in sight and its window's lines stay up over
+-- it, as while typing (Chat.IMKeepsPush), so nothing is under it. The Gamepad UI keeps the hidden box.
 Chat.IM_IDLE_ALPHA = 0.35
+function Chat.IMKeepsPush(db)
+    return C_CVar.GetCVar("chatStyle") == "im" and not ns.IsGamepadUI()
+        and db ~= nil and (db.editBoxPosition or "inside") == "inside"
+end
 function Chat.IdleIMBox(eb, db)
+    Chat.IdlePush(eb, db)
     if C_CVar.GetCVar("chatStyle") ~= "im" or eb.isGM then return end
-    local gamepad = ns.IsGamepadUI()
-    if not db or (db.editBoxPosition or "inside") == "inside" then
-        eb:SetAlpha(0)
-        if not gamepad then eb:SetFrameStrata("BACKGROUND") end
-    else
-        eb:SetAlpha(Chat.IM_IDLE_ALPHA)
-        if not gamepad then eb:SetFrameStrata("LOW") end
+    if ns.IsGamepadUI() then
+        eb:SetAlpha((not db or (db.editBoxPosition or "inside") == "inside") and 0 or Chat.IM_IDLE_ALPHA)
+        return
+    end
+    eb:SetAlpha(Chat.IM_IDLE_ALPHA)
+    eb:SetFrameStrata("LOW")
+end
+
+-- the idle box's own window keeps its lines up while IM Inside holds it; else they come back down
+function Chat.IdlePush(eb, db)
+    if eb.HasFocus and eb:HasFocus() then return end   -- (an open box: EditExtras.PushFor's)
+    local frame = eb.chatFrame
+    if Chat.IMKeepsPush(db) and not eb.isGM and frame then
+        if eb.FlareUI_PushedFrame and eb.FlareUI_PushedFrame ~= frame then EditExtras.Push(eb.FlareUI_PushedFrame, 0) end
+        eb.FlareUI_PushedFrame = frame
+        EditExtras.Push(frame, Chat.EDIT_INSIDE_Y + EditExtras.PUSH_GAP)
+    elseif eb.FlareUI_PushedFrame then
+        EditExtras.Push(eb.FlareUI_PushedFrame, 0)
+        eb.FlareUI_PushedFrame = nil
     end
 end
 
@@ -3537,11 +3561,10 @@ function Chat:StyleEditBox(chatFrame, db)
     end
     if eb.headerSuffix then eb.headerSuffix:Hide(); if eb.headerSuffix.SetAlpha then eb.headerSuffix:SetAlpha(0) end; if eb.headerSuffix.SetTexture then eb.headerSuffix:SetTexture(nil) end end
 
-    -- In IM style the idle edit box over the window's last lines (Edit Box Position Inside) is invisible
-    -- and below the chat window, so a click on a link under it reaches the link; ActivateChat restores
-    -- both. Above or Below the window there is nothing under it: Blizzard's own idle box stays (faint,
-    -- clickable; GitHub #199). Never touch its mouse or hook ActivateChat: both stopped Enter from
-    -- opening the chat. The Gamepad UI keeps its strata.
+    -- In IM style the idle edit box keeps Blizzard's own idle look (faint, clickable; GitHub #199) wherever
+    -- it sits; Inside, its window's lines stay up over it (Chat.IdleIMBox), so no line is under it. Never
+    -- touch its mouse or hook ActivateChat: both stopped Enter from opening the chat. The Gamepad UI keeps
+    -- its strata and the hidden Inside box.
     if not eb.FlareUI_IMHooked then
         eb.FlareUI_IMHooked = true
         hooksecurefunc(eb, "Deactivate", function(self) Chat.IdleIMBox(self, GetDb()) end)

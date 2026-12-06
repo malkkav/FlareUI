@@ -274,6 +274,11 @@ local function PrivateLDBMatch(frame, ldb)
     local object = (ldb and ldb.GetDataObjectByName and ldb:GetDataObjectByName(id))
         or (type(frame.dataObject) == "table" and frame.dataObject)
     if type(object) ~= "table" then return nil, nil end
+    -- (Squints 12-05) DungeonJournal without LibDBIcon makes its own button by that name, with a data object
+    -- that has no OnClick: the click is the frame's own. Such a button stays an adopted one (its own ring,
+    -- click and tooltip, as before 7.2.4), or the drawer's cell clicked into nothing.
+    if type(object.OnClick) ~= "function" and frame.GetScript
+        and (frame:GetScript("OnClick") or frame:GetScript("OnMouseUp")) then return nil, nil end
     return id, object
 end
 

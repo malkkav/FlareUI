@@ -1362,15 +1362,54 @@ end
 -- LOOT_READY says whether to auto-loot: every slot is taken at once, on the first event only. The one
 -- go is a moment long, not until LOOT_CLOSED (a missed close would use it up until a reload): the same
 -- window's second event (LOOT_OPENED after LOOT_READY) is skipped, and any later window loots.
-local lootTakenAt = 0
+-- (Wolfsoul 12-05) A slot the server turns down in that burst stayed, and the window with it: a corpse's
+-- several slots failed now and then, a skin's one never. The slots still full are asked for again, a few
+-- times while the window is open (as other fast loot addons retry), never with the bags full.
+-- (a table, not locals: this file's main chunk is near its 200 locals)
+Tweaks.loot = { takenAt = 0, window = 0, RETRY = 0.4, TRIES = 3 }
+
+-- asks for every slot still holding something (none waiting on a roll); returns how many
+function Tweaks.TakeLootSlots()
+    local asked = 0
+    for slot = GetNumLootItems(), 1, -1 do
+        -- (as Blizzard's LootFrame.lua: an emptied slot is of type None)
+        local full = not (GetLootSlotType and Enum.LootSlotType) or GetLootSlotType(slot) ~= Enum.LootSlotType.None
+        local locked = GetLootSlotInfo and select(6, GetLootSlotInfo(slot))
+        if full and not locked then
+            LootSlot(slot)
+            asked = asked + 1
+        end
+    end
+    return asked
+end
+
+function Tweaks.BagsFull()
+    if not (C_Container and C_Container.GetContainerNumFreeSlots) then return false end
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        local free = C_Container.GetContainerNumFreeSlots(bag)
+        if type(free) == "number" and free > 0 then return false end
+    end
+    return true
+end
+
+-- one more go for this window's slots, then the next one later (window: the loot it was planned for)
+function Tweaks.RetryLoot(window)
+    local loot = Tweaks.loot
+    if window ~= loot.window or not loot.open or loot.tries >= loot.TRIES or Tweaks.BagsFull() then return end
+    loot.tries = loot.tries + 1
+    if Tweaks.TakeLootSlots() > 0 then C_Timer.After(loot.RETRY, function() Tweaks.RetryLoot(window) end) end
+end
+
 local function FastLoot(_, autoLoot)
     local db = GetDb()
+    local loot = Tweaks.loot
     if not (autoLoot and db and db.fasterLoot and ns.BagModuleOn()) then return end
-    if GetTime() - lootTakenAt < 0.5 then return end   -- (half a second: the same window)
+    if GetTime() - loot.takenAt < 0.5 then return end   -- (half a second: the same window)
     -- an event that comes before the slots are filled must not use up this window's one go
     if GetNumLootItems() == 0 then return end
-    lootTakenAt = GetTime()
-    for slot = GetNumLootItems(), 1, -1 do LootSlot(slot) end
+    loot.takenAt, loot.open, loot.tries, loot.window = GetTime(), true, 0, loot.window + 1
+    local window = loot.window
+    if Tweaks.TakeLootSlots() > 0 then C_Timer.After(loot.RETRY, function() Tweaks.RetryLoot(window) end) end
 end
 
 -- Fade Map While Moving: Blizzard's own map fade (the mapFade CVar), which no options page offers
@@ -1411,7 +1450,7 @@ local function InitCameraLoot()
     end)
     Tweaks:RegisterEvent("LOOT_READY", FastLoot)
     Tweaks:RegisterEvent("LOOT_OPENED", FastLoot)   -- the second chance, same payload (autoLoot first)
-    Tweaks:RegisterEvent("LOOT_CLOSED", function() lootTakenAt = 0 end)
+    Tweaks:RegisterEvent("LOOT_CLOSED", function() Tweaks.loot.takenAt, Tweaks.loot.open = 0, false end)
 end
 
 --------------------------------------------------

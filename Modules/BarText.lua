@@ -6,7 +6,8 @@ local L = ns.L
 -- Left, Middle and Right text slots on a frame's health, power and druid mana bars. Each slot is a
 -- multi-pick dropdown in Edit Mode; what a slot holds is joined with " / ", in the order the player
 -- ticked it (the menu numbers the ticks). A name (First, Full or Last Name) is a slot of its own: picking
--- it clears the rest, picking a number clears it. Stored per frame as udb.barText[bar][slot] =
+-- it clears the rest, picking a number clears it (with Two-Line Text on it shares the slot with numbers:
+-- BT.Toggle, BT.Unshare). Stored per frame as udb.barText[bar][slot] =
 -- { item = n, ... } (n = place in the slot; true, from defaults and older saves, = BT.ORDER's place); a
 -- slot never set reads the style's default, and a frame with an old Health Text / Power Text choice
 -- gets it converted once, so nobody's frames change on update.
@@ -213,11 +214,18 @@ function BT.Toggle(udb, bar, slot, style, value, reset, firstOnly, oldKey, unit)
         return
     end
     local set = Renumber(Copy(mine[slot] or current[slot], firstOnly))
-    if BT.NAMES[value] then
-        -- a name stands alone
+    -- (#284, prankstr) with Two-Line Text on, a name shares its slot with numbers: the name on the top
+    -- line, the slot's numbers under it, so both lines can sit in the Centre. Else a name stands alone.
+    local share = udb.twoLineText and bar == "health"
+    if BT.NAMES[value] and share then
+        local had = set[value]
+        BT.DropNames(set)
+        if not had then set[value] = 0 end   -- (listed first: it is the top line)
+        set = Renumber(set)
+    elseif BT.NAMES[value] then
         set = set[value] and {} or { [value] = 1 }
     else
-        BT.DropNames(set)
+        if not share then BT.DropNames(set) end
         -- a new tick goes last; an untick closes the gap
         if set[value] then set[value] = nil else set[value] = 1000 end
         set = Renumber(set)
@@ -249,7 +257,7 @@ function BT.TwoLines(on, barFrame, nameFs, slots, texts, nameSlot)
     if not (on and barFrame and nameFs and nameSlot) then return nil end
     local numberFs
     for _, slot in ipairs(BT.SLOTS) do
-        if slot ~= nameSlot and BT.HasNumbers(slots[slot]) then numberFs = texts[slot] break end
+        if BT.HasNumbers(slots[slot]) then numberFs = texts[slot] break end   -- (the name's own slot too: #284)
     end
     if not numberFs then return nil end
     local _, nameSize = nameFs:GetFont()
@@ -259,6 +267,28 @@ function BT.TwoLines(on, barFrame, nameFs, slots, texts, nameSlot)
     -- (a point of room above and below the two lines)
     if (barFrame:GetHeight() or 0) < nameSize + numberSize + gap + 2 then return nil end
     return (numberSize + gap) / 2, -(nameSize + gap) / 2
+end
+
+-- A name slot that shares with numbers (#284), on one line (Two-Line Text off, or the bar too short): its
+-- numbers move to a free slot, the other side first (or join the other side's numbers when none is free),
+-- so the name never sits on them. slots: a layout's copy (BT.Slots), never the saved table.
+BT.UNSHARE_TO = { left = { "right", "middle" }, right = { "left", "middle" }, middle = { "right", "left" } }
+function BT.Unshare(slots, nameSlot)
+    local from = nameSlot and slots[nameSlot]
+    if not (from and BT.HasNumbers(from)) then return end
+    local to
+    for _, slot in ipairs(BT.UNSHARE_TO[nameSlot]) do
+        if next(slots[slot]) == nil then to = slots[slot] break end
+    end
+    to = to or slots[BT.UNSHARE_TO[nameSlot][1]]
+    local list, n = BT.Ordered(from)
+    for i = 1, n do
+        local item = list[i]
+        if not BT.NAMES[item] then
+            if not to[item] then to[item] = 1000 + i end   -- (after the slot's own numbers)
+            from[item] = nil
+        end
+    end
 end
 
 -- the slot's name pick: "firstname", "fullname", "lastname" or nil

@@ -1948,7 +1948,7 @@ L["Shows what you loot floating up beside your mouse or a spot you pick, so you 
 L["Shows your cast bar as its own frame in FlareUI's style. Turn it off for Blizzard's cast bar."] = true
 L["Shows your pet's XP in the bar's second part, in place of reputation or honor."] = true
 L["Shows your raid as compact tiles that stay centred as it grows, with main tank frames and a reminder of the buffs you can give."] = true
-L["Shows your threat on the unit as a percentage beside the plate, while you have threat:\n* In a Group: in a party or raid\n* In a Group or with a Pet: also solo while your pet is out\n* In an Instance: in dungeons, raids, battlegrounds and arenas\n* Always: solo too"] = true
+L["Shows your threat on the unit as a percentage beside the plate, while you have threat:\n* In a Group: in a party or raid\n* In a Group or with a Pet: also solo while your pet is out\n* In an Instance: in dungeons, raids, battlegrounds and arenas\n* Always: solo too\n* Left, Right: the side it shows on, past the level box if it sits there"] = true
 L["Shrinks the bag buttons below Blizzard's smallest Size (75). Off: Blizzard's Size above sets it."] = true
 L["Simple"] = true
 L["Simple Pet Frame"] = true
@@ -2152,7 +2152,7 @@ L["The gold, silver and copper at the bottom of your bags. Default keeps Blizzar
 L["The guild line on players' tooltips, with or without their rank."] = true
 L["The health and cast bars' texture."] = true
 L["The health and power numbers show only while you point at the frame, as Blizzard's own option does."] = true
-L["The health bar's colour follows the health left:\n* On Low Health: red under 30%\n* By Health: green at full, yellow at half, red when nearly dead. Takes over from Class Colours.\nOffline and tapped units stay grey."] = true
+L["The health bar's colour follows the health left:\n* On Low Health: red under 30%\n* By Health: green at full, yellow at half, red when nearly dead. With Class Colours on, players start from their class colour.\nOffline and tapped units stay grey."] = true
 L["The Info Bar shows only while you point at the minimap."] = true
 L["The item level numbers on your bag items and the character sheet. Default keeps Blizzard's font."] = true
 L["The key on each button."] = true
@@ -2559,8 +2559,9 @@ L["With a fishing pole equipped, right-click the world twice quickly to cast Fis
 L["With a sort that puts new icons in the middle, it can play on the last icon instead of the new one."] = true
 L["With another nameplate addon on, FlareUI leaves the plates to it"] = true
 L["With Category Rows, each section fills this way under its header."] = true
+L["With it on, the name can share a slot with numbers, so both lines can be centred."] = true
 L["With no pet out, the bar shows reputation or honor as before. Single has no second part, so it has no pet XP."] = true
-L["With Position on Inside, an idle IM box hides under the chat. The Gamepad UI always uses IM Style."] = true
+L["With Position on Inside, the chat's lines stay above the idle IM box. The Gamepad UI always uses IM Style."] = true
 L["With the Meter tab in the chat, the meter fades with the chat."] = true
 L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room."] = true
 L["Without an answer, the old scale comes back in 15 seconds."] = true

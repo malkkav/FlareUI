@@ -117,6 +117,23 @@ do
     arrive:Stop()
     ui.time = nil
 end
+-- (#278, 7.2.6) Blizzard's container redraws after the event: the animation comes off every button when an
+-- aura goes, and goes back once only the last removal's timer is left
+do
+    local arrive = buff.FlareUI_Arrive
+    ui.timers = {}
+    ui:emit("UNIT_AURA", "player", { removedAuraInstanceIDs = { 9 } })
+    assert(buff.arrival == nil, "an aura going should take Arrival Animation off until the redraw")
+    ui:emit("UNIT_AURA", "player", { removedAuraInstanceIDs = { 10 } })
+    assert(#ui.timers == 2)
+    ui.timers[1].callback()
+    assert(buff.arrival == nil, "an older timer should leave it off while another aura just went")
+    local late = auraButton(buffs)
+    assert(late.arrival == nil, "a button set up meanwhile should wait for the timer too")
+    ui.timers[2].callback()
+    assert(buff.arrival == arrive and late.arrival == late.FlareUI_Arrive, "the last timer should put it back")
+    ui.timers = {}
+end
 do
     local options = debuff.dispelTextures[debuff.FlareUI_DispelIcon]
     local assets = options.customDispelAssetMap

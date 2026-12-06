@@ -2219,10 +2219,12 @@ function PF.LayoutSlotTexts(f)
         if bar == "health" then
             local db = f.ctx and f.ctx.TextDb and f.ctx.TextDb() or st
             nameY, numberY = BT.TwoLines(db and db.twoLineText, barFrame, f.Name, PF.TileSlots(f, "health"), texts, nameSlot)
+            -- (#284) on one line, numbers sharing the name's slot move off it
+            if not nameY then BT.Unshare(PF.TileSlots(f, "health"), nameSlot) end
         end
         for _, slot in ipairs(BT.SLOTS) do
             local fs, at = texts[slot], side[slot]
-            local y = bar == "health" and ((slot == nameSlot and nameY) or numberY) or nil
+            local y = bar == "health" and numberY or nil
             fs:ClearAllPoints()
             fs:SetJustifyH(at)
             if raid and bar == "power" and (st.powerHeight or 0) < 10 then
@@ -3101,7 +3103,8 @@ ApplyPreview = function(f)
     if data.rgb then
         f.Health:SetStatusBarColor(K.SampleHealthColor(st, health, data.rgb[1], data.rgb[2], data.rgb[3]))
     elseif ns.ClassColorsOn(st) then
-        f.Health:SetStatusBarColor(K.SampleHealthColor(st, health, PreviewColor(class)))
+        local r, g, b = PreviewColor(class)
+        f.Health:SetStatusBarColor(K.SampleHealthColor(st, health, r, g, b, true))
     else
         f.Health:SetStatusBarColor(K.SampleHealthColor(st, health, ns.HEALTH_GREEN[1], ns.HEALTH_GREEN[2], ns.HEALTH_GREEN[3]))
     end
@@ -3232,7 +3235,7 @@ ApplyPreview = function(f)
         end
         t.Health:SetMinMaxValues(0, 1)
         t.Health:SetValue(sample.health)
-        t.Health:SetStatusBarColor(K.SampleHealthColor(TS(t), sample.health, r, g, b))
+        t.Health:SetStatusBarColor(K.SampleHealthColor(TS(t), sample.health, r, g, b, sample.class and ns.ClassColorsOn(TS(t))))
         t.Name:SetText(sample.name)
         -- (the enemy wears the skull)
         local st = TS(t)

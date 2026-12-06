@@ -291,6 +291,17 @@ eq(C.Toggle("old", "notcity", spec), "combat,notcity")
 eq(C.Toggle("always", "combat", spec), "combat")
 eq(C.Toggle("combat", "combat", spec), "never")
 eq(C.Toggle("combat,city", "always", spec), "always")
+-- (12-06) kept ticks with rivals are a radio pair under the divider (Nameplates' Threat Text Left / Right)
+do
+    local side = { exclusive = { "off", "groups", "always" }, tokens = {}, empty = "off",
+        keep = { left = true, right = true }, rivals = { left = "right", right = "left" } }
+    eq(C.Toggle("groups,right", "left", side), "groups,left")
+    eq(C.Toggle("groups,left", "left", side), "groups,left")   -- (clicking the ticked one keeps it)
+    eq(C.Toggle("groups,left", "always", side), "always,left")
+    assert(C.Ticked("off,right", "right", side) and C.Ticked("off,right", "off", side) and not C.Ticked("off,right", "left", side))
+    local rest, kept = C.SplitKeep("always,left", side)
+    assert(rest == "always" and kept[1] == "left" and #kept == 1)
+end
 
 local known, answer, dead = {}, {}, false
 env.UnitExists = function() return true end

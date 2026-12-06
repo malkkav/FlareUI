@@ -487,6 +487,19 @@ do
     party.classic.twoLineText = nil
     pf:Refresh()
     assert(Y(a.Name) == 0 and Y(a.HealthText) == 0, "party: one line again")
+    -- (#284) the name and its numbers sharing the Centre: both centred on two lines; on one line the
+    -- numbers move to a free side
+    local savedText = party.classic.barText
+    party.classic.barText = { health = { left = {}, middle = { fullname = 1, percent = 2 }, right = {} } }
+    party.classic.twoLineText = true
+    pf:Refresh()
+    local mid = a.btTexts.health.middle
+    assert((a.Name:GetPoint(1)) == "CENTER" and (mid:GetPoint(1)) == "CENTER", "party: both lines centred")
+    assert(Y(a.Name) > 0 and Y(mid) < 0 and a.btSlots.health.middle.percent)
+    party.classic.twoLineText = nil
+    pf:Refresh()
+    assert(a.btSlots.health.right.percent and not a.btSlots.health.middle.percent, "party: one line, numbers off the name")
+    party.classic.barText = savedText
     party.style = wasStyle
     pf:Refresh()
 end

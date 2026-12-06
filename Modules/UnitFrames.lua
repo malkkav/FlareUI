@@ -1254,7 +1254,8 @@ end
 function UF.TwoLineSetting(get, set, hidden)
     local LEM = LibStub("FlareEditMode")
     return { name = L["Two-Line Text"], kind = LEM.SettingType.Checkbox, default = false,
-        desc = L["Puts the name on top and the numbers under it, inside the health bar. Raise Height if it stays on one line."],
+        desc = L["Puts the name on top and the numbers under it, inside the health bar. Raise Height if it stays on one line."]
+            .. " " .. L["With it on, the name can share a slot with numbers, so both lines can be centred."],
         get = function() return get() and true or false end, set = set, hidden = hidden }
 end
 
@@ -1397,12 +1398,15 @@ function UF.PlaceSlots(f, bar, barFrame, mirror, plate, pad, levelInRow)
     -- Two-Line Text: the name on a top line, the numbers under it (BT.TwoLines; nil = one line)
     local nameY, numberY = BT.TwoLines(udb and udb.twoLineText, barFrame, f.Name, slots, texts, nameSlot)
     if bar == "health" then f.btTwoLines = nameY and true or nil end
+    -- (#284) on one line, numbers sharing the name's slot move off it
+    if not nameY then BT.Unshare(slots, nameSlot) end
     for _, slot in ipairs(BT.SLOTS) do
         local fs, at = texts[slot], side[slot]
         fs:ClearAllPoints()
         fs:SetJustifyH(at)
         fs:SetWordWrap(false)
-        fs:SetPoint(at, barFrame, at, Inset(at), (slot == nameSlot and nameY) or numberY or 0)
+        -- (every slot's numbers on the bottom line, the name's own slot too: the name is f.Name)
+        fs:SetPoint(at, barFrame, at, Inset(at), numberY or 0)
     end
     if bar ~= "health" then return end
     f.btPrefixSlot, f.btNameNextTo = nil, nil
@@ -1518,13 +1522,17 @@ local function UpdateHealth(f, glide)
         UF.BarLookUpdate(bar, nil, false, false)
         -- (Health Colour: the sample's colour at the sample's health)
         if UnitExists(unit) and not f.fuiSample then
-            bar:SetStatusBarColor(UF.SampleHealthColor(udb, health, GetHealthColor(unit, ns.ClassColorsOn(udb))))
+            local classOn = ns.ClassColorsOn(udb)
+            local r, g, b = GetHealthColor(unit, classOn)
+            bar:SetStatusBarColor(UF.SampleHealthColor(udb, health, r, g, b, classOn and Readable(UnitIsPlayer(unit))))
         elseif unit == "pet" then
             local c = REACTION[5]
             bar:SetStatusBarColor(UF.SampleHealthColor(udb, health, c[1], c[2], c[3]))
         else
             -- no unit: yours, so Class Colours shows here too
-            bar:SetStatusBarColor(UF.SampleHealthColor(udb, health, GetHealthColor("player", ns.ClassColorsOn(udb))))
+            local classOn = ns.ClassColorsOn(udb)
+            local r, g, b = GetHealthColor("player", classOn)
+            bar:SetStatusBarColor(UF.SampleHealthColor(udb, health, r, g, b, classOn))
         end
         UF.FillSlots(f, "health", UF.SampleSource(health, 24000))
         return
@@ -4735,7 +4743,8 @@ end
 -- TINT HEALTH (saved as healthColor): the health bar's colour follows the health left.
 --   off    : the frame's own colour (class, reaction, green)
 --   low    : that colour, red under 30%
---   health : green at full, yellow at half, red when nearly dead
+--   health : green at full, yellow at half, red when nearly dead; (Malkkav 12-06) with Class Colours on,
+--            a player's class colour stands for the green (a curve per colour, as "low")
 -- Health is secret, so Lua never sees the percent: UnitHealthPercent evaluates a colour curve and
 -- hands back the colour, which goes straight to SetStatusBarColor. "low" needs a curve per base
 -- colour (step: red, then the base at 30%), cached by colour; a secret base (a chained unit's
@@ -4743,7 +4752,7 @@ end
 -- party, raid and boss tiles (their pets and targets follow) and the Resource Bars' health bar.
 -- In each frame's Behaviour section (any row not in Size or Text lands there: Core.lua
 -- ns.SplitFrameItems). Default Off.
-UF.HealthTint = { AT = 0.3, RED = { 0.85, 0.1, 0.1 }, YELLOW = { 0.95, 0.8, 0.1 }, steps = {} }
+UF.HealthTint = { AT = 0.3, RED = { 0.85, 0.1, 0.1 }, YELLOW = { 0.95, 0.8, 0.1 }, steps = {}, gradients = {} }
 function UF.HealthColorMode(db)
     local v = db and db.healthColor
     if v == "low" or v == "health" then return v end
@@ -4751,8 +4760,27 @@ function UF.HealthColorMode(db)
 end
 -- the colour must be set again on every health change (not only on a unit or setting change)
 function UF.HealthColorLive(db) return UF.HealthColorMode(db) ~= "off" end
-function UF.HealthTint.Gradient()
+-- top (optional): the full-health colour in place of the green (a class colour); nil when secret
+function UF.HealthTint.Gradient(r, g, b)
     local T = UF.HealthTint
+    if r ~= nil then
+        if not (canaccessvalue(r) and canaccessvalue(g) and canaccessvalue(b)) then return nil end
+        local key = string.format("%.3f:%.3f:%.3f", r, g, b)
+        local curve = T.gradients[key]
+        if curve == nil then
+            curve = false
+            local ok, made = pcall(C_CurveUtil.CreateColorCurve)
+            if ok and made then
+                pcall(made.SetType, made, Enum.LuaCurveType.Linear)
+                made:AddPoint(0, CreateColor(T.RED[1], T.RED[2], T.RED[3], 1))
+                made:AddPoint(0.5, CreateColor(T.YELLOW[1], T.YELLOW[2], T.YELLOW[3], 1))
+                made:AddPoint(1, CreateColor(r, g, b, 1))
+                curve = made
+            end
+            T.gradients[key] = curve
+        end
+        return curve or nil
+    end
     if T.gradient == nil then
         T.gradient = false
         local ok, curve = pcall(C_CurveUtil.CreateColorCurve)
@@ -4789,27 +4817,35 @@ function UF.HealthTint.CurveRGB(unit, curve)
     local color = UnitHealthPercent(unit, true, curve)
     return color:GetRGB()
 end
--- The health bar's colour with the frame's Health Colour (db: the frame's settings)
-function UF.HealthBarColor(unit, classOn, db)
+-- The health bar's colour with the frame's Health Colour (db: the frame's settings). plain: By Health
+-- always from green (the nameplates' own Health colour mode, which isn't Class Colours)
+function UF.HealthBarColor(unit, classOn, db, plain)
     local mode = UF.HealthColorMode(db)
     local r, g, b = GetHealthColor(unit, classOn)
     if mode == "off" or not (C_CurveUtil and C_CurveUtil.CreateColorCurve and UnitHealthPercent) then return r, g, b end
     if not UnitIsConnected(unit) or UnitIsTapDenied(unit) then return r, g, b end
     local curve
-    if mode == "health" then curve = UF.HealthTint.Gradient() else curve = UF.HealthTint.Step(r, g, b) end
+    if mode == "health" and classOn and not plain and Readable(UnitIsPlayer(unit)) then
+        curve = UF.HealthTint.Gradient(r, g, b)   -- (a secret class colour: nil, so it keeps its own colour)
+    elseif mode == "health" then
+        curve = UF.HealthTint.Gradient()
+    else
+        curve = UF.HealthTint.Step(r, g, b)
+    end
     if not curve then return r, g, b end
     local ok, cr, cg, cb = pcall(UF.HealthTint.CurveRGB, unit, curve)
     if ok then return cr, cg, cb end   -- (never test cr itself: a secret number cannot be tested)
     return r, g, b
 end
--- Edit Mode samples: the same colours from the sample's plain health (0..1) and base colour
-function UF.SampleHealthColor(db, health, r, g, b)
+-- Edit Mode samples: the same colours from the sample's plain health (0..1) and base colour.
+-- classTop: the base is a player's class colour with Class Colours on (By Health starts from it)
+function UF.SampleHealthColor(db, health, r, g, b, classTop)
     local T, mode = UF.HealthTint, UF.HealthColorMode(db)
     if mode == "low" then
         if health < T.AT then return T.RED[1], T.RED[2], T.RED[3] end
         return r, g, b
     elseif mode == "health" then
-        local green = ns.HEALTH_GREEN
+        local green = classTop and { r, g, b } or ns.HEALTH_GREEN
         local from, to, t
         if health < 0.5 then from, to, t = T.RED, T.YELLOW, health / 0.5 else from, to, t = T.YELLOW, green, (health - 0.5) / 0.5 end
         return from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t, from[3] + (to[3] - from[3]) * t
@@ -4824,7 +4860,7 @@ function UF.HealthColorSetting(get, set)
             { text = L["By Health"], value = "health", isRadio = true },
         },
         get = function() return UF.HealthColorMode({ healthColor = get() }) end, set = set,
-        desc = L["The health bar's colour follows the health left:\n* On Low Health: red under 30%\n* By Health: green at full, yellow at half, red when nearly dead. Takes over from Class Colours.\nOffline and tapped units stay grey."] }
+        desc = L["The health bar's colour follows the health left:\n* On Low Health: red under 30%\n* By Health: green at full, yellow at half, red when nearly dead. With Class Colours on, players start from their class colour.\nOffline and tapped units stay grey."] }
 end
 
 -- SMOOTH ANIMATED BARS SUPPORT. Smooth Animated Bars (SAB, MIT, its own

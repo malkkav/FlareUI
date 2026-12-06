@@ -252,6 +252,45 @@ ui:emit("LOOT_CLOSED")
 slots = 1
 ui:emit("LOOT_READY", true)
 assert(loot[4] == 1)
+
+-- (Wolfsoul 12-05) a slot the server turned down in the burst is asked for again while the window is open
+ui:emit("LOOT_CLOSED")
+ui:flushTimers()   -- (the last window's retry finds it closed: nothing)
+assert(#loot == 4, "No retry after the loot window closed")
+local function ClearLoot() for i = #loot, 1, -1 do loot[i] = nil end end
+env.Enum = env.Enum or {}
+env.Enum.LootSlotType = env.Enum.LootSlotType or { None = 0, Item = 1, Money = 2 }
+local slotType, slotLocked, freeSlots = {}, {}, 5
+env.GetLootSlotType = function(slot) return slotType[slot] or 0 end
+env.GetLootSlotInfo = function(slot) return nil, nil, 1, nil, 1, slotLocked[slot] end
+env.C_Container.GetContainerNumFreeSlots = function() return freeSlots end
+-- an item, money, and an item waiting on a roll (locked: never asked for)
+slots, slotType, slotLocked = 3, { 1, 2, 1 }, { [3] = true }
+ClearLoot()
+ui:emit("LOOT_READY", true)
+assert(table.concat(loot, ",") == "2,1", "The burst skips a slot waiting on a roll")
+slotType[2] = 0   -- the money came, the item didn't
+ui:flushTimers()
+assert(table.concat(loot, ",") == "2,1,1", "A slot still full is asked for again")
+slotType[1] = 0
+ui:flushTimers()
+assert(#loot == 3 and #ui.timers == 0, "Nothing left to take: no more tries")
+-- a slot that never goes: a few tries, then it stays for the player
+ui:emit("LOOT_CLOSED")
+slots, slotType, slotLocked = 1, { 1 }, {}
+ClearLoot()
+ui:emit("LOOT_READY", true)
+for _ = 1, 5 do ui:flushTimers() end
+assert(#loot == 4, "Three more tries at most")
+-- bags full: the burst only, no tries (one "Inventory is full" is enough)
+ui:emit("LOOT_CLOSED")
+freeSlots = 0
+ClearLoot()
+ui:emit("LOOT_READY", true)
+ui:flushTimers()
+assert(#loot == 1, "No retries with the bags full")
+ui:emit("LOOT_CLOSED")
+ui:flushTimers()
 ui:emit("LOOT_BIND_CONFIRM", 4)
 ui:emit("CONFIRM_DISENCHANT_ROLL", 5, 3)
 assert(#confirmations == 0)

@@ -190,4 +190,18 @@ assert(pulls >= 1 and lifts >= 1, "Minimap button helpers notified on restore")
 compassBtn:SetParent(env.Minimap)
 assert(compassBtn:GetParent() == env.Minimap, "SetParent(Minimap) after untick stays on Minimap")
 
+-- 6. (Squints 12-05) DungeonJournal's fallback without LibDBIcon: named LibDBIcon10_*, a data object with no
+-- OnClick, the click on the frame itself. Adopted as an addon button (its own ring and click), not an LDB cell.
+local journalClicks = 0
+local journalBtn = env.CreateFrame("Button", "LibDBIcon10_ForeverDungeonJournal", env.Minimap)
+journalBtn:SetSize(31, 31)
+journalBtn:SetPoint("CENTER", env.Minimap, "CENTER", 10, 40)
+journalBtn.dataObject = { type = "launcher", text = "DungeonJournal", icon = 404 }
+journalBtn:SetScript("OnClick", function() journalClicks = journalClicks + 1 end)
+bag:Layout()
+assert(#drawerButtons("ForeverDungeonJournal") == 0, "no LDB cell that would click into nothing")
+assert(journalBtn:GetParent() == drawer, "the button itself goes in the drawer, as before 7.2.4")
+journalBtn:Click("LeftButton")
+assert(journalClicks == 1, "its own click opens the journal")
+
 print("PASS: minimap drawer parks private LibDBIcon buttons")

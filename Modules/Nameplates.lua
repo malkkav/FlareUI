@@ -216,7 +216,7 @@ C.TYPE_KEYS = {
     -- so do the colours, picked in their own window)
     rarityIcon = true, factionIcon = true, combo = true, comboScale = true, questIcon = true, questProgress = true,
     threat = true, threatGlow = true, aggroFlash = true, threatScale = true, threatPercent = true, threatSafe = true, threatKeepHeld = true,
-    execute = true, colorBoss = true, colorElite = true, colorCaster = true, colorTrivial = true, mobTypesWhere = true,
+    threatSide = true, execute = true, colorBoss = true, colorElite = true, colorCaster = true, colorTrivial = true, mobTypesWhere = true,
     groupColor = true, raidColor = true,
     castIcon = true, castTimer = true, castTarget = true, kickReady = true, castKickMark = true, castTargetedFlash = true, castImportant = true,
     -- the Auras and Aura Positions sections
@@ -1085,7 +1085,8 @@ end
 
 -- THREAT PERCENTAGE'S PLACE: never over the name. A box in the level box's look,
 -- shown while there is threat. (#145 Zackarias) its own box always, never in the
--- level's place: on the side away from the level box or disc, or on the right with none. It fits
+-- level's place. (Malkkav 12-06) On the side the player picks (threatSide, Right by default), always
+-- further out than the level: past the level box or disc on that side, else beside the bar. It fits
 -- "100%" in the level's font. The quest icon, marker and Crowd Control on that side move out while it
 -- shows. Not on Name Only plates.
 C.THREAT_BOX_PAD = 6   -- room round the text in the box
@@ -1097,7 +1098,9 @@ function NP.LayoutThreat(p, db)
     p.threatBoxShown = false
     p.threatInLevel = false
     p.threatBoxOn = db.threatPercent and db.threatPercent ~= "off" and not p.nameOnly and not p.hiddenPlate or false
-    p.threatSide = (p.levelAnchor and p.levelSide == "right") and "left" or "right"
+    p.threatSide = db.threatSide == "left" and "left" or "right"
+    -- (outside the level box or disc when it sits on the same side; Follow Name has none)
+    local inner = (p.levelAnchor and p.levelSide == p.threatSide) and p.levelAnchor or p.box
     if p.threatBoxOn then
         local boxH = p.boxH or db.height
         ApplyFontTo(fs, db.levelFont)
@@ -1108,9 +1111,9 @@ function NP.LayoutThreat(p, db)
         box:SetSize(math_max(boxH, math_floor(textW + C.THREAT_BOX_PAD + 0.5)), boxH)
         fs:SetText("")
         if p.threatSide == "left" then
-            box:SetPoint("RIGHT", p.box, "LEFT", -1, 0)
+            box:SetPoint("RIGHT", inner, "LEFT", -1, 0)
         else
-            box:SetPoint("LEFT", p.box, "RIGHT", 1, 0)
+            box:SetPoint("LEFT", inner, "RIGHT", 1, 0)
         end
         local bgIn = p.bgInset or 0
         NP.Background(box, bgIn, p.bgCut or bgIn, (db.bgOpacity or 90) / 100)
@@ -1181,12 +1184,12 @@ end
 -- Target Highlight arrows sit right against the plate; while one shows, everything on its side makes
 -- room for it (p.sideRoom). NP.UpdateTargetLook asks for a new layout when they come and go.
 function NP.PlaceSides(p, iconOn, textOn)
-    -- (the threat box sits on the side away from the level: NP.LayoutThreat)
+    -- (the threat box is the outermost on its side, past a level there: NP.LayoutThreat)
     local threatShown = p.threatBoxShown
-    local leftOf = (p.levelAnchor and p.levelSide ~= "right") and p.levelAnchor
-        or (threatShown and p.threatSide == "left" and p.threatBox) or p.box
-    p.rightOf = (p.levelAnchor and p.levelSide == "right") and p.levelAnchor
-        or (threatShown and p.threatSide == "right" and p.threatBox) or p.box
+    local leftOf = (threatShown and p.threatSide == "left" and p.threatBox)
+        or (p.levelAnchor and p.levelSide ~= "right" and p.levelAnchor) or p.box
+    p.rightOf = (threatShown and p.threatSide == "right" and p.threatBox)
+        or (p.levelAnchor and p.levelSide == "right" and p.levelAnchor) or p.box
     p.leftOf = leftOf
     if p.questie then pcall(NP.FixQuestie, p) end
     local gap, questGap = C.SIDE_GAP, C.QUEST_GAP
@@ -2425,7 +2428,7 @@ function NP.UpdateColor(p)
     if r then NP.BarColor(p, r, g, b) return end
     local mode = db.healthColor
     if mode == "health" and UF and UF.HealthBarColor then
-        r, g, b = UF.HealthBarColor(unit, true, db)
+        r, g, b = UF.HealthBarColor(unit, true, db, true)
     elseif mode == "reaction" then
         r, g, b = ReactionRGB(unit)
     elseif mode == "off" then

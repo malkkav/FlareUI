@@ -211,6 +211,16 @@ local function Pulse(kind, strength, seconds)
     end)
 end
 
+-- A spell lights up: Blizzard's glow for a proc the game flags, or Proc Glow's own (Modules/ProcGlow.lua
+-- ShowGlow: reaction abilities, resets, buff procs). (Jenny Delight 12-05) Only Blizzard's event rumbled,
+-- and in Forever most glows are Proc Glow's. Once a second at most, so one proc lighting both never rumbles twice.
+function ns.ProcRumble()
+    local db = ns.db and ns.db.profile.tweaks
+    if not (db and db.rumbleProcs) or GetTime() - lastProc < PROC_GAP then return end
+    lastProc = GetTime()
+    Pulse("Low", 0.6, 0.2)
+end
+
 local rumble = CreateFrame("Frame")
 for event in pairs(RUMBLE_ALERTS) do rumble:RegisterEvent(event) end
 rumble:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
@@ -218,9 +228,7 @@ rumble:SetScript("OnEvent", function(_, event, arg1)
     local db = ns.db and ns.db.profile.tweaks
     if not db then return end
     if event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then
-        if not db.rumbleProcs or GetTime() - lastProc < PROC_GAP then return end
-        lastProc = GetTime()
-        Pulse("Low", 0.6, 0.2)
+        ns.ProcRumble()
         return
     end
     if not db.rumbleAlerts then return end

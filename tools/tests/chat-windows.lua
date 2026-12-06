@@ -434,7 +434,8 @@ assert(not eb.historyCleared, "Blizzard's own list is never emptied")
 env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusGained", eb)
 assert(select(5, trade.visibleLines[1]:GetPoint()) == 32)
 env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusLost", eb)
-assert(select(5, trade.visibleLines[1]:GetPoint()) == 0)
+-- (Obliged 12-05) IM Inside: the idle box stays over its window, so the lines stay up over it
+assert(select(5, trade.visibleLines[1]:GetPoint()) == 32, "IM Inside: the lines stay up after typing")
 -- (GitHub #239) the box's offset comes back secret: no error, FlareUI's own inside spot is used
 do
     local access, getPoint = env.canaccessvalue, eb.GetPoint
@@ -445,13 +446,23 @@ do
     env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusLost", eb)
     env.canaccessvalue, eb.GetPoint = access, getPoint
 end
--- the idle IM box: hidden under the window's lines when Inside; Above or Below, Blizzard's faint
--- clickable box stays (GitHub #199), also after the box moves out
+-- the idle IM box: Blizzard's faint clickable box wherever it sits (GitHub #199); Inside, its window's lines
+-- stay up over it, so no link is under it (Obliged 12-05: the hidden box still took the clicks)
 chat.IdleIMBox(eb, db)
-assert(eb:GetAlpha() == 0 and eb:GetFrameStrata() == "BACKGROUND", "Inside: out of the links' way")
+assert(eb:GetAlpha() == chat.IM_IDLE_ALPHA and eb:GetFrameStrata() == "LOW", "Inside: Blizzard's idle box, in sight")
+assert(select(5, trade.visibleLines[1]:GetPoint()) == 32 and eb.FlareUI_PushedFrame == trade, "Inside: the lines over it")
 db.editBoxPosition = "below"
 chat.IdleIMBox(eb, db)
 assert(eb:GetAlpha() == chat.IM_IDLE_ALPHA and eb:GetFrameStrata() == "LOW", "Below: Blizzard's idle box")
+assert(select(5, trade.visibleLines[1]:GetPoint()) == 0 and not eb.FlareUI_PushedFrame, "Below: the lines come down")
+db.editBoxPosition = "inside"
+chat.IdleIMBox(eb, db)
+cv.chatStyle = "classic"
+chat.IdleIMBox(eb, db)
+assert(select(5, trade.visibleLines[1]:GetPoint()) == 0, "Classic Style: no box at rest, the lines come down")
+cv.chatStyle = "im"
+db.editBoxPosition = "below"
+chat.IdleIMBox(eb, db)
 eb:SetAlpha(1)
 eb:Deactivate()
 assert(eb:GetAlpha() == chat.IM_IDLE_ALPHA, "the Deactivate hook reads the position too")

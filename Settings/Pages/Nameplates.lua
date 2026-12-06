@@ -965,18 +965,27 @@ do
         choices = { "none", { divider = true }, "glow", "flash", "scale", "safe", "keep" }, get = get, set = set, resetValue = reset }
 end
 -- (a switch before; Always and Off keep its saved true and false)
-Row{ key = "np.threatPercent", kind = "choice", choices = { "off", "groups", "groupsPet", "instances", "always" }, tab = "extras", section = "np.threatSection",
-    get = function()
-        local v = TV("threatPercent")
-        if v == true then return "always" end
-        return v or "off"
-    end,
-    set = function(v)
+-- (Malkkav 12-06) under a line, its side: Left or Right, a radio pair kept by every "when" choice (threatSide)
+local THREAT_SPEC = { exclusive = { "off", "groups", "groupsPet", "instances", "always" }, tokens = {}, empty = "off",
+    keep = { left = true, right = true }, rivals = { left = "right", right = "left" } }
+local function ThreatValue(when, side)
+    if when == true then when = "always" end
+    return (when or "off") .. "," .. (side == "left" and "left" or "right")
+end
+Row{ key = "np.threatPercent", kind = "dropdown", toggles = THREAT_SPEC, tab = "extras", section = "np.threatSection",
+    choices = { "off", "groups", "groupsPet", "instances", "always", { divider = true }, "left", "right" },
+    get = function() return ThreatValue(TV("threatPercent"), TV("threatSide")) end,
+    set = function(value)
         local np = NP()
-        if v == "always" then v = true elseif v == "off" then v = false end
-        if np then np.TypeSet(PIN.kind, "threatPercent", v) end
+        if not np then return end
+        local when, kept = ns.Conditions.SplitKeep(value, THREAT_SPEC)
+        local side
+        for _, token in ipairs(kept) do side = token end
+        if when == "always" then when = true elseif when == "off" then when = false end
+        np.TypeSet(PIN.kind, "threatPercent", when)
+        if side then np.TypeSet(PIN.kind, "threatSide", side) end
     end,
-    resetValue = function() return "off" end }
+    resetValue = function() return ThreatValue(TypeDefault("threatPercent"), TypeDefault("threatSide")) end }
 -- Special Colours: each a switch (its colour is picked in Pick Your Colours)
 local function NoMobTypes()
     return not (TV("colorBoss") or TV("colorElite") or TV("colorCaster") or TV("colorTrivial"))

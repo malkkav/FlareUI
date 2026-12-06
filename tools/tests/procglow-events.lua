@@ -117,7 +117,7 @@ local function setup(class, slots)
         return glow and glow:IsShown() or false
     end
     return {
-        facts = facts, env = env, buttons = buttons, enable = enable, advance = advance,
+        facts = facts, env = env, buttons = buttons, enable = enable, advance = advance, ns = ns,
         send = send, shown = shown, registered = function(key) return F.state[events].events[key] end,
         tickers = function()
             local n = 0
@@ -130,10 +130,14 @@ end
 local function revenge()
     local kind = { { "spell", 6573 }, { "macro", 6573, "spell" }, { "item", 42 } }
     local t = setup("WARRIOR", kind)
+    -- (Jenny Delight 12-05) each glow that lights asks for Rumble on Procs (GamepadMode.lua throttles it)
+    local rumbles = 0
+    t.ns.ProcRumble = function() rumbles = rumbles + 1 end
     t.facts.usable[1], t.facts.usable[2] = true, true
     t.enable(true)
     assert(t.registered("UNIT_HEALTH")[1] == "target" and t.registered("UNIT_COMBAT")[1] == "player")
     assert(t.shown(1) and t.shown(2) and not t.shown(3) and not t.shown(4))
+    assert(rumbles == 2, "a lit glow asks for a rumble")
     local glow = t.buttons[1].FlareUI_ProcGlow
     assert(glow:GetWidth() == 56 and glow.ProcStartAnim.playing)
 
@@ -159,9 +163,11 @@ local function revenge()
     t.facts.usable[1] = SECRET
     local reads = t.facts.reads[2]
     kind[2] = { "macro", 42, "item" }
+    local before = rumbles
     for _ = 1, 8 do t.send("ACTIONBAR_UPDATE_USABLE") end
     t.advance(0.1)
     assert(t.shown(1) and t.facts.secretAlpha and glow.ProcLoop.playing)
+    assert(rumbles == before, "a secret usable may be dark: no rumble")
     assert(not t.shown(2) and t.facts.reads[2] == reads + 1, "macros refresh, including after a burst of usable events")
 
     -- A flag by spell name lights all ranks. Blizzard's own visible alert wins on its button.

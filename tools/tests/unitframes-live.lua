@@ -920,4 +920,74 @@ do
     UF.Redraw(player)
     assert(not player.btTwoLines and Y(player.Name) == 0, "off again: one line")
 end
+-- (#284) both lines centred: the name and the numbers share the Centre slot
+do
+    local function Y(fs) for i = 1, #(fs.points or {}) do local y = select(5, fs:GetPoint(i)); if y and y ~= 0 then return y end end return 0 end
+    local function At(fs) return (fs:GetPoint(1)) end
+    local saved = playerDb.barText
+    playerDb.twoLineText = true
+    playerDb.barText = { health = { left = {}, middle = { fullname = 1, percent = 2 }, right = {} } }
+    UF.Redraw(player)
+    assert(player.btTwoLines and At(player.Name) == "CENTER" and At(player.HealthTextMid) == "CENTER")
+    assert(Y(player.Name) > 0 and Y(player.HealthTextMid) < 0, "name on top, its slot's numbers under it")
+    assert(player.btSlots.health.middle.percent, "the numbers stay in the Centre")
+    playerDb.twoLineText = nil
+    UF.Redraw(player)
+    assert(not player.btTwoLines and Y(player.Name) == 0)
+    assert(not player.btSlots.health.middle.percent and player.btSlots.health.right.percent,
+        "on one line the numbers move to a free side, off the name")
+    assert(playerDb.barText.health.middle.percent, "the saved slots don't change")
+    playerDb.barText = saved
+    UF.Redraw(player)
+end
+-- (Malkkav 12-06) Tint Health By Health with Class Colours: a player's class colour stands for the green;
+-- NPCs and Class Colours off keep green at full; the nameplates' own Health mode (plain) stays green
+do
+    local saved = { env.C_CurveUtil, env.UnitHealthPercent, env.Enum.LuaCurveType }
+    env.Enum.LuaCurveType = env.Enum.LuaCurveType or { Linear = 1, Step = 2 }
+    env.C_CurveUtil = { CreateColorCurve = function()
+        local c = { points = {} }
+        function c:SetType(t) self.kind = t end
+        function c:AddPoint(x, color) self.points[#self.points + 1] = { x, color } end
+        return c
+    end }
+    env.UnitHealthPercent = function(unit, _, curve)
+        local x, p = state[unit].health / 100, curve.points
+        local r, g, b
+        for i = 1, #p - 1 do
+            if x >= p[i][1] and x <= p[i + 1][1] then
+                local t = (x - p[i][1]) / (p[i + 1][1] - p[i][1])
+                local a, z = { p[i][2]:GetRGB() }, { p[i + 1][2]:GetRGB() }
+                r, g, b = a[1] + (z[1] - a[1]) * t, a[2] + (z[2] - a[2]) * t, a[3] + (z[3] - a[3]) * t
+            end
+        end
+        return env.CreateColor(r, g, b, 1)
+    end
+    local function near(a, b) return math.abs(a - b) < 0.001 end
+    local tint = { healthColor = "health" }
+    local health = state.player.health
+    state.player.health = 100
+    local r, g, b = UF.HealthBarColor("player", true, tint)
+    assert(near(r, 0.2) and near(g, 0.4) and near(b, 0.6), "full health: the class colour, not green")
+    state.player.health = 50
+    r, g, b = UF.HealthBarColor("player", true, tint)
+    local Y = UF.HealthTint.YELLOW
+    assert(near(r, Y[1]) and near(g, Y[2]) and near(b, Y[3]), "half health: still yellow")
+    state.player.health = 100
+    local green = ns.HEALTH_GREEN
+    r, g, b = UF.HealthBarColor("player", false, tint)
+    assert(near(r, green[1]) and near(g, green[2]), "Class Colours off: green at full")
+    r, g, b = UF.HealthBarColor("player", true, tint, true)
+    assert(near(r, green[1]) and near(g, green[2]), "the plates' own Health mode: green at full")
+    state.target.health = 100
+    r, g, b = UF.HealthBarColor("target", true, tint)
+    assert(near(r, green[1]) and near(g, green[2]), "an NPC: green at full")
+    -- Edit Mode samples follow
+    r, g, b = UF.SampleHealthColor(tint, 1, 0.2, 0.4, 0.6, true)
+    assert(near(r, 0.2) and near(b, 0.6))
+    r, g, b = UF.SampleHealthColor(tint, 1, 0.2, 0.4, 0.6)
+    assert(near(r, green[1]), "a sample without a class colour: green")
+    state.player.health = health
+    env.C_CurveUtil, env.UnitHealthPercent, env.Enum.LuaCurveType = saved[1], saved[2], saved[3]
+end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")

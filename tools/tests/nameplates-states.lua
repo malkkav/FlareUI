@@ -639,7 +639,7 @@ do
     assert(seen == true)
     ns.AuraPolicy, ns.AuraLook = AP, look
 end
-assert(live.threatSide == (live.levelAnchor and live.levelSide == "right" and "left" or "right"))
+assert(live.threatSide == "right", "Threat Text's side: Right by default")
 assert(live.health:GetValue() == 100 and live.textHolder:GetAlpha() == 0 and live.holder:GetAlpha() == 0.35)
 assert(live.heal:GetValue() == 8 and live.absorb:GetValue() == 12)
 
@@ -1556,17 +1556,33 @@ do
     db.healthFont, db.questFont, db.questFontSeeded = health, quest, seeded
     plates.Layout(live)
 end
--- the threat box moves to the left when the level sits on the right; with no level, it stays right
-plates.TypeSet("enemyNpc", "level", "box")
-plates.TypeSet("enemyNpc", "levelSide", "right")
-plates.Layout(live)
-assert(live.levelAnchor and live.threatSide == "left", "level right -> box left, got " .. tostring(live.threatSide))
-plates.TypeSet("enemyNpc", "level", "off")
-plates.Layout(live)
-assert(live.threatSide == "right", "no level -> box right, got " .. tostring(live.threatSide))
-plates.TypeSet("enemyNpc", "levelSide", "left")
-plates.TypeSet("enemyNpc", "level", "box")
-plates.Layout(live)
+-- (Malkkav 12-06) Threat Text's side is the player's pick, always further out than the level: past the
+-- level box on the same side, beside the bar with the level across or Follow Name
+do
+    local function Rel() return select(2, live.threatBox:GetPoint(1)) end
+    local function Side(level, levelSide, side)
+        plates.TypeSet("enemyNpc", "level", level)
+        plates.TypeSet("enemyNpc", "levelSide", levelSide)
+        plates.TypeSet("enemyNpc", "threatSide", side)
+        plates.Layout(live)
+    end
+    Side("box", "right", "right")
+    assert(live.threatSide == "right" and Rel() == live.levelAnchor, "both right: past the level box")
+    Side("box", "left", "left")
+    assert(live.threatSide == "left" and Rel() == live.levelAnchor and (live.threatBox:GetPoint(1)) == "RIGHT",
+        "both left: past the level box, on its left")
+    Side("box", "left", "right")
+    assert(Rel() == live.box, "the level across: beside the bar")
+    Side("name", "left", "left")
+    assert(Rel() == live.box and live.threatSide == "left", "Follow Name: beside the bar")
+    live.threatBoxShown = true
+    Side("box", "left", "left")
+    live.threatBoxShown = true
+    plates.PlaceSides(live)
+    assert(live.leftOf == live.threatBox and live.rightOf == live.box, "the threat box is the outermost on its side")
+    live.threatBoxShown = false
+    Side("box", "left", "right")
+end
 
 -- (11-23) the cast bar's own look: FlareUI Dark and FlareUI Thin by default, None for no border
 assert(plates.CastTexture({}) == "FlareUI Dark" and plates.CastTexture({ castTexture = "Custom" }) == "Custom")

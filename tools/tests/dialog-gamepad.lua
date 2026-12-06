@@ -228,6 +228,14 @@ local pulseTicker = ui.timers[#ui.timers]
 pulseTicker.callback(pulseTicker)
 pulseTicker.callback(pulseTicker)
 assert(pulseTicker.cancelled and vibration[#vibration] == "stop")
+-- (Jenny Delight 12-05) Proc Glow's own glows rumble too, through the same throttle
+local count = #vibration
+ns.ProcRumble()
+assert(#vibration == count, "Proc Glow's call shares the one-second throttle")
+ui.time = 102
+ns.ProcRumble()
+assert(#vibration == count + 1 and vibration[#vibration][1] == "Low", "a Proc Glow glow rumbles")
+ui.time = nil
 -- (howardapplebaum, 11-29) a reload asked for in a fight waits for its end: the game refuses it then
 do
     local wasCombat = env.InCombatLockdown

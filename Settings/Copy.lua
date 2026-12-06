@@ -1123,7 +1123,7 @@ ns.Copy = {
             label = L["Chat Style"],
             section = "ch.editBoxSection",
             tags = { "chat style", "im style", "classic style", "edit box always visible", "edit box hidden", "instant messenger" },
-            tip = L["With Position on Inside, an idle IM box hides under the chat. The Gamepad UI always uses IM Style."],
+            tip = L["With Position on Inside, the chat's lines stay above the idle IM box. The Gamepad UI always uses IM Style."],
         },
         ["ch.combatLog"] = {
             desc = L["Removes the Combat Log tab."],
@@ -2241,8 +2241,8 @@ ns.Copy = {
             tip = L["Bigger Plate, Safe Colour and Keep Mob Colour need Colour by Threat on."],
         },
         ["np.threatPercent"] = {
-            choices = { L["Off"], L["In a Group"], L["In a Group or with a Pet"], L["In an Instance"], L["Always"] },
-            desc = L["Shows your threat on the unit as a percentage beside the plate, while you have threat:\n* In a Group: in a party or raid\n* In a Group or with a Pet: also solo while your pet is out\n* In an Instance: in dungeons, raids, battlegrounds and arenas\n* Always: solo too"],
+            choices = { L["Off"], L["In a Group"], L["In a Group or with a Pet"], L["In an Instance"], L["Always"], L["Left"], L["Right"] },
+            desc = L["Shows your threat on the unit as a percentage beside the plate, while you have threat:\n* In a Group: in a party or raid\n* In a Group or with a Pet: also solo while your pet is out\n* In an Instance: in dungeons, raids, battlegrounds and arenas\n* Always: solo too\n* Left, Right: the side it shows on, past the level box if it sits there"],
             label = L["Threat Text"],
             section = "np.threatSection",
             tags = { "threat percent", "threat number", "aggro percent", "pet", "hunter", "warlock" },
