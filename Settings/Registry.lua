@@ -47,6 +47,7 @@ local GROUPS = { "top", "combat", "map", "interface", "bottom" }
 Settings.NEW = {
     ["bl.lootFeedTime"] = "7.2",
     ["ch.arrowHistory"] = "7.2",
+    ["dm.pullSound"] = "7.2",
     ["np.font.cc"] = "7.2",
     ["np.font.quest"] = "7.2",
     ["np.hideDebuffs"] = "7.2",

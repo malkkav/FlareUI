@@ -1,3 +1,21 @@
+# FlareUI 7.2.8
+
+Name Only plates that show the whole plate outside cities, more sounds to pick from, and fixes for three things 7.2.7 broke.
+
+## New
+- **Nameplates, Show Whole Plate:** new choice **Outside Cities** (off) in Name Only Mode. The unit type shows its whole plate out in the world and only names in cities and inns.
+- **Unit Frames and Party Frames, Class Colour Name Box** (off): now on the target, focus, target of target, target of focus and party frames too, in Forever Style. A player's name box takes their class colour even with Class Colours off, so Tint Health can start the bar from green.
+- **Meters, Pull Warning Sound:** pick the sound Pull Warning plays: **Raid Warning** (default), Boss Whisper, Ready Check or Alarm.
+- **Chat, Whisper Sound:** three new sounds between the quiet Whisper and the loud Raid Warning: **Map Ping**, **Toast** and **Invite**.
+
+## Changed
+- **Buff Reminders:** a reminder with no spell or item to show now names itself at the top of its tooltip, like "Low Durability" or "Pets".
+
+## Fixed
+- **Buff Reminders, Weapon Oil / Stone:** the reminder shows again when you carry no oil or stone. It only stays quiet then with **Only Items in Your Bags** on.
+- **Buff Reminders, Growth:** **Down** and **Up** (Right and Left in a row) start at the frame's edge again, instead of from its middle.
+- **Chat:** with IM style, the edit box no longer stays in sight over a faded chat. It shows faintly while the chat is up and fades out with it.
+
 # FlareUI 7.2.7
 
 Pick which side Threat Text sits on, centre both lines of Two-Line Text, buff food reminders for any food in your bags, and fixes for loot, chat links, the minimap drawer and controller rumble.
@@ -82,52 +100,3 @@ Name and health on two lines, health numbers on tooltips, a slower Loot Feed, an
 - **Minimap drawer:** buttons from addons that bring their own copy of LibDBIcon now go in the drawer like other addon buttons. They no longer disappear or jump around when that addon moves or hides them. By jonasherfort.
 - **/way** accepts coordinates copied from websites: decimal commas (`/way 70,0 51,0`) and a note after the numbers.
 - **French:** translations for the 7.2.3 changes. By Brainc3ll.
-
-# FlareUI 7.2.3
-
-Debuff filters, tooltips that leave your cursor in a fight, a mob colour option for tanks, and quivers in the backpack.
-
-A big thank you to jonasherfort, who sent seven of this update's changes, from Syndicator search in your bags to quiver sections.
-
-Please tell us on Discord how these work for you:
-- Quiver and ammo pouch sections in the backpack.
-- Syndicator's search words in the bag and bank search box.
-- The Collapsible Micro Menu.
-
-## Heads up
-Some things change even if you change nothing:
-- **Nameplates:** buff and debuff icons no longer show tooltips or catch the mouse, as on Blizzard's plates.
-- **Party and raid frames:** aura icons now show their timer, following **Aura Timer** on the Unit Frames page (Centre of the Icon by default). Inside the frame, the timer sits in the middle of the icon.
-
-## New
-- **Filter Debuffs** (Off), right below Filter Buffs, with the same choices. On every frame that has Filter Buffs:
-  - Unit frames, party, raid and boss frames, in their Edit Mode window.
-  - Nameplates, in the Debuffs section.
-- **Tooltips, At the Cursor:** new **Out of Combat** tick (off). In a fight, every tooltip goes back to its fixed spot.
-  - All Tooltips and None don't clear it.
-- **Nameplates, Keep Mob Colour** (off), in **Threat Effects** on the Extras tab, for each plate type:
-  - As a tank, a mob you hold keeps its normal colour. If you start losing it, the threat colour comes back.
-  - Needs **Colour by Threat** on.
-- **Bags:** quivers and ammo pouches get their own backpack section, like soul bags. By jonasherfort.
-  - With **Crafting Bag in Backpack** on, or in the **By Category** view.
-- **Bags:** with Syndicator installed, the bag and bank search boxes understand its search words, like "boe", "junk" or ">400". By jonasherfort.
-- **Quest Tracker:** the right-click menu shows other addons' quest actions. By jonasherfort.
-
-## Changed
-- **Buffs:** **Hide Buffs** is now called **Filter Buffs**. Your setting carries over.
-- **Tooltips, Compare with Shift** is now **Hold Shift for Details** (off), on the Tweaks tab:
-  - Item and spell IDs and item level also wait for Shift, along with your worn gear.
-  - The tooltip updates as soon as you press Shift.
-- **Action Bars, Borderless Micro Menu** is now **Collapsible Micro Menu**. Your setting carries over.
-  - An arrow beside the menu shows or hides it. Each character remembers whether it's open.
-- **Polestar:** /way goes to Polestar when it's installed, as it does for TomTom. By jonasherfort.
-- **Plumber:** By jonasherfort.
-  - The pet food menu shows on FlareUI's pet frame right after login.
-  - FlareUI's loot window steps aside while Plumber's loot window is on.
-- **OpenMap:** FlareUI's zone levels and world map coordinates step aside for it. By jonasherfort.
-- **Translations:** French updated. By Brainc3ll.
-- **Translations:** Hungarian updated. By Xentinus.
-- **Translations:** Russian updated, 596 new phrases. By tierggg.
-
-## Fixed
-- **Visibility, Never:** the micro menu and the bag bar were invisible but still clickable.
