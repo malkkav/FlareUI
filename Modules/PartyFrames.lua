@@ -3830,6 +3830,12 @@ local function BuildSettings()
             return item
         end)(),
         K.ClassColorSetting(function() return ns.ClassColorsOn(S()) end, setS("classColor")),
+        -- (Av 12-06) Forever Style plate: a player's name box in the class colour even with Class Colours
+        -- off (UnitFramesRing UpdatePlate; off: the name box follows Class Colours)
+        { name = L["Class Colour Name Box"], kind = LEM.SettingType.Checkbox, default = false,
+          desc = L["Shows a player's name box in their class colour, even with Class Colours off."],
+          hidden = function() return not onPlate() end,
+          get = function() return getS("nameBoxClass")() or false end, set = setS("nameBoxClass") },
         K.SmoothBarsSetting(getS("smoothBars"), setS("smoothBars")),
         -- (per style, off)
         K.BarEdgeGlowSetting(getS("barEdgeGlow"), setS("barEdgeGlow")),

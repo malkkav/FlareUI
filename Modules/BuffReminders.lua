@@ -678,6 +678,24 @@ function BR.EntryLabel(entry, owner)
         or (entry.def and entry.def.label)
     return name or (entry.key or (entry.def and entry.def.key)) or "?"
 end
+-- A tooltip's title for a reminder with no spell or item to show: the buff's name, else what the
+-- reminder is about, with the labels the settings use (pro100tom 12-06)
+BR.KIND_TITLES = {
+    durability = "Low Durability", trinket = "Worn Trinkets", ammo = "Low Supplies", supply = "Low Supplies",
+    camp = "Camping and Rest", bag = "Camping and Rest", gathering = "Gathering Tracking", pet = "Pets",
+    blessing = "Blessing",
+}
+function BR.TipTitle(entry)
+    local def = entry and entry.def
+    if not def then return nil end
+    local name = (entry.castID and SpellName(entry.castID)) or next(entry.names or {}) or def.label
+    if name then return name end
+    if def.weapon then return def.weapon == "oil" and L["Weapon Oil / Stone"] or L["Weapon Buffs"] end
+    for field, label in pairs(BR.KIND_TITLES) do
+        if def[field] then return L[label] end
+    end
+    return def.group and L["Class Buffs"] or L["Buff Reminders"]
+end
 -- Hidden Reminders: every hidden one, ticked; unticking brings it back
 local hiddenTokens = {}
 function BR.HiddenTokens() return hiddenTokens end
@@ -1534,8 +1552,9 @@ local function Check(entry, before)
         end
         if not missing then return 0, 1 end
         -- (Duenke, GitHub #254) the Weapon Oil / Stone reminder only while an oil or stone that suits
-        -- the weapon is in your bags, as its tip says (it showed "none in bags" before)
-        if def.weapon == "oil" and not PickWeapon(entry) then return 0, 1 end
+        -- the weapon is in your bags, as its tip says (it showed "none in bags" before). Only with Only Items
+        -- in Your Bags on (pro100tom 12-06): off, the plain "none in bags" icon stays as a restock reminder
+        if def.weapon == "oil" and (GetDb() or {}).consumablesInBags and not PickWeapon(entry) then return 0, 1 end
         local castID, icon, action = WeaponFix(entry)
         return 1, 1, "player", castID, icon, running, action, running and seconds or nil, running and charges or nil
     end
@@ -1918,7 +1937,12 @@ local function Icon(i)
         if not BR.TooltipWanted() then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         if self.tipItem then GameTooltip:SetItemByID(self.tipItem)
-        elseif self.spellID or self.tipSpell then GameTooltip:SetSpellByID(self.spellID or self.tipSpell) end
+        elseif self.spellID or self.tipSpell then GameTooltip:SetSpellByID(self.spellID or self.tipSpell)
+        else
+            -- (pro100tom 12-06) no spell or item to show: the reminder's name on top, so it isn't a guess
+            local title = BR.TipTitle(self.entry)
+            if title then GameTooltip:AddLine(title, 1, 1, 1) end
+        end
         if self.tipText then GameTooltip:AddLine(self.tipText, 1, 0.82, 0) end
         -- a weapon buff: which hand, and nothing to put on
         if self.hand then GameTooltip:AddLine(self.hand, 1, 0.82, 0) end
@@ -2098,11 +2122,12 @@ local function Show(shows, sample)
     local back = db.grow == "BACK"   -- left in a row, up in a column
     local list, parentRow, frame = icons, row, holder
     if sample then list, parentRow, frame = sample.icons, sample, sample end
-    -- From the Middle: the frame keeps room for every reminder that could show, and the icons sit in
-    -- its middle, so a placed frame grows both ways from its centre
+    -- The frame keeps room for every reminder that could show, so it never shrinks around the point Edit
+    -- Mode saved (often its centre: DamngedEllimist 12-06, Down / Up grew from the middle). Right / Down
+    -- start at its first edge, Left / Up at its far edge; From the Middle puts the icons in its middle
     local slots = #shows
-    if db.grow == "CENTER" and not sample then slots = math_max(slots, BR.EnabledCount()) end
-    local offset = (slots - #shows) * (size + spacing) / 2
+    if not sample then slots = math_max(slots, BR.EnabledCount()) end
+    local offset = db.grow == "CENTER" and (slots - #shows) * (size + spacing) / 2 or 0
     if sample or not BR.fading then frame:SetAlpha((db.alpha or 100) / 100) end
     for i, s in ipairs(shows) do
         local b

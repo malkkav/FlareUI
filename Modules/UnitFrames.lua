@@ -7207,10 +7207,14 @@ local function BuildSettings(unit)
             desc = L["In a fight, the border and portrait pulse red. With aggro, the threat colour shows instead."],
             get = function() return UF.GlowOn(unit, "combatGlow") end, set = set("combatGlow") }
     end
-    -- (Av) Forever Style: your own name box in your class colour, as the target's and party's (off)
-    if unit == "player" then
+    -- (Av) Forever Style: your own name box in your class colour, as the target's and party's (off).
+    -- (Av 12-06) target, focus and their targets: a player's name box in the class colour even with Class
+    -- Colours off, so Tint Health can start the bar from green (off: the name box follows Class Colours)
+    if unit == "player" or unit == "target" or unit == "focus" or unit == "targettarget" or unit == "focustarget" then
         lookItems[#lookItems + 1] = { name = L["Class Colour Name Box"], kind = LEM.SettingType.Checkbox, default = false,
-            desc = L["Your name box in your class colour, as on the target and party frames. In a fight, Combat Glow's red shows instead."],
+            desc = unit == "player"
+                and L["Your name box in your class colour, as on the target and party frames. In a fight, Combat Glow's red shows instead."]
+                or L["Shows a player's name box in their class colour, even with Class Colours off."],
             hidden = function() return not onPlate() end,
             get = function() local u = GetUnitDb(unit); return u and u.nameBoxClass or false end, set = set("nameBoxClass") }
     end

@@ -419,6 +419,7 @@ local function CacheSettings(cache)
     cache.shared = shared
     cache.combatTypes = CombatTypes(shared.combatPlates)
     cache.fightTypes = CombatTypes(shared.fightingPlates)
+    cache.outsideTypes = CombatTypes(shared.outsidePlates)
     cache.colors = C.COLORS
     if shared.palette == "custom" and type(shared.customColors) == "table" then
         local colors = setmetatable({}, { __index = C.COLORS })
@@ -3358,6 +3359,25 @@ function NP.FightFull(kind, p)
     local fighting = UnitAffectingCombat(unit)
     return canaccessvalue(fighting) and fighting == true
 end
+-- SHOW WHOLE PLATE > OUTSIDE CITIES (nell3201 12-06, off): the types picked (nameplates.outsidePlates) leave
+-- Name Only Mode while you are not resting, so a city (or an inn: IsResting, as Plater's "cities" toggles)
+-- keeps names only. PLAYER_UPDATE_RESTING lays the plates out again. Samples stay Name Only.
+function NP.OutsideList(preview)
+    local cache = SettingsFor(preview)
+    if cache then return cache.outsideTypes end
+    local db = DB()
+    return CombatTypes(db and db.outsidePlates)
+end
+function NP.OutsideFull(kind, p)
+    if kind == nil or p.sample or not NP.OutsideList()[kind] then return false end
+    return not state.resting
+end
+function NP.UpdateResting()
+    local resting = (IsResting and IsResting()) and true or false
+    if state.resting == resting then return end
+    state.resting = resting
+    if next(NP.OutsideList()) then NP.Relayout() end
+end
 -- SHOW TARGET'S PLATE (per type, off): a Name Only type shows its whole plate while it is your target, in
 -- a fight and out of it. A new target lays out the two plates it changes (NP.Relayout).
 function NP.TargetFull(kind, preview)
@@ -3375,6 +3395,7 @@ end
 function NP.ShowsFull(kind, p)
     if NP.CombatFull(kind, p.sample) then return true end
     if NP.FightFull(kind, p) then return true end
+    if NP.OutsideFull(kind, p) then return true end
     if not NP.TargetFull(kind, p.sample) then return false end
     if p.sample then return p.sampleTarget or false end
     return NP.IsTarget(p.claimUnit or p.unit)
@@ -4385,9 +4406,12 @@ function NP:OnEvent(event, unit)
         end
         if event == "PLAYER_REGEN_ENABLED" and state.sizePending then NP.ApplySize() end
         QueueWorld(event == "PLAYER_REGEN_ENABLED" and bor(D.ROLE, D.COLOR) or D.ROLE)
+    elseif event == "PLAYER_UPDATE_RESTING" then
+        NP.UpdateResting()
     elseif event == "PLAYER_ENTERING_WORLD" then
         NP.UpdateGroup()
         NP.UpdateRole()
+        NP.UpdateResting()
         NP.Sync()
     elseif event == "QUEST_LOG_UPDATE" or event == "UNIT_QUEST_LOG_CHANGED" then
         -- (your own quest log changed: NPC kinds with no objective of yours are read again, NP-3)
@@ -4424,6 +4448,7 @@ local GLOBAL_EVENTS = {
     "RAID_TARGET_UPDATE", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "UPDATE_SHAPESHIFT_FORM",
     "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED",
     "PLAYER_FOCUS_CHANGED", "SPELLS_CHANGED", "PLAYER_SOFT_ENEMY_CHANGED", "PLAYER_SOFT_FRIEND_CHANGED",
+    "PLAYER_UPDATE_RESTING",
 }
 
 --------------------------------------------------

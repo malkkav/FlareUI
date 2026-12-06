@@ -450,6 +450,19 @@ end
 -- stay up over it, so no link is under it (Obliged 12-05: the hidden box still took the clicks)
 chat.IdleIMBox(eb, db)
 assert(eb:GetAlpha() == chat.IM_IDLE_ALPHA and eb:GetFrameStrata() == "LOW", "Inside: Blizzard's idle box, in sight")
+-- (gerudoku / Malkkav 12-06) it follows the chat's fade: full while the window is up, gone at Faded Opacity
+do
+    local fades, vis, target = chat.Fades, ns.Visibility, trade.FlareUI_TargetAlpha
+    chat.Fades = function() return true end
+    ns.Visibility = { GetMinAlpha = function() return 20 end }
+    trade.FlareUI_TargetAlpha = 1
+    assert(chat.IdleAlpha(eb, db) == chat.IM_IDLE_ALPHA, "window up: Blizzard's idle look")
+    trade.FlareUI_TargetAlpha = 0.6
+    assert(math.abs(chat.IdleAlpha(eb, db) - chat.IM_IDLE_ALPHA / 2) < 1e-9, "half way down: half as strong")
+    trade.FlareUI_TargetAlpha = 0.2
+    assert(chat.IdleAlpha(eb, db) == 0, "resting at Faded Opacity: gone")
+    chat.Fades, ns.Visibility, trade.FlareUI_TargetAlpha = fades, vis, target
+end
 assert(select(5, trade.visibleLines[1]:GetPoint()) == 32 and eb.FlareUI_PushedFrame == trade, "Inside: the lines over it")
 db.editBoxPosition = "below"
 chat.IdleIMBox(eb, db)

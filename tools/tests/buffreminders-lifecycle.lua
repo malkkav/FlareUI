@@ -226,6 +226,28 @@ settings.Growth.set("Modern", "BACK")
 assert(settings.Growth.values()[1].text == "Down" and edit.refreshed == holder)
 settings["Icon Size"].set("Modern", 42)
 assert(holder:GetWidth() == 42 and iconFor("fortitude"):GetPoint() == "BOTTOMLEFT")
+-- (DamngedEllimist 12-06) Down / Up: the frame keeps room for every enabled reminder, so the icons
+-- start at its top or bottom edge instead of shrinking around a centre point
+do
+    local count, spacing = br.EnabledCount, db.spacing or 6
+    br.EnabledCount = function() return 4 end          -- four could show, two do
+    local full = 4 * 42 + 3 * spacing
+    br.Update()
+    assert(br.shownCount == 2 and holder:GetHeight() == full, "Up: room for all four, not the two shown")
+    local p, _, _, _, y = iconFor("fortitude"):GetPoint()
+    assert(p == "BOTTOMLEFT" and y < full / 2, "Up: the icons sit at the bottom edge")
+    settings.Growth.set("Modern", "FORWARD")
+    br.Update()
+    p, _, _, _, y = iconFor("fortitude"):GetPoint()
+    assert(holder:GetHeight() == full and p == "TOPLEFT" and -y < full / 2, "Down: full height, icons at the top")
+    settings.Growth.set("Modern", "CENTER")
+    br.Update()
+    p, _, _, _, y = iconFor("fortitude"):GetPoint()
+    assert(p == "TOPLEFT" and -y >= (42 + spacing) / 2, "From the Middle: the icons sit in the middle")
+    br.EnabledCount = count
+    settings.Growth.set("Modern", "BACK")
+    br.Update()
+end
 holder.moved(holder, "Other", "TOP", 15.6, -30.5)
 edit.callbacks.layout("Other")
 local point, _, _, x, y = holder:GetPoint()
@@ -494,16 +516,21 @@ env.C_Item.GetWeaponEnchantInfo = function() return {} end
 gear[17] = nil
 -- (#254 Duenke) Weapon Oil / Stone reminds only while an oil or stone is in your bags
 do
-    local wasOil, wasScope = db.weaponOil, db.weaponScope
+    local wasOil, wasScope, wasBags = db.weaponOil, db.weaponScope, db.consumablesInBags
     class, known, db.weaponOil, db.weaponScope = "MAGE", {}, true, "always"
     gear[16] = 100
     br.Resolve()
+    -- (pro100tom 12-06) Only Items in Your Bags off: the plain reminder stays, to restock
+    db.consumablesInBags = false
     br.Update()
-    assert(not iconFor("oil"), "no oil or stone in the bags: no reminder")
+    assert(iconFor("oil"), "setting off, no oil or stone in the bags: the plain reminder still shows")
+    db.consumablesInBags = true
+    br.Update()
+    assert(not iconFor("oil"), "setting on, no oil or stone in the bags: no reminder")
     bag[20749] = 1                    -- Minor Wizard Oil
     br.Update()
     assert(iconFor("oil"), "an oil in the bags: the reminder shows")
-    bag[20749], db.weaponOil, db.weaponScope = nil, wasOil, wasScope
+    bag[20749], db.weaponOil, db.weaponScope, db.consumablesInBags = nil, wasOil, wasScope, wasBags
 end
 
 class, role, group = "PALADIN", "TANK", true
@@ -668,6 +695,19 @@ do
     br.Update()
     assert(iconFor("soulstone"):GetAttribute("unit") == "party1", "Tanks: the tank")
     db.soulstone, bag[5232] = nil, nil
+end
+
+-- (pro100tom 12-06) a reminder with no spell or item tooltip names itself
+do
+    assert(br.TipTitle({ def = { key = "durability", durability = true }, names = {} }) == "Low Durability")
+    assert(br.TipTitle({ def = { key = "camp", camp = true }, names = { ["Cozy Fire"] = true } }) == "Cozy Fire",
+        "a buff's name first")
+    assert(br.TipTitle({ def = { key = "oil", weapon = "oil" }, names = {} }) == "Weapon Oil / Stone")
+    assert(br.TipTitle({ def = { key = "poison", weapon = "poison" }, names = {} }) == "Weapon Buffs")
+    assert(br.TipTitle({ def = { key = "pet", pet = "HUNTER" }, names = {} }) == "Pets")
+    assert(br.TipTitle({ def = { key = "fortitude", group = true }, castID = 10938, names = {} }) == env.C_Spell.GetSpellName(10938))
+    assert(br.TipTitle({ def = { key = "x" }, names = {} }) == "Buff Reminders", "never the bare key")
+    assert(br.TipTitle(nil) == nil)
 end
 
 print("PASS: buff reminders for group ranks, melee weapons, pets, consumables, dialogs and Edit Mode")

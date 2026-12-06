@@ -3490,13 +3490,26 @@ function Chat.SampleEditArt(eb, db)
 end
 
 -- An idle IM-style edit box (see StyleEditBox): Blizzard's own idle look (ChatFrameEditBoxMixin:Deactivate:
--- 0.35, LOW) wherever it sits. (Obliged 12-05, Malkkav's fix) Inside, it was hidden under the window, yet a
--- link on the last line under it took no click: now it stays in sight and its window's lines stay up over
--- it, as while typing (Chat.IMKeepsPush), so nothing is under it. The Gamepad UI keeps the hidden box.
+-- 0.35, LOW) wherever it sits, following the chat's fade (Chat.IdleAlpha; Malkkav 12-06): in sight while
+-- the window is up, gone once it rests at its Faded Opacity (gerudoku 12-06: it stayed over a faded chat).
+-- (Obliged 12-05) Inside, a link on the last line under the box took no click: its window's lines stay up
+-- over it, as while typing (Chat.IMKeepsPush), so no line is under it. The Gamepad UI keeps the hidden
+-- Inside box.
 Chat.IM_IDLE_ALPHA = 0.35
 function Chat.IMKeepsPush(db)
     return C_CVar.GetCVar("chatStyle") == "im" and not ns.IsGamepadUI()
         and db ~= nil and (db.editBoxPosition or "inside") == "inside"
+end
+-- The idle box's opacity: Blizzard's 0.35 while the window is up, down to nothing as the window falls to
+-- its Faded Opacity (the box is the window's child, so the window's own alpha applies on top)
+function Chat.IdleAlpha(eb, db)
+    local frame, V = eb.chatFrame, ns.Visibility
+    if not (frame and db and Chat.Fades and Chat.Fades(db) and V) then return Chat.IM_IDLE_ALPHA end
+    local min = V:GetMinAlpha("chat") / 100
+    if min >= 1 then return Chat.IM_IDLE_ALPHA end
+    local alpha = frame.FlareUI_TargetAlpha or frame.FlareUI_WindowAlpha or Chat.fadeAlpha or 1
+    local share = math_max(0, math_min(1, (alpha - min) / (1 - min)))
+    return Chat.IM_IDLE_ALPHA * share
 end
 function Chat.IdleIMBox(eb, db)
     Chat.IdlePush(eb, db)
@@ -3505,8 +3518,15 @@ function Chat.IdleIMBox(eb, db)
         eb:SetAlpha((not db or (db.editBoxPosition or "inside") == "inside") and 0 or Chat.IM_IDLE_ALPHA)
         return
     end
-    eb:SetAlpha(Chat.IM_IDLE_ALPHA)
+    eb:SetAlpha(Chat.IdleAlpha(eb, db))
     eb:SetFrameStrata("LOW")
+end
+-- a window's fade step: its idle IM box follows (Chat:SetChatFrameAlpha)
+function Chat.FadeIdleBox(chatFrame)
+    local eb = chatFrame.editBox
+    if not eb or eb.isGM or eb:IsForbidden() or ns.IsGamepadUI() or Chat.BoxFocused(eb) then return end
+    if C_CVar.GetCVar("chatStyle") ~= "im" then return end
+    eb:SetAlpha(Chat.IdleAlpha(eb, GetDb()))
 end
 
 -- the idle box's own window keeps its lines up while IM Inside holds it; else they come back down
@@ -4177,6 +4197,7 @@ function Chat:SetChatFrameAlpha(chatFrame, alpha)
     chatFrame.FlareUI_IgnoreAlpha = true
     chatFrame:SetAlpha(alpha)
     chatFrame.FlareUI_IgnoreAlpha = false
+    Chat.FadeIdleBox(chatFrame)
     -- on the Meter tab the meter fades with the window it stands in
     if Chat:MeterTabActive() and chatFrame == SelectedDocked() then ns.DamageMeter:SetChatTabAlpha(alpha) end
 end
@@ -4876,7 +4897,8 @@ function Chat.ApplyWantedChatStyle()
 end
 
 -- Whisper Sound (Tweaks): a sound as a whisper comes in, the Buff Reminders' choices
-Chat.WHISPER_SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WARNING_3", whisper = "TELL_MESSAGE" }
+Chat.WHISPER_SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WARNING_3", whisper = "TELL_MESSAGE",
+    toast = "UI_BNET_TOAST", ping = "MAP_PING", invite = "IG_PLAYER_INVITE" }   -- (Prisma 12-06: three in between)
 function Chat.PlayWhisperSound(always)
     local db = GetDb()
     local kit = db and Chat.WHISPER_SOUNDS[db.whisperSound or "off"]

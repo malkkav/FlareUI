@@ -2168,6 +2168,37 @@ do
     db.fightingPlates, env.UnitAffectingCombat = was, combat
 end
 
+-- (nell3201 12-06) Show Whole Plate > Outside Cities: a picked type shows its whole plate while you are
+-- not resting; resting (a city or an inn) keeps names only, and a change lays the plates out again
+do
+    local db = ns.db.profile.nameplates
+    local was, rest, relayout = db.outsidePlates, env.IsResting, plates.Relayout
+    local resting, laid = true, 0
+    env.IsResting = function() return resting end
+    plates.Relayout = function() laid = laid + 1 end
+    db.outsidePlates = "friendlyPlayer"
+    pcall(plates.Refresh, plates)
+    plates.UpdateResting()
+    assert(plates.OutsideList().friendlyPlayer, "the picked type is in the list")
+    assert(not plates.OutsideFull("friendlyPlayer", { unit = "nameplate1" }), "resting: names only")
+    resting = false
+    laid = 0
+    plates.UpdateResting()
+    assert(laid == 1, "leaving the city lays the plates out again")
+    assert(plates.OutsideFull("friendlyPlayer", { unit = "nameplate1" }), "outside: the whole plate")
+    assert(plates.ShowsFull("friendlyPlayer", { unit = "nameplate1" }), "ShowsFull reads it")
+    assert(not plates.OutsideFull("friendlyNpc", { unit = "nameplate1" }), "a type not picked")
+    assert(not plates.OutsideFull("friendlyPlayer", { unit = "nameplate1", sample = true }), "samples stay Name Only")
+    plates.UpdateResting()
+    assert(laid == 1, "no change: no layout")
+    db.outsidePlates = "none"
+    pcall(plates.Refresh, plates)
+    resting = true
+    plates.UpdateResting()
+    assert(laid == 1, "nothing picked: no layout on a change")
+    db.outsidePlates, env.IsResting, plates.Relayout = was, rest, relayout
+end
+
 -- (11-30, konoderu) Faction Icon: player plates show the faction crest where NPC plates show the elite dragon
 do
     local kind, only, faction, tdb = live.kind, live.nameOnly, env.UnitFactionGroup, live.tdb

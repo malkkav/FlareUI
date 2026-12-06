@@ -174,6 +174,11 @@ S:Row{ key = "dm.pullWarning", kind = "dropdown", tab = "threat", section = "dm.
         for _, p in ipairs(PULL) do S:SetPath("damagemeter." .. p[2], on[p[1]] and true or false) end
     end,
     resetValue = function() return PullValue(function(p) return S:DefaultPath(p) end) end }
+-- Pull Warning Sound: which sound plays (12-06); greyed until Pull Warning has Sound ticked
+S:Row{ key = "dm.pullSound", kind = "choice", path = "damagemeter.threatPullSoundKit", tab = "threat", section = "dm.threatBars",
+    choices = { "raidwarning", "bosswhisper", "readycheck", "alarm" }, needs = "dm.pullWarning",
+    disabled = function() return not S:GetPath("damagemeter.threatPullSound") end,
+    soundPreview = function(v) S:PlayAlertSound(v) end, apply = function(v) S:PlayAlertSound(v) end }
 
 S:FontRows{ module = "dm", tab = "fonts", section = "dm.fonts", apply = Refresh, fonts = {
     { key = "header", path = "damagemeter.headerFont" },

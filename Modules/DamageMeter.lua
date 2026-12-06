@@ -1405,6 +1405,9 @@ end
 -- Settings > Damage Meter open with no enemy targeted: sample rows, so the Threat tab's options can
 -- be seen. A tank, you closing in on the pull line, and two more.
 local PULL_WARN = 85   -- Pull Warning starts here (100 = you pull the mob)
+-- Pull Warning Sound's choices (Settings/Pages/DamageMeter.lua dm.pullSound; the panel previews them)
+DamageMeter.PULL_SOUNDS = { raidwarning = "RAID_WARNING", bosswhisper = "UI_RAID_BOSS_WHISPER_WARNING",
+    readycheck = "READY_CHECK", alarm = "ALARM_CLOCK_WARNING_3" }
 
 local function SampleThreat()
     local s = threatScratch
@@ -1494,7 +1497,9 @@ local function UpdateThreatView(window, view)
     local fighting = UnitAffectingCombat("player")
     local warning = near and canaccessvalue(fighting) and fighting or false
     if warning and not DamageMeter.pullWarned and db.threatPullSound then
-        PlaySound(SOUNDKIT.RAID_WARNING or 8959, "Master")
+        -- Pull Warning Sound (threatPullSoundKit; Raid Warning as before)
+        local kit = DamageMeter.PULL_SOUNDS[db.threatPullSoundKit or "raidwarning"] or "RAID_WARNING"
+        PlaySound(SOUNDKIT[kit] or SOUNDKIT.RAID_WARNING or 8959, "Master")
     end
     DamageMeter.pullWarned = warning and true or nil
     local top = list[1] and list[1].value or 0

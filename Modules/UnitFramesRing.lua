@@ -2024,7 +2024,7 @@ function Ring.PlatePowerText(f)
 end
 
 -- the name box's glow in the unit's reaction colour; a player character's in their class colour while
--- the frame's Class Colours is on. None on your own frame, as Blizzard's,
+-- the frame's Class Colours or Class Colour Name Box is on. None on your own frame, as Blizzard's,
 -- nor on the pet's.
 function Ring.UpdatePlate(f)
     local plate = f.PlateFrame
@@ -2037,7 +2037,11 @@ function Ring.UpdatePlate(f)
         return
     end
     local isPlayer = UnitIsPlayer(unit)
-    if canaccessvalue(isPlayer) and isPlayer and K and K.GetHealthColor and ns.ClassColorsOn(Db(f)) then
+    -- Class Colour Name Box (udb.nameBoxClass, off; Av 12-06): the class colour without Class Colours, so
+    -- the bar can tint by health from green while the name box keeps the class. Off = as before
+    local udb = Db(f)
+    local classBox = ns.ClassColorsOn(udb) or (udb and udb.nameBoxClass)
+    if canaccessvalue(isPlayer) and isPlayer and K and K.GetHealthColor and classBox then
         local r, g, b = K.GetHealthColor(unit, true)
         plate.Strip:SetVertexColor(r, g, b, 1)
         plate.Strip:Show()

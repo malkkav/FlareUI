@@ -1288,7 +1288,7 @@ ns.Copy = {
             section = "ch.formatting",
         },
         ["ch.whisperSound"] = {
-            choices = { L["Off"], L["Raid Warning"], L["Alarm"], L["Whisper"] },
+            choices = { L["Off"], L["Whisper"], L["Map Ping"], L["Toast"], L["Invite"], L["Alarm"], L["Raid Warning"] },
             desc = L["A sound when someone whispers you. Picking one plays it."],
             label = L["Whisper Sound"],
             section = "ch.notifications",
@@ -1392,6 +1392,13 @@ ns.Copy = {
             label = L["Pull Aggro Line"],
             section = "dm.threatBars",
             tip = L["110% of the tank's threat in melee, 130% at range. Not shown while you are the tank."],
+        },
+        ["dm.pullSound"] = {
+            choices = { L["Raid Warning"], L["Boss Whisper"], L["Ready Check"], L["Alarm"] },
+            desc = L["The sound Pull Warning plays. Picking one plays it."],
+            label = L["Pull Warning Sound"],
+            section = "dm.threatBars",
+            tags = { "aggro sound", "threat sound", "pull sound", "alert sound" },
         },
         ["dm.pullWarning"] = {
             choices = { L["None"], L["Flash"], L["Sound"] },
@@ -2264,11 +2271,11 @@ ns.Copy = {
             tip = L["Title starts on for NPCs, off for players and Minor NPCs."],
         },
         ["np.wholePlate"] = {
-            choices = { L["None"], L["When You Fight"], L["When It Fights"] },
-            desc = L["When this unit leaves Name Only Mode and shows its whole plate:\n* When You Fight: while you are in a fight\n* When It Fights: while it is in a fight, with you or anyone"],
+            choices = { L["None"], L["When You Fight"], L["When It Fights"], L["Outside Cities"] },
+            desc = L["When this unit leaves Name Only Mode and shows its whole plate:\n* When You Fight: while you are in a fight\n* When It Fights: while it is in a fight, with you or anyone\n* Outside Cities: away from cities and inns"],
             label = L["Show Whole Plate"],
             section = "np.nameOnlySection",
-            tags = { "show plates in combat", "combat plates", "name only combat", "show bars in combat", "in combat", "fighting", "engaged" },
+            tags = { "show plates in combat", "combat plates", "name only combat", "show bars in combat", "in combat", "fighting", "engaged", "city", "cities", "town", "inn", "resting" },
         },
         ["np.width"] = {
             desc = L["How wide each plate's health bar is."],
