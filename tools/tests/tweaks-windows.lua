@@ -53,8 +53,8 @@ local perks = env.CreateFrame("Frame", "NewFullScreenFrame")
 env.UIPanelWindows = { SpellBookFrame = {}, BarberShopFrame = { area = "full" }, NewFullScreenFrame = { area = "full" } }
 db.frames = { BarberShopFrame = { point = "TOPLEFT", relativePoint = "BOTTOMLEFT", x = 10, y = 900, scale = 1.3 } }
 local panelLayout   -- (a test may stand in Blizzard's own layout; the module's hook still runs after it)
-env.UpdateUIPanelPositions = function()
-    if panelLayout then return panelLayout() end
+env.UpdateUIPanelPositions = function(current)
+    if panelLayout then return panelLayout(current) end
     book:ClearAllPoints()
     book:SetPoint("CENTER", env.UIParent, "CENTER")
 end
@@ -189,16 +189,23 @@ assert(book:GetPoint() == "CENTER" and db.frames.SpellBookFrame.point == nil)
 do
     -- (Blizzard: full size again, placed for it)
     db.frames.SpellBookFrame.scale = 0.9
-    panelLayout = function()
+    -- (Blizzard sets a fit-to-screen window back to full size only when it is the one opening)
+    local relaid = 0
+    panelLayout = function(current)
+        -- (lining up again puts it at the same spot on screen: left as it is here)
+        if not current then relaid = relaid + 1 return end
         book:SetScale(1)
         book:ClearAllPoints()
         book:SetPoint("TOPLEFT", env.UIParent, "TOPLEFT", 20, -100)
         book.left, book.top = 20, 668
     end
-    env.UpdateUIPanelPositions()
+    env.UpdateUIPanelPositions(book)
     local point, _, _, x, y = book:GetPoint()
-    assert(book:GetScale() == 0.9 and point == "TOPLEFT", "back at the saved size")
-    assert(math.abs(x * 0.9 - 20) < 1e-6 and math.abs(y * 0.9 - 668) < 1e-6, "same top left on screen")
+    assert(book:GetScale() == 0.9, "back at the saved size")
+    -- (Akumies 12-07) the windows beside it were lined up for its full width: Blizzard lines them up again,
+    -- once, with no window opening (a gap opened between the Character panel and Legacy otherwise)
+    assert(relaid == 1, "lined up again once: " .. relaid)
+    assert(point == "TOPLEFT" and math.abs(x * 0.9 - 20) < 1e-6 and math.abs(y * 0.9 - 668) < 1e-6, "same top left on screen")
     -- a window with a spot of its own goes there, untouched by this
     db.frames.SpellBookFrame.point, db.frames.SpellBookFrame.relativePoint = "TOPLEFT", "BOTTOMLEFT"
     db.frames.SpellBookFrame.x, db.frames.SpellBookFrame.y = 150, 341
