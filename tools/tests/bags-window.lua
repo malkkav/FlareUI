@@ -446,4 +446,20 @@ do
 end
 bags.otherAddon, ui.bagAddon = nil, "Bagnon"
 assert(not bags:ShouldLoad())
+-- (Tride 12-07) Bagnon with its bag window turned off: no conflict, FlareUI's bags stay on; its bank window
+-- still keeps FlareUI's bank layout away
+do
+    local enabled = { inventory = false, bank = true }
+    env.BagBrother = { player = {}, Frames = { IsEnabled = function(_, id) return enabled[id] end } }
+    bags.otherAddon = nil
+    assert(bags:ShouldLoad(), "Bagnon's bag off: FlareUI's bags work")
+    assert(bags.OtherBankAddon(), "Bagnon's bank on: FlareUI's bank layout steps aside")
+    enabled.bank = false
+    assert(not bags.OtherBankAddon(), "both off: the bank is FlareUI's too")
+    enabled.inventory, bags.otherAddon = true, nil
+    assert(not bags:ShouldLoad(), "Bagnon's bag on: FlareUI steps aside")
+    env.BagBrother.player, bags.otherAddon = nil, nil
+    assert(not bags:ShouldLoad() and bags.otherAddon == nil, "Bagnon not ready: steps aside, asks again later")
+    env.BagBrother, bags.otherAddon = nil, nil
+end
 print("PASS: bag filters and overlays, bank layout, safe sorting and opening, item levels and previews")

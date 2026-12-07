@@ -252,6 +252,43 @@ holder.moved(holder, "Other", "TOP", 15.6, -30.5)
 edit.callbacks.layout("Other")
 local point, _, _, x, y = holder:GetPoint()
 assert(point == "TOP" and x == 16 and y == -30)
+-- (DamngedEllimist 12-06) placed by its centre: one more reminder ticked (Low Durability) grows the frame,
+-- but the edge the icons start from stays where it was, now and after a reload
+do
+    local count = br.EnabledCount
+    br.EnabledCount = function() return 3 end
+    br.Update()
+    holder.moved(holder, "Other", "CENTER", 0, 0)
+    edit.callbacks.layout("Other")
+    local function edges()
+        local p, _, _, _, cy = holder:GetPoint()
+        assert(p == "CENTER")
+        return cy - holder:GetHeight() / 2, cy + holder:GetHeight() / 2
+    end
+    local bottom = edges()                              -- Up grows from the bottom edge
+    br.EnabledCount = function() return 5 end
+    br.Update()
+    local bottom2, top2 = edges()
+    assert(math.abs(bottom2 - bottom) < 0.01, "Up: the bottom edge stays")
+    edit.callbacks.layout("Other")                      -- a reload: the saved spot with its saved size
+    br.Update()
+    assert(math.abs(edges() - bottom) < 0.01, "after a reload too")
+    edit.callbacks.layout("Other")                      -- the spot applied again (a fight's end), no update yet
+    local bottom3, top4 = edges()
+    assert(math.abs(bottom3 - bottom) < 0.01 and math.abs(top4 - top2) < 0.01, "re-applied: no jump before the update")
+    settings.Growth.set("Other", "FORWARD")             -- Down grows from the top edge
+    br.Update()
+    _, top2 = edges()
+    br.EnabledCount = function() return 2 end
+    br.Update()
+    local _, top3 = edges()
+    assert(math.abs(top3 - top2) < 0.01, "Down: the top edge stays")
+    br.EnabledCount = count
+    settings.Growth.set("Other", "BACK")
+    holder.moved(holder, "Other", "TOP", 15.6, -30.5)
+    edit.callbacks.layout("Other")
+    br.Update()
+end
 local sample = br.CreateSample(env.UIParent)
 br.DrawSample(sample)
 assert(#sample.icons == 3 and sample.icons[1].count:GetText() == "2/5" and sample.icons[1]:GetAttribute("type") == nil)
@@ -512,6 +549,28 @@ env.C_Item.GetWeaponEnchantInfo = function()
 end
 br.Update()
 assert(iconFor("poison") and iconFor("poisonOff"), "both worn off: both remind")
+-- (#288 strigefleur) a poison worn off beside a sharpening stone with time left: the poison still reminds
+env.C_Item.GetWeaponEnchantInfo = function()
+    return { { hasEnchant = true, enchantType = 3, enchantID = 625, timeLeft = 0, charges = 0 },
+             { hasEnchant = true, enchantType = 2, enchantID = 14, timeLeft = 1200000 } }
+end
+br.Update()
+assert(iconFor("poison") and iconFor("poisonOff"), "a stone doesn't hide the poison on the same hand")
+-- a stone alone stands in for the poison (Last Used), unless the Weapon Oil / Stone reminder is on
+env.C_Item.GetWeaponEnchantInfo = function()
+    return { { hasEnchant = true, enchantType = 2, enchantID = 14, timeLeft = 1200000 } }
+end
+br.Update()
+assert(not iconFor("poison"), "a stone alone counts for the poison reminder")
+do
+    local wasOil = db.weaponOil
+    db.weaponOil = true
+    br.Resolve()
+    br.Update()
+    assert(iconFor("poison"), "Weapon Oil / Stone on: the stone has its own reminder, the poison reminds")
+    db.weaponOil = wasOil
+    br.Resolve()
+end
 env.C_Item.GetWeaponEnchantInfo = function() return {} end
 gear[17] = nil
 -- (#254 Duenke) Weapon Oil / Stone reminds only while an oil or stone is in your bags
@@ -561,6 +620,36 @@ do
     br.Update()
     assert(blessing:GetAttribute("spell") == "Blessing of Wisdom", "a hunter gets Wisdom")
     env.UnitClass = was
+    br.Update()
+end
+-- (#287) Automatic by role and form: a druid in cat form gets Might, in caster form Wisdom, and either covers
+-- them; a tank gets Kings when you know it
+do
+    local wasClass, wasPower, wasRole = env.UnitClass, env.UnitPowerType, env.UnitGroupRolesAssigned
+    local power = "ENERGY"
+    env.UnitClass = function(unit) if unit == "party1" then return "Druid", "DRUID" end return wasClass(unit) end
+    env.UnitPowerType = function(unit) if unit == "party1" then return 3, power end return 0, "MANA" end
+    env.UnitGroupRolesAssigned = function(unit) return unit == "party1" and "DAMAGER" or role end
+    auras.player["Blessing of Wisdom"] = { expirationTime = 1000 }
+    br.Update()
+    assert(blessing:GetAttribute("spell") == "Blessing of Might" and blessing:GetAttribute("unit") == "party1", "cat form: Might")
+    auras.party1["Blessing of Might"] = { expirationTime = 1000 }
+    power = "MANA"
+    br.Update()
+    assert(not iconFor("blessing"), "caster form with Might already on: covered, no reminder")
+    auras.party1["Blessing of Might"] = nil
+    br.Update()
+    assert(iconFor("blessing"):GetAttribute("spell") == "Blessing of Wisdom", "caster form, nothing on: Wisdom")
+    env.UnitClass = wasClass
+    env.UnitGroupRolesAssigned = function(unit) return unit == "party1" and "TANK" or role end
+    known[20217], names[20217] = true, "Blessing of Kings"
+    br.Resolve()
+    br.Update()
+    assert(iconFor("blessing"):GetAttribute("spell") == "Blessing of Kings", "a tank gets Kings")
+    known[20217] = nil
+    env.UnitClass, env.UnitPowerType, env.UnitGroupRolesAssigned = wasClass, wasPower, wasRole
+    auras.player["Blessing of Wisdom"] = nil
+    br.Resolve()
     br.Update()
 end
 db.blessingClass = { WARRIOR = "wisdom" }

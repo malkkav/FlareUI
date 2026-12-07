@@ -32,7 +32,7 @@ S:Row{ key = "tt.opacity", kind = "range", path = "tooltips.opacity", choices = 
 S:Row{ key = "tt.corner", kind = "choice", path = "tooltips.corner", apply = Refresh,
     choices = { "auto", "BOTTOMRIGHT", "BOTTOMLEFT", "TOPRIGHT", "TOPLEFT" } }
 -- (Health Bar is content: on the Content tab; see Tweak below)
--- Off, Below the tooltip or Inside it, and under a line Health Numbers (12-04, axlfuy): over
+-- Off, Below the tooltip or Inside it, and under a line Health Numbers: over
 -- hideHealthBar + healthBarPlace + healthBarNumbers. Health Numbers alone turns the bar on, Below.
 local HEALTH_SPEC = { exclusive = { "off" }, tokens = { "below", "inside", "numbers" }, rivals = { below = "inside", inside = "below" }, empty = "off" }
 local function HealthValue(read)
@@ -58,7 +58,7 @@ S:Row{ key = "tt.healthBar", kind = "dropdown", apply = Refresh, tab = "tweaks",
 -- picks only those (each an exception to the main switch, Tooltips.lua TIP.SetKindMouseover); all six
 -- ticked is All Tooltips again. Saved in tooltips.mouseover + tooltips.mouseoverKinds.
 local KINDS = { "world", "frames", "bars", "auras", "groupAuras", "other" }
--- (12-04) Out of Combat: a tick under its own divider that All Tooltips and None never clear
+-- Out of Combat: a tick under its own divider that All Tooltips and None never clear
 -- (spec.keep); in a fight every tooltip goes back to Blizzard's spot (TIP.AtCursor). tooltips.mouseoverOutOfCombat
 local MOUSE_SPEC = { exclusive = { "all", "none" }, tokens = KINDS, empty = "none", keep = { outOfCombat = true } }
 S:Row{ key = "tt.mouseover", kind = "dropdown", apply = Refresh, toggles = MOUSE_SPEC,
@@ -147,7 +147,7 @@ Tweak{ key = "tt.showThreat", path = "tooltips.showThreat" }
 Tweak{ key = "tt.ids", get = ids.get, set = ids.set, apply = Refresh }
 Tweak{ key = "tt.itemLevel", path = "tooltips.itemLevel" }
 Tweak{ key = "tt.shortItemStats", path = "tooltips.shortItemStats" }
--- (Malkkav 12-03) after Simplified Item Stats; once Compare with Shift, now also the IDs and item level
+-- after Simplified Item Stats; Hold Shift for Details covers the comparison, the IDs and the item level
 Tweak{ key = "tt.compareShift", path = "tooltips.compareShift", apply = Refresh }
 -- after the switches (rank 3.5), a whole row, greyed while Simplified Item Stats is off (no indent)
 S:Row{ key = "tt.healingDamage", kind = "choice", tab = "tweaks", path = "tooltips.healingDamage", rank = 3.5, needs = "tt.shortItemStats",

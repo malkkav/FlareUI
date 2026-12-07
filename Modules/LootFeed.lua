@@ -91,8 +91,8 @@ local function NewLine(parent)
 end
 
 -- (arpeks, on by default) an item line's owned count, read from your bags: again on BAG_UPDATE_DELAYED,
--- so the item just looted counts too. (kiwi 12-02) In the text, after the looted amount, in the Loot Window's
--- grey: "Linen Cloth x3 (25 in bags)". A number in the icon's corner read as the amount looted.
+-- so the item just looted counts too. In the text, after the looted amount, in the Loot Window's grey:
+-- "Linen Cloth x3 (25 in bags)" (a number in the icon's corner would read as the amount looted).
 function LF.UpdateOwned(line)
     local db = GetDb()
     local id = type(line.key) == "number" and line.key or nil
@@ -101,7 +101,6 @@ function LF.UpdateOwned(line)
         local ok, count = pcall(C_Item.GetItemCount, id)
         if ok and type(count) == "number" then n = count end
     end
-    line.ownedCount = n
     if line.base then
         line.text:SetText(n > 0 and (line.base .. " |cff999999" .. L["(%d in bags)"]:format(n) .. "|r") or line.base)
     end
@@ -201,9 +200,9 @@ local function Smooth(t)
     return t * t * (3 - 2 * t)
 end
 
--- (BearAE 12-04) Line Time (tweaks.lootFeedTime, 3 s): how long a line takes to rise through the feed.
--- Longer = a slower rise, so a line stays readable in a fight. 3 s is the old speed (RISE, about 2.9 s).
-LF.MIN_TIME, LF.MAX_TIME, LF.DEFAULT_TIME = 3, 15, 3
+-- Line Time (tweaks.lootFeedTime, 3 s): how long a line takes to rise through the feed.
+-- Longer = a slower rise, so a line stays readable in a fight. 3 s is the base speed (RISE, about 2.9 s).
+LF.MAX_TIME, LF.DEFAULT_TIME = 15, 3
 function LF.Timing()
     local db = GetDb()
     local seconds = tonumber(db and db.lootFeedTime)

@@ -371,6 +371,8 @@ do
     assert((row("dm.pullSound"):Get() or "raidwarning") == "raidwarning" and not row("dm.pullSound"):IsDisabled())
     set("dm.pullSound", "bosswhisper")
     assert(setting("damagemeter.threatPullSoundKit") == "bosswhisper")
+    -- (gerudoku 12-07) Boss Whisper: Classic's boss warning; the modern whisper kit (37666) plays nothing on Forever
+    assert(ns.Settings.ALERT_SOUNDS.bosswhisper == "RAID_BOSS_EMOTE_WARNING")
     set("dm.pullWarning", "flash")
     assert(row("dm.pullSound"):IsDisabled(), "no Sound ticked: greyed")
     set("dm.pullSound", "raidwarning")

@@ -48,6 +48,7 @@ Settings.NEW = {
     ["bl.lootFeedTime"] = "7.2",
     ["ch.arrowHistory"] = "7.2",
     ["dm.pullSound"] = "7.2",
+    ["np.bigAuras"] = "7.2",
     ["np.font.cc"] = "7.2",
     ["np.font.quest"] = "7.2",
     ["np.hideDebuffs"] = "7.2",
@@ -479,11 +480,11 @@ end
 -- every background opacity, in steps of 1%
 -- The alert sounds (Whisper Sound, Buff Reminders' Sound): one played on its own, for the dropdowns'
 -- speaker buttons (Panel.lua, row.soundPreview)
--- (12-06, Prisma) Ping, Toast and Invite sit between the quiet Whisper and the loud Raid Warning; Boss
+-- Ping, Toast and Invite sit between the quiet Whisper and the loud Raid Warning; Boss
 -- Whisper and Ready Check are for Pull Warning Sound
 Settings.ALERT_SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WARNING_3", whisper = "TELL_MESSAGE",
     toast = "UI_BNET_TOAST", ping = "MAP_PING", invite = "IG_PLAYER_INVITE",
-    bosswhisper = "UI_RAID_BOSS_WHISPER_WARNING", readycheck = "READY_CHECK" }
+    bosswhisper = "RAID_BOSS_EMOTE_WARNING", readycheck = "READY_CHECK" }
 function Settings:PlayAlertSound(value)
     local kit = self.ALERT_SOUNDS[value]
     local id = kit and SOUNDKIT and SOUNDKIT[kit]

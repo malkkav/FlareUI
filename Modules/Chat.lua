@@ -928,7 +928,7 @@ function Lines.Build(db, stamp, body, chatType, args, size, sayTag, icons, at)
     return stamp .. body
 end
 
--- RECENT ALLY ICON (Darbii, 11-29; Icons > Recent Ally Icon, on = Blizzard's): Blizzard puts a small yellow
+-- RECENT ALLY ICON (Icons > Recent Ally Icon, on = Blizzard's): Blizzard puts a small yellow
 -- figure after the name of a player you grouped with lately (ChatFrameOverrides.lua, " " .. CreateAtlasMarkup).
 -- Unticked, the stored line drops it with the space before it.
 Lines.ALLY_ATLAS = "friendslist-recentallies-yellow"
@@ -1805,8 +1805,8 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
             end)
         end
 
-        -- Font Size (FlareUI's own, Malkkav 11-30): this window's size, kept by FlareUI for this character
-        -- (Chat.SetWindowFont). Never Blizzard's FCF_SetChatWindowFontSize or CHAT_FONT_HEIGHTS: Blizzard put its
+        -- Font Size (FlareUI's own): this window's size, kept by FlareUI for this character
+        -- (Chat.SetWindowFont). Never Blizzard's FCF_SetChatWindowFontSize or CHAT_FONT_HEIGHTS: Blizzard puts its
         -- own stored sizes back at login. First choice: follow Settings > Chat > Fonts (Chat Text).
         do
             local sizes = rootDescription:CreateButton(FONT_SIZE or L["Font Size"])
@@ -2288,7 +2288,7 @@ end
 function Chat.SetTabMuted(frame, on)
     local db = GetDb()
     if not (db and frame) then return end
-    -- (11-30) a whisper window's Mute is for this session only: its ID is the next session's first whisper
+    -- a whisper window's Mute is for this session only: its ID is the next session's first whisper
     if Chat.IsTemporaryWindow(frame:GetID()) then
         frame.FlareUI_Muted = on and true or nil
         if on then
@@ -3183,12 +3183,11 @@ Chat.EDIT_BG_IN = 1   -- (30 px tall)
 function Chat.EditBoxEdgeIn(db) return Chat.EditBoxStyle(db) == "flareui" and -2 or Chat.EDIT_BG_IN end
 local EditExtras = { SENT_MAX = 200, SEED = 100, PUSH_GAP = 2 }
 
--- Arrow Keys for History (highbrowtripod, Malkkav 12-05; off): Up / Down alone go through the sent lines, as
--- FlareUI did before 7.0.12. The game has two modes only (SetAltArrowKeyMode), so no other modifier. Off leaves
--- Blizzard's Alt mode alone, and puts it back only on a box FlareUI changed.
--- 7.2.5 set the mode only, which did nothing: Blizzard's chat box is ignoreArrows="true"
+-- Arrow Keys for History (off): Up / Down alone go through the sent lines. The game has two modes only
+-- (SetAltArrowKeyMode), so no other modifier. Off leaves Blizzard's Alt mode alone, and puts it back only on a
+-- box FlareUI changed. Setting the mode alone is not enough: Blizzard's chat box is ignoreArrows="true"
 -- (ChatFrameEditBoxTemplate), so out of Alt mode the box drops plain arrows instead of recalling lines. The
--- recall is FlareUI's own, as before 7.0.12: a key hook, put on a box only once the switch is on, walking the
+-- recall is FlareUI's own: a key hook, put on a box only once the switch is on, walking the
 -- saved lines (the same ones Blizzard's own list is seeded with). In chat lockdown (boss fights, rated PvP) the
 -- game refuses text an addon puts in the box, so the arrows do nothing there.
 function Chat.ApplyArrowHistory(eb, db)
@@ -3249,10 +3248,9 @@ function EditExtras.Sent()
     return char.sentHistory
 end
 
--- (12-01 audit CH-3, Malkkav: Alt+Up gave nothing with restrictions on) A line Blizzard adds to the box's own
--- history, with its own "/w Name" or "/2" in front and only once it handled the line, is saved. Before, FlareUI
--- kept its own list, emptied Blizzard's after every line and put recalled text in the box itself, which the
--- game refuses in chat lockdown. Secure commands (/cast, /use, /target...) are not saved: put back into the list
+-- A line Blizzard adds to the box's own history, with its own "/w Name" or "/2" in front and only once it
+-- handled the line, is saved. Blizzard's own list does the recall, so Alt+Up works in chat lockdown, where the
+-- game refuses text an addon puts in the box. Secure commands (/cast, /use, /target...) are not saved: put back into the list
 -- by addon code at the next login they would not run (Blizzard keeps them for the session).
 function EditExtras.Record(eb, text)
     if EditExtras.seeding then return end
@@ -3490,10 +3488,9 @@ function Chat.SampleEditArt(eb, db)
 end
 
 -- An idle IM-style edit box (see StyleEditBox): Blizzard's own idle look (ChatFrameEditBoxMixin:Deactivate:
--- 0.35, LOW) wherever it sits, following the chat's fade (Chat.IdleAlpha; Malkkav 12-06): in sight while
--- the window is up, gone once it rests at its Faded Opacity (gerudoku 12-06: it stayed over a faded chat).
--- (Obliged 12-05) Inside, a link on the last line under the box took no click: its window's lines stay up
--- over it, as while typing (Chat.IMKeepsPush), so no line is under it. The Gamepad UI keeps the hidden
+-- 0.35, LOW) wherever it sits, following the chat's fade (Chat.IdleAlpha): in sight while the window is
+-- up, gone once it rests at its Faded Opacity. Inside, its window's lines stay up over it, as while typing
+-- (Chat.IMKeepsPush), so no line (and no link to click) is under it. The Gamepad UI keeps the hidden
 -- Inside box.
 Chat.IM_IDLE_ALPHA = 0.35
 function Chat.IMKeepsPush(db)
@@ -3881,13 +3878,12 @@ function Chat:MessageFont(chatFrame, db)
     return path, Chat.WindowFont(chatFrame) or size, flags
 end
 
--- WINDOW FONT SIZES (Malkkav 11-30: FlareUI owns them). A tab's Font Size menu keeps a size per chat window
+-- WINDOW FONT SIZES (FlareUI owns them). A tab's Font Size menu keeps a size per chat window
 -- and per character (chat windows are each character's own): ns.CharDB().chatWindowFont[window ID]. None:
 -- the window follows Settings > Chat > Fonts. Whisper and other temporary windows (IDs past
 -- NUM_CHAT_WINDOWS) keep a pick for the session only. Blizzard's own size writes (its stored sizes at login,
 -- a copy for a new window, a reset) are undone by the window's SetFont guard (Chat:StyleChatFrame).
--- Before 11-30 the menu went through Blizzard's FCF_SetChatWindowFontSize into the profile's
--- windowFontSize, and two silent wipes (windowFontSizeV2, FollowFontsTab) lost players' picks.
+-- Older picks saved in the profile (db.windowFontSize) move here once (Chat.MigrateWindowFonts).
 Chat.FONT_SIZES = {}
 for i = 8, 24 do Chat.FONT_SIZES[#Chat.FONT_SIZES + 1] = i end   -- (the Fonts tab's sizes)
 function Chat.WindowFonts()
@@ -4038,7 +4034,7 @@ function Chat:StyleChatFrame(chatFrame, db)
             if frameParam.FlareUI_SettingFont then return end
             local chatDb = GetDb()
             if not (chatDb and chatDb.enabled) then return end
-            -- (11-30) the Gamepad UI has no FlareUI tab menu: Blizzard's Tab Settings > Font Size is a pick, kept
+            -- the Gamepad UI has no FlareUI tab menu: Blizzard's Tab Settings > Font Size is a pick, kept
             -- as FlareUI's own (Chat.SetWindowFont) rather than undone
             if ns.IsGamepadUI() and frameParam.IsGamepadMenuOpen and frameParam:IsGamepadMenuOpen()
                     and type(size) == "number" then
@@ -4352,8 +4348,8 @@ Chat.windowHolds = {}   -- [window or "dock"] = GetTime() until which it stays u
 
 local function HoldKey(chatFrame) return IsPopped(chatFrame) and chatFrame or "dock" end
 
--- How long a reason to show holds the chat: Fade Delay, and never less than HOLD_MIN. (11-29, Kalahan6: at
--- Fade Delay 0 a hold ended the moment it began, so the pointer and every ticked condition never showed the
+-- How long a reason to show holds the chat: Fade Delay, and never less than HOLD_MIN. (At Fade Delay 0
+-- a hold would end the moment it began, so the pointer and every ticked condition would never show the
 -- chat. HOLD_MIN outlasts the fader's check, which renews it while the reason lasts.)
 Chat.HOLD_MIN = 0.2
 function Chat.HoldTime(least)
@@ -4415,7 +4411,7 @@ end
 local function WindowTarget(cf, now, alpha, minAlpha)
     if not Chat.lastHeld then return alpha end          -- shown by a fade group, or fading out together
     -- Edit Mode shows every window, whatever its Visibility: the fader skips FadeHold there, so lastHeld
-    -- is left from before and a window whose own hold ran out faded away under its mover (11-29)
+    -- is stale, and a window whose own hold ran out would fade away under its mover
     local editMode = _G.EditModeManagerFrame
     if editMode and editMode:IsShown() then return alpha end
     if WindowHeld(cf, now) then return alpha end
@@ -4876,6 +4872,13 @@ function Chat:ShouldLoad()
     end
     -- a Chat Style picked last session that the logout didn't write (a crash): set before the chat runs
     Chat.ApplyWantedChatStyle()
+    -- Whisper Sound Off mutes Blizzard's whisper sound; a saved Off from before that (whisperSoundV2) becomes
+    -- Blizzard once, so nobody loses the sound they heard
+    if db and not db.whisperSoundV2 then
+        if db.whisperSound == "off" then db.whisperSound = "whisper" end
+        db.whisperSoundV2 = true
+    end
+    Chat.ApplyWhisperMute()
     return not other
 end
 
@@ -4898,10 +4901,41 @@ end
 
 -- Whisper Sound (Tweaks): a sound as a whisper comes in, the Buff Reminders' choices
 Chat.WHISPER_SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WARNING_3", whisper = "TELL_MESSAGE",
-    toast = "UI_BNET_TOAST", ping = "MAP_PING", invite = "IG_PLAYER_INVITE" }   -- (Prisma 12-06: three in between)
+    toast = "UI_BNET_TOAST", ping = "MAP_PING", invite = "IG_PLAYER_INVITE" }
+-- "whisper" is Blizzard's own sound: the game plays it, FlareUI plays nothing (else it plays twice). Off or another sound mutes the game's file (as DaylightUI and EllesmereUI), so only FlareUI's
+-- plays. The mute outlives a reload, so it is remembered (global.tellMuted) and lifted when Chat goes off.
+Chat.TELL_FILE = 567421   -- the file SOUNDKIT.TELL_MESSAGE plays
+function Chat.ApplyWhisperMute()
+    local db, global = GetDb(), ns.db and ns.db.global
+    local on = db and db.enabled and not Chat:GetOtherChatAddon()
+    if on and (db.whisperSound or "whisper") ~= "whisper" then
+        if not Chat.tellMuted and MuteSoundFile then
+            MuteSoundFile(Chat.TELL_FILE)
+            Chat.tellMuted = true
+            if global then global.tellMuted = true end
+        end
+    elseif Chat.tellMuted or (global and global.tellMuted) then
+        if UnmuteSoundFile then UnmuteSoundFile(Chat.TELL_FILE) end
+        Chat.tellMuted = nil
+        if global then global.tellMuted = nil end
+    end
+end
+-- the speaker button on Blizzard while the game's sound is muted: lifted for the preview only
+function Chat.PreviewBlizzardWhisper()
+    if Chat.tellMuted and UnmuteSoundFile then
+        UnmuteSoundFile(Chat.TELL_FILE)
+        C_Timer.After(2, function() if Chat.tellMuted and MuteSoundFile then MuteSoundFile(Chat.TELL_FILE) end end)
+    end
+    if SOUNDKIT and SOUNDKIT.TELL_MESSAGE then PlaySound(SOUNDKIT.TELL_MESSAGE, "Master") end
+end
 function Chat.PlayWhisperSound(always)
     local db = GetDb()
-    local kit = db and Chat.WHISPER_SOUNDS[db.whisperSound or "off"]
+    local pick = db and (db.whisperSound or "whisper")
+    if pick == "whisper" then
+        if always then Chat.PreviewBlizzardWhisper() end
+        return
+    end
+    local kit = pick and Chat.WHISPER_SOUNDS[pick]
     local id = kit and SOUNDKIT and SOUNDKIT[kit]
     if not id then return end
     -- one sound for a burst of whispers
@@ -4939,8 +4973,8 @@ function Chat:Init()
     Chat:SecureHook("FCF_SelectDockFrame", function(view)
         Chat:StyleHeaderButtons(view)
     end)
-    -- (11-30: no hooks on Blizzard's FCF_SetChatWindowFontSize, FCF_CopyChatSettings or FCF_ResetChatWindow(s)
-    -- any more: FlareUI keeps the sizes itself, Chat.SetWindowFont)
+    -- (no hooks on Blizzard's FCF_SetChatWindowFontSize, FCF_CopyChatSettings or FCF_ResetChatWindow(s):
+    -- FlareUI keeps the sizes itself, Chat.SetWindowFont)
     -- a tab switch shows the new window as the old one was
     hooksecurefunc("FCFDock_SelectWindow", function(dock, chatFrame)
         if dock == _G.GENERAL_CHAT_DOCK then

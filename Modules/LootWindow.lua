@@ -174,7 +174,7 @@ local function ShowTip(row)
         if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
         return
     end
-    ns.OwnGameTooltip(row, "ANCHOR_RIGHT")
+    ns.OwnGameTooltip(row, ns.ItemTipAnchor(row))
     if data.type == types.Item then
         GameTooltip:SetLootItem(data.slot)
     else

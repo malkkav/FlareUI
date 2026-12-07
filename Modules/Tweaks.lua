@@ -48,8 +48,8 @@ local MOVE_EXCLUDED = {
     LootFrame = true,   -- an Edit Mode system: Edit Mode moves it
 }
 -- Full-screen panels (the barber shop, cinematics, the Trading Post) are pinned to all four screen corners
--- and their buttons hang off those edges: one saved point took their size away and the buttons went off
--- the screen (#229). Panels with area "full" are skipped too, so a new one never gets moved.
+-- and their buttons hang off those edges: one saved point would take their size away and put the buttons
+-- off the screen. Panels with area "full" are skipped too, so a new one never gets moved.
 local FULL_SCREEN = { BarberShopFrame = true, CinematicFrame = true, PerksProgramFrame = true }
 Tweaks.MOVE_FULL_SCREEN = FULL_SCREEN
 local function IsFullScreenPanel(name)
@@ -278,7 +278,9 @@ local function GetHeaderHandle(frame)
     return strip
 end
 
-local TSM_WINDOWS = { ProfessionsFrame = true, MerchantFrame = true, AuctionHouseFrame = true }
+-- TSM parks the mail window too (Move.SetDefaultUIOffScreen), and CraftFrame for a craft
+local TSM_WINDOWS = { ProfessionsFrame = true, MerchantFrame = true, AuctionHouseFrame = true, MailFrame = true,
+    CraftFrame = true }
 local function SetupMovableFrame(name)
     if moveSuspended or moveFrames[name] or MOVE_EXCLUDED[name] or IsFullScreenPanel(name) then return end
     -- OpenMap and Leatrix Maps place and scale the map themselves, and put it back whenever anything
@@ -353,8 +355,8 @@ local function ForgetLFGPagePositions()
     for name in pairs(FULL_SCREEN) do db.frames[name] = nil end
 end
 
--- A full-screen panel moved before #229 lost its corner anchors, and the client may also have remembered
--- the drag (layout-local.txt). Each time it shows broken, it is pinned to the screen again. A healthy one
+-- A full-screen panel moved by an earlier save lost its corner anchors, and the client may also have
+-- remembered the drag (layout-local.txt). Each time it shows broken, it is pinned to the screen again. A healthy one
 -- (two anchors, not user placed) is never touched.
 function Tweaks.RepinFullScreen(frame)
     if not (frame and frame.GetNumPoints) or (frame.IsForbidden and frame:IsForbidden()) then return end
@@ -820,9 +822,6 @@ local function LoadSync()
     local sourceName = SourceLabel(account.source) or "another character"
     Tweaks.syncLoading = true
 
-    -- all of it, every time: the player asked for this character to match the source
-    local function IsNew() return true end
-    local stamps, cvarStamps = {}, {}
     -- "1" and "1.000000" are the same setting
     local function SameCVar(a, b)
         local na, nb = tonumber(a), tonumber(b)
@@ -835,9 +834,7 @@ local function LoadSync()
     local NP = ns.Nameplates
     local forced = ns.db.global and Tweaks.ForcedCVars("combatPlates")
     for name, value in pairs(store.cvars or {}) do
-        if not IsNew(cvarStamps[name]) then
-            -- unchanged at the source since the last copy
-        elseif Tweaks.GamepadOwns(name) then
+        if Tweaks.GamepadOwns(name) then
             -- the Gamepad UI's own value is in it now
         elseif name == "nameplateShowEnemies" and forced and forced.combatPlates ~= nil then
             -- Enemy Nameplates in Combat Only holds the CVar: the source's value is what comes back later
@@ -911,22 +908,19 @@ local function LoadSync()
         local ok, after = pcall(function() return { read(i) } end)
         if not ok or not SameSet(before, after) then chatChanged = true end
     end
-    local chatLookNew, chatFiltersNew = IsNew(stamps.chat), IsNew(stamps.chatFilters)
-    if store.chat and (chatLookNew or chatFiltersNew) then
+    if store.chat then
         for i, w in pairs(store.chat) do
-            if chatLookNew then
-                if w.name then pcall(SetChatWindowName, i, w.name) end
-                if w.size and w.size >= 10 then pcall(SetChatWindowSize, i, w.size) end
-                if w.r then pcall(SetChatWindowColor, i, w.r, w.g, w.b) end
-                if w.a then pcall(SetChatWindowAlpha, i, w.a) end
-                pcall(SetChatWindowDocked, i, w.docked or false)
-                pcall(SetChatWindowLocked, i, w.locked or false)
-                pcall(SetChatWindowShown, i, w.shown or false)
-                pcall(SetChatWindowUninteractable, i, w.uninteractable or false)
-                if w.point and w.x then pcall(SetChatWindowSavedPosition, i, w.point, w.x, w.y) end
-                if w.width then pcall(SetChatWindowSavedDimensions, i, w.width, w.height) end
-            end
-            if w.messages and chatFiltersNew then
+            if w.name then pcall(SetChatWindowName, i, w.name) end
+            if w.size and w.size >= 10 then pcall(SetChatWindowSize, i, w.size) end
+            if w.r then pcall(SetChatWindowColor, i, w.r, w.g, w.b) end
+            if w.a then pcall(SetChatWindowAlpha, i, w.a) end
+            pcall(SetChatWindowDocked, i, w.docked or false)
+            pcall(SetChatWindowLocked, i, w.locked or false)
+            pcall(SetChatWindowShown, i, w.shown or false)
+            pcall(SetChatWindowUninteractable, i, w.uninteractable or false)
+            if w.point and w.x then pcall(SetChatWindowSavedPosition, i, w.point, w.x, w.y) end
+            if w.width then pcall(SetChatWindowSavedDimensions, i, w.width, w.height) end
+            if w.messages then
                 local ok, current = pcall(function() return { GetChatWindowMessages(i) } end)
                 current = ok and current or {}
                 if not SameSet(current, w.messages) then
@@ -936,7 +930,7 @@ local function LoadSync()
                 end
             end
             -- only the window assignment; channels are never joined
-            if w.channels and chatFiltersNew then
+            if w.channels then
                 local ok, current = pcall(function() return { GetChatWindowChannels(i) } end)
                 current = ok and current or {}
                 if not SameSet(current, w.channels) then
@@ -953,7 +947,7 @@ local function LoadSync()
         -- (the Gamepad UI's chat focus reads what these write, and breaks until a /reload: there the
         -- reload below shows the changes instead)
         if ns.IsGamepadUI() then
-            chatChanged = chatChanged or chatLookNew
+            chatChanged = true
         else
             C_Timer.After(1, function()
                 for i = 1, Constants.ChatFrameConstants.MaxChatWindows do pcall(FloatingChatFrame_Update, i, true) end
@@ -964,7 +958,7 @@ local function LoadSync()
 
     -- Bag flags
     local b = store.bags
-    if b and IsNew(stamps.bags) then
+    if b then
         if b.sortRightToLeft ~= nil then pcall(C_Container.SetSortBagsRightToLeft, b.sortRightToLeft) end
         if b.insertLeftToRight ~= nil then pcall(C_Container.SetInsertItemsLeftToRight, b.insertLeftToRight) end
         if b.bankAutosortDisabled ~= nil then pcall(C_Container.SetBankAutosortDisabled, b.bankAutosortDisabled) end
@@ -973,7 +967,7 @@ local function LoadSync()
     end
 
     -- bag slot flags, through the API only (the bag frames refresh themselves)
-    for bag, flags in pairs(IsNew(stamps.bagFlags) and store.bagFlags or {}) do
+    for bag, flags in pairs(store.bagFlags or {}) do
         for flag, set in pairs(flags) do
             local ok, current = pcall(C_Container.GetBagSlotFlag, bag, flag)
             if ok and current ~= set then pcall(C_Container.SetBagSlotFlag, bag, flag, set) end
@@ -981,16 +975,15 @@ local function LoadSync()
     end
 
     local okDecline, decline = pcall(GetAutoDeclineGuildInvites)
-    if store.declineGuildInvites ~= nil and IsNew(stamps.guild) and okDecline and decline ~= store.declineGuildInvites then
+    if store.declineGuildInvites ~= nil and okDecline and decline ~= store.declineGuildInvites then
         pcall(SetAutoDeclineGuildInvites, store.declineGuildInvites)
     end
 
     -- Chat colours and class-coloured names
-    local colorsNew = IsNew(stamps.chatColors)
-    for chatType, c in pairs(colorsNew and store.chatColors or {}) do
+    for chatType, c in pairs(store.chatColors or {}) do
         pcall(ChangeChatColor, chatType, c[1], c[2], c[3])
     end
-    for chatType, byClass in pairs(colorsNew and store.chatClassNames or {}) do
+    for chatType, byClass in pairs(store.chatClassNames or {}) do
         local info = ChatTypeInfo[chatType]
         if info and (info.colorNameByClass and true or false) ~= byClass then
             pcall(SetChatColorNameByClass, chatType, byClass)
@@ -998,7 +991,7 @@ local function LoadSync()
     end
 
     -- action bars: delayed (the server mirrors the toggles back), then redrawn
-    if store.actionBars and IsNew(stamps.actionBars) then
+    if store.actionBars then
         local toggles = store.actionBars
         C_Timer.After(4, function()
             if InCombatLockdown() then return end
@@ -1362,11 +1355,81 @@ end
 -- LOOT_READY says whether to auto-loot: every slot is taken at once, on the first event only. The one
 -- go is a moment long, not until LOOT_CLOSED (a missed close would use it up until a reload): the same
 -- window's second event (LOOT_OPENED after LOOT_READY) is skipped, and any later window loots.
--- (Wolfsoul 12-05) A slot the server turns down in that burst stayed, and the window with it: a corpse's
--- several slots failed now and then, a skin's one never. The slots still full are asked for again, a few
--- times while the window is open (as other fast loot addons retry), never with the bags full.
+-- A slot the server turns down in that burst stays, and the window with it (a corpse's several slots
+-- now and then, a skin's one never). The slots still full are asked for again, a few times while the
+-- window is open (as other fast loot addons retry), never with the bags full.
 -- (a table, not locals: this file's main chunk is near its 200 locals)
-Tweaks.loot = { takenAt = 0, window = 0, RETRY = 0.4, TRIES = 3 }
+-- The window (Blizzard's or FlareUI's) would show until the server's LOOT_CLOSED, a moment longer on a
+-- corpse with several slots than on a skin. So it goes see-through for the grab, never hidden (hiding
+-- either closes the loot), and comes back when the player must act: a slot on a roll, full bags, a loot
+-- error, a bind question, master loot, or loot still there after REVEAL seconds.
+Tweaks.loot = { takenAt = 0, window = 0, RETRY = 0.4, TRIES = 3, REVEAL = 1.5, faded = {},
+    FRAMES = { "FlareUI_LootWindow", "LootFrame" },
+    ERRORS = { "ERR_INV_FULL", "ERR_ITEM_MAX_COUNT", "ERR_LOOT_CANT_LOOT_THAT_NOW", "ERR_LOOT_ROLL_PENDING" } }
+
+-- see-through, or back to full: not the opacity it had before, since Blizzard's close animation leaves
+-- LootFrame at 0 and fast loot runs before it opens again
+function Tweaks.FadeLoot(on)
+    local loot = Tweaks.loot
+    for _, name in ipairs(loot.FRAMES) do
+        local frame = _G[name]
+        if frame and on and not frame.isInEditMode then
+            loot.faded[name] = true
+            frame:SetAlpha(0)
+        elseif frame and not on and loot.faded[name] ~= nil then
+            frame:SetAlpha(1)
+            loot.faded[name] = nil
+        end
+    end
+end
+
+-- close: nothing left to take and the window still open
+function Tweaks.RevealLoot(close)
+    local loot = Tweaks.loot
+    if not loot.hidden then return end
+    loot.hidden = nil
+    if loot.driver then loot.driver:Hide() end
+    Tweaks.FadeLoot(false)
+    if close then CloseLoot() end
+end
+
+function Tweaks.LootLeft()
+    local left = 0
+    for slot = 1, GetNumLootItems() do
+        if not (GetLootSlotType and Enum.LootSlotType) or GetLootSlotType(slot) ~= Enum.LootSlotType.None then left = left + 1 end
+    end
+    return left
+end
+
+function Tweaks.LootDriver()
+    local loot = Tweaks.loot
+    if loot.driver then return loot.driver end
+    local f = CreateFrame("Frame")
+    f:Hide()
+    -- every frame: Blizzard's open animation sets the alpha again as it plays
+    f:SetScript("OnUpdate", function()
+        Tweaks.FadeLoot(true)
+        if GetTime() - loot.takenAt < loot.REVEAL then return end
+        Tweaks.RevealLoot(Tweaks.LootLeft() == 0)
+    end)
+    for _, event in ipairs({ "UI_ERROR_MESSAGE", "LOOT_BIND_CONFIRM", "OPEN_MASTER_LOOT_LIST" }) do
+        f:RegisterEvent(event)
+    end
+    f:SetScript("OnEvent", function(_, event, _, message)
+        if event == "LOOT_BIND_CONFIRM" then
+            -- Skip Loot Confirmations answers it itself (not in the Gamepad UI)
+            local db = GetDb()
+            if db and db.skipLootConfirm and not ns.IsGamepadUI() then return end
+        end
+        if event ~= "UI_ERROR_MESSAGE" then return Tweaks.RevealLoot() end
+        if not canaccessvalue(message) then return end
+        for _, key in ipairs(loot.ERRORS) do
+            if _G[key] and message == _G[key] then return Tweaks.RevealLoot() end
+        end
+    end)
+    loot.driver = f
+    return f
+end
 
 -- asks for every slot still holding something (none waiting on a roll); returns how many
 function Tweaks.TakeLootSlots()
@@ -1409,6 +1472,16 @@ local function FastLoot(_, autoLoot)
     if GetNumLootItems() == 0 then return end
     loot.takenAt, loot.open, loot.tries, loot.window = GetTime(), true, 0, loot.window + 1
     local window = loot.window
+    -- full bags or a slot on a roll: the player's to deal with, the window stays in sight
+    local mine = Tweaks.BagsFull()
+    for slot = 1, GetNumLootItems() do
+        if GetLootSlotInfo and select(6, GetLootSlotInfo(slot)) then mine = true end
+    end
+    if not mine then
+        loot.hidden = true
+        Tweaks.LootDriver():Show()
+        Tweaks.FadeLoot(true)
+    end
     if Tweaks.TakeLootSlots() > 0 then C_Timer.After(loot.RETRY, function() Tweaks.RetryLoot(window) end) end
 end
 
@@ -1450,7 +1523,10 @@ local function InitCameraLoot()
     end)
     Tweaks:RegisterEvent("LOOT_READY", FastLoot)
     Tweaks:RegisterEvent("LOOT_OPENED", FastLoot)   -- the second chance, same payload (autoLoot first)
-    Tweaks:RegisterEvent("LOOT_CLOSED", function() Tweaks.loot.takenAt, Tweaks.loot.open = 0, false end)
+    Tweaks:RegisterEvent("LOOT_CLOSED", function()
+        Tweaks.loot.takenAt, Tweaks.loot.open = 0, false
+        Tweaks.RevealLoot()
+    end)
 end
 
 --------------------------------------------------
@@ -2040,7 +2116,7 @@ local function GetMapIDByName(targetName)
     return mapNameCache[target]
 end
 
--- (KushGene #273) The forms TomTom takes, as websites print them: "70.5 51.2", "70.5, 51.2", decimal
+-- The forms TomTom takes, as websites print them: "70.5 51.2", "70.5, 51.2", decimal
 -- commas with a space between the numbers ("70,5 51,2"), a zone or "#mapID" in front, and a note after the
 -- numbers (left out: Blizzard's pin has no title). Returns the zone text (nil: none) and x, y in 0-100.
 function Tweaks.ParseWay(msg)
@@ -2170,7 +2246,7 @@ function Tweaks.InitZoneLevels()
     local line = label:CreateFontString(nil, "OVERLAY", "SubZoneTextFont")
     line:SetPoint("TOP", label.Name, "BOTTOM", 0, -2)
     Tweaks.zoneLevelLine = line
-    -- (bron7 12-01) the zone the map shows: its name and range in the label's place while the label is empty
+    -- the zone the map shows: its name and range in the label's place while the label is empty
     -- (pointing at anything there writes the label, and this steps aside)
     local here = label:CreateFontString(nil, "OVERLAY", "SubZoneTextFont")
     here:SetPoint("TOP", label.Name, "TOP", 0, 0)
@@ -2243,10 +2319,10 @@ local function NoteCharacter()
 end
 
 -- Mail Address Book: a button beside Send Mail's "To:" box lists this character's recent recipients,
--- the account's contacts (capo 11-29: friends' alts, whose full names are hard to remember) and the
+-- the account's contacts (friends' alts, whose full names are hard to remember) and the
 -- account's other characters, all on this realm and faction
 Tweaks.MAIL_RECENT = 5
--- this character's recent recipients, newest first (lastMailTo: the single one kept before 11-29)
+-- this character's recent recipients, newest first (lastMailTo: an older save's single recipient, moved in)
 function Tweaks.MailRecent(me)
     if type(me.recentMail) ~= "table" then
         me.recentMail = {}
@@ -2623,7 +2699,7 @@ do
         end
     end
 
-    -- (#246 strigefleur) the game blocks the vendor window's resize in a fight (an "action blocked" error when
+    -- the game blocks the vendor window's resize in a fight (an "action blocked" error when
     -- the window updated as a fight began): the layout waits for the fight's end; the window keeps its last one
     function Wide.Apply(merchantTab)
         if not InCombatLockdown() then Layout(merchantTab) return end
@@ -2784,7 +2860,7 @@ do
         return UIScale.PRESETS[preset]
     end
 
-    -- the picked scale on UIParent alone, no Blizzard setting read or written (the login moment, CO-3)
+    -- the picked scale on UIParent alone, no Blizzard setting read or written (the login moment)
     function UIScale.ParentOnly()
         local value = UIScale.Value()
         if not value or InCombatLockdown() then return end
@@ -2865,7 +2941,7 @@ do
             return
         end
         ns.ShowDialog("FLAREUI_KEEP_SCALE")
-        -- (a question still waiting behind another dialog is left to be asked: never reverted unseen, CO-2)
+        -- (a question still waiting behind another dialog is left to be asked: never reverted unseen)
         C_Timer.After(UIScale.CONFIRM_SECONDS, function()
             if ns.DialogQueued and ns.DialogQueued("FLAREUI_KEEP_SCALE") then return end
             ns.CancelDialog("FLAREUI_KEEP_SCALE")
@@ -2876,7 +2952,7 @@ do
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_LOGIN")
     events:SetScript("OnEvent", function()
-        -- (12-01 audit CO-3) at login only the scale on screen; Blizzard's two scale settings are read, backed up
+        -- at login only the scale on screen; Blizzard's two scale settings are read, backed up
         -- and written once the game has loaded its own (its saved uiscale may come in after login: a backup taken
         -- now could keep the engine's default and "restore" it when UI Scale is turned off)
         UIScale.ParentOnly()

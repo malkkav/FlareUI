@@ -495,7 +495,7 @@ AddCategory("items", L["Items"], function()
             end
         end
     end
-    -- (Tride 11-30) then your equipment sets, each swapped to in one click (/equipset)
+    -- then your equipment sets, each swapped to in one click (/equipset)
     local sets = RM() and RM().EquipmentSets and RM().EquipmentSets() or {}
     return Grouped({ { L["Items"], out }, { L["Equipment Sets"], sets } })
 end)
@@ -526,7 +526,7 @@ end
 -- asks by name, which answers with the rank you have)
 local function KnownProfessionSpell(ranks) return RM().KnownProfession(ranks) end
 AddCategory("professions", L["Professions"], function()
-    -- first: the button that fills itself with this character's professions (NumberThree 11-30)
+    -- first: the button that fills itself with this character's professions
     local out = { { kind = "myprofessions" } }
     local PROFESSION_SPELLS, PROFESSION_COUNT = ProfessionSpells()
     -- by name too: every spell in your book whose name is one of these (any rank, any ID)

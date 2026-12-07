@@ -868,7 +868,7 @@ function UF.HideBuffsSetting(default, get, set)
         get = get, set = set,
         desc = L["Leaves long buffs off this frame:\n* Permanent: buffs with no duration\n* Longer Than: buffs whose full duration is longer, and permanent ones"] }
 end
--- Hide Debuffs (Edvard, Malkkav 12-03): the same choices for debuffs, always right below Hide Buffs
+-- Hide Debuffs: the same choices for debuffs, always right below Hide Buffs
 function UF.HideDebuffsSetting(default, get, set)
     local row = UF.HideBuffsSetting(default, get, set)
     row.name = L["Filter Debuffs"]
@@ -1107,9 +1107,9 @@ local function KeepAsMenuOwner(name, over)
     end
     Pin()
     hooksecurefunc(frame, "SetPoint", Pin)
-    -- (12-01 audit UF-3) shown and hidden with the target by the game's own secure unit watch, not by Show calls
-    -- from addon code (a Hide hook re-showed it): a reference found those tainted the controller, and a frame
-    -- shown with no target blocked camera drags where it sat. The target menu only exists with a target anyway.
+    -- shown and hidden with the target by the game's own secure unit watch, not by Show calls from addon
+    -- code: those taint the controller, and a frame shown with no target blocks camera drags where it
+    -- sits. The target menu only exists with a target anyway.
     if RegisterUnitWatch then RegisterUnitWatch(frame) else frame:Show() end
 end
 UF.KeepAsMenuOwner = KeepAsMenuOwner   -- (tests)
@@ -1249,7 +1249,7 @@ function UF.ValuesOnHoverSetting(get, set)
         get = function() return get() and true or false end, set = set }
 end
 
--- Two-Line Text (#262, off): the name on a top line, the numbers under it (BarText.lua BT.TwoLines).
+-- Two-Line Text (off): the name on a top line, the numbers under it (BarText.lua BT.TwoLines).
 -- hidden: Forever Style's plate (and the party's Raid Style), which place the name themselves
 function UF.TwoLineSetting(get, set, hidden)
     local LEM = LibStub("FlareEditMode")
@@ -1398,7 +1398,7 @@ function UF.PlaceSlots(f, bar, barFrame, mirror, plate, pad, levelInRow)
     -- Two-Line Text: the name on a top line, the numbers under it (BT.TwoLines; nil = one line)
     local nameY, numberY = BT.TwoLines(udb and udb.twoLineText, barFrame, f.Name, slots, texts, nameSlot)
     if bar == "health" then f.btTwoLines = nameY and true or nil end
-    -- (#284) on one line, numbers sharing the name's slot move off it
+    -- on one line, numbers sharing the name's slot move off it
     if not nameY then BT.Unshare(slots, nameSlot) end
     for _, slot in ipairs(BT.SLOTS) do
         local fs, at = texts[slot], side[slot]
@@ -1678,8 +1678,8 @@ local timerFormatter
 local function GetTimerFormatter()
     if timerFormatter ~= nil then return timerFormatter or nil end
     timerFormatter = false
-    -- one decimal; (sojik 12-06) from a minute up minutes and seconds, "80:00" (a craft batch's whole
-    -- timer ran to "4800.0"). The m:ss rule as EllesmereUI's (EllesmereUI_AuraKit.lua): step and
+    -- one decimal; from a minute up minutes and seconds, "80:00" (a craft batch's whole timer would
+    -- read "4800.0"). The m:ss rule as EllesmereUI's (EllesmereUI_AuraKit.lua): step and
     -- rounding on the breakpoint, the components only divide.
     local ok, fmt = pcall(C_StringUtil.CreateNumericRuleFormatter)
     if ok and fmt then
@@ -2121,12 +2121,12 @@ function UF.FlashInterrupted(cast, by, failed)
     end)
 end
 
--- (ipulse 12-02) Your own cast bar shakes when its cast is interrupted or fails, as Blizzard's player
--- cast bar does (CastingBarMixin:PlayInterruptAnims, its InterruptShakeAnim): only while the game's UI
--- Shake (Accessibility, ShakeStrengthUI) is above 0. Only the standalone Player Cast Bar (Malkkav 12-03), as
--- Blizzard's: not the bar on the player frame, a target's or a plate's.
+-- Your own cast bar shakes when its cast is interrupted or fails, as Blizzard's player cast bar does
+-- (CastingBarMixin:PlayInterruptAnims, its InterruptShakeAnim): only while the game's UI Shake
+-- (Accessibility, ShakeStrengthUI) is above 0. Only the standalone Player Cast Bar, as Blizzard's:
+-- not the bar on the player frame, a target's or a plate's.
 -- Blizzard's steps: a 0.1 s pause, then four jumps 0.05 s apart that end where they started. Three
--- times Blizzard's 1-2 px (Malkkav 12-03: too subtle on FlareUI's bar).
+-- times Blizzard's 1-2 px, which is too subtle on FlareUI's bar.
 UF.SHAKE_STEPS = { { -3, 3 }, { 3, -6 }, { 3, 6 }, { -3, -3 } }
 function UF.ShakeCast(cast)
     local strength = tonumber(GetCVar and GetCVar("ShakeStrengthUI"))
@@ -2251,7 +2251,7 @@ function UF.ShowCraftCount(cast, b)
     UF.CraftText(cast):SetText(("(%d/%d)"):format(b.done, b.total))
 end
 
--- BATCH TIME LEFT (Craft Batch off; lusupls, as 7.1.1's Craft Batch Time did): each craft keeps its own
+-- BATCH TIME LEFT (Craft Batch off): each craft keeps its own
 -- bar and timer, followed by the whole batch's time left, "6.1 (0:38)". Each craft takes this one's time.
 function UF.ShowCraftTimeLeft(cast, isTradeskill, startMs, endMs)
     local remaining = 0
@@ -2795,6 +2795,14 @@ KICK.events:SetScript("OnEvent", function(_, event)
         if (castBars[1] or UF.onKickChanged) and next(KICK.known) then KICK.Refresh(true) end
     elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "UNIT_INVENTORY_CHANGED" then
         KICK.UpdateBars()
+    elseif event == "SPELLS_CHANGED" then
+        -- a level-up fires it many times in a row: one read of the book for the lot
+        if KICK.learnQueued then return end
+        KICK.learnQueued = true
+        C_Timer.After(0.2, function()
+            KICK.learnQueued = nil
+            KICK.Learn()
+        end)
     else
         KICK.Learn()
     end
@@ -3122,7 +3130,8 @@ end
 -- how many icons a frame shows, 1 to 12, in as many rows as they need (each row as many as fit in the
 -- corner). Unset: 8 in Addon Style, 6 in FlareUI and Forever Style; the focus frame 4 and the pet 3 in
 -- every style.
-UF.AURA_AMOUNT = { min = 1, max = 12, addon = 8, ring = 6, units = { focus = 4, pet = 3 } }
+-- up to 16 icons per kind, as EnhanceQoL and DaylightUI (12 is too few on bosses)
+UF.AURA_AMOUNT = { min = 1, max = 16, addon = 8, ring = 6, units = { focus = 4, pet = 3 } }
 function UF.AuraAmountDefault(unit)
     local own = unit and UF.AURA_AMOUNT.units[unit]
     if own then return own end
@@ -4752,7 +4761,7 @@ end
 -- TINT HEALTH (saved as healthColor): the health bar's colour follows the health left.
 --   off    : the frame's own colour (class, reaction, green)
 --   low    : that colour, red under 30%
---   health : green at full, yellow at half, red when nearly dead; (Malkkav 12-06) with Class Colours on,
+--   health : green at full, yellow at half, red when nearly dead; with Class Colours on,
 --            a player's class colour stands for the green (a curve per colour, as "low")
 -- Health is secret, so Lua never sees the percent: UnitHealthPercent evaluates a colour curve and
 -- hands back the colour, which goes straight to SetStatusBarColor. "low" needs a curve per base
@@ -5211,7 +5220,7 @@ function ICON_UI.QuestShown(unit)
     local show = Readable(UnitIsQuestBoss(unit)) == true
     if not show and Readable(UnitCanAttack("player", unit)) then
         show = Readable(C_QuestLog.UnitIsRelatedToActiveQuest(unit)) == true
-        -- (BearAE 12-01) a mob that only drops a quest item reads unrelated: an open objective of yours in its
+        -- a mob that only drops a quest item reads unrelated: an open objective of yours in its
         -- tooltip counts too (the nameplates' reader, Nameplates.lua: loaded with the module off as well)
         local NPm = ns.Nameplates
         if not show and NPm and NPm.QuestLines then show = type(NPm.QuestLines(unit, true)) == "string" end
@@ -5236,7 +5245,7 @@ function UpdateIndicators(f)
         end
     end
     if f.LeaderIcon then
-        -- (Hansomnia) any group's leader, as Blizzard's target frame shows it: not only your own group's
+        -- any group's leader, as Blizzard's target frame shows it: not only your own group's
         local leader = readable(UnitIsGroupLeader(unit)) or (UnitLeadsAnyGroup and readable(UnitLeadsAnyGroup(unit)))
         local assist = readable(UnitIsGroupAssistant(unit))
         if not ICON_UI.Shown(unit, "leader") then
@@ -5989,8 +5998,8 @@ function UF:IsMouseOverUnit(unit)
     local f = frames[unit]
     if not (f and f:IsVisible()) then return false end
     if f:IsMouseOver() or (ns.UFRing and ns.UFRing.MouseOverHit(f)) then return true end
-    -- (GitHub #180) its buffs and debuffs too: faded they still took the pointer and showed their
-    -- tooltips, but didn't bring the frame back. Asked of what the pointer is on, nothing measured.
+    -- its buffs and debuffs too: faded they still take the pointer and show their tooltips, so
+    -- they bring the frame back. Asked of what the pointer is on, nothing measured.
     return f.Auras and UF.PointerUnder(f) or false
 end
 
@@ -6031,12 +6040,11 @@ end
 --------------------------------------------------
 UF.RANGE_ALPHA = 0.45
 -- Never a "next swing" attack (Heroic Strike, Raptor Strike, Maul): the game has those in range at any
--- distance, so the frame never faded. young: until the class knows its last harm spell (a hunter's Wing
--- Clip, level 12), this one too, or the frame would fade in melee.
+-- distance, so the frame would never fade. Up close, ns.HunterClose keeps a hunter's frame bright instead.
 UF.RANGE_SPELLS = {   -- rank-1 spell IDs; only the ones the player knows are used
     WARRIOR = { harm = { 772, 100 } },                               -- Rend, Charge
     ROGUE   = { harm = { 1752, 2764 } },                             -- Sinister Strike, Throw
-    HUNTER  = { harm = { 75, 2974 }, young = 2973 },                 -- Auto Shot, Wing Clip; Raptor Strike
+    HUNTER  = { harm = { 75, 3044, 1978, 2974 }, help = { 136 } },   -- Auto Shot, Arcane Shot, Serpent Sting, Wing Clip; Mend Pet
     PALADIN = { harm = { 20271, 853 }, help = { 635 } },             -- Judgement, Hammer of Justice; Holy Light
     PRIEST  = { harm = { 585, 589 }, help = { 2050, 1243 } },        -- Smite, Shadow Word: Pain; Lesser Heal, Fortitude
     SHAMAN  = { harm = { 403, 8042 }, help = { 331 } },              -- Lightning Bolt, Earth Shock; Healing Wave
@@ -6092,8 +6100,6 @@ function UF.RangeKnown(kind)
                 if known then table.insert(UF.rangeKnown[k], known) end
             end
         end
-        local young, harm = lists.young, lists.harm
-        if young and #UF.rangeKnown.harm < #harm then table.insert(UF.rangeKnown.harm, young) end
     end
     return UF.rangeKnown[kind]
 end
@@ -6121,7 +6127,7 @@ function UF.ApplyRangeAlpha(f, unit)
     end
     local canAttack = UnitCanAttack("player", unit)
     if not canaccessvalue(canAttack) then f:SetAlpha(1) return end
-    local out, hasSecret, secret = false, false, nil
+    local out, hasSecret, secret, answered = false, false, nil, false
     local list = UF.RangeKnown(canAttack and "harm" or "help")
     -- a cat or bear fights in melee: its casting spells would keep it bright at 30 yards
     if canAttack and UF.MELEE_FORMS[GetShapeshiftFormID and GetShapeshiftFormID() or 0] and #UF.RangeKnown("melee") > 0 then
@@ -6135,11 +6141,20 @@ function UF.ApplyRangeAlpha(f, unit)
             f:SetAlpha(1)
             return
         elseif r == false then
-            out = true
+            out, answered = true, true
         end
     end
+    -- no spell answers for this unit (one your spells can't target, or none known yet): about
+    -- 28 yards, as LibRangeCheck measures it. The game blocks that question in a fight.
+    if not answered and not hasSecret then out = UF.FarByInteract(unit) end
     if hasSecret and f.SetAlphaFromBoolean and pcall(f.SetAlphaFromBoolean, f, secret, 1, UF.RANGE_ALPHA) then return end
     f:SetAlpha((out and not ns.HunterClose(unit)) and UF.RANGE_ALPHA or 1)
+end
+
+function UF.FarByInteract(unit)
+    if InCombatLockdown() or not CheckInteractDistance then return false end
+    local ok, near = pcall(CheckInteractDistance, unit, 4)
+    return ok and canaccessvalue(near) and near == false or false
 end
 
 -- /fui range: what the fading reads for the target (developer probe, English only). Prints the
@@ -6742,7 +6757,7 @@ function UF.CombatTextSync()
         ct.events:UnregisterAllEvents()
         if any then
             pcall(ct.events.RegisterUnitEvent, ct.events, "UNIT_COMBAT", "player", "pet")
-            -- (11-29) the target and focus too: one RegisterUnitEvent takes two units, so they go through a
+            -- the target and focus too: one RegisterUnitEvent takes two units, so they go through a
             -- second frame
             local target, focus = UF.CombatTextOn("target"), UF.CombatTextOn("focus")
             if target or focus then
@@ -7060,7 +7075,7 @@ local function BuildSettings(unit)
     -- (no Show Name: Forever Style's name box always shows the name, as Blizzard's)
     settings[#settings + 1] = { name = L["Show Level"], kind = LEM.SettingType.Checkbox, default = defaults.showLevel ~= false, get = get("showLevel"), set = set("showLevel") }
     settings[#settings + 1] = UF.ValuesOnHoverSetting(get("valuesOnHover"), set("valuesOnHover"))
-    -- (#262) FlareUI and Modern styles: Forever Style's plate has its own name box
+    -- FlareUI and Modern styles: Forever Style's plate has its own name box
     settings[#settings + 1] = UF.TwoLineSetting(get("twoLineText"), set("twoLineText"), onPlate)
     settings[#settings + 1] = (function()
         local ret = { name = L["Level Disc Scale"], kind = LEM.SettingType.Slider, default = 100, minValue = 50, maxValue = 100, valueStep = 5,
@@ -7207,8 +7222,8 @@ local function BuildSettings(unit)
             desc = L["In a fight, the border and portrait pulse red. With aggro, the threat colour shows instead."],
             get = function() return UF.GlowOn(unit, "combatGlow") end, set = set("combatGlow") }
     end
-    -- (Av) Forever Style: your own name box in your class colour, as the target's and party's (off).
-    -- (Av 12-06) target, focus and their targets: a player's name box in the class colour even with Class
+    -- Forever Style: your own name box in your class colour, as the target's and party's (off).
+    -- Target, focus and their targets: a player's name box in the class colour even with Class
     -- Colours off, so Tint Health can start the bar from green (off: the name box follows Class Colours)
     if unit == "player" or unit == "target" or unit == "focus" or unit == "targettarget" or unit == "focustarget" then
         lookItems[#lookItems + 1] = { name = L["Class Colour Name Box"], kind = LEM.SettingType.Checkbox, default = false,
@@ -7751,7 +7766,7 @@ end
 -- For addons that put something on a unit frame's portrait (MiniAuras: CC and defensive icons over
 -- the portrait; it attaches to Blizzard's portraits, which FlareUI hides). Read-only lookups.
 --------------------------------------------------
--- Portrait callbacks (Verubato, MiniAuras issue #24: resize its icons without a reload). A frame's
+-- Portrait callbacks (MiniAuras resizes its icons without a reload). A frame's
 -- portrait is watched from its first layout: a new size, shown or hidden, or a new mask (a style change)
 -- calls every callback once, on the next frame, with (unit, portrait, mask). Several changes in one
 -- layout: one call.

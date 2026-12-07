@@ -1139,8 +1139,8 @@ local function Geometry(f)
     -- the bars' corners meet the rim: the frame's edge is a bar inset outside that point
     local chord = half < R and math.sqrt(R * R - half * half) or 0
     g.H, g.centre = H, BAR_INSET - chord
-    -- (ricmkr 12-02) a ring under 100% Portrait Scale would sit deeper to meet the corners and cover the bars' first
-    -- part (10 rage read as 0): it reaches no further into them than the full-size ring does
+    -- a ring under 100% Portrait Scale would sit deeper to meet the corners and cover the bars' first
+    -- part (10 rage would read as 0): it reaches no further into them than the full-size ring does
     local full = H * Ring.RING_RATIO / 2
     if R < full then
         local fullChord = half < full and math.sqrt(full * full - half * half) or 0
@@ -2037,8 +2037,8 @@ function Ring.UpdatePlate(f)
         return
     end
     local isPlayer = UnitIsPlayer(unit)
-    -- Class Colour Name Box (udb.nameBoxClass, off; Av 12-06): the class colour without Class Colours, so
-    -- the bar can tint by health from green while the name box keeps the class. Off = as before
+    -- Class Colour Name Box (udb.nameBoxClass, off): the class colour without Class Colours, so
+    -- the bar can tint by health from green while the name box keeps the class
     local udb = Db(f)
     local classBox = ns.ClassColorsOn(udb) or (udb and udb.nameBoxClass)
     if canaccessvalue(isPlayer) and isPlayer and K and K.GetHealthColor and classBox then

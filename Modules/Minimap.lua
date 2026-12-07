@@ -2179,7 +2179,7 @@ local function AddEditModeSettings()
           desc = L["How big the minimap is, in 5% steps."],
           -- (the round map: Blizzard's own Size row)
           hidden = function() return not squareStyle end },
-        -- (Malibu Ken 12-01) the map itself bigger or smaller; the border and text keep their size
+        -- the map itself bigger or smaller; the border and text keep their size
         { name = L["Map Size"], kind = LEM.SettingType.Slider, default = 100,
           minValue = MM.SIDE_MIN, maxValue = MM.SIDE_MAX, valueStep = MM.SCALE_STEP,
           formatter = function(value) return value end,
@@ -2353,9 +2353,9 @@ end
 local STRATA_RANK = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6,
     FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
 local liftHooked = setmetatable({}, { __mode = "k" })
--- (Br41n 11-30) An addon's button whose icon sits on a child frame of its own strata or level: lifting the
--- button (above the border, into the drawer) left that child underneath, so only the button's dark
--- backdrop showed. Its children move up by as much as the button just did (from oldStrata / oldLevel),
+-- An addon's button whose icon sits on a child frame of its own strata or level: lifting the button
+-- (above the border, into the drawer) would leave that child underneath, so only the button's dark
+-- backdrop would show. Its children move up by as much as the button just did (from oldStrata / oldLevel),
 -- so they keep their order around it: a backdrop meant to sit under the icon stays under it. Two
 -- levels deep; protected ones are left alone in a fight. Nothing moved: nothing to do.
 function MM.RaiseChildren(button, oldStrata, oldLevel, depth)
@@ -2414,7 +2414,7 @@ function MM.IsMapPin(frame, sets)
     return false
 end
 local function LiftButton(child, strata, want, sets)
-    -- (Questie's pins by name: hooking each one cost a full lift pass whenever pins showed and hid)
+    -- (Questie's pins by name: hooking each one costs a full lift pass whenever pins show and hide)
     if MM.IsMapPin(child, sets) or MM.IsPinByName(child) then return end
     if not (child and child.IsObjectType and child:IsObjectType("Button")) or (child.IsForbidden and child:IsForbidden())
             or (InCombatLockdown() and child:IsProtected()) then
@@ -2460,9 +2460,8 @@ function MM.OnMap(button)
     local parent = button and button:GetParent()
     return parent ~= nil and (parent == MinimapFrame or parent == MM.ButtonHolder)
 end
--- (Passage) HidingBar collects only the direct children of Minimap and MinimapBackdrop (plus LibDBIcon's
--- new buttons): a button already moved to MM.ButtonHolder is never found, so half the buttons stayed on the
--- map. While it collects, the buttons stay where their addon put them. FlareUI loads first, so before
+-- HidingBar collects only the direct children of Minimap and MinimapBackdrop (plus LibDBIcon's new
+-- buttons): a button already moved to MM.ButtonHolder is never found, so it would stay on the map. While it collects, the buttons stay where their addon put them. FlareUI loads first, so before
 -- HidingBar has loaded, its enable state answers.
 function MM.HidingBarCollects()
     local bar = _G.HidingBarAddon

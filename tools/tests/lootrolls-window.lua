@@ -127,6 +127,7 @@ local ns = {
     SetFontFamily = function(widget, ...) widget:SetFont(...) end,
     ApplyShadow = noop,
     BorderEdgeSize = function(_, size) return size end,
+    ItemTipAnchor = function() return "ANCHOR_LEFT" end,
     OwnGameTooltip = function(owner, anchor)
         env.GameTooltip:SetOwner(owner, anchor)
         env.GameTooltip.lines = nil
@@ -178,6 +179,7 @@ assert(first.name:GetText() == "Silver Belt" and first.count:GetText() == "2")
 assert(first.mine:GetText():find("31", 1, true) and first.mine:GetText():find("Waist, Cloth", 1, true))
 first.icon:RunScript("OnEnter")
 assert(env.GameTooltip.rollID == 21)
+assert(env.GameTooltip.anchor == "ANCHOR_LEFT", "the item tooltip takes the side away from the screen edge")
 first.icon:Click()
 assert(ui.modifiedLink == links[21])
 first.icon:RunScript("OnLeave")

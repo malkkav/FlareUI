@@ -293,14 +293,15 @@ function PF.TileAmountDefault()
     local style = ns.UFRing and ns.UFRing.Style and ns.UFRing.Style()
     return style == "addon" and PF.TILE_AMOUNT.addon or PF.TILE_AMOUNT.ring
 end
+PF.TILE_MAX = 16   -- as the unit frames' Max Buffs / Max Debuffs
 function PF.TileAmount(st, isDebuff)
     local v = st and (isDebuff and st.debuffAmount or st.buffAmount)
     if type(v) ~= "number" then return PF.TileAmountDefault() end
-    return math_max(1, math.min(12, math_floor(v + 0.5)))
+    return math_max(1, math.min(PF.TILE_MAX, math_floor(v + 0.5)))
 end
 function PF.AmountSetting(getS, setS, isDebuff)
     return { name = isDebuff and L["Max Debuffs"] or L["Max Buffs"], kind = LEM.SettingType.Slider,
-             default = PF.TileAmountDefault(), minValue = 1, maxValue = 12, valueStep = 1,
+             default = PF.TileAmountDefault(), minValue = 1, maxValue = PF.TILE_MAX, valueStep = 1,
              get = function() return PF.TileAmount({ buffAmount = getS("buffAmount")(), debuffAmount = getS("debuffAmount")() }, isDebuff) end,
              set = setS(isDebuff and "debuffAmount" or "buffAmount"),
              desc = isDebuff and L["How many debuffs show. They take as many rows as they need."]
@@ -931,7 +932,7 @@ local function UpdateThreat(f)
     local hostile = f.ctx and f.ctx.hostile
     local raidTile = IsRaidStyle() and not hostile
     if status and status >= 1 and not OnPlate(f) then
-        -- (raid style: aggro held, 2-3, is a steady border, so a glance always tells who has it; Dutra)
+        -- (raid style: aggro held, 2-3, is a steady border, so a glance always tells who has it)
         local r, g, b = K.ThreatColor(status)
         K.SetBorderGlow(f.Border, r, g, b, raidTile and status >= 2)
     else
@@ -943,7 +944,7 @@ local function UpdateThreat(f)
 end
 
 -- Whether the health bar flashes. Status 1: this member is above the tank and about to pull aggro.
--- Raid style goes by the member's role (Malkkav 11-29): a tank flashes when about to LOSE aggro (2: it
+-- Raid style goes by the member's role: a tank flashes when about to LOSE aggro (2: it
 -- holds aggro but someone has more threat), everyone else when about to GET it (1). No roles set: no tank.
 function PF.ThreatWarns(f, status, raidTile)
     if not raidTile then return status == 1 end
@@ -1070,7 +1071,7 @@ local function UpdateAll(f)
     -- (who is drawn: the raid frames' roster pass checks it)
     local guid = UnitGUID(f.fuiUnit)
     guid = canaccessvalue(guid) and guid or nil
-    -- (03-group-frames #8, party side) someone else behind the same token within the ready check's hold:
+    -- someone else behind the same token within the ready check's hold:
     -- the last player's answer goes (the raid clears it in SetTileUnit; party tokens don't change)
     if guid and f.paintedGUID and guid ~= f.paintedGUID then f.lastReady = nil end
     f.paintedGUID = guid
@@ -1327,7 +1328,7 @@ end
 -- a tile's fonts: its context's (raid, boss), else the party frames'
 function PF.FontKey(f) return f and f.ctx and f.ctx.fontKey or "party" end
 
--- the unit frames' Aura Timer; inside the frame (Malkkav 12-03) in the middle of the icon, never under it
+-- the unit frames' Aura Timer; inside the frame in the middle of the icon, never under it
 local function LaneLook(size, isDebuff, inside, f)
     local timer = UFAura("auraTimer", "none")
     if inside and timer ~= "none" then timer = "middle" end
@@ -1712,8 +1713,8 @@ PF.DISPEL_PULSE = { 0.3, 1, 0.2 }   -- low alpha, high alpha, seconds each way
 PF.dispelPulsing = setmetatable({}, { __mode = "k" })   -- (weak: an old look's pieces go with their button)
 PF.dispelLive = { wait = 0, EVERY = 0.25, seen = {} }   -- [1..n]: the pieces on screen; seen: tile -> shown, while looking
 PF.dispelSetAlpha = CreateFrame("Frame").SetAlpha   -- the method, called through pcall (a locked piece can't be indexed safely)
--- (05-auras #9) a piece Blizzard keeps hidden (no dispellable debuff, or an old look's disabled slot) isn't
--- pulsed: before, every piece of every shown tile took a pcall 30 times a second. Unreadable counts as shown.
+-- a piece Blizzard keeps hidden (no dispellable debuff, or an old look's disabled slot) isn't pulsed,
+-- which spares a pcall per piece 30 times a second. Unreadable counts as shown.
 PF.dispelVisible = function(piece) return piece:IsVisible() end   -- (one function, not a closure per piece)
 function PF.DispelPieceShown(piece)
     local ok, shown = pcall(PF.dispelVisible, piece)
@@ -2215,11 +2216,11 @@ function PF.LayoutSlotTexts(f)
         for _, slot in ipairs(BT.SLOTS) do
             if slot ~= "right" then K.ApplyFont(texts[slot], font) end
         end
-        -- Two-Line Text (#262): the name on a top line, the numbers under it (BarText.lua BT.TwoLines)
+        -- Two-Line Text: the name on a top line, the numbers under it (BarText.lua BT.TwoLines)
         if bar == "health" then
             local db = f.ctx and f.ctx.TextDb and f.ctx.TextDb() or st
             nameY, numberY = BT.TwoLines(db and db.twoLineText, barFrame, f.Name, PF.TileSlots(f, "health"), texts, nameSlot)
-            -- (#284) on one line, numbers sharing the name's slot move off it
+            -- on one line, numbers sharing the name's slot move off it
             if not nameY then BT.Unshare(PF.TileSlots(f, "health"), nameSlot) end
         end
         for _, slot in ipairs(BT.SLOTS) do
@@ -2273,7 +2274,7 @@ function PF.LayoutSlotTexts(f)
         f.Name:SetPoint(other, f.Health, other, -dir * T, nameY)
         return
     end
-    -- (Knödel 11-30) the next text across the bar: numbers in the middle first, as the unit frames' (UF.PlaceSlots)
+    -- the next text across the bar: numbers in the middle first, as the unit frames' (UF.PlaceSlots)
     local across = (BT.HasNumbers(slots.middle) and texts.middle) or texts[nameSlot == "left" and "right" or "left"]
     f.Name:SetPoint(other, across, at, -dir * 4, 0)
 end
@@ -3433,8 +3434,8 @@ local function SetTileUnit(f, unit)
     end
     SetRangeEvent(f, f:IsVisible())
     local token = unit or "none"   -- no unit: the containers' own null token
-    -- (perf 11-30) only the containers in use: a hidden one listens to nothing, and takes the unit as it is
-    -- shown (ConfigurePosition). A raid reshuffle re-pointed all ten per tile.
+    -- only the containers in use: a hidden one listens to nothing, and takes the unit as it is
+    -- shown (ConfigurePosition). This spares re-pointing all ten per tile on a raid reshuffle.
     if f.AuraPos then
         for _, entry in pairs(f.AuraPos) do
             if entry.container:IsShown() then pcall(entry.container.SetUnit, entry.container, token) end
@@ -3764,7 +3765,7 @@ local function BuildSettings()
             first = function() return IsRaidStyle() and ns.BarText.OldFirstOnly() end }),
         { name = L["Show Level"], kind = LEM.SettingType.Checkbox, default = D.showLevel ~= false, get = getS("showLevel"), set = setS("showLevel") },
         K.ValuesOnHoverSetting(getS("valuesOnHover"), setS("valuesOnHover")),
-        -- (#262) not on Forever Style's plate, nor Raid Style (its name sits on top of the tile)
+        -- not on Forever Style's plate, nor Raid Style (its name sits on top of the tile)
         K.TwoLineSetting(getS("twoLineText"), setS("twoLineText"), function() return onPlate() or IsRaidStyle() end),
         -- Level Disc Scale (per frame): the ring styles' level disc, with Show Level on
         { name = L["Level Disc Scale"], kind = LEM.SettingType.Slider, default = 100, minValue = 50, maxValue = 100, valueStep = 5,
@@ -3830,7 +3831,7 @@ local function BuildSettings()
             return item
         end)(),
         K.ClassColorSetting(function() return ns.ClassColorsOn(S()) end, setS("classColor")),
-        -- (Av 12-06) Forever Style plate: a player's name box in the class colour even with Class Colours
+        -- Forever Style plate: a player's name box in the class colour even with Class Colours
         -- off (UnitFramesRing UpdatePlate; off: the name box follows Class Colours)
         { name = L["Class Colour Name Box"], kind = LEM.SettingType.Checkbox, default = false,
           desc = L["Shows a player's name box in their class colour, even with Class Colours off."],

@@ -35,9 +35,9 @@ local BUTTON_H  = 24
 local BUTTON_GAP = 12
 
 local frame, current, currentData
--- (12-01 audit CO-2) dialogs asked for while another is up wait here, oldest first: { key, textArg, data }.
--- Before, the new one replaced the old with no answer: two layout switches at login fought, and "Keep this
--- scale?" lost its revert.
+-- dialogs asked for while another is up wait here, oldest first: { key, textArg, data }. Replacing the old one
+-- would leave it with no answer (two layout switches at login would fight, "Keep this scale?" would lose its
+-- revert).
 local queue = {}
 
 local function PadLabel(key, label, padInput)

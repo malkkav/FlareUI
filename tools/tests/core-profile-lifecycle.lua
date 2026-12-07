@@ -158,6 +158,9 @@ do
     env.debugstack = function() return "[Interface/AddOns/OtherAddon/Main.lua]:3: in main chunk" end
     ui:emit("ADDON_ACTION_BLOCKED", "OtherAddon", "Other:Thing()")
     assert(#blocked == 4, "another addon's block, FlareUI nowhere on the stack: not logged")
+    -- (Lagom 12-06) a refused item use from the bags is logged whoever is blamed
+    ui:emit("ADDON_ACTION_BLOCKED", "OtherAddon", "C_Container.UseContainerItem()")
+    assert(#blocked == 5 and blocked[5]:find("UseContainerItem() (blamed on OtherAddon)", 1, true), blocked[5])
     env.debugstack = stack
 end
 ns.ErrorsCommand("clear")
@@ -177,7 +180,16 @@ do
     assert(text:find("bagSetupDirty by FlareUI", 1, true), text)
     env.issecurevariable = function() return true end
     assert(ns.BlockedLog.Insecure() == "")
+    -- (12-06) an unsized bag window is never walked (that would write its size from FlareUI)
+    local walked = false
+    env.ContainerFrame1 = { EnumerateValidItems = function() walked = true return ipairs({}) end }
+    ns.BlockedLog.Insecure()
+    assert(not walked, "an unsized window is left alone")
+    env.ContainerFrame1.size = 16
+    ns.BlockedLog.Insecure()
+    assert(walked, "a sized one is read")
     env.issecurevariable, env.ContainerFrameSettingsManager, env.ContainerFrameCombinedBags = secure, nil, nil
+    env.ContainerFrame1 = nil
 end
 -- (11-24) the bank's type, the bags' own flags and the bag menu too
 do
@@ -367,5 +379,18 @@ local failedImport = env.FlareUI2_DB
 assert(failedImport.imported:find("^failed:") and #failedImport.global.errors == 1)
 ns.ImportOldSettings(ns.defaults)
 assert(#failedImport.global.errors == 1)
+
+-- (smeltn 12-06) item tooltips open away from the nearer screen edge, as Blizzard's bag buttons
+do
+    local screen = env.GetScreenWidth
+    env.GetScreenWidth = function() return 1000 end
+    local owner = env.CreateFrame("Frame", nil, env.UIParent)
+    owner.GetRight = function() return 900 end
+    assert(ns.ItemTipAnchor(owner) == "ANCHOR_LEFT", "right half: opens left")
+    owner.GetRight = function() return 300 end
+    assert(ns.ItemTipAnchor(owner) == "ANCHOR_RIGHT", "left half: opens right")
+    assert(ns.ItemTipAnchor(nil) == "ANCHOR_RIGHT")
+    env.GetScreenWidth = screen
+end
 
 print("PASS: startup, legacy imports, profile changes, Edit Mode layouts and error handling")

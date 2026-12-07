@@ -148,11 +148,13 @@ do
     function Frame:SetClampedToScreen(on) clamp[self:GetName() or self] = on end
     env.CreateFrame("Frame", "ProfessionsFrame", env.UIParent)
     env.CreateFrame("Frame", "FriendsFrame", env.UIParent)
+    env.CreateFrame("Frame", "MailFrame", env.UIParent)   -- (12-06) TSM 4.15.12 parks the mail window too
+    env.UIPanelWindows.MailFrame = {}
     env.UIPanelWindows.ProfessionsFrame, env.UIPanelWindows.FriendsFrame = {}, {}
     env.C_AddOns.IsAddOnLoaded = function(name) return name == "TradeSkillMaster" or loaded(name) end
     ui:emit("ADDON_LOADED", "Blizzard_Professions")
     ui:flushTimers()
-    assert(clamp.ProfessionsFrame == false and clamp.FriendsFrame == true)
+    assert(clamp.ProfessionsFrame == false and clamp.MailFrame == false and clamp.FriendsFrame == true)
     env.C_AddOns.IsAddOnLoaded, Frame.SetClampedToScreen = loaded, set
 end
 local title = book.TitleContainer

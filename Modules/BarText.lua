@@ -214,7 +214,7 @@ function BT.Toggle(udb, bar, slot, style, value, reset, firstOnly, oldKey, unit)
         return
     end
     local set = Renumber(Copy(mine[slot] or current[slot], firstOnly))
-    -- (#284, prankstr) with Two-Line Text on, a name shares its slot with numbers: the name on the top
+    -- with Two-Line Text on, a name shares its slot with numbers: the name on the top
     -- line, the slot's numbers under it, so both lines can sit in the Centre. Else a name stands alone.
     local share = udb.twoLineText and bar == "health"
     if BT.NAMES[value] and share then
@@ -248,16 +248,16 @@ function BT.HasNumbers(set)
     for item in pairs(set) do if not BT.NAMES[item] then return true end end
     return false
 end
--- TWO-LINE TEXT (#262, prankstr; FlareUI and Modern styles, never on Forever Style's plate): the name on
--- a top line and the numbers on a line under it, inside the health bar. Only when another slot holds
--- numbers and the bar is tall enough for both lines; else nil (one line, as before).
+-- TWO-LINE TEXT (FlareUI and Modern styles, never on Forever Style's plate): the name on a top line
+-- and the numbers on a line under it, inside the health bar. Only when a slot holds numbers and the
+-- bar is tall enough for both lines; else nil (one line).
 -- Returns the name line's and the numbers line's y offsets from the bar's middle.
 BT.TWO_LINE_GAP = 1
 function BT.TwoLines(on, barFrame, nameFs, slots, texts, nameSlot)
     if not (on and barFrame and nameFs and nameSlot) then return nil end
     local numberFs
     for _, slot in ipairs(BT.SLOTS) do
-        if BT.HasNumbers(slots[slot]) then numberFs = texts[slot] break end   -- (the name's own slot too: #284)
+        if BT.HasNumbers(slots[slot]) then numberFs = texts[slot] break end   -- (the name's own slot too)
     end
     if not numberFs then return nil end
     local _, nameSize = nameFs:GetFont()
@@ -269,7 +269,7 @@ function BT.TwoLines(on, barFrame, nameFs, slots, texts, nameSlot)
     return (numberSize + gap) / 2, -(nameSize + gap) / 2
 end
 
--- A name slot that shares with numbers (#284), on one line (Two-Line Text off, or the bar too short): its
+-- A name slot that shares with numbers, on one line (Two-Line Text off, or the bar too short): its
 -- numbers move to a free slot, the other side first (or join the other side's numbers when none is free),
 -- so the name never sits on them. slots: a layout's copy (BT.Slots), never the saved table.
 BT.UNSHARE_TO = { left = { "right", "middle" }, right = { "left", "middle" }, middle = { "right", "left" } }

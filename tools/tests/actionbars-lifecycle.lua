@@ -429,6 +429,43 @@ assert(slot[21].id == 12 and cursor == "item")
 cursor = nil
 ui:emit("CURSOR_CHANGED")
 assert(slot[21].id == 13 and slot[20].id == 11 and character.topRanks.Smite == 3)
+-- (Apollyon 12-06: a freeze on level-up) a burst of learned spells is one flush, and every slot moves in
+-- that flush; a fight stops the moves and its end carries them on
+do
+    local subtext = env.C_Spell.GetSpellSubtext
+    env.C_Spell.GetSpellSubtext = function(id)
+        if id == 14 then return "Rank 4" elseif id == 15 then return "Rank 5" end
+        return subtext(id)
+    end
+    spellNames[14], spellCount = "Smite", 4
+    slot[30], slot[31], slot[32] = { kind = "spell", id = 13 }, { kind = "spell", id = 13 }, { kind = "spell", id = 13 }
+    send("LEARNED_SPELL_IN_SKILL_LINE", 14)
+    send("LEARNED_SPELL_IN_SKILL_LINE", 14)
+    assert(#ui.timers == 1, "one flush for the burst")
+    ui:flushTimers()
+    for _, s in ipairs({ 21, 30, 31, 32 }) do assert(slot[s].id == 14, "every slot moves in the one flush") end
+    -- moves a fight stopped are placed before a newer rank is planned, so the slot ends on the newest rank
+    slot[31].id = 13
+    bars.rankMoves[1] = { 31, 14, 13 }
+    ui.combat = true
+    bars.PlaceRanks()
+    assert(slot[31].id == 13, "no moves in a fight")
+    ui.combat = false
+    spellNames[15], spellCount = "Smite", 5
+    send("LEARNED_SPELL_IN_SKILL_LINE", 15)
+    ui:flushTimers()
+    assert(slot[31].id == 15 and slot[30].id == 15, "the stopped move first, then the new rank")
+    assert(#bars.rankMoves == 0)
+    -- Update Spell Ranks turned off meanwhile: moves still queued are dropped
+    bars.rankMoves[1] = { 31, 14, 15 }
+    db.autoRanks = false
+    bars.PlaceRanks()
+    assert(slot[31].id == 15 and #bars.rankMoves == 0, "off: queued moves dropped")
+    db.autoRanks = true
+    env.C_Spell.GetSpellSubtext, spellNames[14], spellNames[15], spellCount = subtext, nil, nil, 3
+    slot[30], slot[31], slot[32] = nil, nil, nil
+    slot[21].id = 13
+end
 
 -- Turning off the cosmetic options gives native art/text ownership back.
 bindings.ACTIONBUTTON1, db.activeHighlight = "PAD1", false

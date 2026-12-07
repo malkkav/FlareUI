@@ -340,7 +340,7 @@ end
 -- only out of a fight: as one starts every such bar gets its mouse back for the fight (a condition can show
 -- it there), except one on Never. A bar whose buttons another addon moved is left to that addon.
 Visibility.mouseOff = {}   -- key -> the bar frame whose buttons have no mouse now
--- (12-04, passage) the micro menu and the bag bar too: on Never they were see-through but still took clicks
+-- the micro menu and the bag bar too: on Never they are see-through and must not take clicks
 function Visibility.TakesClickRule(key)
     return key == "pet" or key == "stance" or key == "menu" or key == "bags" or key:match("^bar[1-8]$") ~= nil
 end
@@ -542,7 +542,7 @@ local function ElementOn(e)
         local db = ns.db and ns.db.profile and ns.db.profile[e.module]
         return db and db.enabled or false
     end
-    -- (the gryphons fade with the action bars, like bar 1: FlareUI doesn't otherwise touch them, 7.1.8)
+    -- (the gryphons fade with the action bars, like bar 1: FlareUI doesn't otherwise touch them)
     return ActionBarsOn()
 end
 
@@ -784,7 +784,7 @@ end
 local function HideEditModeMover(key) ForEachFrameOfKey(key, HideMoverOfFrame) end
 local function RestoreEditModeMover(key) ForEachFrameOfKey(key, RestoreMoverOfFrame) end
 -- the engine hide: Edit Mode's HideOverride would re-anchor snapped frames under FlareUI's taint
--- (a bar parked under Core's hidden parent is out of sight already: no engine hide from here, 12-01 audit AB-1)
+-- (a bar parked under Core's hidden parent is out of sight already: no engine hide from here)
 local function HideFrame(frame) if not frame.FlareUI_HomeParent then ns.RawHide(frame) end end
 
 -- in Edit Mode Blizzard re-shows some hidden bars itself (the stance bar)
@@ -1655,7 +1655,7 @@ local HIDE_KEYS = {
 
 -- Whether FlareUI may hide what this setting is for: Blizzard's bars go with Action Bars; the raid manager is a
 -- Quality of Life switch and needs no module. (The gryphons are hidden with Blizzard's own Edit Mode
--- option since 7.1.8: FlareUI no longer hides, sizes or layers them.)
+-- option: FlareUI doesn't hide, size or layer them.)
 function Visibility.HidesOn(settingKey)
     if settingKey == "hideRaidManager" then return true end
     return ActionBarsOn() and Visibility:ShouldLoad()
@@ -2088,8 +2088,7 @@ function Visibility:Init()
         _G.MultiCastFlyoutFrame:HookScript("OnHide", MarkAllDirty)
     end
     -- Conditions no event reports (a target dying, a settings page opening): one check every
-    -- Fader.SAFETY seconds while nothing else wakes the fader. Before, every faded element kept a
-    -- per-frame OnUpdate and 20 checks a second for the whole session.
+    -- Fader.SAFETY seconds while nothing else wakes the fader.
     C_Timer.NewTicker(Fader.SAFETY, Fader.SafetyTick)
     -- bars show while the spellbook is open (Blizzard_PlayerSpells loads on demand)
     EventUtil.ContinueOnAddOnLoaded("Blizzard_PlayerSpells", function()

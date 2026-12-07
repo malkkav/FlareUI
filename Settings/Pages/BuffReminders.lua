@@ -197,7 +197,7 @@ Row{ key = "br.sound", kind = "choice", tab = "when", path = "auras.reminder.sou
     apply = function() Refresh(); if BR() and BR().PlayAlert then BR().PlayAlert(true) end end }
 Row{ key = "br.readyCheck", tab = "when", path = "auras.reminder.readyCheck" }
 
--- TOOLTIPS (veljavex 11-29: the tooltip covered the action bars mid-fight). The Tooltips page's
+-- TOOLTIPS (so the tooltip needn't cover the action bars mid-fight). The Tooltips page's
 -- wording and order; Shift still shows a hidden one.
 Row{ key = "br.tooltip", kind = "choice", tab = "when", path = "auras.reminder.tooltip", choices = { "never", "always", "combat" } }
 

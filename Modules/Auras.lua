@@ -507,15 +507,19 @@ end
 -- plays it as a hidden button is shown, in combat too. Moves and fades only: a scale would draw the
 -- masked icon square
 local ARRIVE_DROP, ARRIVE_TIME, ARRIVE_REFRESH = 6, 0.25, 0.5
--- (DevForlaxos, #278) a re-applied aura (Demonic Knowledge, many times a minute) leaves and comes straight
--- back: an icon that shows within moments of an aura going is no arrival. Told by the player's UNIT_AURA
--- (removals), never a script on Blizzard's button: Forever refuses those ("blocked by secret aspects", 7.2.5)
--- (#278, 7.2.6) Stopping the group in its OnPlay came too late: Forever re-applies Demonic Knowledge as 20
--- hidden auras every ~5 s and the row still flashed. Blizzard's container redraws on its next OnUpdate,
--- after this event, so the animation comes off every button here and goes back once the redraw is over.
+-- A re-applied aura (Demonic Knowledge, many times a minute) leaves and comes straight back: an icon
+-- that shows within moments of an aura going is no arrival. Told by the player's UNIT_AURA (removals),
+-- never a script on Blizzard's button: Forever refuses those ("blocked by secret aspects").
+-- Stopping the group in its OnPlay comes too late: Forever re-applies Demonic Knowledge as 20 hidden
+-- auras every ~5 s. Blizzard's container redraws on its next OnUpdate, after this event, so the
+-- animation comes off every button here and goes back once the redraw is over.
 AU.arrivedAt = setmetatable({}, { __mode = "k" })   -- animation group -> when it last started
 AU.arriveButtons = setmetatable({}, { __mode = "k" })   -- buttons with Arrival Animation on
 AU.arriveGen = 0
+-- whether a UNIT_AURA payload removed any aura (called through pcall: the payload may be locked)
+function AU.AnyRemoved(info)
+    return info and info.removedAuraInstanceIDs and #info.removedAuraInstanceIDs > 0
+end
 function AU.RestoreArrival(gen)
     if gen ~= AU.arriveGen then return end   -- another aura went since: its own timer puts them back
     AU.arriveOff = nil
@@ -927,7 +931,7 @@ function AU.UpdateLead(holder, kdb)
         holder.leadFilter, holder.leadCandidates, holder.leadWidth = lane.filter, lane.candidates, layout.elementWidth
         holder.leadSpacing = spacing
     else
-        -- (05-auras #8) only what changed: each call rebuilds the whole container, which replays Arrival
+        -- only what changed: each call rebuilds the whole container, which replays Arrival
         -- Animation on every buff (a weapon enchant coming or going)
         if holder.leadFilter ~= lane.filter then
             holder.leadFilter = lane.filter
@@ -1348,7 +1352,7 @@ function AU:Init()
     events:SetScript("OnEvent", function(_, event, _, info)
         if event == "UNIT_AURA" then
             -- (as Blizzard's own bars read it: removedAuraInstanceIDs ~= nil and #... > 0)
-            local ok, gone = pcall(function() return info and info.removedAuraInstanceIDs and #info.removedAuraInstanceIDs > 0 end)
+            local ok, gone = pcall(AU.AnyRemoved, info)
             if ok and gone then AU.AuraGone() end
             return
         end

@@ -8,9 +8,9 @@ local S = ns.Settings
 -- hovered row's text on the right, the reload bar below. Built on first open.
 --------------------------------------------------
 -- With the reload bar below (42) it fits 768 units; a smaller screen scales it down (FitScale).
--- HEIGHT: the left list holds every page without a scroll bar (730 was enough for Cooldown Manager and
--- Nameplates; each page is 30 px, the list has HEIGHT - 88 px). 790 since 11-29 (Malkkav: +60 for the pages):
--- full size on a UI 864 units tall or more (FlareUI's 1080p 125% preset); FitScale shrinks it below that
+-- HEIGHT: the left list holds every page without a scroll bar (each page is 30 px, the list has
+-- HEIGHT - 88 px). Full size on a UI 864 units tall or more (FlareUI's 1080p 125% preset); FitScale
+-- shrinks it below that
 local WIDTH, HEIGHT = 1180, 790
 local HEADER_H, FOOTER_H = 46, 34
 local FOOTER_RISE = 8    -- the reload bar's extra height for the top the window's bronze frame covers

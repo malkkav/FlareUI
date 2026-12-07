@@ -31,7 +31,7 @@ local function GetDb()
     return db and db.reminder
 end
 
--- Tooltips (veljavex 11-29): Never, Always or Hide in Combat; Shift shows a hidden one, as on the
+-- Tooltips: Never, Always or Hide in Combat; Shift shows a hidden one, as on the
 -- Tooltips page
 function BR.TooltipWanted()
     local db = GetDb()
@@ -679,7 +679,7 @@ function BR.EntryLabel(entry, owner)
     return name or (entry.key or (entry.def and entry.def.key)) or "?"
 end
 -- A tooltip's title for a reminder with no spell or item to show: the buff's name, else what the
--- reminder is about, with the labels the settings use (pro100tom 12-06)
+-- reminder is about, with the labels the settings use
 BR.KIND_TITLES = {
     durability = "Low Durability", trinket = "Worn Trinkets", ammo = "Low Supplies", supply = "Low Supplies",
     camp = "Camping and Rest", bag = "Camping and Rest", gathering = "Gathering Tracking", pet = "Pets",
@@ -1199,6 +1199,18 @@ local function WeaponMissing(slot, kind, before, mode)
     if not ok or not Readable(enchants) or type(enchants) ~= "table" then return false end
     local families = WEAPON_ENCHANTS[kind]
     local some, family, soonest, lowCharges = false, nil, nil, nil
+    -- (#288 strigefleur) a hand that carries the class's own buff is judged by it alone: a stone with time
+    -- left hid a poison running out on the same hand. An oil or stone stands in only on a hand without one.
+    local carriesOwn = false
+    if mode == "auto" and kind ~= "oil" then
+        for _, e in ipairs(enchants) do
+            if Readable(e) and type(e) == "table" and Readable(e.enchantType) and Readable(e.enchantID)
+                    and Readable(e.hasEnchant) and e.hasEnchant
+                    and (families[e.enchantID] or e.enchantType == IMBUE) then
+                carriesOwn = true
+            end
+        end
+    end
     for _, e in ipairs(enchants) do
         if not Readable(e) or type(e) ~= "table" then return false end
         local has, enchantType, id, left = e.hasEnchant, e.enchantType, e.enchantID, e.timeLeft
@@ -1207,7 +1219,7 @@ local function WeaponMissing(slot, kind, before, mode)
         -- oil or stone (not when the class's own was picked), or any at all (Any Weapon Buff)
         local own = families[id] or (kind == "oil" and enchantType == TEMPORARY) or (kind ~= "oil" and enchantType == IMBUE)
         local oil = OIL_ENCHANTS[id] or enchantType == TEMPORARY
-        local counts = id == nil or own or (mode ~= "class" and oil) or mode == "any"
+        local counts = id == nil or own or (mode ~= "class" and oil and not carriesOwn) or mode == "any"
         -- (#247 strigefleur) only with time left: a worn-off enchant can stay listed with none, and that hand
         -- never reminded again (the other one did). Every weapon buff is timed.
         if has and enchantType ~= PERMANENT and counts and type(left) == "number" and left > 0 then
@@ -1255,9 +1267,28 @@ local function WeaponFix(entry)
     return nil, nil, { none = true }
 end
 
+-- (#287 Automatic, the idea after EnhanceQoL's playstyles) by role and power: tanks Kings, then their usual
+-- one; druids in cat or bear form (Energy / Rage) Might, else Wisdom, and either counts (a form change
+-- doesn't bring the reminder back); a paladin in the damage role Might. First known wins.
+function BR.AutoBlessings(unit, class)
+    local ok, role = pcall(UnitGroupRolesAssigned, unit)
+    role = ok and Readable(role) and role or "NONE"
+    local usual = MIGHT_CLASSES[class] and "might" or "wisdom"
+    if class == "DRUID" then
+        local okP, _, power = pcall(UnitPowerType, unit)
+        local fighting = okP and Readable(power) and (power == "ENERGY" or power == "RAGE")
+        usual = fighting and "might" or "wisdom"
+        if role == "TANK" then return { "kings", usual, fighting and "wisdom" or "might" } end
+        return { usual, fighting and "wisdom" or "might" }
+    end
+    if class == "PALADIN" and role == "DAMAGER" then usual = "might" end
+    if role == "TANK" then return { "kings", usual } end
+    return { usual }
+end
+
 -- the blessing a member should have, among the ones you know: the one picked for that player (by
 -- GUID, the right-click menu's Group Members), else for their class (By Class), else the one for
--- everyone (Automatic: Might for the fighters, Wisdom for the rest), else the first you know
+-- everyone (Automatic: by role and power, BR.AutoBlessings), else the first you know
 -- (a pick you no longer know falls through to the next one)
 local BlessingFor
 -- Greater Blessings (the icon's menu, off; Elkren, #196): a click casts the greater rank you know on a
@@ -1289,6 +1320,15 @@ function BlessingFor(entry, unit)
     if byClass and entry.blessings[byClass] then return entry.blessings[byClass] end
     local wanted = db.blessing or "auto"
     if wanted == "auto" then
+        -- the first known is the one to cast; every known one in the list counts as covered
+        local list, also, pick = BR.AutoBlessings(unit, class), {}, nil
+        for _, key in ipairs(list) do
+            local b = entry.blessings[key]
+            if b then
+                if pick then also[#also + 1] = b else pick = b end
+            end
+        end
+        if pick then return pick, also end
         wanted = MIGHT_CLASSES[class] and "might" or "wisdom"
     end
     if entry.blessings[wanted] then return entry.blessings[wanted] end
@@ -1543,6 +1583,9 @@ local function Check(entry, before)
     if def.weapon then
         local pick = (GetDb() or {})[WeaponField(entry)] or "auto"
         local mode = pick == "any" and "any" or (ClassOption(def.weapon, pick) and "class") or "auto"
+        -- (#288) with the Weapon Oil / Stone reminder on, oils and stones have their own reminder: the
+        -- class's never counts them
+        if mode == "auto" and def.weapon ~= "oil" and (GetDb() or {}).weaponOil == true then mode = "class" end
         local missing, running, family, seconds, charges = WeaponMissing(entry.slot, def.weapon, before, mode)
         -- remembered for Last Used (only the ones a click can put on)
         if family then
@@ -1552,8 +1595,7 @@ local function Check(entry, before)
         end
         if not missing then return 0, 1 end
         -- (Duenke, GitHub #254) the Weapon Oil / Stone reminder only while an oil or stone that suits
-        -- the weapon is in your bags, as its tip says (it showed "none in bags" before). Only with Only Items
-        -- in Your Bags on (pro100tom 12-06): off, the plain "none in bags" icon stays as a restock reminder
+        -- the weapon is in your bags, as its tip says. Only with Only Items in Your Bags on: off, the plain "none in bags" icon stays as a restock reminder
         if def.weapon == "oil" and (GetDb() or {}).consumablesInBags and not PickWeapon(entry) then return 0, 1 end
         local castID, icon, action = WeaponFix(entry)
         return 1, 1, "player", castID, icon, running, action, running and seconds or nil, running and charges or nil
@@ -1765,12 +1807,19 @@ local function Check(entry, before)
         local members = GroupUnits(units)
         for _, unit in ipairs(members) do
             if Reachable(unit) then
-                local b = BlessingFor(entry, unit)
+                local b, also = BlessingFor(entry, unit)
                 -- the rank this member can take; none (Kings under level 10...) leaves them out
                 local rank = b and (BR.GreaterRank(entry, b, unit, members) or BR.RankFor(b.cast, unit))
                 if rank then
                     total = total + 1
                     local fine, running = HasBuff(unit, b.names, before)
+                    -- (#287) Automatic's other picks for this member count too (a druid's Might or Wisdom)
+                    for _, alt in ipairs(also or {}) do
+                        if not fine then
+                            local altFine, altRunning = HasBuff(unit, alt.names, before)
+                            if altFine or altRunning then fine, running = altFine, altRunning end
+                        end
+                    end
                     if not fine then
                         missing = missing + 1
                         if not running then gone = true end
@@ -1939,7 +1988,7 @@ local function Icon(i)
         if self.tipItem then GameTooltip:SetItemByID(self.tipItem)
         elseif self.spellID or self.tipSpell then GameTooltip:SetSpellByID(self.spellID or self.tipSpell)
         else
-            -- (pro100tom 12-06) no spell or item to show: the reminder's name on top, so it isn't a guess
+            -- no spell or item to show: the reminder's name on top, so it isn't a guess
             local title = BR.TipTitle(self.entry)
             if title then GameTooltip:AddLine(title, 1, 1, 1) end
         end
@@ -2123,7 +2172,7 @@ local function Show(shows, sample)
     local list, parentRow, frame = icons, row, holder
     if sample then list, parentRow, frame = sample.icons, sample, sample end
     -- The frame keeps room for every reminder that could show, so it never shrinks around the point Edit
-    -- Mode saved (often its centre: DamngedEllimist 12-06, Down / Up grew from the middle). Right / Down
+    -- Mode saved (often its centre). Right / Down
     -- start at its first edge, Left / Up at its far edge; From the Middle puts the icons in its middle
     local slots = #shows
     if not sample then slots = math_max(slots, BR.EnabledCount()) end
@@ -2228,8 +2277,42 @@ local function Show(shows, sample)
     end
     local n = math_max(slots, 1)
     local length = n * size + (n - 1) * spacing
+    local oldW, oldH = frame:GetSize()
     if vertical then frame:SetSize(size, length) else frame:SetSize(length, size) end
+    if not sample then BR.Resized(oldW, oldH) end
     return frame:GetWidth(), frame:GetHeight()
+end
+
+-- The frame grows and shrinks with the reminders it keeps room for (ticking Low Durability adds one).
+-- Around the point Edit Mode saved, often its centre, the icons would move; instead the edge the icons
+-- start from stays put, as Blizzard's aura frames anchor by the corner they grow from.
+-- The saved spot keeps the frame's size from when it was placed (w, h), so a reload lands the same way.
+BR.POINT_X = { LEFT = 0, TOPLEFT = 0, BOTTOMLEFT = 0, RIGHT = 1, TOPRIGHT = 1, BOTTOMRIGHT = 1 }
+BR.POINT_Y = { BOTTOM = 0, BOTTOMLEFT = 0, BOTTOMRIGHT = 0, TOP = 1, TOPLEFT = 1, TOPRIGHT = 1 }
+function BR.KeepEdge(oldW, oldH)
+    if not holder or InCombatLockdown() then return end
+    local db = GetDb() or {}
+    local vertical = db.orientation == "VERTICAL"
+    local w, h = holder:GetSize()
+    local old, new = vertical and oldH or oldW, vertical and h or w
+    if not (old and new) or math.abs(old - new) < 0.5 then return end
+    local point, rel, relPoint, x, y = holder:GetPoint(1)
+    if not point then return end
+    -- where along the row the icons start (0 left / bottom, 1 right / top): Right at the left edge,
+    -- Left at the right, Down at the top, Up at the bottom, From the Middle in the middle
+    local back = db.grow == "BACK"
+    local start = db.grow == "CENTER" and 0.5 or (vertical and (back and 0 or 1)) or (back and 1 or 0)
+    local at = vertical and (BR.POINT_Y[point] or 0.5) or (BR.POINT_X[point] or 0.5)
+    local shift = (start - at) * (old - new)
+    if vertical then y = (y or 0) + shift else x = (x or 0) + shift end
+    holder:ClearAllPoints()
+    holder:SetPoint(point, rel, relPoint, x, y)
+end
+function BR.Resized(oldW, oldH)
+    -- the first sizing after a spot with no size saved (an older spot, or never moved) takes the frame as it is
+    if BR.sizeKnown then BR.KeepEdge(oldW, oldH) else BR.sizeKnown = true end
+    local store = BR.LayoutStore and BR.LayoutStore()
+    if store and not store.w then store.w, store.h = holder:GetSize() end
 end
 
 -- the time left (or a poison's charges) on a running-out icon, kept counting while any is shown
@@ -2349,7 +2432,7 @@ function BR.Update(context)
         -- Remind Before It Ends
         local minutes = db.before or 2
         local before = minutes * 60
-        -- (Rad 12-01) where the game keeps auras secret (battlegrounds), only the weapon buffs still
+        -- where the game keeps auras secret (battlegrounds), only the weapon buffs still
         -- show: they're read from the weapon, not from auras, and an unreadable one stays quiet
         local locked = AurasLocked()
         for _, entry in ipairs(active) do
@@ -2492,14 +2575,31 @@ local function ApplyPosition(layoutName)
     if not holder or InCombatLockdown() then return end
     local store = GetLayoutStore(layoutName)
     local pos = (store and store.point) and store or DEFAULTS
+    local w, h, sized = holder:GetSize()
+    sized = BR.sizeKnown
     holder:ClearAllPoints()
+    -- the size the frame had when this spot was saved, so BR.Resized keeps its starting edge from there
+    if store and store.w and store.h then
+        holder:SetSize(store.w, store.h)
+        BR.sizeKnown = true
+    else
+        BR.sizeKnown = nil
+    end
     holder:SetPoint(pos.point, UIParent, pos.point, pos.x or 0, pos.y or 0)
+    -- already sized for its reminders (after a fight, a layout switch): keep that size, starting
+    -- edge in place, or the icons jump until the next update re-sizes the row
+    if sized and BR.sizeKnown and w and w > 0 then
+        holder:SetSize(w, h)
+        BR.KeepEdge(store.w, store.h)
+    end
 end
+BR.LayoutStore = GetLayoutStore
 
 local function OnMoved(_, layoutName, point, x, y)
     local store = GetLayoutStore(layoutName)
     if not store then return end
     store.point, store.x, store.y = point, math_floor(x + 0.5), math_floor(y + 0.5)
+    if holder then store.w, store.h = holder:GetSize() end
 end
 
 -- Elixirs and More's list: None, then every item by its name in your language
@@ -2954,7 +3054,7 @@ function BR:Init()
         end
         if dropped then MatchFood() end
     end
-    -- (damngedellimist 12-06) Any buff food in the bags, not only the last one eaten: a food whose
+    -- Any buff food in the bags, not only the last one eaten: a food whose
     -- tooltip names Well Fed, in the game's own words (EasyController's ConsumableWheel and
     -- ControllerForever's Potions tell buff food the same way). 19705 is Well Fed; 1248422 Forever's
     -- Nutritious Food. Each item is read once (nil: its tooltip wasn't loaded yet, read again later).

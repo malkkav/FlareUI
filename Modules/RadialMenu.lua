@@ -398,7 +398,7 @@ ACTIONS.spell = function(entry)
     if best and ((FollowsRanks() and not entry.pinned) or not Known(spellID)) then
         spellID = best
     elseif not Known(spellID) then
-        -- (NumberThree 11-30) a profession trained to its next rank: the saved rank is gone, and the new one
+        -- a profession trained to its next rank: the saved rank is gone, and the new one
         -- can carry another ID that the rank list above misses. Asked by name, as the editor finds it.
         spellID = RM.KnownByName(info.name)
         if not spellID then return nil end
@@ -427,7 +427,7 @@ ACTIONS.toy = function(entry)
     return name, { texture = icon }, { type = "toy", toy = entry.id }
 end
 
--- an equipment set (Tride 11-30): Blizzard's secure /equipset, by the set's name; a set this character
+-- an equipment set: Blizzard's secure /equipset, by the set's name; a set this character
 -- doesn't have (renamed, deleted, another character's radial) is left out
 ACTIONS.equipset = function(entry)
     local api = C_EquipmentSet
@@ -1062,7 +1062,7 @@ ACTIONS.questitems = function(entry)
     return first.name, first.icon, first.attributes, { children = children, childIndex = 1 }
 end
 
--- My Professions (NumberThree 11-30): every profession this character knows, at the rank it has now, as one
+-- My Professions: every profession this character knows, at the rank it has now, as one
 -- button whose choices are the professions (LB / RB or the mouse wheel, as Quest Items). Set up once on a shared
 -- radial, it fits every character and keeps working after training (SPELLS_CHANGED reads it again).
 -- Ranks highest first; Forever's IDs can differ, so each is also asked by name (RM.KnownByName).

@@ -368,7 +368,7 @@ function CM.GrowPoint(grow, i, count, step, horizontal, reversed)
 end
 
 -- The i-th of count shown frames in lines of stride: its line centred, the lines from the top (columns: from the left);
--- up: from the bottom (columns: from the right), the next line above (Manadroid 12-01, From the Middle, Rows Up)
+-- up: from the bottom (columns: from the right), the next line above (From the Middle, Rows Up)
 function CM.LinePoint(i, count, stride, step, lineStep, horizontal, reversed, up)
     local line = math_floor((i - 1) / stride)
     local inLine = math.min(stride, count - line * stride)
@@ -565,7 +565,7 @@ function CM.GrowSetting(key)
             local values = { { text = L["Blizzard"], value = "blizzard", isRadio = true } }
             if GROW_LINES[key] then
                 values[2] = { text = L["From the Middle"], value = "CENTER", isRadio = true }
-                -- (Manadroid 12-01) the next row above the first (columns: the next to the left)
+                -- the next row above the first (columns: the next to the left)
                 values[3] = { text = horizontal and L["From the Middle, Rows Up"] or L["From the Middle, Columns Left"], value = "CENTER_UP", isRadio = true }
                 return values
             end
@@ -728,15 +728,15 @@ end
 -- built again only after a bar or a binding changed. A spell on no bar, or bound without a bar, has
 -- no key to show.
 --------------------------------------------------
-local KEY_BARS = ns.ACTION_BAR_PREFIXES   -- (Core.lua)
+local KEY_BARS = ns.ACTION_BAR_PREFIXES   -- (Shared.lua)
 local KEY_EVENTS = { "UPDATE_BINDINGS", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
                      "UPDATE_SHAPESHIFT_FORM", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }
 local keys, keysStale, keyWatch, keysQueued = {}, true, nil, false
 
--- (kept: asked for every icon on each pass and each key press; Core.lua)
+-- (kept: asked for every icon on each pass and each key press; Shared.lua)
 local SpellName = ns.SpellNameOf
 
--- the spell in a button's slot (a spell, or a macro that casts one; Core.lua)
+-- the spell in a button's slot (a spell, or a macro that casts one; Shared.lua)
 local function ButtonSpell(button)
     return (ns.SlotSpell(button.action))
 end
@@ -917,7 +917,7 @@ end
 -- A new Icon Shape reaches the viewer only at Blizzard's next layout: until then its box kept the old
 -- height, and the icons jumped when the layout came (leaving Edit Mode). So the rows and the box get
 -- here what that layout will give them; was: the icons' height before. Anything unreadable, or a box
--- that is not whole rows of icons: left to Blizzard, as before.
+-- that is not whole rows of icons: left to Blizzard.
 local function Reflow(name, was)
     local viewer = _G[name]
     if not viewer or InCombatLockdown() then return end

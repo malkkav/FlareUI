@@ -1,3 +1,54 @@
+# FlareUI 7.2.9
+
+Nameplates gain a plate type for pets and totems, quest icons and a Hot Streak glow, plus a batch of fixes.
+
+## Heads up
+- **Chat:** **Whisper Sound** has a new **Blizzard** choice, now the default, which plays the game's own sound.
+  - Picking **Off** or another sound now mutes Blizzard's whisper sound.
+  - If you had **Off** before, it is now **Blizzard**.
+- **Nameplates:** the **Defensives** and **Crowd Control** switches are now one **Show** dropdown. Your settings are kept.
+- **Nameplates:** **Quest Marks** > **Icon** is now called **Exclamation Mark**.
+- **Dungeons:** **Pull Warning** sound **Boss Whisper** is now **Boss Emote**.
+
+## New
+- **Nameplates:** **Minion NPC** plate type for pets, totems and guardians. It sits above **Minor NPC** in the list.
+  - Each profile's Minor NPC setup was copied to it, so your plates look the same.
+- **Nameplates:** **Quest Marks** > **Objective Icon**: a sword for kill quests, a bag for item quests.
+- **Nameplates:** **Show** > **Swap Sides** (off) swaps the Crowd Control and Defensives sides.
+- **Proc Glow:** Hot Streak lights up Pyroblast.
+- **Buff Reminders:** Blessings count any paladin's blessing, and **Automatic** checks each member.
+- **Unit Frames:** **Max Buffs** and **Max Debuffs** go up to 16.
+
+## Changed
+- **Rumble:** **Procs** also covers Clearcasting, Omen of Clarity, Elemental Focus and Searing Light.
+- **Proc Glow:** Overpower, Revenge, Riposte, Counterattack and Mongoose Bite stay lit when you are short of rage or mana.
+- **Range Fading:**
+  - Hunter frames fade below level 12.
+  - Arcane Shot and Serpent Sting are now used for the range check.
+  - Out of combat, the range check uses about 28 yards.
+- **Bags:** the Bank works with Bagnon when Bagnon's own bag is off.
+- **Tooltips:** item tooltips in loot rolls and the loot window open toward the centre of the screen.
+- **Nameplates:** Name Only plates show the quest mark.
+- **Compatibility:** works with Total RP 3.
+- **Spellbook:** **Update Spell Ranks** places every move at once and runs faster.
+- **Performance:** less work in nameplates, Proc Glow, the threat list, auras and unit tooltips.
+- **Translations:** unused phrases removed from every language.
+- **French:** translations for the 7.2.8 changes. By Brainc3ll.
+
+## Fixed
+- **Quest Log:** clicks in Kerzo's Quest Log work again.
+- **Buff Reminders:**
+  - The spot no longer moves as it grows from the centre.
+  - The spot no longer jumps after fights.
+  - Poisons and sharpening stones no longer set off a false weapon reminder.
+- **Dungeons:** the **Pull Warning** Boss sound plays again.
+- **Rumble:** works on the game's big proc art.
+- **Faster Auto Loot:**
+  - The loot window stays hidden while it loots, with Gamepad UI on or off.
+  - The loot window comes back at full opacity.
+- **Bags:** blocked item use from bags.
+- **Mail:** the TSM mail window no longer sits in the top right corner.
+
 # FlareUI 7.2.8
 
 Name Only plates that show the whole plate outside cities, more sounds to pick from, and fixes for three things 7.2.7 broke.
@@ -81,22 +132,3 @@ Please tell us on Discord if any recipe tooltip still jumps.
 - **Buffs:** a buff that is re-applied over and over, such as Demonic Knowledge, no longer replays **Arrival Animation** and makes the whole row flicker. New buffs still play it.
 - **Resource Bars:** the breath timer no longer counts past 1:00 while your breath refills.
 - **French:** translations for the 7.2.4 changes. By Brainc3ll.
-
-# FlareUI 7.2.4
-
-Name and health on two lines, health numbers on tooltips, a slower Loot Feed, and fixes for minimap addon buttons.
-
-## New
-- **Unit frames, Two-Line Text** (off), in each frame's Edit Mode **Text** section. It puts the name on top and the numbers under it, inside the health bar.
-  - On the player, target, focus, pet, target of target, target of focus, party, boss and flag carrier frames.
-  - FlareUI and Modern styles only.
-  - It needs a tall enough health bar. Raise **Height** if the text stays on one line.
-- **Tooltips, Health Bar:** new **Health Numbers** tick (off). It shows current and maximum health on the tooltip's health bar.
-- **Loot Feed, Line Time** (3 s), on the Bags & Looting page. It sets how long each line takes to rise and fade, up to 15 seconds. Raise it if lines go by too fast to read.
-
-## Fixed
-- **Minimap:** with HidingBar installed, FlareUI no longer moves addon buttons away from the map, so HidingBar collects them all.
-- **Minimap:** when an addon moves the map somewhere else, no black square is left where it was. By jonasherfort.
-- **Minimap drawer:** buttons from addons that bring their own copy of LibDBIcon now go in the drawer like other addon buttons. They no longer disappear or jump around when that addon moves or hides them. By jonasherfort.
-- **/way** accepts coordinates copied from websites: decimal commas (`/way 70,0 51,0`) and a note after the numbers.
-- **French:** translations for the 7.2.3 changes. By Brainc3ll.

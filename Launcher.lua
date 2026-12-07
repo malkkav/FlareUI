@@ -275,7 +275,7 @@ end)
 --------------------------------------------------
 ns.EscMenu = {}
 function ns.EscMenu.Add(menu)
-    -- (also in the Gamepad UI: controller players use it; GitHub #224)
+    -- (also in the Gamepad UI: controller players use it)
     if not (ns.db and ns.db.global and ns.db.global.escMenuButton) then return end
     local after
     for _, b in ipairs(menu.buttons or {}) do

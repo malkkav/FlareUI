@@ -172,7 +172,7 @@ local function RollsTooltip(owner, title, rollInfos)
 end
 
 local function ItemTooltip(owner, link, rollID)
-    if not Tip(owner, "ANCHOR_RIGHT") then return end
+    if not Tip(owner, ns.ItemTipAnchor(owner)) then return end
     if rollID then
         GameTooltip:SetLootRollItem(rollID)
     elseif link and link:find("item:") then
@@ -278,8 +278,8 @@ local function StartRoll(rollID, rollTimeMs, resumed)
     rollTimeMs = rollTimeMs or (C_Loot and C_Loot.GetLootRollDuration and C_Loot.GetLootRollDuration(rollID))
     local s = NewSession(rollID, (rollTimeMs or 60000) / 1000)
     if resumed then
-        -- (12-01 audit BG-6) it began before now: its start comes from the time left (when the game's answer can
-        -- be), and no "since" mark, which would drop its own history entry (no leader, "No result")
+        -- it began before now: its start comes from the time left (when the game's answer can be read),
+        -- and no "since" mark, which would drop its own history entry (no leader, "No result")
         local left = GetLootRollTimeLeft and GetLootRollTimeLeft(rollID)
         left = (not canaccessvalue or canaccessvalue(left)) and type(left) == "number" and left / 1000 or nil
         if left and left >= 0 and left <= s.duration + 1 then s.t0 = GetTime() - (s.duration - left) end

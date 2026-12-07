@@ -1288,8 +1288,8 @@ ns.Copy = {
             section = "ch.formatting",
         },
         ["ch.whisperSound"] = {
-            choices = { L["Off"], L["Whisper"], L["Map Ping"], L["Toast"], L["Invite"], L["Alarm"], L["Raid Warning"] },
-            desc = L["A sound when someone whispers you. Picking one plays it."],
+            choices = { L["Off"], L["Blizzard"], L["Map Ping"], L["Toast"], L["Invite"], L["Alarm"], L["Raid Warning"] },
+            desc = L["The sound when someone whispers you. Picking one plays it.\n* Blizzard: the game's own whisper sound\n* Off or another sound: mutes the game's sound"],
             label = L["Whisper Sound"],
             section = "ch.notifications",
             tags = { "whisper alert", "tell sound", "message sound" },
@@ -1394,11 +1394,11 @@ ns.Copy = {
             tip = L["110% of the tank's threat in melee, 130% at range. Not shown while you are the tank."],
         },
         ["dm.pullSound"] = {
-            choices = { L["Raid Warning"], L["Boss Whisper"], L["Ready Check"], L["Alarm"] },
+            choices = { L["Raid Warning"], L["Boss Emote"], L["Ready Check"], L["Alarm"] },
             desc = L["The sound Pull Warning plays. Picking one plays it."],
             label = L["Pull Warning Sound"],
             section = "dm.threatBars",
-            tags = { "aggro sound", "threat sound", "pull sound", "alert sound" },
+            tags = { "aggro sound", "threat sound", "pull sound", "alert sound", "boss whisper" },
         },
         ["dm.pullWarning"] = {
             choices = { L["None"], L["Flash"], L["Sound"] },
@@ -1723,6 +1723,13 @@ ns.Copy = {
             label = L["Background Opacity"],
             section = "np.frameSection",
         },
+        ["np.bigAuras"] = {
+            choices = { L["None"], L["Defensives"], L["Crowd Control"], L["Swap Sides"] },
+            desc = L["Big icons beside the plate:\n* Defensives: the unit's big defensives, its own or from others, on the left\n* Crowd Control: while it's stunned, feared, polymorphed or otherwise controlled, on the right\n* Swap Sides: crowd control on the left, defensives on the right"],
+            label = L["Show"],
+            section = "np.ccSection",
+            tags = { "defensive", "shield wall", "immunity", "pvp", "cc", "stun", "polymorph", "sheep", "fear", "crowd control", "defensives", "swap sides" },
+        },
         ["np.border"] = {
             desc = L["The border around each plate's bar. New T: With FlareUI Thick, the cast bar keeps FlareUI Thin."],
             label = L["Border"],
@@ -1801,12 +1808,6 @@ ns.Copy = {
             tags = { "castbar", "casting", "interrupt" },
             tip = L["For some casts Blizzard says \"can't interrupt\" when you actually can."],
         },
-        ["np.cc"] = {
-            desc = L["A big icon right of the plate while the unit is stunned, feared, polymorphed or otherwise controlled."],
-            label = L["Crowd Control"],
-            section = "np.ccSection",
-            tags = { "cc", "stun", "polymorph", "sheep", "fear" },
-        },
         ["np.ccSize"] = {
             desc = L["How big the crowd control icon is."],
             label = L["Crowd Control Size"],
@@ -1874,12 +1875,6 @@ ns.Copy = {
             label = L["Debuffs"],
             section = "np.debuffSection",
             tags = { "your debuffs", "my debuffs", "dispel", "filters" },
-        },
-        ["np.defensives"] = {
-            desc = L["Big defensives on the unit, its own or ones others put on it, left of the plate."],
-            label = L["Defensives"],
-            section = "np.ccSection",
-            tags = { "defensive", "shield wall", "immunity", "pvp" },
         },
         ["np.enemyShow"] = {
             choices = { L["Off"], L["Always"], L["In Combat"] },
@@ -2142,11 +2137,11 @@ ns.Copy = {
             tags = { "my name", "own name", "friendly names", "enemy names" },
         },
         ["np.questMarks"] = {
-            choices = { L["None"], L["Icon"], L["Progress"] },
-            desc = L["Beside the plate of enemies your quests need:\n* Icon: a quest mark\n* Progress: what's left to do, such as 3/8"],
+            choices = { L["None"], L["Exclamation Mark"], L["Objective Icon"], L["Progress"] },
+            desc = L["Beside the plate of enemies your quests need:\n* Exclamation Mark: the quest mark\n* Objective Icon: a sword for enemies to kill, a bag for items they drop\n* Progress: what's left to do, such as 3/8"],
             label = L["Quest Marks"],
             section = "np.marks",
-            tags = { "quest objectives", "quest icon", "quest marks", "quest progress", "3/8" },
+            tags = { "quest objectives", "quest icon", "quest marks", "quest progress", "3/8", "kill icon", "loot icon", "objective icon" },
             tip = L["Open world only. Questie's nameplate icons take over when they're on."],
         },
         ["np.rangeAlpha"] = {
@@ -2464,7 +2459,7 @@ ns.Copy = {
         },
         ["qol.rumble"] = {
             choices = { L["None"], L["Alerts"], L["Procs"] },
-            desc = L["When your controller rumbles:\n* Alerts: ready checks, queue invites, summons, resurrections and group invites\n* Procs: a short rumble when a spell lights up on your action bars"],
+            desc = L["When your controller rumbles:\n* Alerts: ready checks, queue invites, summons, resurrections and group invites\n* Procs: a short rumble when a proc comes up, like Clearcasting or a spell lighting up on your action bars"],
             label = L["Rumble"],
             section = "qol.controller",
             tags = { "rumble on alerts", "rumble on procs", "vibration", "controller" },

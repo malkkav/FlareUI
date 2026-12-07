@@ -43,7 +43,7 @@ local HOTKEY_X, HOTKEY_Y = -4, -4
 local COUNT_X, COUNT_Y = -4, 4
 local MACRO_X, MACRO_Y = 0, 4   -- centred under the icon, as Blizzard's
 
--- bars 1-8 from Core.lua's ns.ACTION_BAR_PREFIXES (shared with Proc Glow and the Cooldown Manager), then the rest
+-- bars 1-8 from Shared.lua's ns.ACTION_BAR_PREFIXES (shared with Proc Glow and the Cooldown Manager), then the rest
 local BAR_DATA = {
     { key = "pet",     prefix = "PetActionButton",           count = 10 },
     { key = "stance",  prefix = "StanceButton",              count = 10 },
@@ -419,7 +419,7 @@ local queuedNames
 local function QueuedName(name)
     if not queuedNames then
         queuedNames = {}
-        for _, attack in ipairs(ns.QUEUED_ATTACKS) do   -- (Core.lua: Heroic Strike, Cleave, Maul, Raptor Strike)
+        for _, attack in ipairs(ns.QUEUED_ATTACKS) do   -- (Shared.lua: Heroic Strike, Cleave, Maul, Raptor Strike)
             local n = C_Spell.GetSpellName(attack[1])
             if n then queuedNames[n] = true end
         end
@@ -591,7 +591,7 @@ local function UpdateActiveAll()
     for _, button in pairs(SkinnedButtons()) do
         if on and not button.FlareUI_ActiveHooked and button.SetChecked then
             button.FlareUI_ActiveHooked = true
-            -- (12-01 audit AB-5) Blizzard re-checks every button on each cast: an action button only
+            -- Blizzard re-checks every button on each cast: an action button only
             -- queues the shared pass, which reads the form once for all. The stance and pet bars (no
             -- action slot) follow Blizzard's checked state, read at once.
             hooksecurefunc(button, "SetChecked", function(self, checked)
@@ -856,8 +856,8 @@ do
         ActionBars.ApplyMicroFold(wantMenu)
     end
 
-    -- Collapsible Micro Menu (Pinkbomb; Malkkav 12-03, a test: it took Borderless Micro Menu's place and its
-    -- saved switch): the frame art goes, as before, and an arrow beside the menu hides or shows its buttons,
+    -- Collapsible Micro Menu (saved under Borderless Micro Menu's switch): the frame art goes, and an arrow
+    -- beside the menu hides or shows its buttons,
     -- kept per character. Only while the menu sits in its own box: a vehicle or a pet battle borrows it.
     -- The arrow points where a click moves the buttons (Blizzard's bag arrow art points left at 0).
     local micro = { on = false }
@@ -1352,7 +1352,7 @@ function ActionBars.PaintEquipped(button)
     local r, g, b
     if on and canaccessvalue(slot) and type(slot) == "number" then
         local worn = C_ActionBar.IsEquippedAction(slot)
-        -- (Tride 11-30) an equipment set's button: lit while you wear that set (the game never counts a
+        -- an equipment set's button: lit while you wear that set (the game never counts a
         -- set as equipped, only items)
         if not (canaccessvalue(worn) and worn) and ActionBars.WornSet(slot) then r, g, b = 0, 1, 0 end
         if canaccessvalue(worn) and worn then
@@ -1430,8 +1430,8 @@ do
     end
     watch:SetScript("OnEvent", function(_, event)
         local db = GetBarConfig()
-        -- (nothing to paint while the border is off: turning it off clears the glows itself. A raid of slot
-        -- changes no longer walks ~100 buttons for nothing)
+        -- (nothing to paint while the border is off: turning it off clears the glows itself, and a burst of
+        -- slot changes doesn't walk ~100 buttons for nothing)
         if not (db and db.enabled and db.equippedBorder) then return end
         if queued then return end
         queued = true
@@ -1898,6 +1898,8 @@ function FlushRanks()
     if InCombatLockdown() then return end   -- OnCombatEnd tries again
     -- with something on the cursor, wait until it's put down
     if GetCursorInfo() then cursorWait:RegisterEvent("CURSOR_CHANGED") return end
+    -- slot moves a fight or the cursor stopped carry on first
+    ActionBars.PlaceRanks()
     -- Train All teaches several ranks in a row, in any order: all of a spell's go together
     local learned, again = {}, {}
     for _, spellID in ipairs(pendingRanks) do
@@ -1938,27 +1940,53 @@ function FlushRanks()
         ordered[name] = list
     end
 
+    local moves = ActionBars.rankMoves
     ActionBars.EachActionSlot(function(slot)
         local kind, id = GetActionInfo(slot)
         local name = kind == "spell" and id and C_Spell.GetSpellName(id)
         local rank = name and ordered[name] and RankOf(id)
         if rank then
             local target = TargetRank(rank, ordered[name], known[name])
-            if target ~= rank then
-                C_Spell.PickupSpell(known[name][target])
-                -- with nothing picked up, placing would only empty the slot
-                if GetCursorInfo() == "spell" then PlaceAction(slot) end
-                ClearCursor()
-            end
+            if target ~= rank then moves[#moves + 1] = { slot, known[name][target], id } end
         end
     end)
+    ActionBars.PlaceRanks()
 end
 
+-- Planned slot moves, placed all in one go (as EnhanceQoL's AutoRankUp does). A fight or a full cursor
+-- stops them; OnCombatEnd and the cursor wait (FlushRanks) carry on, before anything new is planned, so a
+-- rank learned meanwhile is planned from the slot as it now is. rankMoves: { slot, new spell, old spell }
+ActionBars.rankMoves = {}
+function ActionBars.PlaceRanks()
+    local moves = ActionBars.rankMoves
+    local db = GetBarConfig()
+    if not (db and db.enabled and db.autoRanks) then wipe(moves) return end   -- turned off meanwhile
+    if #moves == 0 or InCombatLockdown() then return end
+    if GetCursorInfo() then cursorWait:RegisterEvent("CURSOR_CHANGED") return end
+    while #moves > 0 do
+        local move = table.remove(moves, 1)
+        -- still the rank it was planned from (the player may have changed the slot since)
+        local kind, id = GetActionInfo(move[1])
+        if kind == "spell" and id == move[3] then
+            C_Spell.PickupSpell(move[2])
+            -- with nothing picked up, placing would only empty the slot
+            if GetCursorInfo() == "spell" then PlaceAction(move[1]) end
+            ClearCursor()
+        end
+    end
+end
+
+-- a level-up or Train All teaches many ranks at once: one flush for the lot, not one each
 function ActionBars:OnSpellLearned(_, spellID)
     local db = GetBarConfig()
-    if not (db and db.autoRanks and spellID) then return end
+    if not (db and db.enabled and db.autoRanks and spellID) then return end
     pendingRanks[#pendingRanks + 1] = spellID
-    C_Timer.After(0.2, FlushRanks)
+    if ActionBars.ranksQueued then return end
+    ActionBars.ranksQueued = true
+    C_Timer.After(0.2, function()
+        ActionBars.ranksQueued = nil
+        FlushRanks()
+    end)
 end
 
 -- Catch-up, at login and when the option is turned on: every rank above the top one the bars were
@@ -1978,7 +2006,7 @@ function ActionBars:CatchUpRanks()
             if rank > top then pendingRanks[#pendingRanks + 1] = spellID end
         end
     end
-    if #pendingRanks > 0 then FlushRanks() end
+    if #pendingRanks > 0 or #ActionBars.rankMoves > 0 then FlushRanks() end
 end
 
 -- PET SPELLS (a warlock's Torment stayed rank 1 on the bars after the grimoire). The
@@ -2093,9 +2121,9 @@ local CLASS_PAGING = {
     WARRIOR = { key = "noStancePaging", driver = "[possessbar][overridebar][vehicleui][shapeshift] default; [actionbar:1,bonusbar:1/2/3] 1; default" },
 }
 -- Druids: a powershift (casting the form you are in) drops the form and takes it back, and Forever then
--- reports the form but not its bonus bar until the next real form change, so bar 1 sat on the caster page
--- (Blizzard's own bar too) and looked "the same in every form" (kaminari 11-30). Paging
--- page by the form itself for this; FlareUI's own clauses do the same: [form:N] by the form's place on the
+-- reports the form but not its bonus bar until the next real form change, so bar 1 stays on the caster page
+-- (Blizzard's own bar too) and looks the same in every form. FlareUI's own clauses page by the form
+-- itself: [form:N] by the form's place on the
 -- stance bar, Cat only out of Prowl (the prowl clause before it keeps that page). Only Cat (bonus bar 1,
 -- page 7) and Bear / Dire Bear (3, page 9) have a bonus bar on Forever. With Keep Page 1 On Shapeshift
 -- both hold page 1, as the bonus bar clauses do.
@@ -2163,7 +2191,7 @@ local function ApplyClassPaging()
         driver = on and paging.bothDriver or paging.formDriver
     end
     if class == "DRUID" and driver then driver = ActionBars.WithDruidForms(driver, paging.formKey and db[paging.formKey]) end
-    -- (Chand 12-05) DruidActionBarPager pages a druid's bars itself, writing "actionpage" on the same bar 1
+    -- DruidActionBarPager pages a druid's bars itself, writing "actionpage" on the same bar 1
     -- buttons (its UI/Snippets.lua): two pagers fight and the bar ends up on the wrong page. It does the job
     -- FlareUI's druid paging does, so FlareUI steps aside while it's loaded
     if class == "DRUID" and ActionBars.DruidPagerLoaded() then driver = nil end
@@ -2501,7 +2529,7 @@ function ActionBars:OnCombatEnd()
     if self._pendingRefresh then
         self:Refresh()
     end
-    if #pendingRanks > 0 then FlushRanks() end
+    if #pendingRanks > 0 or #ActionBars.rankMoves > 0 then FlushRanks() end
     if self._pendingTotemScale then ApplyTotemScale() end
     if self._pendingBagSize then ApplyBagBarSize() end
 end
@@ -2528,9 +2556,9 @@ function ActionBars:OnExtraActionBarUpdate()
 end
 
 --------------------------------------------------
--- GRYPHONS OVER THE KEYBIND TEXT (11-29, Malkkav: always on, no option)
+-- GRYPHONS OVER THE KEYBIND TEXT (always on, no option)
 -- Blizzard draws every button's keybind and count text at frame level 500 and the main bar's gryphons
--- (MainActionBar.EndCaps) at 100, so the keybinds of the buttons beside them showed through. The caps go
+-- (MainActionBar.EndCaps) at 100, so the keybinds of the buttons beside them show through. The caps go
 -- just above the text; bar 1's page number and arrows go above the caps, or the left one covers them.
 -- Nothing else about the gryphons is touched: their place, size and visibility stay Blizzard's.
 --------------------------------------------------

@@ -235,6 +235,73 @@ assert(#vibration == count, "Proc Glow's call shares the one-second throttle")
 ui.time = 102
 ns.ProcRumble()
 assert(#vibration == count + 1 and vibration[#vibration][1] == "Low", "a Proc Glow glow rumbles")
+-- (0.white.rabbit 12-06) the game's big proc art (Clearcasting) rumbles too, through the same throttle
+ui.time = 104
+ui:emit("SPELL_ACTIVATION_OVERLAY_SHOW", 12536)
+assert(#vibration == count + 2 and vibration[#vibration][1] == "Low", "the game's proc art rumbles")
+ui:emit("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 12536)
+assert(#vibration == count + 2, "one proc lighting both rumbles once")
+-- (12-07) Clearcasting sends no alert in Forever: a watched spell turning free rumbles, once per proc
+do
+    local costs, names = { Frostbolt = 30, Fireball = 65 }, { [116] = "Frostbolt", [133] = "Fireball" }
+    env.UnitClass = function() return "Mage", "MAGE" end
+    env.C_Spell = env.C_Spell or {}
+    env.C_Spell.GetSpellName = function(id) return names[id] end
+    env.C_Spell.GetSpellPowerCost = function(name)
+        return costs[name] and { { type = 0, cost = costs[name], requiredAuraID = 0 } } or nil
+    end
+    env.C_Spell.GetSpellInfo = function() return { castTime = 2500 } end
+    ns.ProcCost.Start()
+    local rumbles, procRumble = 0, ns.ProcRumble
+    ns.ProcRumble = function() rumbles = rumbles + 1 end
+    assert(ns.ProcCost.frame, "a class with a free-cost proc listens")
+    local function check(event, unit)
+        ns.ProcCost.frame:GetScript("OnEvent")(ns.ProcCost.frame, event, unit)
+        ui:flushTimers()
+    end
+    ui.time = 110
+    check("SPELL_UPDATE_USABLE")
+    assert(not ns.ProcCost.free, "full cost: no proc")
+    costs.Frostbolt = 0
+    check("UNIT_AURA", "target")
+    assert(rumbles == 0, "another unit's auras don't count")
+    check("UNIT_AURA", "player")
+    assert(ns.ProcCost.free and rumbles == 1, "free Frostbolt rumbles")
+    ui.time = 115
+    check("SPELL_UPDATE_USABLE")
+    assert(rumbles == 1, "a proc that stays up rumbles once")
+    costs.Frostbolt = 30
+    check("SPELL_UPDATE_USABLE")
+    assert(not ns.ProcCost.free, "spent")
+    names[116] = nil
+    costs.Fireball = 0
+    ui.time = 120
+    check("SPELL_UPDATE_USABLE")
+    assert(rumbles == 2, "any watched spell you know")
+    -- off: no checks at all
+    costs.Fireball = 65
+    check("SPELL_UPDATE_USABLE")
+    ns.db.profile.tweaks.rumbleProcs = false
+    costs.Fireball = 0
+    ui.time = 125
+    check("SPELL_UPDATE_USABLE")
+    assert(rumbles == 2 and not ns.ProcCost.free, "Rumble on Procs off")
+    ns.db.profile.tweaks.rumbleProcs = true
+    -- Inner Focus frees Smite too: not Searing Light
+    local pc = ns.ProcCost
+    pc.watch, pc.free, pc.base = pc.WATCH.PRIEST, false, {}
+    names, costs = { [15237] = "Holy Nova", [585] = "Smite", [2050] = "Lesser Heal" },
+        { ["Holy Nova"] = 185, Smite = 20, ["Lesser Heal"] = 30 }
+    pc.Check()
+    costs["Holy Nova"], costs.Smite = 0, 0
+    ui.time = 130
+    pc.Check()
+    assert(not pc.free and rumbles == 2, "everything free is Inner Focus")
+    costs.Smite = 20
+    pc.Check()
+    assert(pc.free and rumbles == 3, "Holy Nova alone free is Searing Light")
+    ns.ProcRumble = procRumble
+end
 ui.time = nil
 -- (howardapplebaum, 11-29) a reload asked for in a fight waits for its end: the game refuses it then
 do

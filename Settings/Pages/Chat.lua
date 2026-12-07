@@ -99,8 +99,14 @@ S:Row{ key = "ch.unreadGlow", kind = "dropdown", path = "chat.unreadGlow", apply
     toggles = { exclusive = { "none" }, tokens = { "say", "yell", "party", "raid", "guild", "whisper", "channel" }, empty = "none" } }
 -- Whisper Sound (Notifications, under Tab Glow); picking one plays it
 S:Row{ key = "ch.whisperSound", kind = "choice", path = "chat.whisperSound", section = "ch.notifications",
-    choices = { "off", "whisper", "ping", "toast", "invite", "alarm", "raidwarning" }, soundPreview = function(v) S:PlayAlertSound(v) end,
-    apply = function() if ns.Chat and ns.Chat.PlayWhisperSound then ns.Chat.PlayWhisperSound(true) end end }
+    choices = { "off", "whisper", "ping", "toast", "invite", "alarm", "raidwarning" },
+    soundPreview = function(v)
+        if v == "whisper" and ns.Chat and ns.Chat.PreviewBlizzardWhisper then ns.Chat.PreviewBlizzardWhisper() else S:PlayAlertSound(v) end
+    end,
+    apply = function()
+        if ns.Chat and ns.Chat.ApplyWhisperMute then ns.Chat.ApplyWhisperMute() end
+        if ns.Chat and ns.Chat.PlayWhisperSound then ns.Chat.PlayWhisperSound(true) end
+    end }
 
 -- in pairs: copying and history, what's hidden, the lines (Copy Chat Links and Link Tooltips on
 -- Mouseover are always on)

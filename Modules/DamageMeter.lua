@@ -970,7 +970,7 @@ function DamageMeter.KeepBarTexture(entry)
     end
     local want = bar and bar.fuiBarTexture
     if want == nil then
-        -- (Shuuberg 12-02) a row never styled yet (new, or kept aside since it was made): the choice now
+        -- a row never styled yet (new, or kept aside since it was made): the choice now
         local db = GetDb()
         if bar and db and db.enabled and (db.barTexture or "") ~= "" then DamageMeter.ApplyBarTexture(bar, db) end
         return
@@ -1021,8 +1021,8 @@ end
 --------------------------------------------------
 -- 14. SCROLL BOX FONT REFRESH (Refresh only: see HELPERS)
 --------------------------------------------------
--- (Shuuberg 12-01) Blizzard hands its rows out again from a pool and sets a reused row up only once: a row made
--- before the hooks above and put back before a Refresh reached it came out later (a player joining the group)
+-- Blizzard hands its rows out again from a pool and sets a reused row up only once: a row made before the
+-- hooks above and put back before a Refresh reached it would come out later (a player joining the group)
 -- with Blizzard's own bar. Every row is styled as the list hands it out.
 function DamageMeter.WatchRows(scrollBox)
     if scrollBox.fuiRowsWatched or not (ScrollUtil and ScrollUtil.AddAcquiredFrameCallback) then return end
@@ -1136,8 +1136,8 @@ local function AddThreat(unit)
     local s = threatScratch
     if not UnitExists(unit) then return end
     local tanking, _, scaled, _, value = UnitDetailedThreatSituation(unit, s.mob)
-    -- (12-01 audit DM-2) a member whose values the game hides is left out, the rest still listed; "hidden" only
-    -- when every member is (before, the first hidden one blanked the whole list)
+    -- a member whose values the game hides is left out, the rest still listed; "hidden" only when every
+    -- member is
     if not canaccessallvalues(value, scaled, tanking) then s.hidden = s.hidden + 1; return end
     -- no row for a member with no threat on the mob
     if value == nil or value <= 0 then return end
@@ -1337,7 +1337,10 @@ local function FillRow(row, data, top, window, db, index, height, spacing)
     end
 
     local bar = row:GetStatusBar()
-    bar:SetMinMaxValues(0, top > 0 and top or 1)
+    if row.ftTop ~= top then
+        row.ftTop = top
+        bar:SetMinMaxValues(0, top > 0 and top or 1)
+    end
     bar:SetValue(data.value)
     -- Blizzard's colour rule: the class colour when the window asks for it, else the ally colour
     row.classFilename = data.class
@@ -1406,7 +1409,7 @@ end
 -- be seen. A tank, you closing in on the pull line, and two more.
 local PULL_WARN = 85   -- Pull Warning starts here (100 = you pull the mob)
 -- Pull Warning Sound's choices (Settings/Pages/DamageMeter.lua dm.pullSound; the panel previews them)
-DamageMeter.PULL_SOUNDS = { raidwarning = "RAID_WARNING", bosswhisper = "UI_RAID_BOSS_WHISPER_WARNING",
+DamageMeter.PULL_SOUNDS = { raidwarning = "RAID_WARNING", bosswhisper = "RAID_BOSS_EMOTE_WARNING",
     readycheck = "READY_CHECK", alarm = "ALARM_CLOCK_WARNING_3" }
 
 local function SampleThreat()
@@ -1497,7 +1500,7 @@ local function UpdateThreatView(window, view)
     local fighting = UnitAffectingCombat("player")
     local warning = near and canaccessvalue(fighting) and fighting or false
     if warning and not DamageMeter.pullWarned and db.threatPullSound then
-        -- Pull Warning Sound (threatPullSoundKit; Raid Warning as before)
+        -- Pull Warning Sound (threatPullSoundKit; Raid Warning by default)
         local kit = DamageMeter.PULL_SOUNDS[db.threatPullSoundKit or "raidwarning"] or "RAID_WARNING"
         PlaySound(SOUNDKIT[kit] or SOUNDKIT.RAID_WARNING or 8959, "Master")
     end
@@ -1565,9 +1568,9 @@ local GROUP_TOKENS = { player = true, pet = true }
 for i = 1, 4 do GROUP_TOKENS["party" .. i] = true; GROUP_TOKENS["partypet" .. i] = true end
 for i = 1, 40 do GROUP_TOKENS["raid" .. i] = true; GROUP_TOKENS["raidpet" .. i] = true end
 
--- Whether a threat list event may be the shown mob's. (12-01 audit DM-1) Only a readable "no" is another mob: a
--- pair the game can't compare answers nil, and that dropped the event (a healer's target's-target list froze
--- until they fought themselves).
+-- Whether a threat list event may be the shown mob's. Only a readable "no" is another mob: a pair the game
+-- can't compare answers nil, and dropping that event would freeze a healer's target's-target list until they
+-- fight themselves.
 function DamageMeter.ThreatEventForMob(unit, mob)
     local same = UnitIsUnit(unit, mob)
     return not (canaccessvalue(same) and same == false)
@@ -1600,7 +1603,7 @@ threatDriver:SetScript("OnUpdate", function(self, elapsed)
     -- of its own: in a fight its list is redrawn twice a second anyway
     if threatSafety >= 0.5 then
         threatSafety = 0
-        -- (DM-1) also while that mob fights and you don't yet (a healer before the first heal)
+        -- also while that mob fights and you don't yet (a healer before the first heal)
         if not threatDirty and ThreatMob() == "targettarget" then
             local fighting = InCombatLockdown()
             if not fighting then
@@ -2602,7 +2605,7 @@ function DamageMeter:GROUP_LEFT()
     if C_DamageMeter and C_DamageMeter.ResetAllCombatSessions then pcall(C_DamageMeter.ResetAllCombatSessions) end
 end
 
--- (fedaygin 12-01) Auto Reset > Each Fight: a fight starting clears the meter, so it holds only that fight; the
+-- Auto Reset > Each Fight: a fight starting clears the meter, so it holds only that fight; the
 -- last one stays up until the next pull
 function DamageMeter:PLAYER_REGEN_DISABLED()
     local db = GetDb()

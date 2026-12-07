@@ -7,9 +7,8 @@ local _, ns = ...
 --------------------------------------------------
 --------------------------------------------------
 -- EVERY FLAREUI ERROR INTO THE LOG (/fui errors, Core.lua ns.LogError)
--- Before, the log held only errors from a few wrapped calls and blocked actions: an error in any event
--- handler, hook or file load went to the game's error handler alone, so the log stayed empty (Malkkav
--- 11-30). The game's handler is wrapped here, in the first file, so load errors count too: an error whose
+-- An error in any event handler, hook or file load goes to the game's error handler alone. That handler
+-- is wrapped here, in the first file, so load errors count too: an error whose
 -- text or stack names a FlareUI file is written down, then handed on unchanged (a tail call: the next
 -- handler, a bug addon's or Blizzard's, sees the same error and stack). A handler another addon sets
 -- later is wrapped the same way. Errors before the saved settings open wait in ns.earlyErrors.
@@ -87,7 +86,7 @@ function Errors.Ensure()
 end
 pcall(Errors.Ensure)
 -- another addon's handler set later (a bug addon, as it loads): wrapped after each addon loads and at login.
--- (Forever forbids hooking seterrorhandler: 12-01, that stopped this whole file)
+-- (Forever forbids hooking seterrorhandler: a hook stops this whole file)
 Errors.watch = CreateFrame("Frame")
 Errors.watch:RegisterEvent("ADDON_LOADED")
 Errors.watch:RegisterEvent("PLAYER_LOGIN")
@@ -105,7 +104,7 @@ local function FilesLoaded()
     end
     -- the saved settings, and the settings panel (the TOC's last file)
     -- (and ProfileLayout.lua: a file an update adds loads only after a restart, not a /reload)
-    -- (Shared.lua, 7.1.10: without it Action Bars stops on its first lines)
+    -- (and Shared.lua: without it Action Bars stops on its first lines)
     return ns.db ~= nil and ns.SettingsPanel ~= nil and ns.profileLayoutLoaded == true and ns.ACTION_BAR_PREFIXES ~= nil
 end
 

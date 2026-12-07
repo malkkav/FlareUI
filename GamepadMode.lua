@@ -212,8 +212,8 @@ local function Pulse(kind, strength, seconds)
 end
 
 -- A spell lights up: Blizzard's glow for a proc the game flags, or Proc Glow's own (Modules/ProcGlow.lua
--- ShowGlow: reaction abilities, resets, buff procs). (Jenny Delight 12-05) Only Blizzard's event rumbled,
--- and in Forever most glows are Proc Glow's. Once a second at most, so one proc lighting both never rumbles twice.
+-- ShowGlow: reaction abilities, resets, buff procs). In Forever most glows are Proc Glow's.
+-- Once a second at most, so one proc lighting both never rumbles twice.
 function ns.ProcRumble()
     local db = ns.db and ns.db.profile.tweaks
     if not (db and db.rumbleProcs) or GetTime() - lastProc < PROC_GAP then return end
@@ -224,13 +224,95 @@ end
 local rumble = CreateFrame("Frame")
 for event in pairs(RUMBLE_ALERTS) do rumble:RegisterEvent(event) end
 rumble:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
+-- the game's big proc art round the character: Clearcasting and the other procs that light no one
+-- button. A proc raising both rumbles once (PROC_GAP).
+rumble:RegisterEvent("SPELL_ACTIVATION_OVERLAY_SHOW")
+rumble:RegisterEvent("PLAYER_LOGIN")
+
+-- Clearcasting and its kin raise no proc alert in Forever: the spells they make free just cost
+-- nothing while the buff lasts. A spell's cost is never secret.
+-- Rumble when a watched spell turns free. A spell is looked up by name, which gives your highest rank and
+-- nothing for a spell you don't know. "others" free too = Inner Focus (it frees everything), not a proc.
+ns.ProcCost = {
+    WATCH = {
+        MAGE = { spells = { 116, 133 } },                          -- Clearcasting: Frostbolt, Fireball
+        DRUID = { spells = { 5176, 5185, 1082, 5221, 6807 } },     -- Omen of Clarity: Wrath, Healing Touch, Claw, Shred, Maul
+        SHAMAN = { spells = { 403, 421 }, skipInstant = true },    -- Elemental Focus: Lightning Bolt, Chain Lightning
+        PRIEST = { spells = { 15237 }, others = { 585, 2050 } },   -- Searing Light: Holy Nova (not Smite, Lesser Heal)
+    },
+    EVENTS = { "UNIT_AURA", "SPELL_UPDATE_USABLE", "ACTIONBAR_UPDATE_USABLE", "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED" },
+    base = {}, free = false, queued = false,
+}
+local PC = ns.ProcCost
+-- The cost that applies now: the first not tied to an aura you lack (forms list their own costs). 0 for
+-- an empty list, nil for a spell you don't know or a cost that can't be read.
+function PC.Cost(id)
+    local name = C_Spell.GetSpellName and C_Spell.GetSpellName(id)
+    if not name or not C_Spell.GetSpellPowerCost then return nil end
+    local list = C_Spell.GetSpellPowerCost(name)
+    if type(list) ~= "table" or not canaccessvalue(list) then return nil end
+    if list[1] == nil then return 0 end
+    for _, e in ipairs(list) do
+        if type(e) == "table" then
+            local aura, has = e.requiredAuraID, e.hasRequiredAura
+            if not (type(aura) == "number" and aura ~= 0 and has ~= true) then
+                return type(e.cost) == "number" and e.cost or nil
+            end
+        end
+    end
+    return nil
+end
+-- Free now, against the highest cost seen for it (nil: unknown, or never seen to cost anything)
+function PC.Free(id, skipInstant)
+    local cost = PC.Cost(id)
+    if cost == nil then return nil end
+    if cost > (PC.base[id] or 0) then PC.base[id] = cost end
+    if skipInstant then
+        local info = C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(C_Spell.GetSpellName(id))
+        if type(info) == "table" and info.castTime == 0 then return nil end
+    end
+    return (PC.base[id] or 0) > 0 and cost == 0
+end
+function PC.Check()
+    PC.queued = false
+    local w = PC.watch
+    if not w then return end
+    local free = false
+    for _, id in ipairs(w.spells) do
+        if PC.Free(id, w.skipInstant) then free = true break end
+    end
+    -- (read every time, so their usual cost is known before Inner Focus frees them)
+    for _, id in ipairs(w.others or {}) do
+        if PC.Free(id) then free = false end
+    end
+    if free and not PC.free then ns.ProcRumble() end
+    PC.free = free
+end
+-- Each event asks for one check on the next frame, however many arrive together
+function PC.OnEvent(_, event, unit)
+    local db = ns.db and ns.db.profile.tweaks
+    if not (db and db.rumbleProcs) or PC.queued then return end
+    if event == "UNIT_AURA" and not (canaccessvalue(unit) and unit == "player") then return end
+    PC.queued = true
+    C_Timer.After(0, PC.Check)
+end
+-- Only the classes with such a proc listen
+function PC.Start()
+    local _, class = UnitClass("player")
+    PC.watch = PC.WATCH[class]
+    if not PC.watch or PC.frame then return end
+    PC.frame = CreateFrame("Frame")
+    for _, event in ipairs(PC.EVENTS) do PC.frame:RegisterEvent(event) end
+    PC.frame:SetScript("OnEvent", PC.OnEvent)
+end
 rumble:SetScript("OnEvent", function(_, event, arg1)
     local db = ns.db and ns.db.profile.tweaks
     if not db then return end
-    if event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then
+    if event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_SHOW" then
         ns.ProcRumble()
         return
     end
+    if event == "PLAYER_LOGIN" then ns.ProcCost.Start() return end
     if not db.rumbleAlerts then return end
     -- not for the ready check you started yourself
     if event == "READY_CHECK" and canaccessvalue(arg1) and arg1 and UnitIsUnit("player", arg1) then return end

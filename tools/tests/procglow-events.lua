@@ -7,11 +7,12 @@ local names = {
     [5143] = "Arcane Missiles", [400588] = "Missile Barrage",
     [17364] = "Stormstrike",
     [403] = "Lightning Bolt", [408505] = "Maelstrom Weapon",
+    [11366] = "Pyroblast", [133] = "Fireball",
 }
 
 local function setup(class, slots)
     local now, timers, events = 0, {}
-    local facts = { auras = {}, locked = false, flagged = {}, cooldowns = {}, usable = {}, reads = {}, spellInfo = {}, spellCost = {} }
+    local facts = { auras = {}, locked = false, flagged = {}, cooldowns = {}, usable = {}, short = {}, reads = {}, spellInfo = {}, spellCost = {} }
     local buttons = {}
     local env = setmetatable({}, { __index = _G })
     env._G = env
@@ -56,7 +57,7 @@ local function setup(class, slots)
         GetSpellInfo = function(query) return facts.spellInfo[query] end,
         GetSpellPowerCost = function(query) return facts.spellCost[query] end,
     }
-    env.C_ActionBar = { IsUsableAction = function(slot) return facts.usable[slot] end }
+    env.C_ActionBar = { IsUsableAction = function(slot) return facts.usable[slot], facts.short[slot] end }
     env.C_Secrets = { ShouldAurasBeSecret = function() return facts.locked end }
     env.C_SpellActivationOverlay = { IsSpellOverlayed = function(id) return facts.flagged[id] or false end }
     env.C_UnitAuras = {
@@ -189,8 +190,41 @@ local function revenge()
     t.send("ACTIONBAR_SLOT_CHANGED", 3)
     t.advance(0.1)
     assert(t.shown(3), "a slot change must evict its cached item")
+    -- (12-07) a short window stays lit while only rage is short; out of the window it goes dark
+    t.facts.usable[3], t.facts.short[3] = false, true
+    t.send("ACTIONBAR_UPDATE_USABLE")
+    t.advance(0.1)
+    assert(t.shown(3), "Revenge short of rage stays lit")
+    t.facts.short[3] = false
+    t.send("ACTIONBAR_UPDATE_USABLE")
+    t.advance(0.1)
+    assert(not t.shown(3), "the window closed")
     t.enable(false)
     assert(not t.shown(3) and not t.registered("UNIT_COMBAT"))
+end
+
+-- (12-07) Hot Streak: Pyroblast lights once it casts far faster than usual next to Fireball, as DaylightUI reads it
+local function hotStreak()
+    local t = setup("MAGE", { { "spell", 11366 } })
+    local info = t.facts.spellInfo
+    info.Pyroblast, info.Fireball = { castTime = 6000 }, { castTime = 3500 }
+    t.enable(true)
+    t.send("UNIT_AURA", "player")
+    t.advance(0.1)
+    assert(not t.shown(1), "usual speed: dark")
+    info.Pyroblast.castTime, info.Fireball.castTime = 4500, 2625   -- (haste speeds both)
+    t.send("UNIT_AURA", "player")
+    t.advance(0.1)
+    assert(not t.shown(1), "haste is no proc")
+    info.Pyroblast.castTime = 0
+    t.send("UNIT_AURA", "player")
+    t.advance(0.1)
+    assert(t.shown(1), "Hot Streak: instant Pyroblast lights")
+    info.Fireball.castTime = 0
+    t.send("UNIT_AURA", "player")
+    t.advance(0.1)
+    assert(not t.shown(1), "Presence of Mind makes everything instant: not Hot Streak")
+    t.enable(false)
 end
 
 local function mage()
@@ -468,6 +502,7 @@ end
 
 revenge()
 mage()
+hotStreak()
 stormstrike()
 maelstrom()
 print("PASS: reactive action glows, cooldowns, buff expiry and combat Cooldown Manager tracking")

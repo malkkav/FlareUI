@@ -443,7 +443,8 @@ do
                 if b.fallbackSlot then
                     local limit = id == -1 and env.GetKeyRingSize() or bagSizes[5]
                     fallback[id] = fallback[id] or {}
-                    assert((id == 5 or id == -1) and b.container == combined and not fallback[id][slot])
+                    -- (12-06) no bagID written on the stand-ins: GetBagID reads the holder's ID
+                    assert((id == 5 or id == -1) and rawget(b, "bagID") == nil and not fallback[id][slot])
                     fallback[id][slot] = true
                     local want = (id == 5 and reagentVisible or id == -1 and keyringVisible) and not windows[id]:IsShown()
                         and slot <= limit

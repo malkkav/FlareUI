@@ -465,6 +465,17 @@ ot.secureClick:RunScript("OnLeave")
 ui:flushTimers()
 assert(not env.GameTooltip:IsShown() and not ot.secureClick:IsShown())
 patrol.mouseOver = false
+-- (Kagu 12-06) a quest log addon that opens quests itself: no overlay, the line's own click reaches it;
+-- the Gamepad UI keeps the overlay (#141)
+env.KerzosQuestLogAPI = { OpenQuest = function() return true end }
+ot.ShowSecureClick(patrol)
+assert(not ot.secureClick:IsShown(), "Kerzo's log gets the line's click")
+pad = true
+ot.ShowSecureClick(patrol)
+assert(ot.secureClick:IsShown(), "the Gamepad UI keeps the overlay")
+pad = false
+ot.HideSecureClick()
+env.KerzosQuestLogAPI = nil
 
 local questButton = env.CreateFrame("Button", nil, env.UIParent)
 env.QuestLogMicroButton = env.CreateFrame("Button", nil, env.UIParent)

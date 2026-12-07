@@ -129,7 +129,7 @@ local function Build(host)
     text = text:gsub(GOLD .. "Celbrund|r", Link("Celbrund", CREDIT_LINKS.celbrund))
     text = text:gsub(GOLD .. "Kabaday|r", Link("Kabaday", CREDIT_LINKS.kabaday))
     text = text:gsub(GOLD .. "Bill|r", Link("Bill", CREDIT_LINKS.bill))
-    -- Supporters (Patreon, 11-29): full width, under the thanks
+    -- Supporters: full width, under the thanks
     local supporters = Card(content, S:SectionText("about.supporters"), S:Text("about.supporters", "text", true))
     supporters:SetPoint("TOPLEFT", thanks, "BOTTOMLEFT", 0, -CARD_GAP)
 

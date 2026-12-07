@@ -554,8 +554,26 @@ do
         UF.rangeKnown = nil
         return table.concat(UF.RangeKnown("harm"), ",")
     end
-    assert(list(75) == "75,2973", "before Wing Clip: Raptor Strike, or the frame fades in melee")
-    assert(list(75, 2974) == "75,2974")
+    -- (12-07, Shaggy) no Raptor Strike stand-in before Wing Clip: it kept the frame bright at any distance
+    assert(list(75) == "75", "before Wing Clip: the shots alone")
+    assert(list(75, 3044, 2974) == "75,3044,2974")
+    -- (12-07) no spell answers: about 28 yards by the interact distance, out of a fight only
+    local interact, combat = env.CheckInteractDistance, env.InCombatLockdown
+    local near
+    env.CheckInteractDistance = function(_, index) assert(index == 4) return near end
+    env.InCombatLockdown = function() return false end
+    near = false
+    assert(UF.FarByInteract("target") == true, "beyond 28 yards")
+    near = true
+    assert(UF.FarByInteract("target") == false)
+    near = nil
+    assert(UF.FarByInteract("target") == false, "no answer: bright")
+    near = false
+    local wasCombat = ui.combat
+    ui.combat = true
+    assert(UF.FarByInteract("target") == false, "never asked in a fight")
+    ui.combat = wasCombat
+    env.CheckInteractDistance, env.InCombatLockdown = interact, combat
     env.UnitClass, env.C_Spell, env.C_SpellBook, env.Enum.SpellBookSpellBank = class, spell, spells, enum
     UF.rangeKnown = nil
 end
@@ -1008,4 +1026,6 @@ do
     assert(m and m.threshold == 60 and m.format == "%d:%02d" and m.components[1].div == 60 and m.components[2].mod == 60,
         "from a minute: m:ss")
 end
+-- (EarnyC 12-07) Max Debuffs goes up to 16 (was 12)
+assert(UF.AuraAmount({ debuffAmount = 16 }, true, "target") == 16 and UF.AuraAmount({ debuffAmount = 40 }, true, "target") == 16)
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")

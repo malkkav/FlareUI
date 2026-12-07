@@ -59,8 +59,17 @@ do
     eq(ns.HunterClose("target"), false)
     answers[ns.CLOSE_ITEMS[1]], answers[ns.CLOSE_ITEMS[2]], answers[ns.CLOSE_ITEMS[3]] = "hidden", "error", false
     eq(ns.HunterClose("target"), false)
-    answers[ns.CLOSE_ITEMS[4]] = true
+    answers[ns.CLOSE_ITEMS[3]] = true
     eq(ns.HunterClose("target"), true)
+    answers[ns.CLOSE_ITEMS[3]] = false
+    -- (12-07) out of a fight the duel distance counts too; never in one
+    local interact, combat, fight = env.CheckInteractDistance, env.InCombatLockdown, false
+    env.CheckInteractDistance = function(_, index) return index == 3 end
+    env.InCombatLockdown = function() return fight end
+    eq(ns.HunterClose("target"), true)
+    fight = true
+    eq(ns.HunterClose("target"), false)
+    env.CheckInteractDistance, env.InCombatLockdown = interact, combat
     asked, attack = 0, false
     eq(ns.HunterClose("target"), false)
     attack = "hidden"

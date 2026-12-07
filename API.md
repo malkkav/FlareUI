@@ -106,4 +106,6 @@ end
   at a reload.
 
 Total RP 3: FlareUI already shows TRP3's roleplay names, titles, icons and colours on its plates, from
-TRP3's own nameplate data and settings (the same data TRP3 gives Platynator).
+TRP3's own nameplate data and settings (the same data TRP3 gives Platynator). From TRP3 3.5.7, FlareUI
+also sets TRP3's global `TRP3_NAMEPLATES_ADDON` when its settings load while its nameplates are on, so
+TRP3's Blizzard nameplates module turns itself off.
