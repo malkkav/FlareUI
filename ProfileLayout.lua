@@ -183,7 +183,7 @@ end
 
 -- A layout made for the input mode in use (keyboard or Gamepad UI). Blizzard's own layout menu greys out the
 -- other mode's, and Sync Blizz UI checks the same (Tweaks.lua): switching to one puts Edit Mode in a state the
--- game's UI never makes (12-01 audit CO-1, a lead for bars found at Blizzard's preset spots). A layout with no
+-- game's UI never makes (bars can end up at Blizzard's preset spots). A layout with no
 -- style is a keyboard one.
 function ns.LayoutForThisMode(layout)
     local T = Enum.InputDeviceInterfaceType

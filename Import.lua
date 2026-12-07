@@ -258,7 +258,7 @@ ns.OLD_DEFAULTS_V2 = {
     ["objectivetracker.hideScrollBar"] = false, ["objectivetracker.playButtons"] = false,
     ["objectivetracker.colorNames"] = false, ["objectivetracker.hideFinished"] = false,
     -- Chat
-    ["chat.unreadGlow"] = "say,yell,party,raid,guild,whisper,channel", ["chat.whisperSound"] = "off",
+    ["chat.unreadGlow"] = "say,yell,party,raid,guild,whisper,channel", ["chat.whisperSound"] = "whisper",
     ["chat.shortChannels"] = false, ["chat.formatPlayer"] = false, ["chat.formatNPC"] = false,
     ["chat.whisperMarkers"] = false,
     -- Tooltips

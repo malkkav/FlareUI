@@ -507,13 +507,38 @@ end
 -- plays it as a hidden button is shown, in combat too. Moves and fades only: a scale would draw the
 -- masked icon square
 local ARRIVE_DROP, ARRIVE_TIME, ARRIVE_REFRESH = 6, 0.25, 0.5
--- (DevForlaxos, #278) a re-applied aura (Demonic Knowledge, many times a minute) leaves and comes straight
--- back: an icon that shows within moments of an aura going is no arrival. Told by the player's UNIT_AURA
--- (removals), never a script on Blizzard's button: Forever refuses those ("blocked by secret aspects", 7.2.5)
+-- A re-applied aura (Demonic Knowledge, many times a minute) leaves and comes straight back: an icon
+-- that shows within moments of an aura going is no arrival. Told by the player's UNIT_AURA (removals),
+-- never a script on Blizzard's button: Forever refuses those ("blocked by secret aspects").
+-- Stopping the group in its OnPlay comes too late: Forever re-applies Demonic Knowledge as 20 hidden
+-- auras every ~5 s. Blizzard's container redraws on its next OnUpdate, after this event, so the
+-- animation comes off every button here and goes back once the redraw is over.
 AU.arrivedAt = setmetatable({}, { __mode = "k" })   -- animation group -> when it last started
+AU.arriveButtons = setmetatable({}, { __mode = "k" })   -- buttons with Arrival Animation on
+AU.arriveGen = 0
+-- whether a UNIT_AURA payload removed any aura (called through pcall: the payload may be locked)
+function AU.AnyRemoved(info)
+    return info and info.removedAuraInstanceIDs and #info.removedAuraInstanceIDs > 0
+end
+function AU.RestoreArrival(gen)
+    if gen ~= AU.arriveGen then return end   -- another aura went since: its own timer puts them back
+    AU.arriveOff = nil
+    for button in pairs(AU.arriveButtons) do
+        if button.FlareUI_Arrive then pcall(button.AddAuraShownAnimation, button, button.FlareUI_Arrive) end
+    end
+end
 function AU.AuraGone()
     local now = GetTime()
     AU.auraGoneAt = now
+    AU.arriveGen = AU.arriveGen + 1
+    if not AU.arriveOff then
+        AU.arriveOff = true
+        for button in pairs(AU.arriveButtons) do
+            if button.FlareUI_Arrive then pcall(button.RemoveAuraShownAnimation, button, button.FlareUI_Arrive) end
+        end
+    end
+    local gen = AU.arriveGen
+    C_Timer.After(ARRIVE_REFRESH, function() AU.RestoreArrival(gen) end)
     -- the container may show the returning icon before this event reaches us: stop what started this frame
     for g, at in pairs(AU.arrivedAt) do
         if at == now and g:IsPlaying() then g:Stop() end
@@ -527,6 +552,7 @@ local function ArrivalStarted(g)
 end
 local function SetArrival(button, on)
     pcall(button.ClearAuraShownAnimations, button)
+    AU.arriveButtons[button] = on and true or nil
     if not on then return end
     local g = button.FlareUI_Arrive
     if not g then
@@ -553,6 +579,7 @@ local function SetArrival(button, on)
         button.FlareUI_Arrive = g
         g:SetScript("OnPlay", ArrivalStarted)   -- (our own group: fine, unlike the button)
     end
+    if AU.arriveOff then return end   -- an aura just went: AU.RestoreArrival adds it
     pcall(button.AddAuraShownAnimation, button, g)
 end
 
@@ -656,8 +683,32 @@ local function GridSize(kdb)
     return width, height
 end
 
+-- Growth: Left, Right or Centre. Centre fills to the right from the container's left edge, and the container,
+-- which the client sizes to what it shows (secret in a fight, never read here), sits on the frame's top or
+-- bottom middle, so the row stays centred however many icons there are. The weapon enchants and the room the
+-- lead group keeps for them are part of that row, so they stay at its start (AU.PlaceEnchants).
+function AU.Centred(kdb) return kdb.grow == "CENTER" end
+function AU.GrowsRight(kdb) return kdb.grow == "RIGHT" or kdb.grow == "CENTER" end
+
 local function StartCorner(kdb)
-    return ((kdb.wrap == "UP") and "BOTTOM" or "TOP") .. ((kdb.grow == "RIGHT") and "LEFT" or "RIGHT")
+    return ((kdb.wrap == "UP") and "BOTTOM" or "TOP") .. (AU.GrowsRight(kdb) and "LEFT" or "RIGHT")
+end
+
+-- Edit Mode: where sample i (from 0, the sample enchants first) of total goes. Centred, as the real container:
+-- as wide as its longest row and centred on the frame, the rows starting at its left edge.
+function AU.PreviewSpot(kdb, i, total)
+    local size, spacing = kdb.size or 30, kdb.spacing or 6
+    local perRow = math_max(1, kdb.perRow or 12)
+    local col, row = i % perRow, math_floor(i / perRow)
+    local up = kdb.wrap == "UP"
+    local y = row * (CellHeight(size) + spacing) * (up and 1 or -1)
+    if AU.Centred(kdb) then
+        local cols = math_max(1, math_min(total, perRow))
+        local edge = up and "BOTTOM" or "TOP"
+        return edge .. "LEFT", edge, -(cols * size + (cols - 1) * spacing) / 2 + col * (size + spacing), y
+    end
+    local corner = StartCorner(kdb)
+    return corner, corner, col * (size + spacing) * (AU.GrowsRight(kdb) and 1 or -1), y
 end
 
 -- Edit Mode: plain sample frames in every slot up to "Max Icons"
@@ -671,11 +722,7 @@ function UpdatePreview(kind)
     local leading = (editing and not KINDS[kind].isDebuff) and #AU.PREVIEW_ENCHANTS or 0
     local count = editing and math_max(0, (kdb.max or 32) - leading) or 0
     local look = editing and Look(kind)
-    local size, spacing = kdb.size or 30, kdb.spacing or 6
-    local perRow = math_max(1, kdb.perRow or 12)
-    local corner = StartCorner(kdb)
-    local stepX = (size + spacing) * (kdb.grow == "RIGHT" and 1 or -1)
-    local stepY = (CellHeight(size) + spacing) * (kdb.wrap == "UP" and 1 or -1)
+    local total = count + leading
     local icons = PREVIEW_ICONS[kind]
     local now = GetTime()
 
@@ -695,9 +742,9 @@ function UpdatePreview(kind)
             sample.FlareUI_Duration:SetText(PREVIEW_TIMES[(i - 1) % #PREVIEW_TIMES + 1])
             -- staggered long cooldowns show the swipe
             sample.FlareUI_Cooldown:SetCooldown(now - (i * 37) % 300, 300)
-            local col, row = (i - 1 + leading) % perRow, math_floor((i - 1 + leading) / perRow)
+            local point, relative, x, y = AU.PreviewSpot(kdb, i - 1 + leading, total)
             sample:ClearAllPoints()
-            sample:SetPoint(corner, holder, corner, col * stepX, row * stepY)
+            sample:SetPoint(point, holder, relative, x, y)
             sample:Show()
         elseif sample then
             sample:Hide()
@@ -710,9 +757,7 @@ end
 function AU.PreviewEnchants(kind, holder, kdb, look)
     holder.previewEnchants = holder.previewEnchants or {}
     local list = (look and not KINDS[kind].isDebuff) and AU.PREVIEW_ENCHANTS or {}
-    local corner = StartCorner(kdb)
-    local size, spacing = kdb.size or 30, kdb.spacing or 6
-    local step = (size + spacing) * ((kdb.grow == "RIGHT") and 1 or -1)
+    local total = math_max(kdb.max or 32, #list)
     local now = GetTime()
     for i = 1, math_max(#list, #holder.previewEnchants) do
         local e, sample = list[i], holder.previewEnchants[i]
@@ -727,8 +772,9 @@ function AU.PreviewEnchants(kind, holder, kdb, look)
             sample.FlareUI_Count:SetText(e.count or "")
             sample.FlareUI_Duration:SetText(e.time)
             sample.FlareUI_Cooldown:SetCooldown(now - 600 * i, 3600)
+            local point, relative, x, y = AU.PreviewSpot(kdb, i - 1, total)
             sample:ClearAllPoints()
-            sample:SetPoint(corner, holder, corner, (i - 1) * step, 0)
+            sample:SetPoint(point, holder, relative, x, y)
             sample:Show()
         elseif sample then
             sample:Hide()
@@ -741,7 +787,9 @@ local function LayoutPrivateAnchors(holder, kdb)
     if not (C_UnitAuras and C_UnitAuras.AddPrivateAuraAnchor) then return end
     holder.privateAnchors = holder.privateAnchors or {}
     local size, spacing = kdb.size or 30, kdb.spacing or 6
-    local up, right = kdb.wrap == "UP", kdb.grow == "RIGHT"
+    local up, right, centred = kdb.wrap == "UP", AU.GrowsRight(kdb), AU.Centred(kdb)
+    -- (centred: the row of them centred under the frame)
+    local x0 = centred and -(PRIVATE_COUNT * size + (PRIVATE_COUNT - 1) * spacing) / 2 or 0
     for i = 1, PRIVATE_COUNT do
         local slot = holder.privateAnchors[i]
         if not slot then
@@ -756,9 +804,9 @@ local function LayoutPrivateAnchors(holder, kdb)
         end
         slot:SetSize(size, CellHeight(size))
         slot:ClearAllPoints()
-        local x = (i - 1) * (size + spacing) * (right and 1 or -1)
+        local x = x0 + (i - 1) * (size + spacing) * (right and 1 or -1)
         local corner = (up and "BOTTOM" or "TOP") .. (right and "LEFT" or "RIGHT")
-        local outer = (up and "TOP" or "BOTTOM") .. (right and "LEFT" or "RIGHT")
+        local outer = (up and "TOP" or "BOTTOM") .. (centred and "" or (right and "LEFT" or "RIGHT"))
         slot:SetPoint(corner, holder, outer, x, up and spacing or -spacing)
         slot.Icon:SetSize(size, size)
         slot.Icon:ClearAllPoints()
@@ -866,7 +914,12 @@ local function PlaceContainer(holder, kdb, corner, width)
     local container = holder.container
     local step = (kdb.size or 30) + (kdb.spacing or 6)
     container:ClearAllPoints()
-    container:SetPoint(corner, holder, corner, 0, 0)
+    if AU.Centred(kdb) then
+        local edge = kdb.wrap == "UP" and "BOTTOM" or "TOP"
+        container:SetPoint(edge, holder, edge, 0, 0)
+    else
+        container:SetPoint(corner, holder, corner, 0, 0)
+    end
     pcall(container.SetFlowLayoutMaximumLineSize, container, math_max(step, width))
 end
 
@@ -904,7 +957,7 @@ function AU.UpdateLead(holder, kdb)
         holder.leadFilter, holder.leadCandidates, holder.leadWidth = lane.filter, lane.candidates, layout.elementWidth
         holder.leadSpacing = spacing
     else
-        -- (05-auras #8) only what changed: each call rebuilds the whole container, which replays Arrival
+        -- only what changed: each call rebuilds the whole container, which replays Arrival
         -- Animation on every buff (a weapon enchant coming or going)
         if holder.leadFilter ~= lane.filter then
             holder.leadFilter = lane.filter
@@ -935,12 +988,15 @@ function AU.PlaceEnchants(holder, kdb)
     local buttons = holder and holder.enchants
     if not (buttons and kdb) then return end
     local corner = StartCorner(kdb)
-    local step = ((kdb.size or 30) + (kdb.spacing or 6)) * ((kdb.grow == "RIGHT") and 1 or -1)
+    local step = ((kdb.size or 30) + (kdb.spacing or 6)) * (AU.GrowsRight(kdb) and 1 or -1)
+    -- centred: at the start of the container's row, in the room the lead group keeps (only anchored to it:
+    -- its size is never read)
+    local from = AU.Centred(kdb) and holder.container or holder
     local n = 0
     for _, b in ipairs(buttons) do
         if b.enchant then
             b:ClearAllPoints()
-            b:SetPoint(corner, holder, corner, n * step, 0)
+            b:SetPoint(corner, from, corner, n * step, 0)
             n = n + 1
         end
     end
@@ -1009,7 +1065,7 @@ local function LayoutKind(kind)
     pcall(container.SetFlowLayoutAxis, container, AnchorUtil.FlowLayoutAxis.Horizontal)
     pcall(container.SetFlowLayoutAnchorPoint, container, corner)
     pcall(container.SetFlowLayoutGrowthDirection, container,
-        kdb.grow == "RIGHT" and AnchorUtil.FlowDirection.Right or AnchorUtil.FlowDirection.Left,
+        AU.GrowsRight(kdb) and AnchorUtil.FlowDirection.Right or AnchorUtil.FlowDirection.Left,
         kdb.wrap == "UP" and AnchorUtil.FlowDirection.Up or AnchorUtil.FlowDirection.Down)
     PlaceContainer(holder, kdb, corner, width)
     pcall(container.SetFlowLayoutPadding, container, 0, 0, 0, 0)
@@ -1089,6 +1145,7 @@ end
 --------------------------------------------------
 local GROW_VALUES = {
     { text = L["Left"],  value = "LEFT",  isRadio = true },
+    { text = L["Centre"], value = "CENTER", isRadio = true },
     { text = L["Right"], value = "RIGHT", isRadio = true },
 }
 local WRAP_VALUES = {
@@ -1144,7 +1201,9 @@ function AU.StyleIcon(holder, texture, p, round)
         if region ~= p.border and region.GetAtlas and region:GetAtlas() == BLIZZARD_ICON_OVERLAY then region:SetAlpha(0) end
     end
     if not p.border then
-        local frame = CreateFrame("Frame", nil, holder)
+        -- (an icon placed by aura containers, as Buff Reminders' Your Buffs in a fight, passes Blizzard's
+        -- layout template for its own frames)
+        local frame = CreateFrame("Frame", nil, holder, holder.fuiLayoutTemplate)
         frame:SetAllPoints(holder)
         frame:SetFrameLevel(holder:GetFrameLevel() + 2)
         p.border = frame:CreateTexture(nil, "OVERLAY", nil, 1)
@@ -1325,7 +1384,7 @@ function AU:Init()
     events:SetScript("OnEvent", function(_, event, _, info)
         if event == "UNIT_AURA" then
             -- (as Blizzard's own bars read it: removedAuraInstanceIDs ~= nil and #... > 0)
-            local ok, gone = pcall(function() return info and info.removedAuraInstanceIDs and #info.removedAuraInstanceIDs > 0 end)
+            local ok, gone = pcall(AU.AnyRemoved, info)
             if ok and gone then AU.AuraGone() end
             return
         end

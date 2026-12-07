@@ -152,6 +152,10 @@ ListRow("br.hidden", "HiddenChoices", "HiddenTokens", "HiddenValue", "SetHidden"
 -- (Venu: "15 seconds before Battle Shout runs out") seconds too, as fractions of a minute
 local BEFORE = { { 0, L["Only When Missing"] }, { 0.25, "15 s" }, { 0.5, "30 s" }, { 0.75, "45 s" }, { 1, "1 min" }, { 2, "2 min" }, { 3, "3 min" }, { 5, "5 min" }, { 10, "10 min" } }
 Row{ key = "br.before", kind = "choice", tab = "when", path = "auras.reminder.before", choices = BEFORE }
+-- In Combat: the kinds that still show in a fight (BR.CombatUpdate)
+Row{ key = "br.inCombat", kind = "dropdown", tab = "when", path = "auras.reminder.inCombat",
+    choices = { "none", { divider = true }, "self", "weapon", "pet" },
+    toggles = { exclusive = { "none" }, tokens = { "self", "weapon", "pet" }, empty = "none" } }
 -- Where: four kinds, the same four choices, in two columns
 local WHERE = { "always", "instance", "raid", "mouseover" }
 Row{ key = "br.classScope", kind = "choice", half = true, tab = "when", path = "auras.reminder.classScope", choices = WHERE }
@@ -197,7 +201,7 @@ Row{ key = "br.sound", kind = "choice", tab = "when", path = "auras.reminder.sou
     apply = function() Refresh(); if BR() and BR().PlayAlert then BR().PlayAlert(true) end end }
 Row{ key = "br.readyCheck", tab = "when", path = "auras.reminder.readyCheck" }
 
--- TOOLTIPS (veljavex 11-29: the tooltip covered the action bars mid-fight). The Tooltips page's
+-- TOOLTIPS (so the tooltip needn't cover the action bars mid-fight). The Tooltips page's
 -- wording and order; Shift still shows a hidden one.
 Row{ key = "br.tooltip", kind = "choice", tab = "when", path = "auras.reminder.tooltip", choices = { "never", "always", "combat" } }
 

@@ -305,6 +305,7 @@ end
 function tooltip:IsOwned(owner) return self.owner == owner end
 function tooltip:Show() self.visible = true end
 function tooltip:Hide() self.visible = false end
+function tooltip:IsShown() return self.visible end
 env.GameTooltip = tooltip
 local enter, leave = events["ChatFrame.OnHyperlinkEnter"], events["ChatFrame.OnHyperlinkLeave"]
 enter(nil, general, secret)
@@ -312,9 +313,18 @@ enter(nil, general, "flareurl:https://example.com")
 assert(not tooltip.visible)
 enter(nil, general, "item:2589")
 assert(tooltip.visible and tooltip.link == "item:2589" and tooltip.anchor == "ANCHOR_CURSOR")
+-- (Akumies 12-07) Shift over a hovered item link draws it again, so the comparison shows
+tooltip.link = nil
+chat.hover.Modifier("LCTRL")
+assert(tooltip.link == nil, "only Shift redraws")
+chat.hover.Modifier("LSHIFT")
+assert(tooltip.link == "item:2589" and tooltip.visible, "Shift redraws the hovered link")
 tooltip.owner = guild
 leave()
 assert(tooltip.visible, "leave doesn't hide a different window's tooltip")
+tooltip.link = nil
+chat.hover.Modifier("RSHIFT")
+assert(tooltip.link == nil, "nothing hovered: nothing drawn")
 enter(nil, general, "spell:116")
 leave()
 assert(not tooltip.visible)
@@ -496,6 +506,35 @@ do
     assert(add(general, "no icon here", "GUILD", args) == "no icon here")
     profile.allyIcon = nil
     for _, key in ipairs(options) do profile[key] = was[key] end
+end
+
+-- (12-07) Whisper Sound: Blizzard ("whisper") leaves the game's own sound alone and plays nothing more;
+-- Off or another sound mutes the game's file and plays FlareUI's; an old Off becomes Blizzard once
+do
+    local muted, played = {}, {}
+    env.MuteSoundFile = function(id) muted[id] = true end
+    env.UnmuteSoundFile = function(id) muted[id] = nil end
+    env.PlaySound = function(id) played[#played + 1] = id end
+    env.SOUNDKIT = { TELL_MESSAGE = 3081, UI_BNET_TOAST = 18019 }
+    local wasEnabled, wasSound = profile.enabled, profile.whisperSound
+    profile.enabled, profile.whisperSound, profile.whisperSoundV2 = true, "off", nil
+    chat:ShouldLoad()
+    assert(profile.whisperSound == "whisper" and profile.whisperSoundV2 and not muted[567421], "an old Off: Blizzard's sound kept")
+    chat.lastWhisperSound = nil
+    chat.PlayWhisperSound()
+    assert(#played == 0, "Blizzard: FlareUI plays nothing on top")
+    profile.whisperSound = "toast"
+    chat.ApplyWhisperMute()
+    chat.PlayWhisperSound()
+    assert(muted[567421] and ns.db.global.tellMuted and played[1] == 18019, "another sound: the game's muted, FlareUI's plays")
+    profile.whisperSound = "off"
+    chat.ApplyWhisperMute()
+    assert(muted[567421], "Off: muted")
+    profile.enabled = false
+    chat.ApplyWhisperMute()
+    assert(not muted[567421] and not ns.db.global.tellMuted, "Chat off: the game's sound comes back")
+    profile.enabled, profile.whisperSound = wasEnabled, wasSound
+    env.MuteSoundFile, env.UnmuteSoundFile, env.PlaySound = nil, nil, nil
 end
 
 print("PASS: chat rewrites, safe link filters, saved conversations and CVar restoration")

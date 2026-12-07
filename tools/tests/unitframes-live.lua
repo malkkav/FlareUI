@@ -85,8 +85,18 @@ local functions = {
 }
 for name, callback in pairs(functions) do env[name] = callback end
 env.C_AddOns.DoesAddOnExist, env.C_AddOns.IsAddOnLoaded = function() return false end, function() return false end
+local castFormatter
+env.C_StringUtil = { CreateNumericRuleFormatter = function()
+    castFormatter = castFormatter or { SetBreakpoints = function(self, list) self.rules = list end }
+    return castFormatter
+end }
 env.C_DurationUtil = {
-    CreateDurationTextBinding = function() end,
+    CreateDurationTextBinding = function()
+        local b = {}
+        for _, m in ipairs({ "SetFontString", "SetZeroDurationText", "SetUpdateInterval", "Enable", "SetDuration" }) do b[m] = function() end end
+        function b:SetFormatter(fmt) self.formatter = fmt end
+        return b
+    end,
     CreateDuration = function()
         return { SetTimeFromStart = function(self, start, duration) self.start, self.duration = start, duration end }
     end,
@@ -521,6 +531,41 @@ do
     local item = UF.LatencySetting(function() return true end, function() end)
     assert(item.name == "Show Latency" and item.default == true)
 end
+-- (_nmx 12-07) Channel Ticks, the separate Player Cast Bar's switch (off): a line where each tick lands
+do
+    local pc, getName = db.playerCastbar, env.C_Spell.GetSpellName
+    env.C_Spell.GetSpellName = function(id) return ({ [5143] = "Arcane Missiles", [25345] = "Arcane Missiles", [686] = "Shadow Bolt" })[id] end
+    UF.channelTickNames = nil
+    local function shown()
+        local n = 0
+        for _, tick in ipairs(cast.Ticks or {}) do if tick:IsShown() then n = n + 1 end end
+        return n
+    end
+    local function channel(spell, endMs) UF.UpdatePlayerCastExtras(cast, "UNIT_SPELLCAST_CHANNEL_START", true, nil, 1000, endMs or 6000, nil, spell) end
+    channel(25345)
+    assert(shown() == 0, "off by default")
+    pc.channelTicks = true
+    channel(25345)
+    assert(shown() == 4, "five missiles over 5 s, any rank: four lines between them")
+    channel(25345, 4000)
+    assert(shown() == 2, "a channel cut short keeps only the ticks still to come")
+    channel(686)
+    assert(shown() == 0, "a spell with no known tick rate: none")
+    channel(25345)
+    UF.UpdatePlayerCastExtras(cast, "UNIT_SPELLCAST_START", false, nil, 1000, 6000, nil, 5143)
+    assert(shown() == 0, "a cast: none")
+    cast.standalone = false
+    channel(25345)
+    assert(shown() == 0, "only the separate Player Cast Bar")
+    cast.standalone = true
+    channel(25345)
+    UF.HideCastExtras(cast)
+    assert(shown() == 0, "the cast's end hides them")
+    pc.channelTicks = nil
+    env.C_Spell.GetSpellName, UF.channelTickNames = getName, nil
+    local core = assert(io.open("Core.lua")):read("*a")
+    assert(core:find("channelTicks = false") and not core:find("channelTicks = true"), "Show Channel Ticks is off by default")
+end
 -- (11-25) Range Check never asks a "next swing" attack: those are in range at any distance
 do
     local class, known = env.UnitClass, {}
@@ -544,8 +589,26 @@ do
         UF.rangeKnown = nil
         return table.concat(UF.RangeKnown("harm"), ",")
     end
-    assert(list(75) == "75,2973", "before Wing Clip: Raptor Strike, or the frame fades in melee")
-    assert(list(75, 2974) == "75,2974")
+    -- (12-07, Shaggy) no Raptor Strike stand-in before Wing Clip: it kept the frame bright at any distance
+    assert(list(75) == "75", "before Wing Clip: the shots alone")
+    assert(list(75, 3044, 2974) == "75,3044,2974")
+    -- (12-07) no spell answers: about 28 yards by the interact distance, out of a fight only
+    local interact, combat = env.CheckInteractDistance, env.InCombatLockdown
+    local near
+    env.CheckInteractDistance = function(_, index) assert(index == 4) return near end
+    env.InCombatLockdown = function() return false end
+    near = false
+    assert(UF.FarByInteract("target") == true, "beyond 28 yards")
+    near = true
+    assert(UF.FarByInteract("target") == false)
+    near = nil
+    assert(UF.FarByInteract("target") == false, "no answer: bright")
+    near = false
+    local wasCombat = ui.combat
+    ui.combat = true
+    assert(UF.FarByInteract("target") == false, "never asked in a fight")
+    ui.combat = wasCombat
+    env.CheckInteractDistance, env.InCombatLockdown = interact, combat
     env.UnitClass, env.C_Spell, env.C_SpellBook, env.Enum.SpellBookSpellBank = class, spell, spells, enum
     UF.rangeKnown = nil
 end
@@ -919,5 +982,122 @@ do
     playerDb.twoLineText = nil
     UF.Redraw(player)
     assert(not player.btTwoLines and Y(player.Name) == 0, "off again: one line")
+end
+-- (#284) both lines centred: the name and the numbers share the Centre slot
+do
+    local function Y(fs) for i = 1, #(fs.points or {}) do local y = select(5, fs:GetPoint(i)); if y and y ~= 0 then return y end end return 0 end
+    local function At(fs) return (fs:GetPoint(1)) end
+    local saved = playerDb.barText
+    playerDb.twoLineText = true
+    playerDb.barText = { health = { left = {}, middle = { fullname = 1, percent = 2 }, right = {} } }
+    UF.Redraw(player)
+    assert(player.btTwoLines and At(player.Name) == "CENTER" and At(player.HealthTextMid) == "CENTER")
+    assert(Y(player.Name) > 0 and Y(player.HealthTextMid) < 0, "name on top, its slot's numbers under it")
+    assert(player.btSlots.health.middle.percent, "the numbers stay in the Centre")
+    playerDb.twoLineText = nil
+    UF.Redraw(player)
+    assert(not player.btTwoLines and Y(player.Name) == 0)
+    assert(not player.btSlots.health.middle.percent and player.btSlots.health.right.percent,
+        "on one line the numbers move to a free side, off the name")
+    assert(playerDb.barText.health.middle.percent, "the saved slots don't change")
+    playerDb.barText = saved
+    UF.Redraw(player)
+end
+-- (Malkkav 12-06) Tint Health By Health with Class Colours: a player's class colour stands for the green;
+-- NPCs and Class Colours off keep green at full; the nameplates' own Health mode (plain) stays green
+do
+    local saved = { env.C_CurveUtil, env.UnitHealthPercent, env.Enum.LuaCurveType }
+    env.Enum.LuaCurveType = env.Enum.LuaCurveType or { Linear = 1, Step = 2 }
+    env.C_CurveUtil = { CreateColorCurve = function()
+        local c = { points = {} }
+        function c:SetType(t) self.kind = t end
+        function c:AddPoint(x, color) self.points[#self.points + 1] = { x, color } end
+        return c
+    end }
+    env.UnitHealthPercent = function(unit, _, curve)
+        local x, p = state[unit].health / 100, curve.points
+        local r, g, b
+        for i = 1, #p - 1 do
+            if x >= p[i][1] and x <= p[i + 1][1] then
+                local t = (x - p[i][1]) / (p[i + 1][1] - p[i][1])
+                local a, z = { p[i][2]:GetRGB() }, { p[i + 1][2]:GetRGB() }
+                r, g, b = a[1] + (z[1] - a[1]) * t, a[2] + (z[2] - a[2]) * t, a[3] + (z[3] - a[3]) * t
+            end
+        end
+        return env.CreateColor(r, g, b, 1)
+    end
+    local function near(a, b) return math.abs(a - b) < 0.001 end
+    local tint = { healthColor = "health" }
+    local health = state.player.health
+    state.player.health = 100
+    local r, g, b = UF.HealthBarColor("player", true, tint)
+    assert(near(r, 0.2) and near(g, 0.4) and near(b, 0.6), "full health: the class colour, not green")
+    state.player.health = 50
+    r, g, b = UF.HealthBarColor("player", true, tint)
+    local Y = UF.HealthTint.YELLOW
+    assert(near(r, Y[1]) and near(g, Y[2]) and near(b, Y[3]), "half health: still yellow")
+    state.player.health = 100
+    local green = ns.HEALTH_GREEN
+    r, g, b = UF.HealthBarColor("player", false, tint)
+    assert(near(r, green[1]) and near(g, green[2]), "Class Colours off: green at full")
+    r, g, b = UF.HealthBarColor("player", true, tint, true)
+    assert(near(r, green[1]) and near(g, green[2]), "the plates' own Health mode: green at full")
+    state.target.health = 100
+    r, g, b = UF.HealthBarColor("target", true, tint)
+    assert(near(r, green[1]) and near(g, green[2]), "an NPC: green at full")
+    -- Edit Mode samples follow
+    r, g, b = UF.SampleHealthColor(tint, 1, 0.2, 0.4, 0.6, true)
+    assert(near(r, 0.2) and near(b, 0.6))
+    r, g, b = UF.SampleHealthColor(tint, 1, 0.2, 0.4, 0.6)
+    assert(near(r, green[1]), "a sample without a class colour: green")
+    -- the same colour again gets the same curve; a new one its own, and the first comes back unchanged
+    local T = UF.HealthTint
+    local g1, g2 = T.Gradient(0.2, 0.4, 0.6), T.Gradient(0.2, 0.4, 0.6)
+    local g3 = T.Gradient(0.6, 0.4, 0.2)
+    assert(g1 and g1 == g2 and g3 and g3 ~= g1 and T.Gradient(0.2, 0.4, 0.6) == g1, "a gradient per colour")
+    assert(T.Gradient(0.2004, 0.4, 0.6) == g1, "colours equal to 3 places share a curve")
+    local s1, s2 = T.Step(0.2, 0.4, 0.6), T.Step(0.2, 0.4, 0.6)
+    assert(s1 and s1 == s2 and s1 ~= g1 and T.Step(0.6, 0.4, 0.2) ~= s1 and T.Step(0.2, 0.4, 0.6) == s1, "a step per colour")
+    -- a secret class colour (a chained unit's): no curve, so the bar keeps that colour
+    assert(T.Gradient("hidden", "hidden", "hidden") == nil and T.Step("hidden", "hidden", "hidden") == nil)
+    state.player.health = health
+    env.C_CurveUtil, env.UnitHealthPercent, env.Enum.LuaCurveType = saved[1], saved[2], saved[3]
+end
+-- (sojik 12-06) cast timers past a minute read minutes and seconds (a craft batch's whole timer)
+do
+    local rules = assert(castFormatter and castFormatter.rules, "the cast timer formatter was set up")
+    assert(rules[1].threshold == 0 and rules[1].format == "%.1f", "under a minute: one decimal")
+    local m = rules[2]
+    assert(m and m.threshold == 60 and m.format == "%d:%02d" and m.components[1].div == 60 and m.components[2].mod == 60,
+        "from a minute: m:ss")
+end
+-- (EarnyC 12-07) Max Debuffs goes up to 16 (was 12)
+assert(UF.AuraAmount({ debuffAmount = 16 }, true, "target") == 16 and UF.AuraAmount({ debuffAmount = 40 }, true, "target") == 16)
+-- a unit frames refresh (fonts, palette, Copy to All Frames) reaches the flag carriers too: their fonts
+-- are the "flag" frame fonts, laid out by their own Refresh
+do
+    local savedFC, savedBoss = ns.FlagCarriers, ns.BossFrames
+    local calls = {}
+    ns.FlagCarriers = { initialized = true, Refresh = function() calls.flag = (calls.flag or 0) + 1 end }
+    ns.BossFrames = { initialized = true, Refresh = function() calls.boss = (calls.boss or 0) + 1 end }
+    UF:Refresh()
+    assert(calls.boss == 1, "the boss frames refresh with the unit frames")
+    assert(calls.flag == 1, "the flag carriers refresh with the unit frames")
+    ns.FlagCarriers = { initialized = false, Refresh = function() error("not loaded: no refresh") end }
+    UF:Refresh()
+    ns.FlagCarriers, ns.BossFrames = savedFC, savedBoss
+end
+-- (Edvard 12-07) the shield over a full health bar: see-through, but strong enough to read (0.4 was too faint)
+do
+    local health = env.CreateFrame("StatusBar", nil, env.UIParent)
+    local over = UF.CreateOverAbsorb(health)
+    UF.PlaceOverAbsorb(over, health, 200, false, "x")
+    local _, _, _, a = over.Bar:GetStatusBarColor()
+    assert(a == UF.OVER_ABSORB_ALPHA and a == 0.6, "over-shield opacity: " .. tostring(a))
+    -- the absorbs' default is FlareUI Shield, a texture of its own: FlareUI Striped stays as it was for those who use it
+    assert(UF.Kit.ABSORB_TEXTURE == "FlareUI Shield")
+    local listed = {}
+    for _, name in ipairs(UF.FLAREUI_BARS) do listed[name] = true end
+    assert(listed["FlareUI Shield"] and listed["FlareUI Striped"])
 end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")

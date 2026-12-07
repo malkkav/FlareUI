@@ -52,7 +52,9 @@ barber.userPlaced = true
 local perks = env.CreateFrame("Frame", "NewFullScreenFrame")
 env.UIPanelWindows = { SpellBookFrame = {}, BarberShopFrame = { area = "full" }, NewFullScreenFrame = { area = "full" } }
 db.frames = { BarberShopFrame = { point = "TOPLEFT", relativePoint = "BOTTOMLEFT", x = 10, y = 900, scale = 1.3 } }
+local panelLayout   -- (a test may stand in Blizzard's own layout; the module's hook still runs after it)
 env.UpdateUIPanelPositions = function()
+    if panelLayout then return panelLayout() end
     book:ClearAllPoints()
     book:SetPoint("CENTER", env.UIParent, "CENTER")
 end
@@ -148,11 +150,13 @@ do
     function Frame:SetClampedToScreen(on) clamp[self:GetName() or self] = on end
     env.CreateFrame("Frame", "ProfessionsFrame", env.UIParent)
     env.CreateFrame("Frame", "FriendsFrame", env.UIParent)
+    env.CreateFrame("Frame", "MailFrame", env.UIParent)   -- (12-06) TSM 4.15.12 parks the mail window too
+    env.UIPanelWindows.MailFrame = {}
     env.UIPanelWindows.ProfessionsFrame, env.UIPanelWindows.FriendsFrame = {}, {}
     env.C_AddOns.IsAddOnLoaded = function(name) return name == "TradeSkillMaster" or loaded(name) end
     ui:emit("ADDON_LOADED", "Blizzard_Professions")
     ui:flushTimers()
-    assert(clamp.ProfessionsFrame == false and clamp.FriendsFrame == true)
+    assert(clamp.ProfessionsFrame == false and clamp.MailFrame == false and clamp.FriendsFrame == true)
     env.C_AddOns.IsAddOnLoaded, Frame.SetClampedToScreen = loaded, set
 end
 local title = book.TitleContainer
@@ -180,6 +184,31 @@ assert(book:GetScale() == 1 and db.frames.SpellBookFrame.scale == nil)
 ui.control, ui.shift = false, true
 title:RunScript("OnMouseUp", "RightButton")
 assert(book:GetPoint() == "CENTER" and db.frames.SpellBookFrame.point == nil)
+-- (Akumies 12-07) a scaled window at Blizzard's spot: Blizzard's fit-to-screen layout puts it back to full size
+-- and places it for that size; at the saved size it keeps the top left Blizzard gave it
+do
+    -- (Blizzard: full size again, placed for it)
+    db.frames.SpellBookFrame.scale = 0.9
+    panelLayout = function()
+        book:SetScale(1)
+        book:ClearAllPoints()
+        book:SetPoint("TOPLEFT", env.UIParent, "TOPLEFT", 20, -100)
+        book.left, book.top = 20, 668
+    end
+    env.UpdateUIPanelPositions()
+    local point, _, _, x, y = book:GetPoint()
+    assert(book:GetScale() == 0.9 and point == "TOPLEFT", "back at the saved size")
+    assert(math.abs(x * 0.9 - 20) < 1e-6 and math.abs(y * 0.9 - 668) < 1e-6, "same top left on screen")
+    -- a window with a spot of its own goes there, untouched by this
+    db.frames.SpellBookFrame.point, db.frames.SpellBookFrame.relativePoint = "TOPLEFT", "BOTTOMLEFT"
+    db.frames.SpellBookFrame.x, db.frames.SpellBookFrame.y = 150, 341
+    env.UpdateUIPanelPositions()
+    point, _, _, x, y = book:GetPoint()
+    assert(point == "TOPLEFT" and x == 150 and y == 341)
+    db.frames.SpellBookFrame = nil
+    book:SetScale(1)
+    panelLayout = nil
+end
 
 local way = env.SlashCmdList.FLAREWAY
 assert(way and env.SLASH_FLAREWAY1 == "/way")
@@ -285,8 +314,24 @@ bagTitle:RunScript("OnMouseDown", "LeftButton")
 bagTitle:RunScript("OnDragStart", "LeftButton")
 assert(bagWindow.moving)
 ui.leftDown = false
+bagWindow.left, bagWindow.top, bagWindow.bottom = 900.4, 600, 199.6
 bagTitle:RunScript("OnMouseUp", "LeftButton")
 assert(not bagWindow.moving)
+-- (Akumies 12-07) a bag window is held by its bottom left, so a taller bag grows up
+local bagStore = db.frames.ContainerFrame1
+assert(bagStore.point == "BOTTOMLEFT" and bagStore.x == 900 and bagStore.y == 200)
+bagStore.point, bagStore.y = "TOPLEFT", 600   -- a spot saved before 12-07: converted once, where it is now
+bagWindow:SetHeight(400)
+bagWindow:Hide()
+bagWindow:Show()
+local bp, _, _, bx, by = bagWindow:GetPoint()
+assert(bagStore.point == "BOTTOMLEFT" and bagStore.y == 200 and bp == "BOTTOMLEFT" and bx == 900 and by == 200)
+bagWindow.bottom = nil
+ui.control = true
+bagWindow:RunScript("OnMouseWheel", 1)
+ui.control = false
+bp, _, _, bx, by = bagWindow:GetPoint()
+assert(bp == "BOTTOMLEFT" and bagStore.point == "BOTTOMLEFT", "scaling keeps the bottom left")
 bagTitle:RunScript("OnMouseUp", "RightButton")
 bagIcon.mouseOver = true
 bagIcon:RunScript("OnMouseUp", "RightButton")

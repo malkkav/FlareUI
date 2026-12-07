@@ -30,6 +30,9 @@ local REACTIVE_IDS = {
 -- the classes above with one that lights by the target's health (Execute, Hammer of Wrath): only they
 -- listen to the target's health, the others' windows come with the usable events
 local TARGET_HEALTH_CLASSES = { WARRIOR = true, PALADIN = true }
+-- (as DaylightUI) the short windows stay lit while only rage or mana is short, so the glow never
+-- flickers with the rage bar; a state (Execute, Hammer of Wrath) still needs the power
+PG.WINDOW = { [7384] = true, [6572] = true, [14251] = true, [19306] = true, [1495] = true }
 
 -- Revenge: no cooldown, and its cast doesn't close its window, so the game goes on calling it usable.
 -- After a cast it stays dark until the window closes or you avoid another attack.
@@ -72,7 +75,7 @@ local BUFF_PROCS = {
         { buffs = { 437063 }, name = "Infusion of Light", glows = { { 635, "Holy Light" } } },
     },
 }
--- Cooldown resets: a talent that ends a spell's cooldown early (Improved Stormstrike, cellander).
+-- Cooldown resets: a talent that ends a spell's cooldown early (Improved Stormstrike).
 -- The game neither flags the spell nor shows a buff, so the reset is read from the cooldown itself
 -- (RS below). cooldown: the spell's own length, in seconds.
 local COOLDOWN_RESETS = {
@@ -81,7 +84,7 @@ local COOLDOWN_RESETS = {
 local CDM_VIEWERS = { "BuffIconCooldownViewer", "BuffBarCooldownViewer" }
 local CDM_INTERVAL = 1   -- a safety net: the reads follow aura changes, fights and the viewers themselves
 
-local BAR_PREFIXES = ns.ACTION_BAR_PREFIXES   -- (Core.lua)
+local BAR_PREFIXES = ns.ACTION_BAR_PREFIXES   -- (Shared.lua)
 
 local GLOW_SCALE = 1.4      -- Blizzard's alert size around a button
 
@@ -108,7 +111,7 @@ local function Readable(v)
     return v ~= nil and canaccessvalue(v)
 end
 
-local SpellName = ns.SpellNameOf   -- (Core.lua)
+local SpellName = ns.SpellNameOf   -- (Shared.lua)
 
 -- the spell in a button's slot (a spell, or a macro that casts one)
 local function ButtonSpell(button)
@@ -117,7 +120,7 @@ local function ButtonSpell(button)
     local cached = slotSpell[slot]
     if cached then return cached.id, cached.name, slot end
     if cached == false then return nil end
-    local id, kind = ns.SlotSpell(slot)   -- (Core.lua)
+    local id, kind = ns.SlotSpell(slot)   -- (Shared.lua)
     if id then
         local name = SpellName(id)
         if not name then return nil end
@@ -169,6 +172,9 @@ local function ShowGlow(button, on)
     if not glow:IsShown() then
         glow:Show()
         glow.ProcStartAnim:Play()
+        -- Quality of Life's Rumble on Procs (GamepadMode.lua); a secret "usable" above can't be told apart
+        -- from a dark button, so only a glow known to be lit rumbles
+        if ns.ProcRumble then ns.ProcRumble() end
     end
 end
 
@@ -467,9 +473,10 @@ function BP.ReadCDM()
     if changed then BP.Recompute() end
 end
 
--- the next frame: the viewer has handled the same aura event by then
+-- the next frame: the viewer has handled the same aura event by then. The viewer hooks stay after the
+-- option is switched off, so they do nothing then.
 function BP.ScheduleCDM()
-    if BP.cdmPending then return end
+    if BP.cdmPending or not Enabled() then return end
     BP.cdmPending = true
     C_Timer.After(0, function()
         BP.cdmPending = nil
@@ -477,7 +484,7 @@ function BP.ScheduleCDM()
     end)
 end
 
--- (perf 11-30) the safety net runs in a fight only: out of one, the buffs are readable and UNIT_AURA
+-- The safety net runs in a fight only: out of one, the buffs are readable and UNIT_AURA
 -- covers every change
 function BP.Tick(on)
     if on and #BP.procs > 0 and not BP.ticker then
@@ -535,14 +542,12 @@ function RS.CooldownState(id)
 end
 
 -- A reset is judged only once the spell is ready again: a global cooldown longer than what was left of its own
--- one shows in its place, and that switch is no reset (cellander: Lightning Shield cast in Stormstrike's
--- last second lit it). Ready well before its full length = reset; a reset during a global cooldown lights as
--- that ends.
--- The game sends no event when a cooldown ends, on its own or by a reset during a global cooldown
--- (cellander, 7.1.6: some resets never lit). So while a cooldown runs, RS.POLL also asks every tenth of
--- a second; a poll trusts only "none" (isActive is read live, isOnGCD only holds at the event). And a
--- cast whose old cooldown ran out unseen starts a new one: before, its start time stayed the old cast's,
--- and a reset early in the new cooldown measured as late and was dropped.
+-- one shows in its place, and that switch is no reset (Lightning Shield cast in Stormstrike's last second).
+-- Ready well before its full length = reset; a reset during a global cooldown lights as that ends.
+-- The game sends no event when a cooldown ends, on its own or by a reset during a global cooldown.
+-- So while a cooldown runs, RS.POLL also asks every tenth of a second; a poll trusts only "none" (isActive
+-- is read live, isOnGCD only holds at the event). And a cast whose old cooldown ran out unseen starts a new
+-- one, so a reset early in the new cooldown is measured from the new cast.
 RS.POLL = 0.1
 function RS.Poll(on)
     if on and not RS.ticker then
@@ -588,6 +593,43 @@ function RS.Stop()
 end
 
 --------------------------------------------------
+-- 2d. FASTER CASTS: a proc that only shortens a cast, with no alert and a buff that stacks first
+-- (Hot Streak: Pyroblast instant once it is full). As DaylightUI reads it (ARR: idea only): the spell's cast
+-- time against a reference spell the proc leaves alone, so haste (which speeds both) never counts; the
+-- usual ratio is the highest seen. Lit under cut times that. The reference instant too = Presence of Mind,
+-- not the proc. Cast times are never secret. Checked on your auras changing.
+--------------------------------------------------
+local CT = { lit = {}, ratio = {},
+    SPELLS = { MAGE = { { id = 11366, name = "Pyroblast", ref = 133, cut = 0.46 } } } }   -- Hot Streak: Pyroblast vs Fireball
+PG.CT = CT
+function CT.CastTime(name)
+    local ok, info = pcall(C_Spell.GetSpellInfo, name)
+    if not (ok and type(info) == "table") or not Readable(info.castTime) then return nil end
+    return info.castTime
+end
+-- true when what is lit changed
+function CT.Check()
+    local spells = CT.SPELLS[playerClass]
+    if not spells then return false end
+    local changed = false
+    for _, data in ipairs(spells) do
+        local name, ref = SpellName(data.id), SpellName(data.ref)
+        local ct, rt = name and CT.CastTime(name), ref and CT.CastTime(ref)
+        local on = false
+        if ct and rt and rt > 0 then
+            local r = ct / rt
+            if r > (CT.ratio[data.id] or 0) then CT.ratio[data.id] = r end
+            on = r < CT.ratio[data.id] * data.cut
+        end
+        if name and (CT.lit[name] or false) ~= on then
+            CT.lit[name] = on or nil
+            changed = true
+        end
+    end
+    return changed
+end
+
+--------------------------------------------------
 -- 3. UPDATES
 --------------------------------------------------
 -- on a real cooldown (not just the global one). Both flags are always readable, but Blizzard only vouches
@@ -612,18 +654,21 @@ local function UpdateButton(button, enabled)
     local id, name, slot = ButtonSpell(button)
     if not id then HideGlow(button) return end
     -- not flagged, empowered or a reaction ability: no glow either way, so Blizzard's own isn't asked about
-    if not (flagged[name] or boosted[name] or reactive[name] or RS.lit[name]) then HideGlow(button) return end
+    if not (flagged[name] or boosted[name] or reactive[name] or RS.lit[name] or CT.lit[name]) then HideGlow(button) return end
     -- Blizzard already glows this exact rank
     local blizzard = button.SpellActivationAlert
     if blizzard and blizzard:IsShown() then HideGlow(button) return end
 
-    if flagged[name] or boosted[name] or RS.lit[name] then
+    if flagged[name] or boosted[name] or RS.lit[name] or CT.lit[name] then
         ShowGlow(button, true)
     elseif reactive[name] then
         cooldownIDs[id] = true
         if OnCooldown(id) then HideGlow(button) return end
-        local ok, usable = pcall(C_ActionBar.IsUsableAction, slot)
+        local ok, usable, short = pcall(C_ActionBar.IsUsableAction, slot)
         if not ok then HideGlow(button) return end
+        if reactive[name] == "window" and canaccessvalue(usable) and canaccessvalue(short) and not usable and short then
+            usable = true
+        end
         if name == oneUseName and spentUntil > 0 then
             -- the window has closed: the next "usable" is a new one
             if GetTime() >= spentUntil or (canaccessvalue(usable) and not usable) then
@@ -641,7 +686,7 @@ end
 
 local function UpdateAll()
     -- nothing flagged, empowered or reactive: every button ends dark, so no slot needs reading
-    local enabled = Enabled() and (next(flagged) or next(boosted) or next(reactive) or next(RS.lit)) ~= nil
+    local enabled = Enabled() and (next(flagged) or next(boosted) or next(reactive) or next(RS.lit) or next(CT.lit)) ~= nil
     for _, button in ipairs(buttons) do UpdateButton(button, enabled) end
 end
 
@@ -701,6 +746,7 @@ local function OnEvent(_, event, a1, a2, a3)
         if event == "PLAYER_REGEN_ENABLED" then BP.Tick(false) end
         BP.ReadAuras()
         BP.ScheduleCDM()
+        if CT.Check() then ScheduleNow() end
         return
     end
     if event == "PLAYER_REGEN_DISABLED" then
@@ -771,7 +817,7 @@ local function Setup()
     for _, id in ipairs(REACTIVE_IDS[class] or {}) do
         local name = SpellName(id)
         if name then
-            reactive[name] = true
+            reactive[name] = PG.WINDOW[id] and "window" or true
             if id == ONE_USE_ID then oneUseName = name end
         end
     end
@@ -816,6 +862,7 @@ function PG:Refresh()
         events:UnregisterAllEvents()
         BP.Stop()
         RS.Stop()
+        wipe(CT.lit)
         -- HIDE events are missed while off: a kept flag would glow on return
         wipe(flagged)
         wipe(slotSpell)

@@ -319,9 +319,9 @@ function TOT.UnitTimer(button)
     if not (text and slot and GetTotemTimeLeft and text:IsShown()) then return end
     local left = GetTotemTimeLeft(slot)
     if not canaccessvalue(left) then
-        -- (johnivve 11-30: "s" back in a fight) the time is secret there: the client formats it. 7.1.10 handed
-        -- the hidden number to the formatter, which the client refused in game ("s" stayed): now the totem's
-        -- duration object goes into a text binding, the client's own route for hidden times
+        -- the time is secret there: the client formats it. The client refuses the hidden number in a
+        -- formatter, so the totem's duration object goes into a text binding, the client's own route
+        -- for hidden times
         -- (a truth test only: the text may be secret, and a secret can't be compared, even with nil)
         local formatted = TOT.BoundTime(button, slot)
         if not formatted and ns.FormatSecretTime then formatted = ns.FormatSecretTime(left, "unit") end
@@ -337,8 +337,8 @@ function TOT.UnitTimer(button)
     text:SetText(button.FlareUI_TimerText)
 end
 
--- (11-29, johnivve: still "6s") Blizzard sets the button's script afresh on every new totem
--- (TotemButtonMixin:Update: SetScript("OnUpdate", self.OnUpdate)), which threw a HookScript away. The
+-- Blizzard sets the button's script afresh on every new totem
+-- (TotemButtonMixin:Update: SetScript("OnUpdate", self.OnUpdate)), which throws a HookScript away. The
 -- button's own OnUpdate is hooked instead, so the script Blizzard sets carries the timer. A totem already
 -- running keeps its old script until then: that one takes a HookScript (dropped by the next SetScript, so
 -- the timer never runs twice).

@@ -39,6 +39,7 @@ local items = {
     { itemID = 77, quality = 1, stackCount = 20 },
 }
 local pickups, deletions, messages = {}, {}, {}
+ui.lootPrice = 50
 env.print = function(message) messages[#messages + 1] = message end
 env.GetCursorInfo = function() if ui.cursor then return "item", ui.cursor end end
 env.CursorHasItem = function() return ui.cursor ~= nil end
@@ -53,7 +54,7 @@ env.C_Item = {
     GetItemFamily = function() return ui.itemFamily or 16 end,
     GetItemMaxStackSizeByID = function() return 20 end,
     GetItemInfo = function(id)
-        return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, ({ [11] = 6, [12] = 9 })[id], nil, nil, nil, nil, nil, id == 77 and ui.reagent
+        return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, ({ [11] = 6, [12] = 9, [77] = ui.lootPrice })[id], nil, nil, nil, nil, nil, id == 77 and ui.reagent
     end,
 }
 env.C_Container = {
@@ -157,6 +158,18 @@ pickups[3], deletions[2] = nil, nil
 items[4].isBound = nil
 click()
 assert(pickups[3] == 4 and deletions[2] == 14)
+-- (Akumies 12-07) only a grey worth less than the loot: the boots (2 x 6) stay for loot worth 12, or not loaded yet
+items[1] = { itemID = 11, quality = 0, stackCount = 2, hyperlink = "Old Boot" }
+ui.lootPrice = 12
+click()
+ui.lootPrice = nil
+click()
+assert(#pickups == 3, "never a grey worth as much as the loot, nor for loot not loaded yet")
+ui.lootPrice = 13
+click()
+assert(pickups[4] == 1 and deletions[3] == 11, "a grey worth less goes")
+pickups[4] = nil
+ui.lootPrice = 50
 profile.deleteJunkWhenFull = false
 click()
 assert(#pickups == 3)

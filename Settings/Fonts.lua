@@ -197,7 +197,7 @@ function S:FontRows(def)
         Control("face", { kind = "dropdown", dropdownWidth = 150, choices = font.optional and OptionalFaces or FontFaces })
         if not font.noSize then Control("size", { kind = "choice", choices = font.autoSize and AUTO_SIZES or SIZES }) end
         -- Sharp Outline: the game's Slug text, drawn as shapes rather than pictures of
-        -- letters; Blizzard's own nameplate text is. No thick one: ElvUI found the game doesn't draw it
+        -- letters; Blizzard's own nameplate text is. No thick one: the game doesn't draw it
         Control("flags", { kind = "choice", choices = { "NONE", "OUTLINE", "THICKOUTLINE", "OUTLINE, SLUG" },
             -- (Global Font > Outline is over it)
             disabled = function() local all = S:GetPath("fonts.outline"); return all ~= nil and all ~= "" end })

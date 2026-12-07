@@ -242,6 +242,17 @@ do
     opened = nil
     click("Patrol Moonbrook", "LeftButton")
     assert(type(asked) == "number" and opened == nil, "the quest log addon opened it")
+    -- with its log already open, the details panel shows and redraws for the new quest
+    local panel, redrawn
+    env.KerzosQuestLog = { cfg = { ModoTracker = "questlog" },
+        ActivarPanel = function(_, name) panel = name end, Refrescar = function() redrawn = true end }
+    click("Patrol Moonbrook", "LeftButton")
+    assert(panel == "VisorDetalle" and redrawn, "the open log shows the clicked quest")
+    env.KerzosQuestLogAPI.OpenQuest = function() return false end
+    panel, redrawn = nil, nil
+    click("Patrol Moonbrook", "LeftButton")
+    assert(panel == nil and not redrawn, "no redraw when the log couldn't open it")
+    env.KerzosQuestLogAPI.OpenQuest = function(_, id) asked = id return true end
     -- its own setting sends tracker clicks to the map or leaves them to Blizzard: the details popup as before
     for _, mode in ipairs({ "worldmap", "default" }) do
         env.KerzosQuestLog = { cfg = { ModoTracker = mode } }
@@ -465,6 +476,17 @@ ot.secureClick:RunScript("OnLeave")
 ui:flushTimers()
 assert(not env.GameTooltip:IsShown() and not ot.secureClick:IsShown())
 patrol.mouseOver = false
+-- (Kagu 12-06) a quest log addon that opens quests itself: no overlay, the line's own click reaches it;
+-- the Gamepad UI keeps the overlay (#141)
+env.KerzosQuestLogAPI = { OpenQuest = function() return true end }
+ot.ShowSecureClick(patrol)
+assert(not ot.secureClick:IsShown(), "Kerzo's log gets the line's click")
+pad = true
+ot.ShowSecureClick(patrol)
+assert(ot.secureClick:IsShown(), "the Gamepad UI keeps the overlay")
+pad = false
+ot.HideSecureClick()
+env.KerzosQuestLogAPI = nil
 
 local questButton = env.CreateFrame("Button", nil, env.UIParent)
 env.QuestLogMicroButton = env.CreateFrame("Button", nil, env.UIParent)

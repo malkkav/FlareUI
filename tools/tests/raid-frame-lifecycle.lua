@@ -169,6 +169,17 @@ ui.editing = false
 edit.callbacks.exit()
 assert(partyFrame:GetFrameStrata() == "LOW")
 assert(group1:IsShown() and not holder.sampleLabels[1]:IsShown() and not sampleTarget:IsShown())
+-- Edit Mode left in a fight: the party goes back down once the fight ends
+ui.editing = true
+edit.callbacks.enter()
+assert(partyFrame:GetFrameStrata() == "MEDIUM")
+ui.editing, ui.combat = false, true
+edit.callbacks.exit()
+assert(partyFrame:GetFrameStrata() == "MEDIUM", "nothing re-layered in the fight")
+ui.combat = false
+ui:emit("PLAYER_REGEN_ENABLED")
+assert(partyFrame:GetFrameStrata() == "LOW", "back down after the fight")
+ui:flushTimers()
 
 ui.combat = true
 option(holder, "Width").set("Modern", 115)
@@ -310,4 +321,59 @@ do
     db.auditProbe = was
 end
 
-print("PASS: raid lifecycle, headers, tank targets, Edit Mode and combat deferral")
+-- (DireStraits / fraxz, Malkkav 12-07) Groups per Line: a new line of groups after that many, beside them in Rows,
+-- below them in Columns; one line (8) is the old layout
+do
+    local RF = ns.RaidFrames
+    -- (the raid in play is the 10-player size, which keeps its own values from the tests above: set aside)
+    local own = db.sizes.small
+    local ownWas = { own.sort, own.orientation, own.groupsPerLine, own.grow }
+    own.sort, own.orientation, own.groupsPerLine, own.grow = nil, nil, nil, nil
+    local was = { db.sort, db.orientation, db.groupsPerLine, db.grow }
+    db.sort, db.orientation, db.groupsPerLine, db.grow = "GROUP", "ROWS", 8, "DOWN"
+    option(holder, "Groups per Line").set("Modern", 8)   -- (a setter: the layout runs again)
+    local function at(g) local _, _, _, x, y = g:GetPoint() return x, y end
+    local x1, y1 = at(group1)
+    local x2, y2 = at(group2)
+    assert(x1 == x2 and y2 < y1, "one line: stacked")
+    local oneLineW, oneLineH = holder:GetSize()
+    option(holder, "Groups per Line").set("Modern", 1)
+    assert(RF.PerLine() == 1)
+    x1, y1 = at(group1)
+    x2, y2 = at(group2)
+    assert(y1 == y2 and x2 > x1, "Rows, 1 per line: the second group beside the first ")
+    local w, h = holder:GetSize()
+    assert(w > oneLineW and h < oneLineH, "the frame: wider, one group tall")
+    -- (Malkkav 12-07) as many lines as the raid size has groups: a 10-player raid makes two, not eight
+    assert(RF.MaxGroups() == 2 and w > 1.9 * oneLineW and w < 2.5 * oneLineW, "two lines wide: " .. w .. " vs " .. oneLineW)
+    option(holder, "Orientation").set("Modern", "COLUMNS")
+    x1, y1 = at(group1)
+    x2, y2 = at(group2)
+    assert(x1 == x2 and y2 < y1, "Columns, 1 per line: the second group below the first ")
+    -- Role and Class mix the groups: no lines, and no slider
+    option(holder, "|cffffd100" .. ns.L["Raid"] .. "|r").set(nil, true)   -- (its section open: rows hide when closed)
+    db.sort = "ROLE"
+    assert(RF.PerLine() == 8 and option(holder, "Groups per Line").hidden(), "Group Order Role: hidden")
+    db.sort = "GROUP"
+    assert(not option(holder, "Groups per Line").hidden())
+    -- (Malkkav 12-07) at most two lines on screen: the slider starts at half the size's groups (10: 1, 25: 3, 40: 4)
+    assert(option(holder, "Groups per Line").minValue == 1, "10 players: down to 1")
+    local bigWas = db.sizes.large.groupsPerLine
+    db.sizes.large.groupsPerLine = 1   -- (a 1 saved before the limit)
+    ui.editing = true
+    edit.callbacks.enter()
+    option(holder, "Raid Size").set("Modern", "medium")
+    assert(option(holder, "Groups per Line").minValue == 3, "25 players: down to 3")
+    option(holder, "Raid Size").set("Modern", "large")
+    assert(option(holder, "Groups per Line").minValue == 4, "40 players: down to 4")
+    assert(RF.PerLine() == 4, "a saved 1 reads as 4 on 40 players")
+    db.sizes.large.groupsPerLine = bigWas
+    option(holder, "Raid Size").set("Modern", "small")
+    ui.editing = false
+    edit.callbacks.exit()
+    db.sort, db.orientation, db.groupsPerLine, db.grow = was[1], was[2], was[3], was[4]
+    own.sort, own.orientation, own.groupsPerLine, own.grow = ownWas[1], ownWas[2], ownWas[3], ownWas[4]
+    ns.UnitFrames:Refresh()
+end
+
+print("PASS: raid lifecycle, headers, tank targets, Edit Mode, combat deferral and Groups per Line")

@@ -66,12 +66,23 @@ assert(db.ownSwitches and db.questMarks and not db.comboPoints and not db.enemyI
     "the quest switch moves; In Combat plates did nothing with Quality of Life off, so they don't start now")
 assert(db.nameOnlyFontV1 and db.nameOnlyFont ~= db.nameFont and db.nameOnlyFont.size == 17 and db.nameOnlyFont.face == "Expressway",
     "Name Only starts with the Names font it used")
-assert(db.targetArrows == "npe" and db.types.enemy == nil and db.types.friendly == nil and db.types.minion == nil)
-assert(db.combatPlates == "friendlyPlayer,friendlyNpc,enemyPlayer,enemyNpc,minor")
+assert(db.targetArrows == "npe" and db.types.enemy == nil and db.types.friendly == nil and db.types.minion.preset == "full")
+assert(db.combatPlates == "friendlyPlayer,friendlyNpc,enemyPlayer,enemyNpc,minor,minion", "Minion joins every list Minor is on")
 assert(db.auraSwipe == false and db.auraTimer == "none" and db.auraTimerColor)
 assert(plates.TypeDB("enemyNpc").width == 165 and plates.TypeDB("enemyPlayer").width == 165)
 assert(plates.TypeDB("friendlyPlayer").plate == "name" and plates.TypeDB("friendlyNpc").nameOnlySize == 130)
-assert(plates.TypeDB("minor").width == 100)
+assert(plates.TypeDB("minor").width == 100 and plates.TypeDB("minion").width == 100 and plates.TypeDB("minion").typeScale == 80,
+    "Minion starts with Minor's defaults")
+-- (12-07, ericusson) a Minor set up before the split: Minion gets the same setup, once
+do
+    local p = { types = { minor = { preset = "custom", custom = { width = 90 } } }, fightingPlates = "minor", outsidePlates = "none" }
+    plates.SplitMinions(p)
+    assert(p.types.minion.preset == "custom" and p.types.minion.custom.width == 90 and p.types.minion.custom ~= p.types.minor.custom)
+    assert(p.fightingPlates == "minor,minion" and p.outsidePlates == "none" and p.minionSplitV1)
+    p.types.minion.custom.width = 70
+    plates.SplitMinions(p)
+    assert(p.types.minion.custom.width == 70 and p.fightingPlates == "minor,minion", "only once")
+end
 
 plates.SetPreset("enemyNpc", "compact")
 assert(plates.TypeDB("enemyNpc").width == 100 and plates.TypeDB("enemyNpc").castbar)
@@ -100,7 +111,7 @@ units.mailbox = { object = true }
 units.progress = { widget = true }
 units.player = units.ally
 assert(plates.Kind("vendor") == "friendlyNpc" and plates.Kind("ally") == "friendlyPlayer")
-assert(plates.Kind("opponent") == "enemyPlayer" and plates.Kind("pet") == "minor" and plates.Kind("trivial") == "minor")
+assert(plates.Kind("opponent") == "enemyPlayer" and plates.Kind("pet") == "minion" and plates.Kind("trivial") == "minor")
 assert(not plates.WantsPlate("mailbox") and not plates.WantsPlate("progress") and not plates.WantsPlate("player"))
 local want, kind, unknown = plates.WantsPlate("unknown")
 assert(not want and not kind and unknown)
@@ -134,6 +145,15 @@ do
     assert(w / h == 0.5 and p.quest:GetTexture():find("QuestMark", 1, true))
     assert(math.abs((select(4, p.quest:GetPoint(1)))) == 2 + p.sideRoom[p.questSide])
     assert(p.questPad == math.floor(w * 0.14 + 0.5))
+end
+-- (12-07) Swap Sides in the Live Preview: crowd control left of the plate, defensives right
+do
+    assert(p.ccIcon:GetPoint(1) == "LEFT" and p.defIcon:GetPoint(1) == "RIGHT", "crowd control right, defensives left")
+    plates.TypeSet("enemyNpc", "ccSwap", true)
+    plates.DrawSample(f, { quest = true })
+    assert(p.ccIcon:GetPoint(1) == "RIGHT" and p.defIcon:GetPoint(1) == "LEFT", "swapped in the preview")
+    plates.TypeSet("enemyNpc", "ccSwap", false)
+    plates.DrawSample(f, { target = true, cast = true, kick = true, important = true, targeted = true, threat = true, execute = true, quest = true })
 end
 -- (11-25) Target Highlight: the bar only gets brighter, and its colour is fixed
 do
@@ -204,6 +224,22 @@ assert(p.cast.important:GetAlpha() == 1 and p.cast.targetedPulse:IsPlaying())
 assert(p.debuffIcon:IsShown() and p.buffIcon:IsShown() and p.ccIcon:IsShown() and p.defIcon:IsShown())
 assert(p.quest:IsShown() and p.questText:GetText() == "3/8")
 assert(p.hits["np.castbar"]:IsShown() and p.hits["np.debuffs"]:IsShown())
+-- (12-07, JANGIREY) combo points under the cast bar: from its show / hide hooks, which also fire when the
+-- whole plate hides, only a cast bar that can be seen counts; a layout call goes by its own shown flag
+do
+    local function under() return (select(2, p.below:GetPoint(1))) end
+    plates.PlaceBelow(p)
+    assert(under() == p.cast, "a showing cast bar holds the combo points")
+    local parent = p.cast:GetParent()
+    parent:Hide()
+    plates.PlaceBelow(p, true)
+    assert(under() == p.box, "plate out of view: the points go back under the plate")
+    plates.PlaceBelow(p)
+    assert(under() == p.cast, "a layout call still counts the shown cast bar")
+    parent:Show()
+    plates.PlaceBelow(p, true)
+    assert(under() == p.cast, "plate back with its cast: under the cast bar again")
+end
 ui.time = 0.4
 plates.Pulse.driver:RunScript("OnUpdate", 0.1)
 assert(p.cast.important.edge:GetAlpha() < 0.3)
@@ -432,6 +468,16 @@ do
     ui:flushTimers()
     plates.ApplySize()   -- (the fight's end)
     assert(writes == 2 and size[1] == ours[1])
+    -- a burst of the game's size events in one frame: one write after it
+    size = { 110, 17 }
+    plates.SizeEvent("CVAR_UPDATE", "nameplatestyle")
+    plates.SizeEvent("DISPLAY_SIZE_CHANGED")
+    plates.SizeEvent("VARIABLES_LOADED")
+    ui:flushTimers()
+    assert(writes == 3 and size[1] == ours[1], "one write for a burst")
+    plates.SizeEvent("DISPLAY_SIZE_CHANGED")
+    ui:flushTimers()
+    assert(writes == 4, "the next frame's event writes again")
     env.C_NamePlate.SetNamePlateSize, env.NamePlateDriverFrame = set, nil
 end
 assert(live.threatKey == "gaining" and live.threatText:GetText() == "80%")
@@ -639,7 +685,7 @@ do
     assert(seen == true)
     ns.AuraPolicy, ns.AuraLook = AP, look
 end
-assert(live.threatSide == (live.levelAnchor and live.levelSide == "right" and "left" or "right"))
+assert(live.threatSide == "right", "Threat Text's side: Right by default")
 assert(live.health:GetValue() == 100 and live.textHolder:GetAlpha() == 0 and live.holder:GetAlpha() == 0.35)
 assert(live.heal:GetValue() == 8 and live.absorb:GetValue() == 12)
 
@@ -948,6 +994,7 @@ do
     local t, b = plates.Color("target"), ns.BORDER_COLOR
     assert(live.softShown and not live.targetShown)
     assert(math.abs(live.paintedR - (b.r + (t[1] - b.r) * 0.5)) < 1e-6, "half the target's colour")
+    assert(plates.SoftColor() == plates.SoftColor(), "the action target's colour makes no table per paint")
     assert(live.root:GetAlpha() == 0.55, "Opacity Off: as the other plates")
     local was = live.tdb
     live.tdb = setmetatable({ softTargetAlpha = 1, softTargetScale = 1.1 }, { __index = was })
@@ -1249,6 +1296,44 @@ send("UNIT_QUEST_LOG_CHANGED")
 ui:flushTimers()
 nextFrame()
 assert(live.quest:IsShown() and live.questText:IsShown() and live.questText:GetText() == "3/8")
+-- (12-07) Objective Icon: the quest's own objective type picks the art (a sword to kill, a bag to loot)
+do
+    local log = { { title = "Spider Slayer", questID = 77 }, { title = "Zone", isHeader = true } }
+    env.C_QuestLog.GetNumQuestLogEntries = function() return #log, 1 end
+    env.C_QuestLog.GetInfo = function(i) return log[i] end
+    env.C_QuestLog.GetQuestObjectives = function(id) assert(id == 77) return { { text = "Spider fangs: 2/8", type = "item" } } end
+    plates.questIDs = nil
+    assert(plates.ObjectiveKind("Spider Slayer", "Spider fangs: 3/8") == "item", "the same objective, another count")
+    assert(plates.ObjectiveKind("Zone", "Spider fangs: 3/8") == nil and plates.ObjectiveKind(nil, "x") == nil)
+    local _, kind = plates.QuestProgress(token)
+    assert(kind == "item", "the reader hands the type over")
+    local tdb = live.tdb
+    live.tdb = setmetatable({ questStyle = "objective" }, { __index = tdb })
+    assert(plates.SetQuestArt(live, "item") and live.questArt == "Crosshair_lootall_96" and live.quest.atlas == "Crosshair_lootall_96")
+    assert(not plates.SetQuestArt(live, "item"), "unchanged: nothing redrawn")
+    assert(plates.SetQuestArt(live, "monster") and live.questArt == "Crosshair_Attack_96")
+    assert(plates.SetQuestArt(live, "event") and live.questArt == "mark", "other objectives keep the mark")
+    live.tdb = tdb
+    assert(not plates.SetQuestArt(live, "monster"), "Exclamation Mark: always the mark")
+    env.C_QuestLog.GetQuestObjectives = nil
+    plates.questIDs = nil
+end
+-- (12-07) Show > Swap Sides: crowd control left of the plate, defensives right
+do
+    assert(plates.BigSide({}, "cc") == "right" and plates.BigSide({}, "defensives") == "left")
+    assert(plates.BigSide({ ccSwap = true }, "cc") == "left" and plates.BigSide({ ccSwap = true }, "defensives") == "right")
+    -- (this client builds no aura containers: two stand-ins)
+    local auras = live.auras
+    live.auras = { cc = { container = env.CreateFrame("Frame") }, defensives = { container = env.CreateFrame("Frame") } }
+    local tdb = live.tdb
+    live.tdb = setmetatable({ ccSwap = true }, { __index = tdb })
+    plates.PlaceSides(live)
+    assert(live.auras.cc.container:GetPoint(1) == "RIGHT" and live.auras.defensives.container:GetPoint(1) == "LEFT", "swapped")
+    live.tdb = tdb
+    plates.PlaceSides(live)
+    assert(live.auras.cc.container:GetPoint(1) == "LEFT" and live.auras.defensives.container:GetPoint(1) == "RIGHT", "back")
+    live.auras = auras
+end
 -- Deliver a whole frame's worth of work through the live event handlers. Count the
 -- queued reads separately from the spell snapshot taken when START is delivered.
 do
@@ -1556,17 +1641,33 @@ do
     db.healthFont, db.questFont, db.questFontSeeded = health, quest, seeded
     plates.Layout(live)
 end
--- the threat box moves to the left when the level sits on the right; with no level, it stays right
-plates.TypeSet("enemyNpc", "level", "box")
-plates.TypeSet("enemyNpc", "levelSide", "right")
-plates.Layout(live)
-assert(live.levelAnchor and live.threatSide == "left", "level right -> box left, got " .. tostring(live.threatSide))
-plates.TypeSet("enemyNpc", "level", "off")
-plates.Layout(live)
-assert(live.threatSide == "right", "no level -> box right, got " .. tostring(live.threatSide))
-plates.TypeSet("enemyNpc", "levelSide", "left")
-plates.TypeSet("enemyNpc", "level", "box")
-plates.Layout(live)
+-- (Malkkav 12-06) Threat Text's side is the player's pick, always further out than the level: past the
+-- level box on the same side, beside the bar with the level across or Follow Name
+do
+    local function Rel() return select(2, live.threatBox:GetPoint(1)) end
+    local function Side(level, levelSide, side)
+        plates.TypeSet("enemyNpc", "level", level)
+        plates.TypeSet("enemyNpc", "levelSide", levelSide)
+        plates.TypeSet("enemyNpc", "threatSide", side)
+        plates.Layout(live)
+    end
+    Side("box", "right", "right")
+    assert(live.threatSide == "right" and Rel() == live.levelAnchor, "both right: past the level box")
+    Side("box", "left", "left")
+    assert(live.threatSide == "left" and Rel() == live.levelAnchor and (live.threatBox:GetPoint(1)) == "RIGHT",
+        "both left: past the level box, on its left")
+    Side("box", "left", "right")
+    assert(Rel() == live.box, "the level across: beside the bar")
+    Side("name", "left", "left")
+    assert(Rel() == live.box and live.threatSide == "left", "Follow Name: beside the bar")
+    live.threatBoxShown = true
+    Side("box", "left", "left")
+    live.threatBoxShown = true
+    plates.PlaceSides(live)
+    assert(live.leftOf == live.threatBox and live.rightOf == live.box, "the threat box is the outermost on its side")
+    live.threatBoxShown = false
+    Side("box", "left", "right")
+end
 
 -- (11-23) the cast bar's own look: FlareUI Dark and FlareUI Thin by default, None for no border
 assert(plates.CastTexture({}) == "FlareUI Dark" and plates.CastTexture({ castTexture = "Custom" }) == "Custom")
@@ -1748,20 +1849,26 @@ assert(not live.quest:IsShown() and live.questText:GetText() == "3/8")
 live.events:RunScript("OnEvent", "UNIT_HEALTH", token)
 ns.db.profile = setmetatable({ nameplates = { enabled = true, role = "damage",
     notTargetScale = 1.18, nonTargetAlpha = 0.77, rangeAlpha = 0.7,
-    types = { enemy = { plate = "name", castbar = false } } } }, { __index = originalProfile })
+    questMarks = true, types = { enemy = { plate = "name", castbar = false } } } }, { __index = originalProfile })
 profileEvent("OnProfileChanged")
 live = assert(plates.PartsFor(gamePlate))
 nextFrame()
 assert(live.nameOnly and not live.health:IsShown() and not live.cast:IsShown())
--- (Malkkav 11-29) Name Only shows only its own parts: no cast bar even with Cast Bar on, no quest mark,
--- no auras, crowd control or defensives (the raid marker stays)
+-- (Malkkav 11-29) Name Only shows only its own parts: no cast bar even with Cast Bar on, no auras,
+-- crowd control or defensives (the raid marker stays). (12-07) The quest mark stays, right of the name.
 do
     local tdb = live.tdb
     live.tdb = setmetatable({ castbar = true }, { __index = tdb })
     plates.UpdateCast(live)
     assert(not live.cast:IsShown(), "a Name Only plate never shows a cast bar")
-    local icon, progress = plates.QuestParts(live)
-    assert(not icon and not progress, "nor a quest mark")
+    local icon = plates.QuestParts(live)
+    assert(icon, "Name Only no longer turns the quest mark off")
+    plates.PlaceNameOnlyQuest(live, true)
+    local point, rel, relPoint = live.quest:GetPoint(1)
+    assert(point == "LEFT" and ((rel == live.name and relPoint == "CENTER") or (rel == live.box and relPoint == "RIGHT")),
+        "the quest mark sits right of the name's text")
+    local tPoint, tRel = live.questText:GetPoint(1)
+    assert(tPoint == "LEFT" and tRel == live.quest, "its progress follows the mark")
     for place, entry in pairs(live.auras or {}) do assert(not entry.container:IsShown(), place) end
     live.tdb = tdb
 end
@@ -2152,6 +2259,37 @@ do
     db.fightingPlates, env.UnitAffectingCombat = was, combat
 end
 
+-- (nell3201 12-06) Show Whole Plate > Outside Cities: a picked type shows its whole plate while you are
+-- not resting; resting (a city or an inn) keeps names only, and a change lays the plates out again
+do
+    local db = ns.db.profile.nameplates
+    local was, rest, relayout = db.outsidePlates, env.IsResting, plates.Relayout
+    local resting, laid = true, 0
+    env.IsResting = function() return resting end
+    plates.Relayout = function() laid = laid + 1 end
+    db.outsidePlates = "friendlyPlayer"
+    pcall(plates.Refresh, plates)
+    plates.UpdateResting()
+    assert(plates.OutsideList().friendlyPlayer, "the picked type is in the list")
+    assert(not plates.OutsideFull("friendlyPlayer", { unit = "nameplate1" }), "resting: names only")
+    resting = false
+    laid = 0
+    plates.UpdateResting()
+    assert(laid == 1, "leaving the city lays the plates out again")
+    assert(plates.OutsideFull("friendlyPlayer", { unit = "nameplate1" }), "outside: the whole plate")
+    assert(plates.ShowsFull("friendlyPlayer", { unit = "nameplate1" }), "ShowsFull reads it")
+    assert(not plates.OutsideFull("friendlyNpc", { unit = "nameplate1" }), "a type not picked")
+    assert(not plates.OutsideFull("friendlyPlayer", { unit = "nameplate1", sample = true }), "samples stay Name Only")
+    plates.UpdateResting()
+    assert(laid == 1, "no change: no layout")
+    db.outsidePlates = "none"
+    pcall(plates.Refresh, plates)
+    resting = true
+    plates.UpdateResting()
+    assert(laid == 1, "nothing picked: no layout on a change")
+    db.outsidePlates, env.IsResting, plates.Relayout = was, rest, relayout
+end
+
 -- (11-30, konoderu) Faction Icon: player plates show the faction crest where NPC plates show the elite dragon
 do
     local kind, only, faction, tdb = live.kind, live.nameOnly, env.UnitFactionGroup, live.tdb
@@ -2228,6 +2366,16 @@ do
     -- the public check TRP3 can use to leave Blizzard's plates alone
     local api = env.FlareUI_NameplatesAPI
     assert(api.version == 1 and api:IsActive() == (plates.ready == true and not plates.standDown))
+    -- (TRP3 3.5.7, #1501) the global that turns TRP3's Blizzard nameplates module off: set only with plates on
+    local db = ns.db.profile.nameplates
+    local was = db.enabled
+    env.TRP3_NAMEPLATES_ADDON, db.enabled = nil, false
+    ns.FlagNameplatesForTRP3()
+    assert(env.TRP3_NAMEPLATES_ADDON == nil, "plates off: TRP3 keeps Blizzard's")
+    db.enabled = true
+    ns.FlagNameplatesForTRP3()
+    assert(env.TRP3_NAMEPLATES_ADDON == "FlareUI", "plates on: TRP3 leaves Blizzard's plates alone")
+    env.TRP3_NAMEPLATES_ADDON, db.enabled = nil, was
 end
 
 print("PASS: nameplates migrate presets, draw preview states and claim, update and release live plates")

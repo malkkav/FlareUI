@@ -33,8 +33,7 @@ local C = {
     PINS = { "^Questie", "^HandyNotes", "^GatherMate", "^GatherNote", "^TomTom", "^Archy", "^ZGV",
              "^DugisArrow", "^poiMinimap", "^Spy_Map", "^RareTracker", "^Routes", "^WestPointer",
              "^MapNote", "^Carbonite", "^NxMinimap", "Pin%d*$", "^HereBeDragons",
-             -- TomTom's waypoint pins (TTMinimapButton1, 2...), as OneForAll skips them (MinimapCollector.lua);
-             -- the drawer's list showed one as an addon (DireStráits 12-05)
+             -- TomTom's waypoint pins (TTMinimapButton1, 2...): not addons for the drawer's list
              "^TTMinimapButton" },
     MAX_FOREIGN = 40,         -- more than this many "buttons" means something is drawing pins
     BUTTON_BORDER_FILE = 136430,   -- Interface\Minimap\MiniMap-TrackingBorder
@@ -274,6 +273,11 @@ local function PrivateLDBMatch(frame, ldb)
     local object = (ldb and ldb.GetDataObjectByName and ldb:GetDataObjectByName(id))
         or (type(frame.dataObject) == "table" and frame.dataObject)
     if type(object) ~= "table" then return nil, nil end
+    -- DungeonJournal without LibDBIcon makes its own button by that name, with a data object that has no
+    -- OnClick: the click is the frame's own. Such a button stays an adopted one (its own ring, click and
+    -- tooltip), or the drawer's cell would click into nothing.
+    if type(object.OnClick) ~= "function" and frame.GetScript
+        and (frame:GetScript("OnClick") or frame:GetScript("OnMouseUp")) then return nil, nil end
     return id, object
 end
 
@@ -430,7 +434,7 @@ local function SameIcon(icon, art)
 end
 
 -- Buttons left alone on the map this sweep (unticked in Addons in the Drawer): their compartment entries
--- stay out of the drawer too, or the addon shows twice (Br41n 12-01)
+-- stay out of the drawer too, or the addon shows twice
 local leftOut = {}
 
 -- A compartment entry for an addon already in the bag as a button, or left on the map as one (by name
@@ -767,7 +771,7 @@ local function OnIconLeave(self)
 end
 
 -- a menu an addon opened from its icon (Blizzard's menus, the old dropdown list, or an addon's own menu
--- frame docked to the icon: ItemRack's set list, ItemRack.DockWindows; DireStráits 12-05)
+-- frame docked to the icon: ItemRack's set list, ItemRack.DockWindows)
 Bag.ADDON_MENUS = { "ItemRackMenuFrame" }
 local function AnyMenuOpen()
     local manager = Menu and Menu.GetManager and Menu.GetManager()
@@ -940,11 +944,15 @@ function Bag:Layout()
             local oldLevel = frame.GetFrameLevel and frame:GetFrameLevel()
             -- (the map's lift hooks on this button would start a full map pass for a button it no longer holds)
             local MMx = ns.Minimap
+            -- (under pcall: an error in another addon's hook would leave holdLift set until /reload)
             if MMx then MMx.holdLift = true end
-            ns.CopyStrata(frame, panel)
-            frame:SetFrameLevel(panel:GetFrameLevel() + 2)
+            local ok, err = pcall(function()
+                ns.CopyStrata(frame, panel)
+                frame:SetFrameLevel(panel:GetFrameLevel() + 2)
+            end)
             if MMx then MMx.holdLift = nil end
-            -- (Br41n 11-30) its child frames too, by as much: an icon on one stayed under the panel
+            if not ok then geterrorhandler()(err) end
+            -- its child frames too, by as much: an icon on one would stay under the panel
             -- (Minimap.lua MM.RaiseChildren)
             if ns.Minimap and ns.Minimap.RaiseChildren then ns.Minimap.RaiseChildren(frame, oldStrata, oldLevel) end
             -- another addon's button keeps its own art: scaled with Drawer Button Size, and its

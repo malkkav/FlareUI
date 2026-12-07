@@ -38,7 +38,8 @@ return function(env)
     function Widget:ClearDispelTypeTextures() self.dispelTextures = {} end
     function Widget:AddDispelTypeTexture(texture, opts) self.dispelTextures[texture] = opts end
     function Widget:ClearAuraShownAnimations() self.arrival = nil end
-    function Widget:AddAuraShownAnimation(anim) self.arrival = anim end
+    function Widget:AddAuraShownAnimation(anim) assert(self.arrival ~= anim, "already added"); self.arrival = anim end
+    function Widget:RemoveAuraShownAnimation(anim) if self.arrival == anim then self.arrival = nil end end
 
     function Widget:SetEditModePreviewEnabled(on) self.editPreview = on end
     function Widget:SetAuraProcessingPolicy(policy, opts) self.auraPolicy, self.auraOptions = policy, opts end

@@ -53,10 +53,8 @@ S:Row{ key = "qol.plateCombo", half = true, tab = "gameplay", section = "qol.oth
     apply = function() if ns.Nameplates and ns.Nameplates.ApplyCombo then ns.Nameplates.ApplyCombo() end end,
     hidden = function() return S:GetPath("nameplates.enabled") and true or false end,
     disabled = function() return ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon() and true or false end }
--- (Nameplate Combo Points is gone: Blizzard's plates always show them, NameplateExtras.lua)
 -- EXTRAS (tab key "interface"): Hide Clutter, then Camera and Controller
--- the raid manager, which works with Quality of Life off (ignoreModule). (The gryphons left Quality of
--- Life in 7.1.8: Blizzard's own Edit Mode option hides them.)
+-- the raid manager, which works with Quality of Life off (ignoreModule).
 local function BarsRefresh()
     if ns.Visibility and ns.Visibility.Refresh then ns.Visibility:Refresh() end
 end

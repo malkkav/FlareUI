@@ -59,18 +59,45 @@ function Bags.View(db)
 end
 local function CategoryRows(db) local v = Bags.View(db) return v == "rows" or v == "rowsSets" end
 
--- the name of a loaded bag addon, or nil
+-- Bagnon can turn its own bag window off (its Frames options), and then Blizzard's bags are
+-- the player's again: FlareUI steps aside only from a window Bagnon actually draws. true / false, or nil
+-- before Bagnon has read its settings (asked again later). BagBrother is Bagnon's shared core.
+function Bags.BagnonDraws(id)
+    local core = _G.BagBrother
+    local frames = type(core) == "table" and core.Frames
+    if not (frames and frames.IsEnabled and core.player) then return nil end
+    local ok, on = pcall(frames.IsEnabled, frames, id)
+    if not ok then return nil end
+    return on and true or false
+end
+
+-- the name of a loaded bag addon whose bag window is in use, or nil
 function Bags:GetOtherBagAddon()
     if self.otherAddon == nil then
-        self.otherAddon = false
+        local found, unsure = false, false
         for _, name in ipairs(OTHER_BAG_ADDONS) do
             if C_AddOns.IsAddOnLoaded(name) then
-                self.otherAddon = C_AddOns.GetAddOnMetadata(name, "Title") or name
-                break
+                local draws = true
+                if name == "Bagnon" or name == "Bagnonium" then
+                    draws = Bags.BagnonDraws("inventory")
+                    if draws == nil then draws, unsure = true, true end
+                end
+                if draws then
+                    found = C_AddOns.GetAddOnMetadata(name, "Title") or name
+                    break
+                end
             end
         end
+        if unsure then return found or nil end   -- not kept: asked again once Bagnon knows
+        self.otherAddon = found
     end
     return self.otherAddon or nil
+end
+
+-- the bank: Bagnon's bank window can be on while its bag window is off
+function Bags.OtherBankAddon()
+    if Bags:GetOtherBagAddon() then return true end
+    return C_AddOns.IsAddOnLoaded("Bagnon") and Bags.BagnonDraws("bank") ~= false or false
 end
 
 function Bags:IsCombined()
@@ -81,11 +108,21 @@ local function Combined()
     return _G.ContainerFrameCombinedBags
 end
 
--- (11-30) Whether Blizzard has sized this bag window itself. Its GetBagSize writes the size when it is empty,
--- and a write from FlareUI's code made the window FlareUI's: the next bank opening then ran as FlareUI and
--- item use was blocked. Blizzard's own layout and item walk are only called from here on a sized window.
+-- Whether Blizzard has sized this bag window itself. Its GetBagSize writes the size when it is empty,
+-- and a write from FlareUI's code makes the window FlareUI's: the next bank opening then runs as FlareUI and
+-- item use is blocked. Blizzard's own layout and item walk are only called from here on a sized window.
 function Bags.Sized(frame)
     return frame ~= nil and (frame == _G.ContainerFrameCombinedBags or rawget(frame, "size") ~= nil)
+end
+
+-- The open bag window for a bag ID, found by FlareUI's own walk. Blizzard's
+-- ContainerFrameUtil_GetShownFrameForID builds its own list of windows when it is empty, and a list
+-- built from FlareUI's call would make every later bag open run as FlareUI (item use blocked).
+function Bags.ShownWindow(id)
+    for i = 1, (NUM_CONTAINER_FRAMES or 13) do
+        local frame = _G["ContainerFrame" .. i]
+        if type(frame) == "table" and frame.IsShown and frame:IsShown() and frame:GetID() == id then return frame end
+    end
 end
 
 local function GamepadUI()
@@ -180,7 +217,7 @@ local function WarmExtraSections()
     if not frame then return end
     for _, bagID in ipairs(ExtraBags()) do
         local e = Extra(bagID, frame)
-        -- (both: the keyring too since 11-30, jusles - FlareUI never opens Blizzard's bag windows)
+        -- (the reagent bag and the keyring: FlareUI never opens Blizzard's bag windows)
         Bags.WarmReagentProbe(e, frame, bagID)
     end
 end
@@ -202,7 +239,11 @@ function Bags.WarmReagentProbe(e, frame, bagID)
             local b = CreateFrame("ItemButton", name, e.holder, "ContainerFrameItemButtonTemplate")
             b:Hide()
             if not (b.Initialize and b.SetBagID) then return end
-            b:Initialize(frame, bagID, slot)
+            -- not Blizzard's Initialize: from FlareUI it writes the button's bagID, which every right-click
+            -- reads first (GetBagID), and item use is blocked. Left empty, GetBagID reads the holder's
+            -- C-side ID (Extra: holder:SetID)
+            b:SetID(slot)
+            if b.UpdateExtended then pcall(b.UpdateExtended, b) end
             b:Hide()
             -- The template leaves this overlay shown until the native window's item update.
             -- These buttons are not in that window's pool. Reset the unused default overlay only.
@@ -443,10 +484,10 @@ end
 
 local function RefreshCloseKeys()
     if not openedBy or InCombatLockdown() then return end
-    local keys = ContainerFrameUtil_GetShownFrameForID(KeyringID())
+    local keys = Bags.ShownWindow(KeyringID())
     if not (ns.BagModuleOn() and Bags:IsCombined() and LayoutWanted() and openedBy() and ReagentWanted())
-        or KeybindFrames_InQuickKeybindMode() or ContainerFrameUtil_GetShownFrameForID(ReagentID())
-        or keys then   -- (an open keyring window is the player's: FlareUI never opens one, 7.1.9 keyring fix)
+        or KeybindFrames_InQuickKeybindMode() or Bags.ShownWindow(ReagentID())
+        or keys then   -- (an open keyring window is the player's: FlareUI never opens one)
         ReleaseCloseKeys()
         return
     end
@@ -476,7 +517,7 @@ local function WatchBackpackClick(proxy, slotWanted)
         closeKeyOwner:SetScript("OnEvent", RefreshCloseKeys)
         combined:HookScript("OnHide", ReleaseCloseKeys)
         EventRegistry:RegisterCallback("ContainerFrame.OpenBag", function(_, frame)
-            -- (FlareUI never opens a bag window itself since 7.1.9's keyring fix: every other open is the player's)
+            -- (FlareUI never opens a bag window itself: every other open is the player's)
             if frame ~= combined then
                 ReleaseCloseKeys()
             end
@@ -643,10 +684,10 @@ local function SyncBackpackExtras()
     local bags = ExtraBags()
     for i = #bags, 1, -1 do
         local id = bags[i]
-        local native = ContainerFrameUtil_GetShownFrameForID(id)
+        local native = Bags.ShownWindow(id)
         -- Never open (or re-open) a bag window here: opening one from a deferred addon callback makes its
         -- size and item list FlareUI's, the next bank opening reads them and runs as FlareUI, and every
-        -- item use after it is blocked (reagent bag 11-25; the keyring too, jusles 11-30). The combined
+        -- item use after it is blocked (the reagent bag and the keyring alike). The combined
         -- backpack uses its own template buttons until Blizzard opens the window itself.
         if native and (parked[native] == nil or not (extras[id] and extras[id].window == native)) then
             -- (also one kept off screen whose buttons went back to it: its section stayed empty)
@@ -989,7 +1030,7 @@ local function Relayout(frame)
             end
         end
         -- (a window Blizzard opened: its size read raw. GetBagSize writes it when empty, and a write from
-        -- here made the whole window FlareUI's: the bank then opened as FlareUI, item use blocked after it)
+        -- here makes the whole window FlareUI's: the bank then opens as FlareUI, item use blocked after it)
         if e.window and (rawget(e.window, "size") or shown) ~= shown then QueueBackpackExtraSync() end
         if expanded then
             -- The same order as Blizzard's bags: the last slot bottom right.
@@ -1625,15 +1666,15 @@ local function GetOverlay(button)
     -- and never unbound)
     ov.set = ov:CreateTexture(nil, "OVERLAY", nil, 7)
     ov.set:SetAtlas("QuestSharing-Padlock")
-    -- (ezlauth, Malkkav 11-29) easy to miss on dark items: a little bigger, and red (greyed first, so the
+    -- easy to miss on dark items: a little bigger, and red (greyed first, so the
     -- tint is a clean red rather than orange over the gold)
     ov.set:SetSize(14, 16)
     ov.set:SetDesaturated(true)
     ov.set:SetVertexColor(1, 0.25, 0.25)
     ov.set:SetPoint("TOPLEFT", 2, -2)
     ov.set:Hide()
-    -- (/var/log/whispers 12-05) on the button itself, just over the bag's picture (EmptyBagIcon, ARTWORK):
-    -- on the overlay it covered the button's mouseover highlight and the bag bar's BagIndicator (OVERLAY)
+    -- on the button itself, just over the bag's picture (EmptyBagIcon, ARTWORK): on the overlay it would
+    -- cover the button's mouseover highlight and the bag bar's BagIndicator (OVERLAY)
     ov.plain = button:CreateTexture(nil, "ARTWORK", nil, 7)
     ov.plain:SetAllPoints()
     ov.plain:SetAtlas("bags-item-slot64")
@@ -2009,7 +2050,7 @@ function Bags.DecorateButton(button, db, info, bagID, slotID)
         if button.IconBorder then button.IconBorder:SetAlpha(1) end
     end
 
-    -- (Oath 11-30) Junk Coin greys the junk's icon too; the coin keeps its colour
+    -- Junk Coin greys the junk's icon too; the coin keeps its colour
     local isJunk = junk and info and quality == Enum.ItemQuality.Poor and not info.hasNoValue or false
     Bags.GreyJunk(button, isJunk, info)   -- (the settings preview too)
     if not info then return end
@@ -2121,9 +2162,12 @@ function Bags.Search.Box()
         Bags.Search.activeBox = nil
     end
     local panel = _G.BankFrame and _G.BankFrame.BankPanel
-    local boxes = { _G.BagItemSearchBox, _G.BankItemSearchBox, panel and panel.SearchBox }
+    -- the bags' box, then the bank's two (no list built: this runs for every slot a search touches)
     for i = 1, 3 do
-        local box = boxes[i]
+        local box
+        if i == 1 then box = _G.BagItemSearchBox
+        elseif i == 2 then box = _G.BankItemSearchBox
+        else box = panel and panel.SearchBox end
         if Bags.Search.BoxShown(box) then
             local text = box:GetText()
             if type(text) == "string" and text:match("^%s*(.-)%s*$") ~= "" then return box end
@@ -2226,7 +2270,9 @@ end
 
 function Bags.Search.ApplyFrame(frame)
     local query = Bags.Search.Query()
-    if not (query and Bags.Search.Visible(frame) and frame.EnumerateValidItems) then return end
+    -- (only a window Blizzard has sized: EnumerateValidItems writes size on one it hasn't, from FlareUI,
+    -- which blocks item use)
+    if not (query and Bags.Search.Visible(frame) and frame.EnumerateValidItems and Bags.Sized(frame)) then return end
     local pending = false
     for _, button in frame:EnumerateValidItems() do
         local bagID = button.GetBagID and button:GetBagID()
@@ -2721,8 +2767,8 @@ function Bags:Init()
         Bags:PlaceBagButtons()
         ParkExtraWindows()
     end)
-    -- (12-01 audit BG-1) No close of Blizzard's reagent window from here any more: a close from addon code ran
-    -- Blizzard's hide as FlareUI and left its bag notes FlareUI's (item use blocked after the bank). A window
+    -- No close of Blizzard's reagent window from here: a close from addon code runs Blizzard's hide as
+    -- FlareUI and leaves its bag notes FlareUI's (item use blocked after the bank). A window
     -- left open off screen is Blizzard's: its Open All Bags key counts it and closes it itself.
     -- Blizzard's Use Combined Bags switched: it closes and reopens the bags with its own layout, so
     -- FlareUI's goes back on a frame later
@@ -2958,7 +3004,7 @@ end
 function Bank.Layout(panel)
     local frame = _G.BankFrame
     if not (frame and panel and panel == frame.BankPanel and panel:IsShown()) then return end
-    if Bags:GetOtherBagAddon() or not panel.EnumerateValidItems then return end
+    if Bags.OtherBankAddon() or not panel.EnumerateValidItems then return end
     if not (C_Bank and C_Bank.ShouldUsePlayerBagsInBank and C_Bank.ShouldUsePlayerBagsInBank()) then return end
     if InCombatLockdown() and frame:IsProtected() then return end
     local db = GetDb()

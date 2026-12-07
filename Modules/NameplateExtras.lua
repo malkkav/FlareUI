@@ -66,6 +66,45 @@ function NP.FriendlyHeld()
     return held
 end
 
+-- HIDE FRIENDLY PLAYERS IN CITIES (nameplates.friendlyCityHide): while you rest (cities and inns: IsResting, as
+-- the Outside Cities tick), only the friendly players switch is held at 0, so friendly NPCs and their Name Only
+-- plates stay. The player's own value is kept (cityFriendly) and comes back when you leave. With In Combat on,
+-- its own hold already keeps all three at 0 out of a fight: then only the fight's start leaves players off.
+-- The game takes no switch in a fight: a city entered or left in one changes as the fight ends.
+function NP.CityHides()
+    local db = DB()
+    return db and db.friendlyCityHide and IsResting and IsResting() and true or false
+end
+function NP.ApplyCityHide()
+    if InCombatLockdown() then return end
+    local db, forced = DB(), Forced("cityFriendly")
+    local hide = NP.CityHides() and not (db and db.friendlyInCombat)
+    if hide then
+        if forced.cityFriendly == nil then forced.cityFriendly = GetCVarBool(NP.FRIENDLY_CVARS[1]) and "1" or "0" end
+        Write(NP.FRIENDLY_CVARS[1], "0")
+    elseif forced.cityFriendly ~= nil then
+        Write(NP.FRIENDLY_CVARS[1], forced.cityFriendly)
+        forced.cityFriendly = nil
+    end
+end
+-- the picks the player made ("101": players, NPCs, minions), whichever hold keeps them; and setting them so
+function NP.FriendlyChoice()
+    local held = NP.FriendlyHeld()
+    if held then return held end
+    local picks, city = NP.FriendlyPicks(), Forced("cityFriendly").cityFriendly
+    if city == "0" or city == "1" then picks = city .. picks:sub(2) end
+    return picks
+end
+function NP.SetFriendlyChoice(picks)
+    if NP.FriendlyHeld() then Forced("combatFriendly").combatFriendly = picks return end
+    local forced = Forced("cityFriendly")
+    if forced.cityFriendly ~= nil then
+        forced.cityFriendly = picks:sub(1, 1)
+        picks = "0" .. picks:sub(2)
+    end
+    NP.SetFriendlyPicks(picks)
+end
+
 function NP.ApplyCombatShow()
     -- (once the game has loaded its own settings: before that the saved value would undo it)
     if ns.AfterSettingsLoaded and not ns.SettingsReady() then
@@ -84,6 +123,8 @@ function NP.ApplyCombatShow()
         Write("nameplateShowEnemies", forced.combatPlates)
         forced.combatPlates = nil
     end
+    -- (first: In Combat turned on takes the player's own players value, not the city's 0)
+    NP.ApplyCityHide()
     forced = Forced("combatFriendly")
     local held = NP.FriendlyHeld()
     if db and db.friendlyInCombat then
@@ -99,16 +140,16 @@ function NP.ApplyCombatShow()
     end
 end
 
--- (Deathcomz 12-01) In Combat is only ever changed on the Visibility tab. A switch flipped outside a fight
--- (Blizzard's V and Ctrl+V keys, its settings, another addon) lasts until the fight after it ends: taking those
--- for the player's choice dropped In Combat unseen, and a second key press left the plates Off.
+-- In Combat is only ever changed on the Visibility tab. A switch flipped outside a fight (Blizzard's V and
+-- Ctrl+V keys, its settings, another addon) lasts until the fight after it ends: taking those for the
+-- player's choice would drop In Combat unseen, and a second key press would leave the plates Off.
 local function OnCombat(_, event)
     if event ~= "PLAYER_REGEN_DISABLED" then NP.ApplyCombatShow() return end
     -- still allowed: combat lockdown begins right after this event
     local db = DB()
     if db and db.enemyInCombat then SetEnemyPlates(true) end
     local held = db and db.friendlyInCombat and NP.FriendlyHeld()
-    if held then NP.SetFriendlyPicks(held) end
+    if held then NP.SetFriendlyPicks(NP.CityHides() and ("0" .. held:sub(2)) or held) end
 end
 
 --------------------------------------------------
@@ -131,7 +172,7 @@ local row, events
 -- the points keep their share of the plate: as much bigger or smaller as the plate is wider or narrower than
 -- the default one
 NP.COMBO_WIDTH = 150   -- (enemies' own default: Nameplates.lua C.ENEMY_BASE)
--- pct: the type's Combo Point Scale (comboScale, 100 = as wide plates make them; JANGIREY 11-30)
+-- pct: the type's Combo Point Scale (comboScale, 100 = as wide plates make them)
 function NP.ComboScale(width, pct)
     local k = (type(pct) == "number" and pct > 0) and pct / 100 or 1
     if type(width) ~= "number" then return k end
@@ -272,9 +313,9 @@ end
 -- Nameplates switches decide (enemy and friendly plates, off by default there), with its Other Addons' Bars on and
 -- as many plates as it takes itself. Its settings are only read (it has no function for these two).
 -- From its apiVersion 2 its AddBar takes a plate's nameplate token, so each plate goes over with its own and every
--- enemy's plate gets its DoT marker when that is on for nameplates. Before that it took no nameplate token: a bar went
+-- enemy's plate gets its DoT marker when that is on for nameplates. Earlier versions take no nameplate token: a bar goes
 -- over with no unit ("none": it follows the bar's own value and colour), or as "target" on your target's plate, which
--- got the target's DoT marker there. Colours (linowena): a theme picked for its nameplates is asked for
+-- gets the target's DoT marker there. Colours: a theme picked for its nameplates is asked for
 -- (options.theme); Same as Target and Game Colour keep ours. With its Your Colours on Their Bars before apiVersion 2
 -- it ignores that and paints every plate as the target frame (Game Colour: plain green), so there it gets the plates
 -- only with real themes for both; from 2 it paints a plate in its nameplates' colours, Game Colour being ours.
@@ -473,6 +514,7 @@ function Extras:Init()
     local frame = CreateFrame("Frame")
     frame:RegisterEvent("PLAYER_REGEN_DISABLED")
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    frame:RegisterEvent("PLAYER_UPDATE_RESTING")   -- Hide Friendly Players in Cities (OnCombat: out of a fight)
     frame:SetScript("OnEvent", OnCombat)
     if ns.db.RegisterCallback then
         for _, event in ipairs({ "OnProfileChanged", "OnProfileCopied", "OnProfileReset" }) do

@@ -400,7 +400,7 @@ Ring.STYLE_SETUP = {
                 width = 120,
             },
             focustarget = {
-                absorbTexture = "FlareUI Striped",
+                absorbTexture = "FlareUI Shield",
                 barEdgeGlow = true,
                 barText = {
                     health = {
@@ -503,7 +503,7 @@ Ring.STYLE_SETUP = {
                 width = 200,
             },
             targettarget = {
-                absorbTexture = "FlareUI Striped",
+                absorbTexture = "FlareUI Shield",
                 barEdgeGlow = true,
                 barText = {
                     health = {
@@ -665,7 +665,7 @@ Ring.STYLE_SETUP = {
                 width = 146,
             },
             focustarget = {
-                absorbTexture = "FlareUI Striped",
+                absorbTexture = "FlareUI Shield",
                 barEdgeGlow = true,
                 barText = {
                     health = {
@@ -769,7 +769,7 @@ Ring.STYLE_SETUP = {
                 width = 200,
             },
             targettarget = {
-                absorbTexture = "FlareUI Striped",
+                absorbTexture = "FlareUI Shield",
                 barEdgeGlow = true,
                 barText = {
                     health = {
@@ -1139,8 +1139,8 @@ local function Geometry(f)
     -- the bars' corners meet the rim: the frame's edge is a bar inset outside that point
     local chord = half < R and math.sqrt(R * R - half * half) or 0
     g.H, g.centre = H, BAR_INSET - chord
-    -- (ricmkr 12-02) a ring under 100% Portrait Scale would sit deeper to meet the corners and cover the bars' first
-    -- part (10 rage read as 0): it reaches no further into them than the full-size ring does
+    -- a ring under 100% Portrait Scale would sit deeper to meet the corners and cover the bars' first
+    -- part (10 rage would read as 0): it reaches no further into them than the full-size ring does
     local full = H * Ring.RING_RATIO / 2
     if R < full then
         local fullChord = half < full and math.sqrt(full * full - half * half) or 0
@@ -2024,7 +2024,7 @@ function Ring.PlatePowerText(f)
 end
 
 -- the name box's glow in the unit's reaction colour; a player character's in their class colour while
--- the frame's Class Colours is on. None on your own frame, as Blizzard's,
+-- the frame's Class Colours or Class Colour Name Box is on. None on your own frame, as Blizzard's,
 -- nor on the pet's.
 function Ring.UpdatePlate(f)
     local plate = f.PlateFrame
@@ -2037,7 +2037,11 @@ function Ring.UpdatePlate(f)
         return
     end
     local isPlayer = UnitIsPlayer(unit)
-    if canaccessvalue(isPlayer) and isPlayer and K and K.GetHealthColor and ns.ClassColorsOn(Db(f)) then
+    -- Class Colour Name Box (udb.nameBoxClass, off): the class colour without Class Colours, so
+    -- the bar can tint by health from green while the name box keeps the class
+    local udb = Db(f)
+    local classBox = ns.ClassColorsOn(udb) or (udb and udb.nameBoxClass)
+    if canaccessvalue(isPlayer) and isPlayer and K and K.GetHealthColor and classBox then
         local r, g, b = K.GetHealthColor(unit, true)
         plate.Strip:SetVertexColor(r, g, b, 1)
         plate.Strip:Show()
@@ -2980,7 +2984,7 @@ function Ring.PetDefaults(unit)
         -- the pet's own height (Ring.PET_RING_HEIGHT), the target-of frames half the player's
         height = unit == "pet" and Ring.PET_RING_HEIGHT or math.floor(player.height * PET_SHARE + 0.5),
         powerHeight = math.floor(player.powerHeight * PET_SHARE + 0.5), healthText = "percent", showLevel = unit == "pet",
-        powerText = "value", texture = "FlareUI Dark", border = player.border, absorbTexture = "FlareUI Striped",
+        powerText = "value", texture = "FlareUI Dark", border = player.border, absorbTexture = "FlareUI Shield",
         buffs = "OFF", debuffs = "OFF", auraSize = 12, castbar = false,
         -- Mirror Bars on for the target-of frames, in every style
         mirror = unit ~= "pet" or nil,

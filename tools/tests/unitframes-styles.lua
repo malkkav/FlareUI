@@ -81,6 +81,38 @@ do
     assert(not player.PlateFrame.Strip:IsShown(), "off again: empty, as Blizzard's")
     ns.ClassColorsOn, player.fuiSample, player.fuiUnit = on, sample, unit
 end
+-- (Av 12-06) a target's name box: class colour with Class Colours, or with Class Colour Name Box alone;
+-- with both off, the reaction colour (as before: the new switch is off by default)
+do
+    local on, sample, unit = ns.ClassColorsOn, player.fuiSample, player.fuiUnit
+    local exists, isPlayer, sel = env.UnitExists, env.UnitIsPlayer, env.UnitSelectionColor
+    local K = ns.UnitFrames.Kit
+    local health = K.GetHealthColor
+    env.UnitExists = function() return true end
+    env.UnitIsPlayer = function() return true end
+    env.UnitSelectionColor = function() return 1, 0, 0 end
+    K.GetHealthColor = function() return 0, 0, 1 end      -- the class colour
+    db.units.target = db.units.target or {}
+    player.fuiSample, player.fuiUnit = nil, "target"
+    local strip = player.PlateFrame.Strip
+    local seen, setColour = nil, strip.SetVertexColor
+    strip.SetVertexColor = function(self, r, g, b, ...) seen = r .. "," .. g .. "," .. b; if setColour then return setColour(self, r, g, b, ...) end end
+    local function colour() return seen end
+    local classOn = false
+    ns.ClassColorsOn = function() return classOn end
+    ns.UFRing.UpdatePlate(player)
+    assert(colour() == "1,0,0", "both off: reaction colour, as before")
+    classOn = true
+    ns.UFRing.UpdatePlate(player)
+    assert(colour() == "0,0,1", "Class Colours on: class colour, as before")
+    classOn, db.units.target.nameBoxClass = false, true
+    ns.UFRing.UpdatePlate(player)
+    assert(colour() == "0,0,1", "Class Colour Name Box alone: class colour")
+    db.units.target.nameBoxClass = nil
+    strip.SetVertexColor = setColour
+    env.UnitExists, env.UnitIsPlayer, env.UnitSelectionColor, K.GetHealthColor = exists, isPlayer, sel, health
+    ns.ClassColorsOn, player.fuiSample, player.fuiUnit = on, sample, unit
+end
 assert(not db.units.player.plateScale and not db.units.player.classColor and not ns.UFSample)
 
 assert(UF.DrawSample(player, "addon").width == 240)

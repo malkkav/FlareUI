@@ -149,8 +149,25 @@ S:Row{ key = "bl.bagAutoOpen", half = true, tab = "bags", path = "tweaks.bagAuto
 S:Row{ key = "bl.fastLoot", half = true, tab = "looting", path = "tweaks.fasterLoot", apply = Refresh }
 S:Row{ key = "bl.skipLoot", half = true, tab = "looting", path = "tweaks.skipLootConfirm" }
 -- Loot Roll Window: FlareUI's roll window in place of Blizzard's roll frames (LootRolls.lua);
--- placed in Edit Mode. Its own section, alone, so a full row. On and off take a reload.
-S:Row{ key = "bl.lootRolls", tab = "looting", path = "tweaks.lootRolls", reload = true }
+-- placed in Edit Mode. Its own section, alone, so a full row. Off, Grow Down or Grow Up, as the Loot
+-- Window: one choice over the switch (tweaks.lootRolls) and the growth (tweaks.lootRollGrowth: which
+-- edge stays at the Edit Mode spot). On and off take a reload; the growth is live.
+local startRolls
+S:Row{ key = "bl.lootRolls", kind = "choice", tab = "looting", choices = { "off", "down", "up" },
+    get = function()
+        if not S:GetPath("tweaks.lootRolls") then return "off" end
+        return S:GetPath("tweaks.lootRollGrowth") == "up" and "up" or "down"
+    end,
+    set = function(v)
+        if startRolls == nil then startRolls = S:GetPath("tweaks.lootRolls") and true or false end
+        S:SetPath("tweaks.lootRolls", v ~= "off")
+        if v ~= "off" then S:SetPath("tweaks.lootRollGrowth", v) end
+    end,
+    resetValue = function() return "down" end,
+    apply = function(v)
+        S:TrackReload("bl.lootRolls", v ~= "off", startRolls)
+        if v ~= "off" and ns.LootRolls and ns.LootRolls.Place then ns.LootRolls.Place() end
+    end }
 -- (no Background Opacity: the window reads badly see-through)
 -- Loot Window (PR #146 by Xentinus; built like the loot roll window, no look options of
 -- its own): FlareUI's loot window in place of Blizzard's (LootWindow.lua). Its item marks follow the
@@ -228,7 +245,7 @@ S:Row{ key = "bl.lootFeedPosition", kind = "choice", tab = "looting", parent = "
     apply = function() if ns.LootFeed and ns.LootFeed.Refresh then ns.LootFeed:Refresh() end end }
 S:Row{ key = "bl.lootFeedAlign", kind = "choice", tab = "looting", parent = "bl.lootFeed", path = "tweaks.lootFeedAlign",
     choices = { "left", "center", "right" }, disabled = NoFeed }
--- (BearAE 12-04, accessibility) Line Time: seconds a line takes to rise, 3 (the old speed) to 15
+-- Line Time (accessibility): seconds a line takes to rise, 3 to 15
 local FEED_TIMES = {}
 for s = 3, 15 do FEED_TIMES[#FEED_TIMES + 1] = { s, s .. " s" } end
 S:Row{ key = "bl.lootFeedTime", kind = "range", tab = "looting", parent = "bl.lootFeed", path = "tweaks.lootFeedTime",

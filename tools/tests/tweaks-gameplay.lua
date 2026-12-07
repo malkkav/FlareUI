@@ -184,6 +184,17 @@ do
     entries["Remove from the List/Friend 7"]()
     tweaks.MailMenu(env.UIParent)
     assert(not entries["Bob Smith"] and not entries["Friend 7"] and entries["Friend 5"])
+    -- (Akumies 12-07) the arrow sits inside the name box's end, and the text stops short of it
+    local box = env.SendMailNameEditBox
+    local insets = { 5, 3, 0, 0 }
+    box.GetTextInsets = function() return unpack(insets) end
+    box.SetTextInsets = function(_, l, r, t, b) insets = { l, r, t, b } end
+    tweaks.mailButton, tweaks.mailInsets = env.CreateFrame("Button", nil, box), nil
+    tweaks.MailButtonShown(true)
+    assert(tweaks.mailButton:IsShown() and insets[1] == 5 and insets[2] == 19, "room for the arrow")
+    tweaks.MailButtonShown(false)
+    assert(not tweaks.mailButton:IsShown() and insets[2] == 3, "Blizzard's own room back")
+    tweaks.mailButton, tweaks.mailInsets = nil, nil
     guidDb.recentMail, ns.db.global.mailContacts = nil, nil
     env.SendMailNameEditBox:SetText("")
     ns.db.global.characters.Old, env.MenuUtil = nil, menuUtil
@@ -252,6 +263,96 @@ ui:emit("LOOT_CLOSED")
 slots = 1
 ui:emit("LOOT_READY", true)
 assert(loot[4] == 1)
+
+-- (Wolfsoul 12-05) a slot the server turned down in the burst is asked for again while the window is open
+ui:emit("LOOT_CLOSED")
+ui:flushTimers()   -- (the last window's retry finds it closed: nothing)
+assert(#loot == 4, "No retry after the loot window closed")
+local function ClearLoot() for i = #loot, 1, -1 do loot[i] = nil end end
+env.Enum = env.Enum or {}
+env.Enum.LootSlotType = env.Enum.LootSlotType or { None = 0, Item = 1, Money = 2 }
+local slotType, slotLocked, freeSlots = {}, {}, 5
+env.GetLootSlotType = function(slot) return slotType[slot] or 0 end
+env.GetLootSlotInfo = function(slot) return nil, nil, 1, nil, 1, slotLocked[slot] end
+env.C_Container.GetContainerNumFreeSlots = function() return freeSlots end
+-- an item, money, and an item waiting on a roll (locked: never asked for)
+slots, slotType, slotLocked = 3, { 1, 2, 1 }, { [3] = true }
+ClearLoot()
+ui:emit("LOOT_READY", true)
+assert(table.concat(loot, ",") == "2,1", "The burst skips a slot waiting on a roll")
+slotType[2] = 0   -- the money came, the item didn't
+ui:flushTimers()
+assert(table.concat(loot, ",") == "2,1,1", "A slot still full is asked for again")
+slotType[1] = 0
+ui:flushTimers()
+assert(#loot == 3 and #ui.timers == 0, "Nothing left to take: no more tries")
+-- a slot that never goes: a few tries, then it stays for the player
+ui:emit("LOOT_CLOSED")
+slots, slotType, slotLocked = 1, { 1 }, {}
+ClearLoot()
+ui:emit("LOOT_READY", true)
+for _ = 1, 5 do ui:flushTimers() end
+assert(#loot == 4, "Three more tries at most")
+-- bags full: the burst only, no tries (one "Inventory is full" is enough)
+ui:emit("LOOT_CLOSED")
+freeSlots = 0
+ClearLoot()
+ui:emit("LOOT_READY", true)
+ui:flushTimers()
+assert(#loot == 1, "No retries with the bags full")
+ui:emit("LOOT_CLOSED")
+ui:flushTimers()
+-- (Wolfsoul 12-06) the loot window goes see-through for the grab and comes back when the player must act
+do
+    local frame = env.CreateFrame("Frame", nil, env.UIParent)
+    env.LootFrame = frame
+    local closed = 0
+    env.CloseLoot = function() closed = closed + 1 end
+    freeSlots, ui.time = 5, 300
+    slots, slotType, slotLocked = 2, { 1, 1 }, {}
+    ui:emit("LOOT_READY", true)
+    assert(frame:GetAlpha() == 0, "see-through for the grab")
+    ui:emit("LOOT_CLOSED")
+    assert(frame:GetAlpha() == 1, "its own opacity back with LOOT_CLOSED")
+    -- Blizzard's close animation leaves its window at 0 before the next loot: it comes back at full
+    frame:SetAlpha(0)
+    ui.time = 301
+    ui:emit("LOOT_READY", true)
+    ui:emit("UI_ERROR_MESSAGE", 3, env.ERR_INV_FULL)
+    assert(frame:GetAlpha() == 1, "a loot error shows it at once, at full opacity")
+    ui:emit("LOOT_CLOSED")
+    frame:SetAlpha(1)
+    -- loot still there after a moment: back for the player, the loot left open
+    ui.time = 302
+    ui:emit("LOOT_READY", true)
+    local driver = tweaks.loot.driver
+    driver:RunScript("OnUpdate", 0)
+    assert(frame:GetAlpha() == 0, "held see-through while the grab runs")
+    ui.time = 304
+    driver:RunScript("OnUpdate", 0)
+    assert(frame:GetAlpha() == 1 and closed == 0, "loot left: the window comes back")
+    ui:emit("LOOT_CLOSED")
+    -- everything taken but no LOOT_CLOSED came: closed, not left open and empty
+    ui.time = 306
+    ui:emit("LOOT_READY", true)
+    slotType = { 0, 0 }
+    ui.time = 308
+    driver:RunScript("OnUpdate", 0)
+    assert(closed == 1, "nothing left: the loot closes")
+    ui:emit("LOOT_CLOSED")
+    -- a slot on a roll, or full bags: the window stays in sight
+    ui.time = 310
+    slotType, slotLocked = { 1, 1 }, { [2] = true }
+    ui:emit("LOOT_READY", true)
+    assert(frame:GetAlpha() == 1, "a roll: the player's")
+    ui:emit("LOOT_CLOSED")
+    ui.time, slotLocked, freeSlots = 312, {}, 0
+    ui:emit("LOOT_READY", true)
+    assert(frame:GetAlpha() == 1, "full bags: the player's")
+    ui:emit("LOOT_CLOSED")
+    env.LootFrame, ui.time, freeSlots = nil, nil, 5
+    ui:flushTimers()
+end
 ui:emit("LOOT_BIND_CONFIRM", 4)
 ui:emit("CONFIRM_DISENCHANT_ROLL", 5, 3)
 assert(#confirmations == 0)

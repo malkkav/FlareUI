@@ -26,11 +26,11 @@ ns.QUEUED_ATTACKS = {
 -- A spell's name (kept: names never change), nil for one Lua can't read
 ns.spellNames = {}
 function ns.SpellNameOf(id)
-    if not (id ~= nil and canaccessvalue(id)) then return nil end
+    if not (canaccessvalue(id) and id ~= nil) then return nil end
     local name = ns.spellNames[id]
     if name == nil then
         local ok, got = pcall(C_Spell.GetSpellName, id)
-        name = ok and got ~= nil and canaccessvalue(got) and type(got) == "string" and got or false
+        name = ok and canaccessvalue(got) and got ~= nil and type(got) == "string" and got or false
         ns.spellNames[id] = name
     end
     return name or nil
@@ -39,12 +39,12 @@ end
 -- "macro" (a macro's spell follows its conditions: not to be kept); else nil and the kind (nil: empty, "?":
 -- unreadable, or "item", "macro" ... with no spell)
 function ns.SlotSpell(slot)
-    if not (slot ~= nil and canaccessvalue(slot) and type(slot) == "number" and slot > 0) then return nil, "?" end
+    if not (canaccessvalue(slot) and slot ~= nil and type(slot) == "number" and slot > 0) then return nil, "?" end
     local ok, kind, id, subType = pcall(GetActionInfo, slot)
     if not (ok and canaccessvalue(kind)) then return nil, "?" end
     if kind == nil then return nil, nil end
-    if kind == "spell" or (kind == "macro" and subType ~= nil and canaccessvalue(subType) and subType == "spell") then
-        if id ~= nil and canaccessvalue(id) and type(id) == "number" then return id, kind end
+    if kind == "spell" or (kind == "macro" and canaccessvalue(subType) and subType == "spell") then
+        if canaccessvalue(id) and type(id) == "number" then return id, kind end
         return nil, "?"
     end
     return nil, kind

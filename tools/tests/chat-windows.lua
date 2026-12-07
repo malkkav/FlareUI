@@ -434,7 +434,8 @@ assert(not eb.historyCleared, "Blizzard's own list is never emptied")
 env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusGained", eb)
 assert(select(5, trade.visibleLines[1]:GetPoint()) == 32)
 env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusLost", eb)
-assert(select(5, trade.visibleLines[1]:GetPoint()) == 0)
+-- (Obliged 12-05) IM Inside: the idle box stays over its window, so the lines stay up over it
+assert(select(5, trade.visibleLines[1]:GetPoint()) == 32, "IM Inside: the lines stay up after typing")
 -- (GitHub #239) the box's offset comes back secret: no error, FlareUI's own inside spot is used
 do
     local access, getPoint = env.canaccessvalue, eb.GetPoint
@@ -445,13 +446,39 @@ do
     env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusLost", eb)
     env.canaccessvalue, eb.GetPoint = access, getPoint
 end
--- the idle IM box: hidden under the window's lines when Inside; Above or Below, Blizzard's faint
--- clickable box stays (GitHub #199), also after the box moves out
+-- the idle IM box: Blizzard's faint clickable box wherever it sits (GitHub #199); Inside, its window's lines
+-- stay up over it, so no link is under it (Obliged 12-05: the hidden box still took the clicks)
 chat.IdleIMBox(eb, db)
-assert(eb:GetAlpha() == 0 and eb:GetFrameStrata() == "BACKGROUND", "Inside: out of the links' way")
+assert(eb:GetAlpha() == chat.IM_IDLE_ALPHA and eb:GetFrameStrata() == "LOW", "Inside: Blizzard's idle box, in sight")
+-- (gerudoku / Malkkav 12-06) it follows the chat's fade: full while the window is up, gone at Faded Opacity
+do
+    local fades, vis, target = chat.Fades, ns.Visibility, trade.FlareUI_TargetAlpha
+    chat.Fades = function() return true end
+    ns.Visibility = { GetMinAlpha = function() return 20 end }
+    trade.FlareUI_TargetAlpha = 1
+    assert(chat.IdleAlpha(eb, db) == chat.IM_IDLE_ALPHA, "window up: Blizzard's idle look")
+    trade.FlareUI_TargetAlpha = 0.6
+    assert(math.abs(chat.IdleAlpha(eb, db) - chat.IM_IDLE_ALPHA / 2) < 1e-9, "half way down: half as strong")
+    trade.FlareUI_TargetAlpha = 0.2
+    assert(chat.IdleAlpha(eb, db) == 0, "resting at Faded Opacity: gone")
+    chat.Fades, ns.Visibility, trade.FlareUI_TargetAlpha = fades, vis, target
+end
+assert(select(5, trade.visibleLines[1]:GetPoint()) == 32 and eb.FlareUI_PushedFrame == trade, "Inside: the lines over it")
+-- (Akumies 12-07) the scroll-to-bottom arrow goes up with the lines, above the box: under it, it could not be clicked
+assert(select(5, trade.ScrollToBottomButton:GetPoint()) == 35, "the arrow over the box")
 db.editBoxPosition = "below"
 chat.IdleIMBox(eb, db)
 assert(eb:GetAlpha() == chat.IM_IDLE_ALPHA and eb:GetFrameStrata() == "LOW", "Below: Blizzard's idle box")
+assert(select(5, trade.visibleLines[1]:GetPoint()) == 0 and not eb.FlareUI_PushedFrame, "Below: the lines come down")
+assert(select(5, trade.ScrollToBottomButton:GetPoint()) == 3, "Below: the arrow back in the corner")
+db.editBoxPosition = "inside"
+chat.IdleIMBox(eb, db)
+cv.chatStyle = "classic"
+chat.IdleIMBox(eb, db)
+assert(select(5, trade.visibleLines[1]:GetPoint()) == 0, "Classic Style: no box at rest, the lines come down")
+cv.chatStyle = "im"
+db.editBoxPosition = "below"
+chat.IdleIMBox(eb, db)
 eb:SetAlpha(1)
 eb:Deactivate()
 assert(eb:GetAlpha() == chat.IM_IDLE_ALPHA, "the Deactivate hook reads the position too")
@@ -608,6 +635,52 @@ assert(trade.isDocked and not trade.FlareUI_Skin:IsMouseEnabled())
 menu["Close"].action()
 assert(trade.poppedIn)
 ui:flushTimers()
+-- (Akumies 12-07) in a fight with the chat protected, a close waits for the fight's end: hidden from
+-- addon code it would stay drawn over the main chat
+do
+    trade.poppedIn = nil
+    local Frame = getmetatable(env.UIParent)
+    local isProtected = Frame.IsProtected
+    Frame.IsProtected = function(self) return self == trade end
+    ui.combat = true
+    chat:OpenContextMenu(bar.buttons[1], trade)
+    menu["Close"].action()
+    assert(not trade.poppedIn, "nothing closes in the fight")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(trade.poppedIn, "closed after it")
+    -- a whisper window Blizzard gave to someone else in the meantime stays open
+    trade.poppedIn, trade.chatTarget = nil, "Ana"
+    ui.combat = true
+    local closes = hooks.FCF_Close
+    chat.CloseWindow(trade, true)
+    trade.chatTarget = "Bo"
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(not trade.poppedIn and hooks.FCF_Close == closes, "a reused window stays")
+    trade.chatTarget = nil
+    Frame.IsProtected = isProtected
+end
+
+-- in a fight with the chat protected, the tab menu's New Window, Pop Out and Dock are greyed out and do
+-- nothing: each shows or hides chat windows through Blizzard's dock, which addon code can't do then
+do
+    local Frame = getmetatable(env.UIParent)
+    local isProtected = Frame.IsProtected
+    Frame.IsProtected = function(self) return self == general end
+    ui.combat = true
+    assert(trade.isDocked)
+    chat:OpenContextMenu(bar.buttons[1], trade)
+    assert(not menu["New Window"].enabled and not menu["Pop Out"].enabled, "greyed out in the fight")
+    local opened = hooks.FCF_OpenNewWindow
+    menu["New Window"].action()
+    menu["Pop Out"].action()
+    assert(hooks.FCF_OpenNewWindow == opened and trade.isDocked, "nothing runs in the fight")
+    ui.combat = false
+    chat:OpenContextMenu(bar.buttons[1], trade)
+    assert(menu["New Window"].enabled and menu["Pop Out"].enabled, "back after it")
+    Frame.IsProtected = isProtected
+end
 
 -- Meter mode temporarily hides docked chat lines and the copy button, then restores them.
 general.FontStringContainer = env.CreateFrame("Frame", nil, general)

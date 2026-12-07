@@ -3,7 +3,7 @@ local L = ns.L
 
 --------------------------------------------------
 -- LOOT WINDOW (Bags & Looting > Looting > Loot Window, off; PR #146 by Xentinus)
--- FlareUI's loot window in place of Blizzard's corpse and chest loot window. built
+-- FlareUI's loot window in place of Blizzard's corpse and chest loot window, built
 -- like the loot roll window: its border and rock at full strength, its font; the item marks follow the
 -- Bags options (Item Level, Junk, BoE, Uncollected, Skin Item Slots), the owned count always shows, and
 -- its own options are Show Free Bag Slots, Growth and Row Order. Items stay in the order they dropped.
@@ -174,7 +174,7 @@ local function ShowTip(row)
         if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
         return
     end
-    ns.OwnGameTooltip(row, "ANCHOR_RIGHT")
+    ns.OwnGameTooltip(row, ns.ItemTipAnchor(row))
     if data.type == types.Item then
         GameTooltip:SetLootItem(data.slot)
     else
@@ -623,8 +623,8 @@ function LW.EditPreview(on)
     if on and not LW.looting then
         LW.previewing = true
         LW:Show(LW.SampleRows())
-        -- hung from the Edit Mode box, as a real loot is (Place): left where it was built, it sat in the
-        -- middle of the screen, behind Blizzard's Edit Mode dialog
+        -- hung from the Edit Mode box, as a real loot is (Place): left where it was built, it would sit
+        -- in the middle of the screen, behind Blizzard's Edit Mode dialog
         if LW.Place then LW.Place() end
         LW.PreviewMouse(false)   -- (after Show: its first rows are made there)
         LW.FitBox(true)

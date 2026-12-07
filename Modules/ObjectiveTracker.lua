@@ -677,8 +677,8 @@ function OT.PickForQuestLog()
     end
 end
 
--- (rin1842 12-01) A quest log addon that takes Blizzard's tracker clicks catches the map's quest details call, which
--- the click below no longer makes (QT-1). One with a public way to open a quest gets the click instead, unless
+-- A quest log addon that takes Blizzard's tracker clicks catches the map's quest details call, which the click
+-- below doesn't make (it opens the details popup, see OpenQuest). One with a public way to open a quest gets the click instead, unless
 -- its own setting leaves tracker clicks to Blizzard or sends them to the map (those keep the details popup).
 OT.QUEST_LOG_MODES = { questlog = true, detail = true }
 function OT.OtherQuestLog()
@@ -689,6 +689,12 @@ function OT.OtherQuestLog()
     if not OT.QUEST_LOG_MODES[mode] then return nil end
     return function(questID)
         local ok, opened = pcall(api.OpenQuest, api, questID)
+        -- OpenQuest only selects the quest: with the log already open its details keep the old one.
+        -- Kerzo's own tracker click shows the details panel and redraws after selecting.
+        if ok and opened and type(log) == "table" then
+            if type(log.ActivarPanel) == "function" then pcall(log.ActivarPanel, log, "VisorDetalle") end
+            if type(log.Refrescar) == "function" then pcall(log.Refrescar, log) end
+        end
         return ok and opened
     end
 end
@@ -713,7 +719,7 @@ local function OpenQuest(questID)
         -- Blizzard's own tracker opens the map and details untainted where it can (OT.ShowSecureClick, a
         -- plain left click). Its parked tracker only builds the quests that fit in its height, so most
         -- have no header to click: those open from here (else the click only shows "Open your quest
-        -- log" and does nothing). (12-01 audit QT-1) The quest's details popup, which leaves the world map
+        -- log" and does nothing). The quest's details popup, which leaves the world map
         -- alone: opening the map from addon code taints it for the session, and a map opened in a fight
         -- later gets its pins blocked (see the map note further down).
         local other = OT.OtherQuestLog()
@@ -1315,6 +1321,10 @@ function OT.ShowSecureClick(line)
     if InCombatLockdown() or state.editMode then return end
     local questID = line.questID
     if not questID or line.popupQuestID or line.zone or line.recipeID then OT.HideSecureClick() return end
+    -- A quest log addon that opens quests itself (Kerzo's) takes the line's own click
+    -- (OpenQuest > OT.OtherQuestLog): the overlay's macro opens Blizzard's log by clicking its titles,
+    -- which such an addon never hears about. Not in the Gamepad UI, whose clicks need the overlay (#141).
+    if not ns.IsGamepadUI() and OT.OtherQuestLog() then OT.HideSecureClick() return end
     local headerButton = OT.BlizzardQuestHeader(questID)
     if not headerButton then
         -- (a finished auto-complete quest completes from the line's own click)

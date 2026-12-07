@@ -389,7 +389,7 @@ do
 end
 
 --------------------------------------------------
--- BAR LOG (/fui barlog), for "my action bars jump after I press Save in Edit Mode" (Darbii, 11-29)
+-- BAR LOG (/fui barlog), for "my action bars jump after I press Save in Edit Mode"
 -- Each time Edit Mode opens and closes, notes every Blizzard bar along the bottom and the frames bar 1 is
 -- laid out with (on Forever bar 1's default spot hangs from the micro menu's container): shown, in its
 -- default spot, scale, first anchor (and to what), screen spot; plus FlareUI's settings that touch them.

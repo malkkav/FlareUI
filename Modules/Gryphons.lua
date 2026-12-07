@@ -1,4 +1,3 @@
--- (Removed in 7.1.8, Malkkav: FlareUI no longer sizes, layers or hides the main bar's gryphons; they are
--- Blizzard's, hidden with Blizzard's own Edit Mode option, and keep only their Fading section
--- (Visibility.lua). The file stays empty so a /reload before the next game restart, which still reads the
--- old file list, finds it.)
+-- Intentionally empty: the main bar's gryphons are Blizzard's, hidden with Blizzard's own Edit Mode option,
+-- and FlareUI gives them only their Fading section (Visibility.lua). The file stays so a /reload that still
+-- reads the previous file list finds it.

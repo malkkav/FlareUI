@@ -80,6 +80,8 @@ function NP.Refresh() previewQuest = S:GetPath("nameplates.questMarks") end
 function NP.FriendlyHeld() return held.combatFriendly end
 function NP.FriendlyPicks() return friendly end
 function NP.SetFriendlyPicks(value) friendly = value end
+function NP.FriendlyChoice() return held.combatFriendly or friendly end
+function NP.SetFriendlyChoice(value) if held.combatFriendly then held.combatFriendly = value else friendly = value end end
 local combatApplied = 0
 function NP.ApplyCombatShow() combatApplied = combatApplied + 1 end
 function NP.QuestOn(preview) return preview and previewQuest or false end
@@ -144,6 +146,11 @@ set("wholePlate", "none")
 assert(npdb.combatPlates == "minor" and npdb.fightingPlates == "none", "only this type leaves them")
 set("wholePlate", "it")
 assert(row("wholePlate"):Get() == "it")
+-- (12-06) Outside Cities: its own list, mixed with the others
+set("wholePlate", "it,out")
+assert(row("wholePlate"):Get() == "it,out" and npdb.outsidePlates == "enemyNpc" and npdb.fightingPlates == "enemyNpc")
+set("wholePlate", "it")
+assert(npdb.outsidePlates == "none" and row("wholePlate"):Get() == "it")
 assert(not S.rows["np.combatPlates"], "Show Plates in Combat left the Visibility tab")
 assert(side.reset:IsEnabled() and side.undo:IsEnabled() and NP.PresetOf("enemyNpc") == "custom")
 side.reset:Click()
@@ -163,7 +170,7 @@ assert(NP.PresetOf("enemyNpc") == "full" and not side.undo:IsEnabled())
 
 -- Copy From: the other units only; the copy applies at once and Undo Changes takes it back
 local copies = strip.copyDrop:OpenMenu().entries
-assert(#copies == 4)
+assert(#copies == 5)
 for _, entry in ipairs(copies) do assert(entry.text ~= "Enemy NPC") end
 NP.TypeSet("minor", "width", 170)
 for _, entry in ipairs(strip.copyDrop:OpenMenu().entries) do if entry.text == "Minor NPC" then entry.pick() end end
@@ -172,6 +179,19 @@ side.undo:Click()
 assert(NP.PresetOf("enemyNpc") == "full" and NP.TypeDB("enemyNpc").width ~= 170)
 NP.TypeStore("minor").preset, NP.TypeStore("minor").custom = nil, nil
 
+-- (12-07) Show: Defensives, Crowd Control and Swap Sides in one dropdown, each its own saved switch
+do
+    local draws, draw = 0, NP.DrawSample
+    NP.DrawSample = function(...) draws = draws + 1 return draw(...) end
+    set("bigAuras", "cc,swap")
+    assert(draws > 0, "the Live Preview is drawn again at once")
+    NP.DrawSample = draw
+    local t = NP.TypeDB("enemyNpc")
+    assert(t.cc == true and t.defensives == false and t.ccSwap == true and row("bigAuras"):Get() == "cc,swap")
+    set("bigAuras", "none")
+    assert(NP.TypeDB("enemyNpc").cc == false and NP.TypeDB("enemyNpc").ccSwap == false)
+    NP.TypeStore("enemyNpc").preset, NP.TypeStore("enemyNpc").custom = nil, nil
+end
 -- Crowd Control: the two switches lead the section, and its rows grey out with both off. Its own shape,
 -- swipe and timer (back 11-27) follow the Auras look until picked
 do
@@ -195,8 +215,8 @@ do
 end
 P:Open("np", "extras")
 assert(not row("questMarks"):IsHidden() and row("mobTypesWhere"):IsDisabled())
-set("questMarks", "icon")
-assert(row("questMarks"):Get() == "icon" and side.sample.states.quest and not side.sample.states.combo,
+set("questMarks", "mark")
+assert(row("questMarks"):Get() == "mark" and side.sample.states.quest and not side.sample.states.combo,
     "Quest Marks' Icon refreshes the pinned preview")
 set("comboPoints", false)
 assert(row("comboScale"):IsHidden() and row("comboScale"):Get() == 100, "hidden while Combo Points is off, 100% until set")
@@ -213,11 +233,17 @@ set("comboScale", 150)
 assert(row("comboScale"):Get() == 150)
 set("mobTypes", "boss,caster")
 assert(not row("mobTypesWhere"):IsDisabled() and row("mobTypes"):Get() == "boss,caster")
-assert(row("questMarks"):Get() == "icon" and side.sample.states.quest and side.sample.states.combo)
+assert(row("questMarks"):Get() == "mark" and side.sample.states.quest and side.sample.states.combo)
 -- Progress on its own, with no icon
 set("questMarks", "progress")
 assert(row("questMarks"):Get() == "progress" and NP.TypeDB("enemyNpc").questProgress == true)
-set("questMarks", "icon")
+-- (12-07) Objective Icon: the other of the radio pair, saved as the type's questStyle
+set("questMarks", "objective,progress")
+assert(row("questMarks"):Get() == "objective,progress" and NP.TypeDB("enemyNpc").questStyle == "objective")
+set("questMarks", "progress")
+assert(row("questMarks"):Get() == "progress" and NP.TypeDB("enemyNpc").questIcon == false, "no icon: the style is kept for later")
+set("questMarks", "mark")
+assert(NP.TypeDB("enemyNpc").questStyle == "mark")
 -- (11-26) toggle dropdowns over the old switches, each still saved on its own
 set("threatEffects", "glow,scale")
 assert(NP.TypeDB("enemyNpc").threatGlow == true and NP.TypeDB("enemyNpc").aggroFlash == false and NP.TypeDB("enemyNpc").threatScale == true)
@@ -374,6 +400,15 @@ held.combatFriendly = friendly
 set("friendlyShow", "combat")
 set("friendlyTypes", "npcs")
 assert(held.combatFriendly == "010" and friendly == "101" and row("friendlyShow"):Get() == "combat")
+-- (12-07) Hide Friendly Players in Cities: saved, and the city hold applied at once
+do
+    local applied = combatApplied
+    assert(row("friendlyCityHide"):Get() == false)
+    set("friendlyCityHide", true)
+    assert(db.friendlyCityHide == true and row("friendlyCityHide"):Get() == true and combatApplied == applied + 1)
+    set("friendlyCityHide", false)
+    assert(db.friendlyCityHide == false)
+end
 set("stacking", "enemy,friendly")
 assert(mask == 3 and row("stacking"):Get() == "enemy,friendly")
 set("npcNames", "interactive")
@@ -403,10 +438,10 @@ do
     got = table.concat(got, " ")
     assert(got:find("np.castGlow np.castTarget", 1, true), got)
 end
--- (Malkkav 12-02) Plate Types: Friendly Player, Enemy Player, Friendly NPC, Enemy NPC, Minor NPC; no combo points on friends
+-- (Malkkav 12-02) Plate Types: Friendly Player, Enemy Player, Friendly NPC, Enemy NPC, (12-07) Minion, Minor NPC; no combo points on friends
 do
     local order = {}
-    for i, kind in ipairs({ "friendlyPlayer", "enemyPlayer", "friendlyNpc", "enemyNpc", "minor" }) do
+    for i, kind in ipairs({ "friendlyPlayer", "enemyPlayer", "friendlyNpc", "enemyNpc", "minion", "minor" }) do
         side.unitGroup.cells[i]:Click()
         assert(side.sample.kind == kind, kind)
         local friendly = kind == "friendlyPlayer" or kind == "friendlyNpc"

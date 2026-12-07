@@ -4,7 +4,7 @@ local L = ns.L
 --------------------------------------------------
 -- DELETE JUNK WHEN FULL (Quality of Life > Convenience, tweaks.deleteJunkWhenFull, off)
 -- With the bags full, clicking an item in the loot window first deletes the grey item worth the least at a
--- vendor (its whole stack), so the click loots into the freed slot. The game takes an item delete from
+-- vendor (its whole stack), so the click loots into the freed slot; only when it is worth less than the loot. The game takes an item delete from
 -- addon code only inside a click, never from an event or a timer, so this runs in the loot button's
 -- PreClick: before Blizzard's own OnClick loots. Never in a fight, never with something on the cursor,
 -- never when the loot would stack or fit in a free special bag slot anyway. Shift-click is Blizzard's.
@@ -114,6 +114,15 @@ local function CheapestJunk()
     return best, bestBag, bestSlot
 end
 
+-- (Akumies 12-07) only a grey worth less at a vendor than the loot (a stack: all of it). Loot the game hasn't
+-- loaded yet, or worth nothing (quest items), deletes nothing
+function JunkDelete.WorthLess(price, index, itemID)
+    local _, _, quantity = GetLootSlotInfo(index)
+    local sell = itemID and select(11, C_Item.GetItemInfo(itemID))
+    if type(sell) ~= "number" or type(price) ~= "number" then return false end
+    return price < sell * (tonumber(quantity) or 1)
+end
+
 -- in a loot slot's click (Blizzard's loot button or FlareUI's loot window): makes room if the item needs it
 function JunkDelete.BeforeLootSlot(index)
     if not On() or InCombatLockdown() or GetCursorInfo() or SpellIsTargeting() or IsModifiedClick() then return end
@@ -124,7 +133,7 @@ function JunkDelete.BeforeLootSlot(index)
     local itemID = link and C_Item.GetItemInfoInstant(link)
     if HasRoomFor(itemID) then return end
     local junk, bag, slot = CheapestJunk()
-    if not junk then return end
+    if not junk or not JunkDelete.WorthLess(junk.price, index, itemID) then return end
     C_Container.PickupContainerItem(bag, slot)
     local kind, cursorID = GetCursorInfo()
     if kind == "item" and cursorID == junk.itemID then
