@@ -114,6 +114,11 @@ local function ApplySavedPosition(frame)
         if not store.point and left and top and not Tweaks.IsBagWindow(frame) then
             frame:ClearAllPoints()
             frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * oldScale / store.scale, top * oldScale / store.scale)
+            -- the windows beside it were lined up against its full width: Blizzard lines them up again at the
+            -- new size (no frame passed, so nothing goes back to full size), or a gap opens (Akumies 12-07)
+            if UIPanelWindows and UIPanelWindows[frame:GetName() or ""] and UpdateUIPanelPositions then
+                pcall(UpdateUIPanelPositions)
+            end
         end
     end
     if store.point then
