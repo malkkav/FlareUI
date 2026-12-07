@@ -162,4 +162,16 @@ do
     assert(not textIs("Linen Cloth"), "gone after its time")
     db.lootFeedTime = nil
 end
+-- At the Cursor with a Scale: the feed starts at the pointer; its offsets are in the holder's own,
+-- scaled units
+do
+    db.lootFeedPosition = nil
+    assert(holder:GetEffectiveScale() == 1.25)
+    ui.cursorX, ui.cursorY = 500, 320
+    loot("Received " .. linen .. ".")
+    local point, _, _, x, y = holder:GetPoint()
+    assert(point == "BOTTOMRIGHT" and x == 500 / 1.25 - 18 and y == 320 / 1.25 - 8,
+        "a scaled feed starts at the pointer: " .. tostring(x) .. ", " .. tostring(y))
+    holder:RunScript("OnUpdate", 20)
+end
 print("PASS: loot feed localization, aggregation, money pairing, placement and Edit Mode")

@@ -261,7 +261,8 @@ local function Add(key, icon, label, count, r, g, b, plain)
     -- At the Cursor: a new feed (nothing rising) starts at the pointer
     if #lines == 0 and AtCursor() then
         local x, y = GetCursorPosition()
-        local scale = UIParent:GetEffectiveScale()
+        -- (offsets are in the holder's own units: its Scale too)
+        local scale = holder:GetEffectiveScale()
         holder:ClearAllPoints()
         if Centered() then
             holder:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x / scale, y / scale + 16)

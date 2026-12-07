@@ -128,7 +128,15 @@ auras.party1 = {}
 ui:load("Modules/BuffReminders.lua", ns)
 local br = ns.BuffReminders
 assert(br:ShouldLoad())
+-- loaded mid-fight (a /reload in combat): In Combat starts at once, and ends with the fight
+ui.combat = true
 br:Init()
+assert(br.inCombat == true, "a reload in a fight starts In Combat")
+ui.combat = false
+ui:emit("PLAYER_REGEN_ENABLED")
+assert(br.inCombat == false)
+ui:flushTimers()
+br.Update()
 local holder = br:GetFrame()
 assert(holder.driver[2] == "[combat] hide; show")
 local function iconFor(key)
@@ -666,6 +674,18 @@ do
     db.greaterBlessings = true
     br.Update()
     assert(blessing:GetAttribute("spell") == "Greater Blessing of Might" and blessing:GetAttribute("unit") == "party1")
+    -- one answer per class per check: the second member of a class doesn't walk the group again
+    do
+        local b, walks = { greater = { 25782 } }, 0
+        local was = env.UnitClass
+        env.UnitClass = function(unit) walks = walks + 1; return was(unit) end
+        local byClass = { WARRIOR = true }
+        assert(br.GreaterRank({}, b, "party1", { "player", "party1", "party2" }, byClass) == 25782 and walks == 1,
+            "a class already answered: only the member's own class is read")
+        byClass.WARRIOR = false
+        assert(br.GreaterRank({}, b, "party1", { "player", "party1" }, byClass) == nil)
+        env.UnitClass = was
+    end
     -- one of the class is picked for another blessing: the normal one for this member
     db.blessingPlayer = { ["Unit-player"] = { key = "wisdom" } }
     local was = env.UnitClass

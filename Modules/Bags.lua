@@ -2162,9 +2162,12 @@ function Bags.Search.Box()
         Bags.Search.activeBox = nil
     end
     local panel = _G.BankFrame and _G.BankFrame.BankPanel
-    local boxes = { _G.BagItemSearchBox, _G.BankItemSearchBox, panel and panel.SearchBox }
+    -- the bags' box, then the bank's two (no list built: this runs for every slot a search touches)
     for i = 1, 3 do
-        local box = boxes[i]
+        local box
+        if i == 1 then box = _G.BagItemSearchBox
+        elseif i == 2 then box = _G.BankItemSearchBox
+        else box = panel and panel.SearchBox end
         if Bags.Search.BoxShown(box) then
             local text = box:GetText()
             if type(text) == "string" and text:match("^%s*(.-)%s*$") ~= "" then return box end

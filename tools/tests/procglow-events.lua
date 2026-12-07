@@ -294,6 +294,12 @@ local function mage()
     assert(not t.shown(1), "readable auras take precedence over a lagging viewer")
     t.enable(false)
     assert(not t.registered("UNIT_AURA"))
+    -- the viewer hook outlives the option: switched off, it reads nothing
+    local reads = 0
+    t.env.GetCVarBool = function(key) reads = reads + 1 return key == "cooldownViewerEnabled" end
+    viewer:UpdateShownState()
+    t.advance(1)
+    assert(reads == 0 and t.tickers() == 0, "a viewer change while switched off reads nothing")
 end
 
 -- (cellander 11-27) Improved Stormstrike: its cooldown ending early lights Stormstrike until it is cast again

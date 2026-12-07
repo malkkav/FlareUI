@@ -453,7 +453,7 @@ function TT.PlaceSample(f, w, hh)
     s.Health:SetStatusBarTexture(K.GetBarTexture(db and db.texture))
     K.ApplyFont(s.Name, K.Font("raid", "names"), -2)
     -- the text after the font: a font string with no font yet errors on SetText ("Font not set"), and the
-    -- error stopped the raid preview's layout halfway, so Width and Height moved only the gaps (chiefdan)
+    -- error would stop the raid preview's layout halfway (Width and Height would move only the gaps)
     s.Name:SetText(L["Target"])
     s:ClearAllPoints()
     if place == "RIGHT" then
@@ -591,7 +591,7 @@ local function EnsureHeaders()
                 local h = NewHeader("FlareUI_RaidGroup" .. k, holder, raidCtx, GROUP_SIZE)
                 h:SetAttribute("groupFilter", tostring(k))
                 -- one column of five, as the group is: without a limit Precreate in a raid (a reload there)
-                -- made five tiles and one more per member
+                -- makes five tiles and one more per member
                 h:SetAttribute("unitsPerColumn", GROUP_SIZE)
                 h:SetAttribute("maxColumns", 1)
                 headers[k] = h
@@ -1216,7 +1216,7 @@ local function BuildSettings()
         K.DamageTrailSetting(get("damageTrail"), set("damageTrail")),
         -- Threat Glow: in Look, right after Class Colours (Core.lua order); main tanks follow it
         { name = L["Threat Glow"], kind = LEM.SettingType.Checkbox, default = true,
-          desc = L["The border pulses in the threat colour while this member has aggro."],
+          desc = L["The border lights up in the threat colour while this member has aggro, and the health bar flashes: tanks about to lose aggro, others about to pull it."],
           get = function() return get("threatGlow", true)() ~= false end, set = set("threatGlow") },
     })
     Section("Behaviour", behaviourItems)
@@ -1325,6 +1325,7 @@ end
 function RF:OnGlobalEvent(event, ...)
     if event == "PLAYER_REGEN_ENABLED" then
         if pendingLayout then Refresh() end
+        if RF.stackPending then RF.StackGroupFrames() end
         return
     end
     if IsEditing() then return end
@@ -1332,7 +1333,6 @@ function RF:OnGlobalEvent(event, ...)
         -- a new raid size: its own settings (Refresh waits out a fight)
         local tier = RF.SizeTier()
         if RF.lastTier ~= tier then
-
             RF.lastTier = tier
             local db = GetDb()
             -- (the first size seen too: at login the group may not be known yet when the frames are laid out)
@@ -1380,6 +1380,7 @@ function RF:OnGlobalEvent(event, ...)
         update = Tile.UpdateLeader
     elseif event == "PLAYER_ROLES_ASSIGNED" then
         ForTiles(Tile.UpdateRole)
+        ForTiles(Tile.UpdateThreat)   -- (who flashes for what follows the role)
         update = Tile.UpdatePower
     end
     if update then ForTiles(update) end
@@ -1430,7 +1431,9 @@ local function SetLayer(strata, frame, ...)
     return SetLayer(strata, ...)
 end
 local function StackGroupFrames()
-    if InCombatLockdown() then return end
+    -- (in a fight, such as leaving Edit Mode in one: once it ends)
+    if InCombatLockdown() then RF.stackPending = true return end
+    RF.stackPending = nil
     local editing = IsEditing()
     for name, strata in pairs(GROUP_LAYERS) do
         local frame = _G[name]
@@ -1441,6 +1444,7 @@ local function StackGroupFrames()
         end
     end
 end
+RF.StackGroupFrames = StackGroupFrames   -- (for the fight's end, handled above)
 
 -- hide Blizzard's raid frames (the raid manager stays)
 local function HideBlizzardRaid()

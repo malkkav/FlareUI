@@ -442,6 +442,22 @@ do
     flash, pulsing = hit(a, "party1", 3)
     assert(not flash and pulsing, "classic style: aggro still pulses")
     assert(hit(b, "party2", 1) and not hit(b, "party2", 2))
+    -- the raid frames and main tanks (owned tiles) keep the raid look whatever the party's style;
+    -- flag carriers and boss frames (classic tiles) the classic one
+    do
+        local function look()
+            pf.Tile.UpdateThreat(a)
+            local pulse = a.Border.FlareUI_Pulse
+            return pulse ~= nil and pulse:IsPlaying() or false
+        end
+        a.ctx = { Settings = function() return {} end }
+        unit.party1.threat = 3
+        assert(not look() and a.Border.fuiGlow == true, "raid tile in a classic party: steady")
+        a.ctx.classic, a.ctx.hostile = true, true
+        assert(look(), "flag carrier: the classic pulse")
+        a.ctx = nil
+        assert(look(), "the party's own tiles follow its style")
+    end
     hit(a, "party1", nil)
     hit(b, "party2", nil)
     party.style, env.UnitThreatSituation = style, threat

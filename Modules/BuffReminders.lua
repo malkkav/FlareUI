@@ -1280,7 +1280,7 @@ local function WeaponFix(entry)
     return nil, nil, { none = true }
 end
 
--- (#287 Automatic, the idea after EnhanceQoL's playstyles) by role and power: tanks Kings, then their usual
+-- (#287 Automatic) by role and power: tanks Kings, then their usual
 -- one; druids in cat or bear form (Energy / Rage) Might, else Wisdom, and either counts (a form change
 -- doesn't bring the reminder back); a paladin in the damage role Might. First known wins.
 function BR.AutoBlessings(unit, class)
@@ -1307,16 +1307,27 @@ local BlessingFor
 -- Greater Blessings (the icon's menu, off; Elkren, #196): a click casts the greater rank you know on a
 -- member, covering their class, unless someone else of that class should have another blessing (picked
 -- per player or class): then that member gets the normal one. nil: the normal one.
-function BR.GreaterRank(entry, b, unit, units)
+-- byClass (optional, one per check): the answer per class. It is the same for every member of a class
+-- (all share one blessing, or not), so a 40-player raid walks the group once per class, not per member.
+function BR.GreaterRank(entry, b, unit, units, byClass)
     if not ((GetDb() or {}).greaterBlessings and b and b.greater) then return nil end
     local _, class = UnitClass(unit)
     if not (Readable(class) and class) then return nil end
-    for _, other in ipairs(units) do
-        if other ~= unit then
-            local _, otherClass = UnitClass(other)
-            if Readable(otherClass) and otherClass == class and BlessingFor(entry, other) ~= b then return nil end
+    local shared = byClass and byClass[class]
+    if shared == nil then
+        shared = true
+        for _, other in ipairs(units) do
+            if other ~= unit then
+                local _, otherClass = UnitClass(other)
+                if Readable(otherClass) and otherClass == class and BlessingFor(entry, other) ~= b then
+                    shared = false
+                    break
+                end
+            end
         end
+        if byClass then byClass[class] = shared end
     end
+    if not shared then return nil end
     return BR.RankFor(b.greater, unit)
 end
 function BlessingFor(entry, unit)
@@ -1820,11 +1831,12 @@ local function Check(entry, before)
         local missing, total, first, firstBlessing, firstRank, gone = 0, 0, nil, nil, nil, false
         local farUnit, farBlessing, farRank   -- the first missing member out of the spell's range, if no one closer
         local members = GroupUnits(units)
+        local greaterByClass = (GetDb() or {}).greaterBlessings and {} or nil
         for _, unit in ipairs(members) do
             if Reachable(unit) then
                 local b, also = BlessingFor(entry, unit)
                 -- the rank this member can take; none (Kings under level 10...) leaves them out
-                local rank = b and (BR.GreaterRank(entry, b, unit, members) or BR.RankFor(b.cast, unit))
+                local rank = b and (BR.GreaterRank(entry, b, unit, members, greaterByClass) or BR.RankFor(b.cast, unit))
                 if rank then
                     total = total + 1
                     local fine, running = HasBuff(unit, b.names, before)
@@ -3560,8 +3572,7 @@ function BR:Init()
         if dropped then MatchFood() end
     end
     -- Any buff food in the bags, not only the last one eaten: a food whose
-    -- tooltip names Well Fed, in the game's own words (EasyController's ConsumableWheel and
-    -- ControllerForever's Potions tell buff food the same way). 19705 is Well Fed; 1248422 Forever's
+    -- tooltip names Well Fed, in the game's own words. 19705 is Well Fed; 1248422 Forever's
     -- Nutritious Food. Each item is read once (nil: its tooltip wasn't loaded yet, read again later).
     BR.WELL_FED_SPELLS = { 19705, 1248422 }
     BR.buffFoods = {}
@@ -3675,6 +3686,8 @@ function BR:Init()
         end
     end)
     BR.Update()
+    -- loaded mid-fight (a /reload in combat): PLAYER_REGEN_DISABLED has passed, the fight starts here
+    if InCombatLockdown() then BR.CombatStart() end
 end
 
 -- Buffs & Debuffs' look changed (Aura Icon Shape, the stack font)

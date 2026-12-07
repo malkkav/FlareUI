@@ -58,7 +58,7 @@ S:Row{ key = "ch.headerButtons", kind = "dropdown", section = "ch.frame", apply 
         end
     end,
     resetValue = function() return "social,channels,menu,volume" end }
--- Tab Sets Channel (Haisen): picking a tab that shows one kind of chat makes it the kind you
+-- Tab Sets Channel: picking a tab that shows one kind of chat makes it the kind you
 -- type in (Modules/Chat.lua TAB SETS CHANNEL). Read on each tab pick, so no apply needed.
 
 S:Row{ key = "ch.editBoxOpacity", kind = "range", path = "chat.editBoxOpacity", choices = S:OpacityChoices(), apply = Refresh, section = "ch.editBoxSection" }

@@ -659,6 +659,26 @@ do
     Frame.IsProtected = isProtected
 end
 
+-- in a fight with the chat protected, the tab menu's New Window, Pop Out and Dock are greyed out and do
+-- nothing: each shows or hides chat windows through Blizzard's dock, which addon code can't do then
+do
+    local Frame = getmetatable(env.UIParent)
+    local isProtected = Frame.IsProtected
+    Frame.IsProtected = function(self) return self == general end
+    ui.combat = true
+    assert(trade.isDocked)
+    chat:OpenContextMenu(bar.buttons[1], trade)
+    assert(not menu["New Window"].enabled and not menu["Pop Out"].enabled, "greyed out in the fight")
+    local opened = hooks.FCF_OpenNewWindow
+    menu["New Window"].action()
+    menu["Pop Out"].action()
+    assert(hooks.FCF_OpenNewWindow == opened and trade.isDocked, "nothing runs in the fight")
+    ui.combat = false
+    chat:OpenContextMenu(bar.buttons[1], trade)
+    assert(menu["New Window"].enabled and menu["Pop Out"].enabled, "back after it")
+    Frame.IsProtected = isProtected
+end
+
 -- Meter mode temporarily hides docked chat lines and the copy button, then restores them.
 general.FontStringContainer = env.CreateFrame("Frame", nil, general)
 ns.DamageMeter = {

@@ -1325,10 +1325,10 @@ local function EQoLHidesSun()
 end
 
 local placingSun = false
-local function PlaceSun()
-    local sun = Cluster.DielFrame
-    if not sun or placingSun or (squareStyle and not MM.Frame) then return end
-    placingSun = true
+-- The guard flags below (placingSun, sizingCluster, lifting, placing) stop a pass from starting itself
+-- again through hooks. Each pass runs under pcall so an error in it (another addon's hook on a frame
+-- it touches) still clears the flag: a stuck flag would stop the pass until /reload.
+function MM.PlaceSunNow(sun)
     local scale, point, relative, relativePoint, x, y = SunSpot()
     -- Blizzard's parent: a borrowed one carries someone else's scale and visibility
     if sun:GetParent() ~= Cluster.MinimapContainer then sun:SetParent(Cluster.MinimapContainer) end
@@ -1337,7 +1337,14 @@ local function PlaceSun()
     sun:ClearAllPoints()
     sun:SetPoint(point, relative, relativePoint, x, y)
     if squareStyle then Raise(sun, 1) end
+end
+local function PlaceSun()
+    local sun = Cluster.DielFrame
+    if not sun or placingSun or (squareStyle and not MM.Frame) then return end
+    placingSun = true
+    local ok, err = pcall(MM.PlaceSunNow, sun)
     placingSun = false
+    if not ok then geterrorhandler()(err) end
 end
 
 local function SunMoved(sun)
@@ -1355,7 +1362,7 @@ end
 -- EnhanceQoL's "Minimap moon" places the badge on Minimap (top right by default, over the calendar)
 -- and hooks its SetPoint / SetAllPoints to put it back there, so the two hooks would fight and
 -- theirs would win. Every one of its paths (hooks, events, settings) calls
--- EnhanceQoL.functions.ApplySquareMinimapDial by name: that function now only shows or hides it.
+-- EnhanceQoL.functions.ApplySquareMinimapDial by name: replaced, it only shows or hides it.
 local function SilenceEQoLMoon()
     local eqol = _G.EnhanceQoL
     local fns = type(eqol) == "table" and eqol.functions
@@ -1431,9 +1438,9 @@ MM.Moves = {
     SUN_SQUARE_ANGLE = 225,
     handles = {},                                   -- key -> handle
 }
--- (no "Shift+drag to move" line in the icons' own tooltips: it opened a second box over the LFG eye's
--- own tooltip and cluttered the rest; removed. The handle's tip still shows
--- with Shift or Ctrl held, or in Edit Mode.)
+-- (no "Shift+drag to move" line in the icons' own tooltips: it would open a second box over the LFG
+-- eye's own tooltip and clutter the rest. The handle's tip shows with Shift or Ctrl held, or in Edit
+-- Mode.)
 do
     local Moves = MM.Moves
     local DragStop
@@ -1718,9 +1725,12 @@ local sizingCluster = false
 local function SizeCluster()
     if sizingCluster then return end
     sizingCluster = true
-    local size = MM.MapSide() + 2 * FRAME_PAD
-    Cluster:SetSize(size, size)
+    local ok, err = pcall(function()
+        local size = MM.MapSide() + 2 * FRAME_PAD
+        Cluster:SetSize(size, size)
+    end)
     sizingCluster = false
+    if not ok then geterrorhandler()(err) end
 end
 
 -- Edit Mode's Size setting as a scale; 1 until Edit Mode has it
@@ -2479,6 +2489,11 @@ function MM.LiftMapButtons()
     local art = MM.Frame
     if not art or lifting or MM.MapAway() then return end
     lifting = true
+    local ok, err = pcall(MM.LiftMapButtonsNow, art)
+    lifting = false
+    if not ok then geterrorhandler()(err) end
+end
+function MM.LiftMapButtonsNow(art)
     local want = MinimapFrame:GetFrameLevel() + 2
     if art:GetFrameLevel() ~= want then art:SetFrameLevel(want) end
     local strata = art:GetFrameStrata()
@@ -2522,7 +2537,6 @@ function MM.LiftMapButtons()
         end
         for _, button in ipairs({ holder:GetChildren() }) do LiftButton(button, above, want, sets) end
     end
-    lifting = false
 end
 
 -- /fui mapdebug: the border's layer, then every button on the map, its backdrop and the cluster, with
@@ -2648,9 +2662,12 @@ local function PlaceButton(button)
     local _, _, _, cx, cy = button:GetPoint(1)
     if cx and cy and math.abs(cx - x) < 0.5 and math.abs(cy - y) < 0.5 then return end
     placing = true
-    button:ClearAllPoints()
-    button:SetPoint("CENTER", MinimapFrame, "CENTER", x, y)
+    local ok, err = pcall(function()
+        button:ClearAllPoints()
+        button:SetPoint("CENTER", MinimapFrame, "CENTER", x, y)
+    end)
     placing = false
+    if not ok then geterrorhandler()(err) end
 end
 
 -- a drop saves the spot (the angle of where it was let go)

@@ -169,6 +169,17 @@ ui.editing = false
 edit.callbacks.exit()
 assert(partyFrame:GetFrameStrata() == "LOW")
 assert(group1:IsShown() and not holder.sampleLabels[1]:IsShown() and not sampleTarget:IsShown())
+-- Edit Mode left in a fight: the party goes back down once the fight ends
+ui.editing = true
+edit.callbacks.enter()
+assert(partyFrame:GetFrameStrata() == "MEDIUM")
+ui.editing, ui.combat = false, true
+edit.callbacks.exit()
+assert(partyFrame:GetFrameStrata() == "MEDIUM", "nothing re-layered in the fight")
+ui.combat = false
+ui:emit("PLAYER_REGEN_ENABLED")
+assert(partyFrame:GetFrameStrata() == "LOW", "back down after the fight")
+ui:flushTimers()
 
 ui.combat = true
 option(holder, "Width").set("Modern", 115)

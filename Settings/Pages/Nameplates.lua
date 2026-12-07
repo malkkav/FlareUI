@@ -178,7 +178,7 @@ local function Build(host, np)
     host.undo:SetPoint("RIGHT", host.reset, "LEFT", -6, 0)
     host.undo:SetPoint("BOTTOM", host.editTitle, "BOTTOM", 0, -2)
     -- PLATE TYPES (as the Radials tab's list): one row per type, its preset on the right;
-    -- the picked one on the soft bronze box. The tabs' strip says which type they edit (NP.Strip).
+    -- the picked one on the soft bronze box. The tabs' strip says which type they edit (Strip below).
     host.unitGroup = { cells = {} }
     for i, e in ipairs(KINDS) do
         local b = CreateFrame("Button", nil, host.editBox)

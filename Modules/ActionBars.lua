@@ -576,6 +576,9 @@ local ACTIVE_UNIT_EVENTS = { "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED"
     "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED_QUIET" }
 local activeEvents, activeLater, activeQueued
 local function OnActiveEvent()
+    -- (the SetChecked hooks stay after the option is switched off, which already put every light out)
+    local db = GetBarConfig()
+    if not (db and db.enabled and db.activeHighlight) then return end
     if not activeQueued then
         activeQueued = true
         C_Timer.After(0, function() activeQueued = nil; RefreshActive() end)
@@ -1617,7 +1620,7 @@ local function PaintDim(button)
     end
 end
 
--- (projektxiii) Fake CM's Show Only When Ready (fcm.onlyReady, off): a Fake CM button on a real
+-- Fake CM's Show Only When Ready (fcm.onlyReady, off): a Fake CM button on a real
 -- cooldown (button.FlareUI_OnCD, the global cooldown left out) is see-through until it is ready again. Only its
 -- alpha: secure buttons can't hide or move in a fight, so its place stays. All shown in Setup Mode and Edit
 -- Mode, to arrange the bars.

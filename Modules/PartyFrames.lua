@@ -930,7 +930,9 @@ local function UpdateThreat(f)
         end
     end
     local hostile = f.ctx and f.ctx.hostile
-    local raidTile = IsRaidStyle() and not hostile
+    -- the look follows the tile: the party's style; the raid frames and main tanks always Raid Style;
+    -- boss frames and flag carriers (classic tiles) the classic look
+    local raidTile = RaidTile(f) and not hostile
     if status and status >= 1 and not OnPlate(f) then
         -- (raid style: aggro held, 2-3, is a steady border, so a glance always tells who has it)
         local r, g, b = K.ThreatColor(status)
@@ -959,7 +961,7 @@ end
 -- width can be secret in a fight, and nothing may be anchored to it. Started and stopped only when
 -- the threat status changes, so it costs nothing at rest.
 PF.THREAT_FLASH = { 0.6, 0.16 }   -- peak alpha, seconds each way
--- red: no class colour is red, so the flash never blends into a class-coloured health bar (yellow did on rogues)
+-- red: no class colour is red, so the flash never blends into a class-coloured health bar (yellow would on rogues)
 PF.THREAT_FLASH_COLOR = { 1, 0.1, 0.1 }
 function PF.ThreatFlash(f, on)
     local flash = f.FlareUI_ThreatFlash
@@ -2519,7 +2521,9 @@ local function LayoutMember(f)
         K.LayoutCastBar(f.Cast, castStyle, f, st.castbarPosition == "TOP" and "TOP" or "BOTTOM", leftExtra, rightExtra)
         -- the auras on its side move past it while it shows (in a fight too: they are not protected)
         f.Cast.onShownChanged = f.Cast.onShownChanged or function()
-            for _, pos in ipairs(st.castbarPosition == "TOP" and ABOVE_PLACES or BELOW_PLACES) do
+            -- (the settings in use now: a style or profile change gives the tile another table)
+            local now = TS(f)
+            for _, pos in ipairs(now and now.castbarPosition == "TOP" and ABOVE_PLACES or BELOW_PLACES) do
                 local entry = f.AuraPos and f.AuraPos[pos]
                 if entry and entry.container:IsShown() then
                     local point, rel, relPoint, x, y = AuraAnchor(f, pos)
@@ -4045,7 +4049,7 @@ PF.Tile = {
     Build = BuildTile, SetUnit = SetTileUnit, Layout = LayoutMember, UpdateAll = UpdateAll,
     UpdateRange = UpdateRange, UpdateTarget = UpdateTarget, UpdateRaidIcon = UpdateRaidIcon,
     UpdateLeader = UpdateLeader, UpdateRole = UpdateRole, UpdatePower = UpdatePower, UpdateName = UpdateName,
-    UpdateReadyCheck = UpdateReadyCheck, UpdateStatus = UpdateStatus,
+    UpdateReadyCheck = UpdateReadyCheck, UpdateStatus = UpdateStatus, UpdateThreat = UpdateThreat,
     OnEnter = OnEnter, OnLeave = OnLeave, ICON_ORDER = ICON_ORDER, ICON_LABELS = ICON_LABELS,
     PlacesClash = PlacesClash, ABOVE_PLACES = ABOVE_PLACES, BELOW_PLACES = BELOW_PLACES,
     IconShown = IconShown, IconStore = IconStore, LanesExtent = LanesExtent,
@@ -4270,13 +4274,16 @@ function PF:Init()
     C_Timer.After(0, Refresh)
 end
 
--- Total RP 3 sent new data: the names again (Core.lua ns.RP)
+-- Total RP 3 sent new data: the names again (Core.lua ns.RP), each frame by its own name rule (the
+-- pets' and the party targets' updaters); Edit Mode's samples keep theirs
 if ns.RP then
     ns.RP.OnChange(function()
-        for _, list in ipairs({ members, pets, targets }) do
-            for _, f in pairs(list) do
-                if f.fuiUnit and UnitExists(f.fuiUnit) then UpdateName(f) end
-            end
+        if IsEditing() then return end
+        for i = 0, MAX_MEMBERS do
+            local f = members[i]
+            if f and f.fuiUnit and UnitExists(f.fuiUnit) then UpdateName(f) end
+            if pets[i] then UpdatePet(pets[i]) end
+            if targets[i] then UpdatePartyTarget(targets[i]) end
         end
     end)
 end

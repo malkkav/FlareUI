@@ -594,8 +594,8 @@ S:Row{
     },
 }
 
--- (its own section, so players see it matters). Reset Profile first: the safe choice (rilancaster,
--- GitHub #212: Reset FlareUI wiped every character's profiles when one setup went wrong)
+-- (its own section, so players see it matters). Reset Profile first: the safe choice (Reset FlareUI
+-- wipes every character's profiles, when only one setup went wrong)
 S:Row{ key = "adv.resetProfile", kind = "button", center = true, section = "adv.addonReset",
     apply = function()
         local current = ns.db and ns.db:GetCurrentProfile()

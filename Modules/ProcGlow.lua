@@ -75,7 +75,7 @@ local BUFF_PROCS = {
         { buffs = { 437063 }, name = "Infusion of Light", glows = { { 635, "Holy Light" } } },
     },
 }
--- Cooldown resets: a talent that ends a spell's cooldown early (Improved Stormstrike, cellander).
+-- Cooldown resets: a talent that ends a spell's cooldown early (Improved Stormstrike).
 -- The game neither flags the spell nor shows a buff, so the reset is read from the cooldown itself
 -- (RS below). cooldown: the spell's own length, in seconds.
 local COOLDOWN_RESETS = {
@@ -473,9 +473,10 @@ function BP.ReadCDM()
     if changed then BP.Recompute() end
 end
 
--- the next frame: the viewer has handled the same aura event by then
+-- the next frame: the viewer has handled the same aura event by then. The viewer hooks stay after the
+-- option is switched off, so they do nothing then.
 function BP.ScheduleCDM()
-    if BP.cdmPending then return end
+    if BP.cdmPending or not Enabled() then return end
     BP.cdmPending = true
     C_Timer.After(0, function()
         BP.cdmPending = nil
@@ -541,14 +542,12 @@ function RS.CooldownState(id)
 end
 
 -- A reset is judged only once the spell is ready again: a global cooldown longer than what was left of its own
--- one shows in its place, and that switch is no reset (cellander: Lightning Shield cast in Stormstrike's
--- last second lit it). Ready well before its full length = reset; a reset during a global cooldown lights as
--- that ends.
--- The game sends no event when a cooldown ends, on its own or by a reset during a global cooldown
--- (cellander, 7.1.6: some resets never lit). So while a cooldown runs, RS.POLL also asks every tenth of
--- a second; a poll trusts only "none" (isActive is read live, isOnGCD only holds at the event). And a
--- cast whose old cooldown ran out unseen starts a new one: before, its start time stayed the old cast's,
--- and a reset early in the new cooldown measured as late and was dropped.
+-- one shows in its place, and that switch is no reset (Lightning Shield cast in Stormstrike's last second).
+-- Ready well before its full length = reset; a reset during a global cooldown lights as that ends.
+-- The game sends no event when a cooldown ends, on its own or by a reset during a global cooldown.
+-- So while a cooldown runs, RS.POLL also asks every tenth of a second; a poll trusts only "none" (isActive
+-- is read live, isOnGCD only holds at the event). And a cast whose old cooldown ran out unseen starts a new
+-- one, so a reset early in the new cooldown is measured from the new cast.
 RS.POLL = 0.1
 function RS.Poll(on)
     if on and not RS.ticker then

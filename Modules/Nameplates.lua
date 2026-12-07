@@ -2893,10 +2893,13 @@ function NP.IsSoft(p, isTarget)
     local enemy, friend = NP.SoftPlates()
     return p.gamePlate == enemy or p.gamePlate == friend
 end
--- the border colour for it: halfway from bronze to the target's
+-- the border colour for it: halfway from bronze to the target's. One table, filled again on each call:
+-- PaintBorder copies the numbers out at once.
+C.SOFT_RGB = {}
 function NP.SoftColor(preview)
-    local t, b, k = NP.Color("target", preview), ns.BORDER_COLOR, C.SOFT_BORDER
-    return { b.r + (t[1] - b.r) * k, b.g + (t[2] - b.g) * k, b.b + (t[3] - b.b) * k }
+    local t, b, k, c = NP.Color("target", preview), ns.BORDER_COLOR, C.SOFT_BORDER, C.SOFT_RGB
+    c[1], c[2], c[3] = b.r + (t[1] - b.r) * k, b.g + (t[2] - b.g) * k, b.b + (t[3] - b.b) * k
+    return c
 end
 
 -- Your target: the bright border, Target Scale, full opacity. Compared by plate (UnitIsUnit can be
@@ -3624,6 +3627,13 @@ local UNIT_EVENTS = {
     "UNIT_CLASSIFICATION_CHANGED", "UNIT_FLAGS",
 }
 local CAST_EVENTS = (K and K.CAST_EVENTS) or {}
+-- the same events as a set: every routed unit event asks it (no top-level locals: C.CastSet)
+function C.CastSet(list)
+    local set = {}
+    for _, event in ipairs(list) do set[event] = true end
+    return set
+end
+C.IS_CAST = C.CastSet(CAST_EVENTS)
 
 -- Only public flags enter the mask. Health, absorbs and cast data stay in the client-facing helpers.
 local queue = { plates = {}, processing = {}, world = 0, driver = CreateFrame("Frame") }
@@ -3721,7 +3731,7 @@ end
 local function OnCastEvent(self, event, unit, castGUID, spellID, by, barID)
     local p = self.plate
     if not p.unit then return end
-    if not event:find("^UNIT_SPELLCAST") then
+    if not C.IS_CAST[event] then
         OnUnitEvent(self, event, unit)
         return
     end
@@ -4276,7 +4286,7 @@ function NP.Sync()
     for _, unit in ipairs(reclaim) do NP.Claim(unit) end
     for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
         local unit = plate.unitToken
-        if unit and not byPlate[plate] and canaccessvalue(unit) then NP.Claim(unit) end
+        if canaccessvalue(unit) and unit and not byPlate[plate] then NP.Claim(unit) end
     end
 end
 
@@ -5197,7 +5207,13 @@ function NP.SizeEvent(event, name)
         end
         if not mine then return end
     end
-    C_Timer.After(0, function() NP.ApplySize(true) end)
+    -- (a burst of these in one frame: one write after it)
+    if state.sizeQueued then return end
+    state.sizeQueued = true
+    C_Timer.After(0, function()
+        state.sizeQueued = nil
+        NP.ApplySize(true)
+    end)
 end
 function NP.WatchSize()
     if state.sizeWatch then return end

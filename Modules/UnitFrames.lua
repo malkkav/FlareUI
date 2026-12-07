@@ -4862,8 +4862,14 @@ function UF.HealthColorLive(db) return UF.HealthColorMode(db) ~= "off" end
 -- top (optional): the full-health colour in place of the green (a class colour); nil when secret
 function UF.HealthTint.Gradient(r, g, b)
     local T = UF.HealthTint
+    -- (the access check before the nil test: a secret can't even be compared with nil)
+    if not canaccessvalue(r) then return nil end
     if r ~= nil then
-        if not (canaccessvalue(r) and canaccessvalue(g) and canaccessvalue(b)) then return nil end
+        if not (canaccessvalue(g) and canaccessvalue(b)) then return nil end
+        -- the last colour asked again (every health change): its curve without a new key string
+        if T.gradientCurve ~= nil and r == T.gradientR and g == T.gradientG and b == T.gradientB then
+            return T.gradientCurve or nil
+        end
         local key = string.format("%.3f:%.3f:%.3f", r, g, b)
         local curve = T.gradients[key]
         if curve == nil then
@@ -4878,6 +4884,7 @@ function UF.HealthTint.Gradient(r, g, b)
             end
             T.gradients[key] = curve
         end
+        T.gradientR, T.gradientG, T.gradientB, T.gradientCurve = r, g, b, curve
         return curve or nil
     end
     if T.gradient == nil then
@@ -4897,6 +4904,7 @@ end
 function UF.HealthTint.Step(r, g, b)
     local T = UF.HealthTint
     if not (canaccessvalue(r) and canaccessvalue(g) and canaccessvalue(b)) then return nil end
+    if T.stepCurve ~= nil and r == T.stepR and g == T.stepG and b == T.stepB then return T.stepCurve or nil end
     local key = string.format("%.3f:%.3f:%.3f", r, g, b)
     local curve = T.steps[key]
     if curve == nil then
@@ -4910,6 +4918,7 @@ function UF.HealthTint.Step(r, g, b)
         end
         T.steps[key] = curve
     end
+    T.stepR, T.stepG, T.stepB, T.stepCurve = r, g, b, curve
     return curve or nil
 end
 function UF.HealthTint.CurveRGB(unit, curve)
@@ -6281,8 +6290,8 @@ end
 
 -- target, focus, pet and the target-of frames re-check five times a second while shown (range has no event for them)
 UF.RANGE_UNITS = { "target", "focus", "pet", "targettarget", "focustarget" }
--- the ones whose Range Check starts off (the pet; Target of Target and Target of Focus
---, Kelvan): on only once switched on
+-- the ones whose Range Check starts off (the pet; Target of Target and Target of Focus, Kelvan): on
+-- only once switched on
 UF.RANGE_OFF_FIRST = { pet = true, targettarget = true, focustarget = true }
 function UF.UpdateFrameRanges()
     for _, unit in ipairs(UF.RANGE_UNITS) do
@@ -7681,6 +7690,7 @@ function UF:Refresh()
     if ns.PartyFrames and ns.PartyFrames.initialized then guard("party frames", function() ns.PartyFrames:Refresh() end) end
     if ns.RaidFrames and ns.RaidFrames.initialized then guard("raid frames", function() ns.RaidFrames:Refresh() end) end
     if ns.BossFrames and ns.BossFrames.initialized then guard("boss frames", function() ns.BossFrames:Refresh() end) end
+    if ns.FlagCarriers and ns.FlagCarriers.initialized then guard("flag carriers", function() ns.FlagCarriers:Refresh() end) end
     if ns.ResourceBars and ns.ResourceBars.initialized then guard("resource bars", function() ns.ResourceBars:Refresh() end) end
     if playerCastHolder then
         guard("player cast bar", function()

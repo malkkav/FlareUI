@@ -975,8 +975,8 @@ local function EvaluateShowRule(show)
     if set.city and Visibility.InCapital() then return true end
     -- Not in a Capital City: the reverse, for a frame that should fade in capitals
     if set.notcity and not Visibility.InCapital() then return true end
-    -- In an Instance: dungeons and raids; In a Battleground ("pvp"): battlegrounds and arenas (one
-    -- condition for both until 7.2: saved In an Instance got In a Battleground too, MigratePvpSplit)
+    -- In an Instance: dungeons and raids; In a Battleground ("pvp"): battlegrounds and arenas (an older
+    -- saved In an Instance gets In a Battleground too: MigratePvpSplit)
     if set.instance or set.pvp then
         local inside, kind = IsInInstance()
         local pvp = kind == "pvp" or kind == "arena"

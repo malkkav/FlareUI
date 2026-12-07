@@ -1050,6 +1050,16 @@ do
     assert(near(r, 0.2) and near(b, 0.6))
     r, g, b = UF.SampleHealthColor(tint, 1, 0.2, 0.4, 0.6)
     assert(near(r, green[1]), "a sample without a class colour: green")
+    -- the same colour again gets the same curve; a new one its own, and the first comes back unchanged
+    local T = UF.HealthTint
+    local g1, g2 = T.Gradient(0.2, 0.4, 0.6), T.Gradient(0.2, 0.4, 0.6)
+    local g3 = T.Gradient(0.6, 0.4, 0.2)
+    assert(g1 and g1 == g2 and g3 and g3 ~= g1 and T.Gradient(0.2, 0.4, 0.6) == g1, "a gradient per colour")
+    assert(T.Gradient(0.2004, 0.4, 0.6) == g1, "colours equal to 3 places share a curve")
+    local s1, s2 = T.Step(0.2, 0.4, 0.6), T.Step(0.2, 0.4, 0.6)
+    assert(s1 and s1 == s2 and s1 ~= g1 and T.Step(0.6, 0.4, 0.2) ~= s1 and T.Step(0.2, 0.4, 0.6) == s1, "a step per colour")
+    -- a secret class colour (a chained unit's): no curve, so the bar keeps that colour
+    assert(T.Gradient("hidden", "hidden", "hidden") == nil and T.Step("hidden", "hidden", "hidden") == nil)
     state.player.health = health
     env.C_CurveUtil, env.UnitHealthPercent, env.Enum.LuaCurveType = saved[1], saved[2], saved[3]
 end
@@ -1063,4 +1073,18 @@ do
 end
 -- (EarnyC 12-07) Max Debuffs goes up to 16 (was 12)
 assert(UF.AuraAmount({ debuffAmount = 16 }, true, "target") == 16 and UF.AuraAmount({ debuffAmount = 40 }, true, "target") == 16)
+-- a unit frames refresh (fonts, palette, Copy to All Frames) reaches the flag carriers too: their fonts
+-- are the "flag" frame fonts, laid out by their own Refresh
+do
+    local savedFC, savedBoss = ns.FlagCarriers, ns.BossFrames
+    local calls = {}
+    ns.FlagCarriers = { initialized = true, Refresh = function() calls.flag = (calls.flag or 0) + 1 end }
+    ns.BossFrames = { initialized = true, Refresh = function() calls.boss = (calls.boss or 0) + 1 end }
+    UF:Refresh()
+    assert(calls.boss == 1, "the boss frames refresh with the unit frames")
+    assert(calls.flag == 1, "the flag carriers refresh with the unit frames")
+    ns.FlagCarriers = { initialized = false, Refresh = function() error("not loaded: no refresh") end }
+    UF:Refresh()
+    ns.FlagCarriers, ns.BossFrames = savedFC, savedBoss
+end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")

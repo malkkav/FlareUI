@@ -944,10 +944,14 @@ function Bag:Layout()
             local oldLevel = frame.GetFrameLevel and frame:GetFrameLevel()
             -- (the map's lift hooks on this button would start a full map pass for a button it no longer holds)
             local MMx = ns.Minimap
+            -- (under pcall: an error in another addon's hook would leave holdLift set until /reload)
             if MMx then MMx.holdLift = true end
-            ns.CopyStrata(frame, panel)
-            frame:SetFrameLevel(panel:GetFrameLevel() + 2)
+            local ok, err = pcall(function()
+                ns.CopyStrata(frame, panel)
+                frame:SetFrameLevel(panel:GetFrameLevel() + 2)
+            end)
             if MMx then MMx.holdLift = nil end
+            if not ok then geterrorhandler()(err) end
             -- its child frames too, by as much: an icon on one would stay under the panel
             -- (Minimap.lua MM.RaiseChildren)
             if ns.Minimap and ns.Minimap.RaiseChildren then ns.Minimap.RaiseChildren(frame, oldStrata, oldLevel) end

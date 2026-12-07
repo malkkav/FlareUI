@@ -2632,7 +2632,7 @@ do
         if unit then due[unit] = true else allDue = true end
         if first then C_Timer.After(AP.REREAD, Flush) end
     end
-    local function Readable(v) return v ~= nil and canaccessvalue(v) end
+    local function Readable(v) return canaccessvalue(v) and v ~= nil end
     local function Watching(unit)
         if unit:find("^nameplate") then return false end   -- (no watched container shows a nameplate unit)
         for container in pairs(watched) do
@@ -3945,7 +3945,7 @@ do
     local BARS = { "StanceBar", "PetActionBar", "PossessActionBar" }
     local pendingSize = {}
 
-    local function Readable(v) return v ~= nil and not (canaccessvalue and not canaccessvalue(v)) end
+    local function Readable(v) return (not canaccessvalue or canaccessvalue(v)) and v ~= nil end
 
     -- true when the bar is fine or was fixed; false when it must be tried again later
     function ns.FixBarSize(bar)

@@ -452,6 +452,16 @@ do
     ui:flushTimers()
     plates.ApplySize()   -- (the fight's end)
     assert(writes == 2 and size[1] == ours[1])
+    -- a burst of the game's size events in one frame: one write after it
+    size = { 110, 17 }
+    plates.SizeEvent("CVAR_UPDATE", "nameplatestyle")
+    plates.SizeEvent("DISPLAY_SIZE_CHANGED")
+    plates.SizeEvent("VARIABLES_LOADED")
+    ui:flushTimers()
+    assert(writes == 3 and size[1] == ours[1], "one write for a burst")
+    plates.SizeEvent("DISPLAY_SIZE_CHANGED")
+    ui:flushTimers()
+    assert(writes == 4, "the next frame's event writes again")
     env.C_NamePlate.SetNamePlateSize, env.NamePlateDriverFrame = set, nil
 end
 assert(live.threatKey == "gaining" and live.threatText:GetText() == "80%")
@@ -968,6 +978,7 @@ do
     local t, b = plates.Color("target"), ns.BORDER_COLOR
     assert(live.softShown and not live.targetShown)
     assert(math.abs(live.paintedR - (b.r + (t[1] - b.r) * 0.5)) < 1e-6, "half the target's colour")
+    assert(plates.SoftColor() == plates.SoftColor(), "the action target's colour makes no table per paint")
     assert(live.root:GetAlpha() == 0.55, "Opacity Off: as the other plates")
     local was = live.tdb
     live.tdb = setmetatable({ softTargetAlpha = 1, softTargetScale = 1.1 }, { __index = was })

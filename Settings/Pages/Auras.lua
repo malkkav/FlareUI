@@ -99,7 +99,7 @@ local function OwnAuras()
             -- while the game keeps auras secret (a fight, a flagged player near) the call errors
             -- for addon code: the list then simply has none of yours
             local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, filter)
-            if not ok or not aura or not canaccessvalue(aura) then break end
+            if not ok or not canaccessvalue(aura) or not aura then break end
             local id = aura.spellId
             if canaccessvalue(id) and type(id) == "number" and not HA.ListOf(id) and not seen[id] then
                 seen[id] = true

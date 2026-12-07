@@ -46,6 +46,7 @@ local GROUPS = { "top", "combat", "map", "interface", "bottom" }
 -- Filled by tools/newtags.js on each release.
 Settings.NEW = {
     ["bl.lootFeedTime"] = "7.2",
+    ["br.inCombat"] = "7.2",
     ["ch.arrowHistory"] = "7.2",
     ["dm.pullSound"] = "7.2",
     ["np.bigAuras"] = "7.2",

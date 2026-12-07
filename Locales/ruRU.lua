@@ -1917,7 +1917,7 @@ L["The Buffs & Debuffs frames show every aura already, so Show leaves them off i
 L["The Info Bar shows only while you point at the minimap."] = "Инфопанель видна только при наведении курсора на миникарту."
 L["The bank never gets narrower than Blizzard's. With fewer columns, the slots sit in the middle."] = "Банк никогда не становится уже, чем у Blizzard. При меньшем числе столбцов ячейки располагаются по центру."
 L["The border pulses in the threat colour while the unit has aggro."] = "Рамка пульсирует цветом угрозы, пока этот юнит удерживает агро."
-L["The border pulses in the threat colour while this member has aggro."] = "Рамка пульсирует цветом угрозы, пока этот участник удерживает агро."
+L["The border lights up in the threat colour while this member has aggro, and the health bar flashes: tanks about to lose aggro, others about to pull it."] = "Рамка светится цветом угрозы, пока у этого участника аггро, а полоса здоровья мигает: у танков — перед потерей аггро, у остальных — перед тем как сорвать его."
 L["The border pulses in the threat colour while you have threat on it."] = "Рамка пульсирует цветом угрозы, пока у вас есть угроза для этой цели."
 L["The buffs and debuffs on you right now. Pick one to add it."] = "Баффы и дебаффы, которые сейчас на вас. Выберите, чтобы добавить."
 L["The chat's visibility and fading are set in Edit Mode."] = "Видимость и затухание чата настраиваются в режиме редактирования."

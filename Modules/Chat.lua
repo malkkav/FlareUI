@@ -1729,7 +1729,7 @@ function hover.Leave()
     hover.owner, hover.link = nil, nil
 end
 
--- (Akumies 12-07) Shift pressed or let go over a link: drawn again, so the item comparison comes and goes
+-- Shift pressed or let go over a link: drawn again, so the item comparison comes and goes
 -- as it does on a bag item (the chat window has no tooltip refresh of its own)
 function hover.Modifier(key)
     if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
@@ -1772,6 +1772,10 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
     -- in the Gamepad UI a menu opened from addon code hangs the client; Tab Settings (Y) has these
     if ns.IsGamepadUI() then return end
 
+    -- New Window, Pop Out and Dock show and hide chat windows through Blizzard's dock: in a fight with
+    -- the chat protected (Chat.DockProtected) addon code can't, so they are greyed out until it ends
+    local function DockLocked() return InCombatLockdown() and (chatFrame:IsProtected() or Chat.DockProtected()) end
+
     MenuUtil.CreateContextMenu(tabButton, function(owner, rootDescription)
         local editMode = rootDescription:CreateButton(EDIT_MODE or "Edit Mode", function()
             if EditModeManagerFrame and not InCombatLockdown() then ShowUIPanel(EditModeManagerFrame) end
@@ -1784,6 +1788,7 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
 
         -- greyed out with all ten windows in use, as in Blizzard's menu
         local newWindow = rootDescription:CreateButton(NEW_CHAT_WINDOW, function()
+            if DockLocked() then return end
             local baseName = "New"
             local name = baseName
             local count = 1
@@ -1801,7 +1806,7 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
             end
             FCF_OpenNewWindow(name)
         end)
-        if _G.FCF_CanOpenNewWindow then newWindow:SetEnabled(FCF_CanOpenNewWindow()) end
+        if _G.FCF_CanOpenNewWindow then newWindow:SetEnabled(FCF_CanOpenNewWindow() and not DockLocked()) end
 
         -- Blizzard's own toggle and text: links off and no resizing, for the docked windows together
         if _G.FCF_SetExpandedUninteractable and _G.MAKE_UNINTERACTABLE and _G.MAKE_INTERACTABLE then
@@ -1853,7 +1858,10 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
 
         if IsPopped(chatFrame) then
             ns.MenuDivider(rootDescription)
-            rootDescription:CreateButton(L["Dock"], function() Chat:DockWindow(chatFrame) end)
+            local dockButton = rootDescription:CreateButton(L["Dock"], function()
+                if not DockLocked() then Chat:DockWindow(chatFrame) end
+            end)
+            dockButton:SetEnabled(not DockLocked())
             -- not on a whisper window: Blizzard reuses those, and its own code reads the lock
             if not chatFrame.isTemporary then
                 rootDescription:CreateButton(chatFrame.isLocked and UNLOCK_WINDOW or LOCK_WINDOW, function()
@@ -1862,7 +1870,10 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
             end
         elseif chatFrame:GetID() ~= 1 and chatFrame ~= _G.ChatFrame2 and not chatFrame.isTemporary then
             ns.MenuDivider(rootDescription)
-            rootDescription:CreateButton(L["Pop Out"], function() Chat:PopOutWindow(chatFrame) end)
+            local popOut = rootDescription:CreateButton(L["Pop Out"], function()
+                if not DockLocked() then Chat:PopOutWindow(chatFrame) end
+            end)
+            popOut:SetEnabled(not DockLocked())
         end
 
         if chatFrame:GetID() ~= 1 then
@@ -2598,6 +2609,7 @@ local function DockProtected()
     end
     return false
 end
+Chat.DockProtected = DockProtected   -- (for the tab menu, defined before it)
 
 -- A tab with no box over it (made in a fight): the addon-code switch, after the fight if the chat
 -- window is protected now
@@ -2646,7 +2658,7 @@ end
 -- Closes a chat window as Blizzard does: a window's channels (and a whisper window's person) go back to
 -- the main window first; only other temporary windows (the pet battle log) just close. In a fight a
 -- protected chat (a protected frame tied to it) can't be hidden from addon code: the window would stay
--- drawn over the main chat until /reload (Akumies 12-07). It closes when the fight ends instead.
+-- drawn over the main chat until /reload. It closes when the fight ends instead.
 -- plain: FCF_Close only, as the whisper tab's middle-click
 function Chat.CloseWindow(chatFrame, plain)
     if not chatFrame then return end
@@ -3363,7 +3375,7 @@ function EditExtras.PushFor(eb)
     local frame = EditExtras.Target(eb)
     if not frame or frame == eb.FlareUI_PushedFrame then return end
     if eb.FlareUI_PushedFrame then EditExtras.Push(eb.FlareUI_PushedFrame, 0) end
-    -- (GitHub #239, dvdstelt) the offset can come back secret (the box anchored by something else): then
+    -- the offset can come back secret (the box anchored by something else): then
     -- FlareUI's own inside spot (Chat.EDIT_INSIDE_Y, StyleEditBox), which is what it normally is
     local top = select(5, eb:GetPoint(1))
     if not (canaccessvalue(top) and type(top) == "number") then top = Chat.EDIT_INSIDE_Y end
@@ -3624,7 +3636,7 @@ function Chat:StyleEditBox(chatFrame, db)
     end
     if eb.headerSuffix then eb.headerSuffix:Hide(); if eb.headerSuffix.SetAlpha then eb.headerSuffix:SetAlpha(0) end; if eb.headerSuffix.SetTexture then eb.headerSuffix:SetTexture(nil) end end
 
-    -- In IM style the idle edit box keeps Blizzard's own idle look (faint, clickable; GitHub #199) wherever
+    -- In IM style the idle edit box keeps Blizzard's own idle look (faint, clickable) wherever
     -- it sits; Inside, its window's lines stay up over it (Chat.IdleIMBox), so no line is under it. Never
     -- touch its mouse or hook ActivateChat: both stopped Enter from opening the chat. The Gamepad UI keeps
     -- its strata and the hidden Inside box.
@@ -3675,7 +3687,7 @@ function Chat:StyleEditBox(chatFrame, db)
     ns.SetFont(eb, path, size, flags)
     ns.ApplyShadow(eb, db.editBoxFont)
     if eb.header then
-        -- (aleksandr) "Tell Имя:" is drawn in one font, so a Russian name took the Latin-only
+        -- "Tell Имя:" is drawn in one font, so a Russian name took the Latin-only
         -- font and drew boxes; the header picks again on each new text (Chat.HeaderFont)
         eb.header.FlareUI_HeaderFont = { path = path, size = size, flags = flags, fontDb = db.editBoxFont }
         eb.header.FlareUI_HeaderPath = nil
@@ -4304,7 +4316,7 @@ function Chat.ChatWanted()
     return false
 end
 
--- FADE OLD LINES (from a Discord request; off): Blizzard's own line fading
+-- FADE OLD LINES (off): Blizzard's own line fading
 -- (ScrollingMessageFrame: a line stays Time Visible seconds, then fades over Fade Duration), oldest
 -- first. Time Visible is the chat's Fade Delay (at least 3 s, so a line can be read). Lines come back
 -- when the pointer is on the window, when typing, and when scrolling (Blizzard's own). Off gives the
@@ -4386,7 +4398,7 @@ function Chat.WatchLines(on)
     watcher:Show()
 end
 
--- POP-OUT WINDOWS FADE ON THEIR OWN (from a Discord request): the docked windows share
+-- POP-OUT WINDOWS FADE ON THEIR OWN: the docked windows share
 -- one timer, each popped-out window has its own. A new line, a tab click or the pointer holds only that
 -- window's timer, so a loot window lights up alone. The chat's shared reasons (its ticked conditions,
 -- typing, the gamepad, the settings page, a fade group) still show every window.
@@ -4948,7 +4960,7 @@ end
 -- Whisper Sound (Tweaks): a sound as a whisper comes in, the Buff Reminders' choices
 Chat.WHISPER_SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WARNING_3", whisper = "TELL_MESSAGE",
     toast = "UI_BNET_TOAST", ping = "MAP_PING", invite = "IG_PLAYER_INVITE" }
--- "whisper" is Blizzard's own sound: the game plays it, FlareUI plays nothing (else it plays twice). Off or another sound mutes the game's file (as DaylightUI and EllesmereUI), so only FlareUI's
+-- "whisper" is Blizzard's own sound: the game plays it, FlareUI plays nothing (else it plays twice). Off or another sound mutes the game's file, so only FlareUI's
 -- plays. The mute outlives a reload, so it is remembered (global.tellMuted) and lifted when Chat goes off.
 Chat.TELL_FILE = 567421   -- the file SOUNDKIT.TELL_MESSAGE plays
 function Chat.ApplyWhisperMute()

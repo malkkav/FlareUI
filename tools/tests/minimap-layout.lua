@@ -287,6 +287,13 @@ do
     env.C_AddOns.GetAddOnEnableState = function() return 0 end
     assert(Lift() == minimap.ButtonHolder, "no HidingBar: lifted")
     env.C_AddOns.GetAddOnEnableState = enableState
+    -- an error in one pass (another addon's broken button) is reported, and the next pass still runs
+    local setParent = lib.SetParent
+    lib:SetParent(map)
+    lib.SetParent = function() error("broken button") end
+    assert(not pcall(minimap.LiftMapButtons), "the error is reported")
+    lib.SetParent = setParent
+    assert(Lift() == minimap.ButtonHolder, "the next pass is not blocked")
 end
 assert(square.fitEditMode() == minimap.Frame and minimap.SquareBorder().edge == 16)
 assert(env.ObjectiveTrackerFrame:GetScale() == (248 - 3) * 1.25 / 288)

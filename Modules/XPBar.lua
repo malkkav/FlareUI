@@ -305,7 +305,7 @@ function Read.honor()
     }
 end
 
--- Show Pet XP (hunters; unie): the pet's XP, as Blizzard's Pet tab shows it (GetPetExperience). nil
+-- Show Pet XP (hunters): the pet's XP, as Blizzard's Pet tab shows it (GetPetExperience). nil
 -- with no pet out: the second section is then picked as before
 function Read.pet()
     if not (GetPetExperience and UnitExists("pet")) then return nil end

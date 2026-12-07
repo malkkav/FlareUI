@@ -762,7 +762,7 @@ function Tweaks.StampSyncSnapshot(account, old, store)
             store.cvarStamps[name] = now
             changed = true
         else
-            -- (a setting new to the list isn't a change: it asked every other character to reload once)
+            -- (a setting new to the list gets no stamp of its own, but the snapshot is saved so it carries it)
             if oldCVars[name] == nil then changed = true end
             store.cvarStamps[name] = oldStamps[name] or legacyStamp
         end
@@ -2773,7 +2773,7 @@ local function OnAlert(_, event, initiator)
     local db = GetDb()
     if not (db and db.alertSounds) then return end
     -- a ready check the player started themself asks nothing of them (Blizzard stays quiet too)
-    if event == "READY_CHECK" and initiator and canaccessvalue(initiator) and UnitIsUnit("player", initiator) then
+    if event == "READY_CHECK" and canaccessvalue(initiator) and initiator and UnitIsUnit("player", initiator) then
         return
     end
     -- heard twice, a beat apart, when Blizzard's own sound already plays

@@ -119,4 +119,12 @@ assert(formReads == 0 and scans == 0 and #timers == before + 1, "SetChecked queu
 timers[before + 1].fn()
 assert(formReads == 1 and lit(1) and lit(2), "the pass lights both buttons")
 
+-- Switched off: the lights go out, and the SetChecked hooks that stay queue nothing more.
+db.activeHighlight = false
+bars:Refresh()
+assert(not lit(1) and not lit(2), "switched off, the lights go out")
+before = #timers
+for i = 1, 2 do buttons[i]:SetChecked(true) end
+assert(#timers == before, "SetChecked with Active Highlight off queues no pass")
+
 print("PASS: action event bursts coalesce, later frames refresh, delayed safety remains, form snapshot handles no form")

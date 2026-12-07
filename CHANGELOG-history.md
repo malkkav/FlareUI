@@ -1,6 +1,23 @@
 # FlareUI changelog history
 
-Versions 7.2.4 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.2.5 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.2.5
+
+Arrow keys for chat history, Threat Text with your pet, a Quest Progress font for nameplates, and fixes for jumping recipe tooltips and flickering buffs.
+
+Please tell us on Discord if any recipe tooltip still jumps.
+
+## New
+- **Chat, Arrow Keys for History** (off), in the **Edit Box** section. Up and Down alone go through the messages you sent, instead of Alt + Up and Alt + Down.
+- **Nameplates, Threat Text:** new choice **In a Group or with a Pet**. It also shows your threat when you're solo with your pet out.
+- **Nameplates, Fonts:** new **Quest Progress** font for the quest count beside the quest mark, like "3/8". It starts as your Health Text font.
+
+## Fixed
+- **Tooltips:** recipe tooltips no longer jump between two widths with lines spilling out of the border.
+- **Buffs:** a buff that is re-applied over and over, such as Demonic Knowledge, no longer replays **Arrival Animation** and makes the whole row flicker. New buffs still play it.
+- **Resource Bars:** the breath timer no longer counts past 1:00 while your breath refills.
+- **French:** translations for the 7.2.4 changes. By Brainc3ll.
 
 # FlareUI 7.2.4
 

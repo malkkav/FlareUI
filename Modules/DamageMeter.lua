@@ -800,7 +800,7 @@ local function ApplyBarFont(entry, db)
     -- a family: other players' names keep their Cyrillic and Chinese / Korean letters. A row reads
     -- "1. Имя": the "1." makes the game pick the Latin member, so a row whose name has Russian letters
     -- takes the font's Cyrillic twin (ns.CyrillicTwin, Core.lua), which has both alphabets.
-    -- (#163 ambonif) only those rows: the twin draws Latin letters a little differently, so
+    -- Only those rows: the twin draws Latin letters a little differently, so
     -- every other row and the values keep the chosen font. Rows are reused for other players, so
     -- the name's own SetText picks again (DamageMeter.RowNameFont).
     if nameFs and nameFs.SetFont then
@@ -823,7 +823,7 @@ local function ApplyBarFont(entry, db)
 end
 
 -- A row's name font: the chosen font for a name with no Russian letters, else the Cyrillic twin.
--- (aleksandr) In a group the names can't be read, so those rows take the twin: it has both
+-- In a group the names can't be read, so those rows take the twin: it has both
 -- alphabets, where the chosen font drew a hidden Russian name as boxes.
 function DamageMeter.RowNameFont(fs)
     local font = fs and fs.FlareUI_RowFont
@@ -2692,7 +2692,7 @@ local function DownAlpha()
     local v = V and V.GetMinAlpha and V:GetMinAlpha("meter") or 0
     return math_max(0, math_min(1, (tonumber(v) or 0) / 100))
 end
--- Opacity (as every other Fading section has it, #195): how see-through the meter is when it
+-- Opacity (as every other Fading section has it): how see-through the meter is when it
 -- shows; never under its Faded Opacity. Edit Mode still shows it at full strength.
 local function UpAlpha()
     local V = ns.Visibility
@@ -3965,7 +3965,7 @@ local function TrimMeterDialog(dialog)
     -- applies it again as a fight starts and the meter can't come back until the fight ends, so the
     -- settings banner sends the player here to set it to Always (it was hidden, and they couldn't)
     -- Transparency the same way: under 100% (Blizzard's Modern preset sets 50) the meter stays see-through
-    -- whatever FlareUI's Opacity says, and with the row hidden the player couldn't fix it (GitHub #227)
+    -- whatever FlareUI's Opacity says, and with the row hidden the player couldn't fix it
     local blocking, faint = DamageMeter.BlizzardSettingsWrong()
     local hidden = {
         [setting.Visibility] = not blocking,

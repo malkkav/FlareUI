@@ -383,7 +383,7 @@ function CM.LinePoint(i, count, stride, step, lineStep, horizontal, reversed, up
     return "LEFT", across, along
 end
 
--- From the Middle (johnivve, 7.1): Blizzard sizes the viewer to the spells it tracks, and Edit Mode keeps
+-- From the Middle: Blizzard sizes the viewer to the spells it tracks, and Edit Mode keeps
 -- it pinned by its saved point, so a viewer pinned by its left edge shrinks to the left and the icons
 -- centred in it went with it. The line centres on the middle of the box as the player last left it in
 -- Edit Mode (placed: its size when Edit Mode closed, CM.NotePlaced): shifted by half the difference,

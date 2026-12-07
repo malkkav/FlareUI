@@ -87,8 +87,7 @@ end
 -- Colours only (the border and background tints): no layout is touched, so the width isn't read. Reading it
 -- while an item tooltip is still being built lays it out early, against a half-built embedded item, and a recipe
 -- tooltip whose name only just fits then switches between two widths on every refresh. Every handler but the
--- unit restyle and the health bar's padding uses this, OnShow included. ElvUI, EllesmereUI, EnhanceQoL and
--- DaylightUI check IsForbidden only.
+-- unit restyle and the health bar's padding uses this, OnShow included.
 local function SafeToColor(tip)
     if type(tip) ~= "table" or not tip.GetObjectType then return false end
     if tip:IsForbidden() then return false end
@@ -330,9 +329,12 @@ local function SetupHealthOverlay()
         if wait < 0.05 then return end
         wait = 0
         local mode = TIP.HealthBarMode()
-        local guid = mode ~= "off" and blizz:GetAttribute("guid") or nil
+        local guid = mode ~= "off" and blizz:GetAttribute("guid")
+        -- (a unit whose identity the game hides gives a secret GUID: no truth test on it, and no API call
+        -- from addon code takes it, so no bar)
+        if not canaccessvalue(guid) then guid = nil end
         if not guid then
-            -- (Akumies 12-07) from a unit straight onto an object, the tooltip never hides: the Inside room
+            -- from a unit straight onto an object, the tooltip never hides: the Inside room
             -- goes with the bar, or an empty strip stays under the lines
             if bar:IsShown() then
                 bar:Hide()
@@ -379,7 +381,8 @@ local function HideHealthBar(isUnit)
     local bar, tip = _G.GameTooltipStatusBar, _G.GameTooltip
     if not (db and bar and tip) then return end
     bar:Hide()
-    SetInsidePadding(tip, isUnit and TIP.HealthBarMode(db) == "inside" and (bar:GetAttribute("guid") and true) or false)
+    local guid = bar:GetAttribute("guid")   -- (secret for a hidden unit: no bar, so no room)
+    SetInsidePadding(tip, isUnit and TIP.HealthBarMode(db) == "inside" and canaccessvalue(guid) and (guid and true) or false)
 end
 
 --------------------------------------------------
@@ -1043,7 +1046,7 @@ end
 
 -- At the Cursor, a world unit or object: Blizzard fades its tooltip out over 1-2 s once the mouse leaves
 -- it, and a tooltip on the pointer trails it all that time. Blizzard hides one it put at
--- the cursor itself at once; so does this (EllesmereUI hides on the same fade). Only with nothing left
+-- the cursor itself at once; so does this. Only with nothing left
 -- under the mouse: a soft target's tooltip still has content and stays.
 function TIP.OnWorldCursor()
     local tip = GameTooltip
