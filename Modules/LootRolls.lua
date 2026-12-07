@@ -1306,20 +1306,40 @@ local function GetLayoutStore(layoutName)
     return store[MOVER_KEY]
 end
 
+-- Growth (tweaks.lootRollGrowth): "down" hangs the window from the Edit Mode spot's top edge, "up"
+-- stands it on the bottom edge, as the Loot Window
+function LR.GrowsUp()
+    local db = GetDb()
+    return db and db.lootRollGrowth == "up" or false
+end
+
+function LR.Place()
+    if not (win and holder) then return end
+    win:ClearAllPoints()
+    if LR.GrowsUp() then
+        win:SetPoint("BOTTOMLEFT", holder, "BOTTOMLEFT")
+    else
+        win:SetPoint("TOPLEFT", holder, "TOPLEFT")
+    end
+end
+
 -- The holder is the Edit Mode box. Outside Edit Mode it is the header (W x HEADER): the saved spot is
 -- that box's. While the samples show it covers the whole window, so the selection
--- and the snapping take all of it; it keeps its top left, where the window hangs from (the window
--- grows down). Re-fitted after every Refresh (samples in or out, rows coming and going).
+-- and the snapping take all of it; it keeps the corner the window hangs from (top left growing down,
+-- bottom left growing up). Re-fitted after every Refresh (samples in or out, rows coming and going).
 function FitHolder()
     if not holder then return end
     local scale = Scale()
     local height = (LR.previewing and win:IsShown()) and win:GetHeight() or HEADER
     local w, h = W * scale, height * scale
     if math.abs(holder:GetWidth() - w) < 0.01 and math.abs(holder:GetHeight() - h) < 0.01 then return end
-    local left, top = holder:GetLeft(), holder:GetTop()
+    local left, top, bottom = holder:GetLeft(), holder:GetTop(), holder:GetBottom()
     holder:SetSize(w, h)
-    if left and top then
-        holder:ClearAllPoints()
+    if not (left and top and bottom) then return end
+    holder:ClearAllPoints()
+    if LR.GrowsUp() then
+        holder:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+    else
         holder:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
     end
 end
@@ -1341,15 +1361,18 @@ local function ApplyScale()
 end
 
 -- Edit Mode measured the whole window: the spot saved is the header box's at the same top left (the
--- same point, its x unchanged as the width is). Reset Position hands over the default as it is.
+-- same point, its x unchanged as the width is; growing up, at the same bottom left). Reset Position
+-- hands over the default as it is.
 local function OnMoved(_, layoutName, point, x, y)
     local store = GetLayoutStore(layoutName)
     if not store then return end
     local reset = point == DEFAULTS.point and x == DEFAULTS.x and y == DEFAULTS.y
-    local left, top = holder:GetLeft(), holder:GetTop()
+    local left, top, bottom = holder:GetLeft(), holder:GetTop(), holder:GetBottom()
     local headerH = HEADER * Scale()
     if not reset and left and top and holder:GetHeight() > headerH + 0.5 then
         local screenH = UIParent:GetHeight()
+        local up = LR.GrowsUp() and bottom
+        if up then top = bottom + headerH end
         if point:find("TOP") then
             y = top - screenH
         elseif point:find("BOTTOM") then
@@ -1358,7 +1381,11 @@ local function OnMoved(_, layoutName, point, x, y)
             y = top - headerH / 2 - screenH / 2
         end
         holder:ClearAllPoints()
-        holder:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+        if up then
+            holder:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+        else
+            holder:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+        end
     end
     store.point, store.x, store.y = point, math_floor(x + 0.5), math_floor(y + 0.5)
     if reset then ApplyPosition(layoutName) end
@@ -1558,7 +1585,7 @@ function LR:Init()
     holder:SetClampedToScreen(true)
     win = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     win:SetWidth(W)
-    win:SetPoint("TOPLEFT", holder, "TOPLEFT")
+    LR.Place()
     -- above every window, level with Blizzard's popups: they come to the front when clicked (a bind question)
     win:SetFrameStrata("DIALOG")
     win:SetClampedToScreen(true)

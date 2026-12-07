@@ -1429,7 +1429,7 @@ L["The gap between the groups, measured between the bars."] = "O espaço entre o
 L["Which way the raid grows as groups join. Rows grow down or up, columns right or left. The main tank frames follow rows."] = "Para onde a raid cresce conforme grupos entram. Linhas crescem para baixo ou para cima, colunas para a direita ou esquerda. Os frames dos tanks principais seguem as linhas."
 L["Skip Gossip"] = "Pular conversa"
 L["Delete Junk When Full"] = "Apagar lixo se cheio"
-L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room."] = "Com as bolsas cheias, clicar num item do saque apaga antes o seu item cinza mais barato para abrir espaço."
+L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room. Only when that grey sells for less than the loot."] = "Com as bolsas cheias, clicar num item do saque apaga antes o seu item cinza mais barato para abrir espaço. Só quando esse item cinza vale menos que o saque."
 L["Deleted %s to make room."] = "%s apagado para abrir espaço."
 L["Ghost"] = "Fantasma"
 

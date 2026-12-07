@@ -727,7 +727,7 @@ ns.Copy = {
             tags = { "auto-type \"delete\"" },
         },
         ["bl.deleteJunkFull"] = {
-            desc = L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room."],
+            desc = L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room. Only when that grey sells for less than the loot."],
             label = L["Delete Junk When Full"],
             section = "bl.tools",
             tip = L["It only happens when you click, never by itself. Chat tells you what was deleted."],
@@ -808,11 +808,12 @@ ns.Copy = {
             tags = { "loot feed speed", "slower", "duration", "how long", "fade time", "timer", "scroll speed" },
         },
         ["bl.lootRolls"] = {
-            desc = L["Swaps Blizzard's roll frames for one FlareUI loot roll window:\n* Need, Greed and Pass for each item\n* Everyone's choice and roll as they come in\n* Who leads, then who won"],
+            choices = { L["Off"], L["Grow Down"], L["Grow Up"] },
+            desc = L["Swaps Blizzard's roll frames for one FlareUI loot roll window:\n* Need, Greed and Pass for each item\n* Everyone's choice and roll as they come in\n* Who leads, then who won\nGrow Down keeps its top edge in place, Grow Up its bottom edge."],
             label = L["Loot Roll Window"],
             reload = true,
             section = "bl.lootRollsSection",
-            tags = { "loot roll", "need greed", "group loot", "roll frame" },
+            tags = { "loot roll", "need greed", "group loot", "roll frame", "growth" },
             tip = L["Click the icon at the top for Blizzard's loot history. Rolls you pass leave the window."],
         },
         ["bl.lootWindow"] = {
@@ -931,6 +932,14 @@ ns.Copy = {
             desc = L["Hides group buffs while your group role is one of these. Your own buffs still show."],
             label = L["Hide for My Role"],
             section = "br.classBuffs",
+        },
+        ["br.inCombat"] = {
+            choices = { L["None"], L["Your Buffs"], L["Weapon Buffs"], L["Pets"] },
+            desc = L["Reminders that still show during fights. They can't be clicked then, and show only what's missing:\n* Your Buffs: buffs on you alone, like Inner Fire, an armor or an aspect\n* Weapon Buffs: poisons, imbues, stones and oils\n* Pets: a missing or dead pet"],
+            label = L["In Combat"],
+            section = "br.timing",
+            tags = { "combat", "fight", "in combat", "self buff", "inner fire", "armor", "aspect", "aura", "shield", "poison", "imbue", "pet", "dead pet" },
+            tip = L["Group buffs, food and items in your bags wait until the fight ends."],
         },
         ["br.petScope"] = {
             choices = { L["Always"], L["In Dungeons and Raids"], L["In Raids"], L["Mouseover"] },

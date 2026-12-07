@@ -305,6 +305,7 @@ end
 function tooltip:IsOwned(owner) return self.owner == owner end
 function tooltip:Show() self.visible = true end
 function tooltip:Hide() self.visible = false end
+function tooltip:IsShown() return self.visible end
 env.GameTooltip = tooltip
 local enter, leave = events["ChatFrame.OnHyperlinkEnter"], events["ChatFrame.OnHyperlinkLeave"]
 enter(nil, general, secret)
@@ -312,9 +313,18 @@ enter(nil, general, "flareurl:https://example.com")
 assert(not tooltip.visible)
 enter(nil, general, "item:2589")
 assert(tooltip.visible and tooltip.link == "item:2589" and tooltip.anchor == "ANCHOR_CURSOR")
+-- (Akumies 12-07) Shift over a hovered item link draws it again, so the comparison shows
+tooltip.link = nil
+chat.hover.Modifier("LCTRL")
+assert(tooltip.link == nil, "only Shift redraws")
+chat.hover.Modifier("LSHIFT")
+assert(tooltip.link == "item:2589" and tooltip.visible, "Shift redraws the hovered link")
 tooltip.owner = guild
 leave()
 assert(tooltip.visible, "leave doesn't hide a different window's tooltip")
+tooltip.link = nil
+chat.hover.Modifier("RSHIFT")
+assert(tooltip.link == nil, "nothing hovered: nothing drawn")
 enter(nil, general, "spell:116")
 leave()
 assert(not tooltip.visible)

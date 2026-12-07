@@ -242,6 +242,17 @@ do
     opened = nil
     click("Patrol Moonbrook", "LeftButton")
     assert(type(asked) == "number" and opened == nil, "the quest log addon opened it")
+    -- with its log already open, the details panel shows and redraws for the new quest
+    local panel, redrawn
+    env.KerzosQuestLog = { cfg = { ModoTracker = "questlog" },
+        ActivarPanel = function(_, name) panel = name end, Refrescar = function() redrawn = true end }
+    click("Patrol Moonbrook", "LeftButton")
+    assert(panel == "VisorDetalle" and redrawn, "the open log shows the clicked quest")
+    env.KerzosQuestLogAPI.OpenQuest = function() return false end
+    panel, redrawn = nil, nil
+    click("Patrol Moonbrook", "LeftButton")
+    assert(panel == nil and not redrawn, "no redraw when the log couldn't open it")
+    env.KerzosQuestLogAPI.OpenQuest = function(_, id) asked = id return true end
     -- its own setting sends tracker clicks to the map or leaves them to Blizzard: the details popup as before
     for _, mode in ipairs({ "worldmap", "default" }) do
         env.KerzosQuestLog = { cfg = { ModoTracker = mode } }

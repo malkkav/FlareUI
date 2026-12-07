@@ -2156,6 +2156,7 @@ function UF.HideCastExtras(cast)
     if cast.LagZone then cast.LagZone:Hide() end
     if cast.Delay then cast.Delay:Hide() end
     if cast.KickHost then cast.KickHost:Hide() end
+    for _, tick in ipairs(cast.Ticks or {}) do tick:Hide() end
     if UF.HideCraftTotal then UF.HideCraftTotal(cast) end
 end
 
@@ -2454,6 +2455,86 @@ function UF.UpdatePlayerCastExtras(cast, event, channeling, castBarID, startMs, 
     else
         text:Hide()
     end
+    -- Channel Ticks (the separate Player Cast Bar's switch, off by default)
+    UF.PlaceChannelTicks(cast, cast.standalone and channeling and pc and pc.channelTicks, spellID, startMs, endMs)
+end
+
+-- Channel Ticks: classic channels and how often each ticks, by name so every rank matches. Only
+-- these: a wrong guess would be worse than none.
+UF.CHANNEL_TICK_IDS = {
+    [5143] = 1,   -- Arcane Missiles
+    [10] = 1,     -- Blizzard
+    [689] = 1,    -- Drain Life
+    [5138] = 1,   -- Drain Mana
+    [1120] = 3,   -- Drain Soul
+    [755] = 1,    -- Health Funnel
+    [1949] = 1,   -- Hellfire
+    [5740] = 2,   -- Rain of Fire
+    [15407] = 1,  -- Mind Flay
+    [16914] = 1,  -- Hurricane
+    [740] = 2,    -- Tranquility
+    [1510] = 1,   -- Volley
+}
+function UF.ChannelTickInterval(spellID)
+    if not UF.channelTickNames then
+        UF.channelTickNames = {}
+        for id, interval in pairs(UF.CHANNEL_TICK_IDS) do
+            local name = C_Spell.GetSpellName(id)
+            if name then UF.channelTickNames[name] = interval end
+        end
+    end
+    local name = canaccessvalue(spellID) and spellID and C_Spell.GetSpellName(spellID)
+    return canaccessvalue(name) and name and UF.channelTickNames[name] or nil
+end
+
+-- A mark in Forever's bronze: a line with a dark shade beside it, so it reads as engraved in the bar
+UF.TICK_COLOR, UF.TICK_SHADE = { 0.58, 0.43, 0.24 }, { 0.12, 0.08, 0.04 }
+function UF.BronzeLine(cast)
+    local line = CreateFrame("Frame", nil, cast)
+    line:SetFrameLevel(cast:GetFrameLevel() + 1)
+    line:SetWidth(3)
+    local b, d = UF.TICK_COLOR, UF.TICK_SHADE
+    local bronze = line:CreateTexture(nil, "OVERLAY", nil, 1)
+    bronze:SetColorTexture(b[1], b[2], b[3], 0.85)
+    bronze:SetPoint("TOPLEFT")
+    bronze:SetPoint("BOTTOMLEFT")
+    bronze:SetWidth(2)
+    local shade = line:CreateTexture(nil, "OVERLAY", nil, 0)
+    shade:SetColorTexture(d[1], d[2], d[3], 0.6)
+    shade:SetPoint("TOPLEFT", bronze, "TOPRIGHT")
+    shade:SetPoint("BOTTOMLEFT", bronze, "BOTTOMRIGHT")
+    shade:SetWidth(1)
+    line:Hide()
+    return line
+end
+
+-- A line where each tick lands. A channel's bar empties toward the left, so a tick at time t sits at
+-- (end - t) of the bar; a channel cut short keeps its ticks where they land.
+function UF.PlaceChannelTicks(cast, show, spellID, startMs, endMs)
+    local ticks = cast.Ticks
+    local interval = show and UF.ChannelTickInterval(spellID)
+    if not interval and not ticks then return end
+    ticks = ticks or {}
+    cast.Ticks = ticks
+    local width, total, n = cast:GetWidth(), endMs - startMs, 0
+    if interval and width and width > 0 then
+        local step = interval * 1000
+        local t = startMs + step
+        while t < endMs - 50 do
+            n = n + 1
+            local tick = ticks[n]
+            if not tick then
+                tick = UF.BronzeLine(cast)
+                ticks[n] = tick
+            end
+            tick:ClearAllPoints()
+            tick:SetPoint("TOP", cast, "TOPLEFT", width * (endMs - t) / total, 0)
+            tick:SetPoint("BOTTOM", cast, "BOTTOMLEFT", width * (endMs - t) / total, 0)
+            tick:Show()
+            t = t + step
+        end
+    end
+    for i = n + 1, #ticks do ticks[i]:Hide() end
 end
 
 -- Kick tick: where on an enemy's cast your interrupt comes off cooldown. Two hidden bars on the
@@ -6856,6 +6937,8 @@ local function BuildPlayerCastSettings()
           desc = L["The time left, at the right end of the bar."] },
         { name = L["Show Spell Pushback"], kind = LEM.SettingType.Checkbox, default = false, get = get("pushback", false), set = set("pushback"),
           desc = L["Next to the timer: how far hits pushed your cast back or cut your channel short, like \"+0.5\"."] },
+        { name = L["Show Channel Ticks"], kind = LEM.SettingType.Checkbox, default = false, get = get("channelTicks", false), set = set("channelTicks"),
+          desc = L["Lines on channelled spells (Arcane Missiles, Drain Life, Mind Flay, Blizzard…) where each tick lands."] },
         { name = L["Show Craft Batch"], kind = LEM.SettingType.Checkbox, default = false, get = get("craftBatch", false), set = set("craftBatch"),
           desc = L["Crafting several of one item runs one bar over them all, with how many are made, like (2/5). Off: a bar per craft, with the batch's time left after it."] },
         UF.LatencySetting(get("latency", true), set("latency")),

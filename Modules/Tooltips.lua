@@ -332,7 +332,13 @@ local function SetupHealthOverlay()
         local mode = TIP.HealthBarMode()
         local guid = mode ~= "off" and blizz:GetAttribute("guid") or nil
         if not guid then
-            if bar:IsShown() then bar:Hide() end
+            -- (Akumies 12-07) from a unit straight onto an object, the tooltip never hides: the Inside room
+            -- goes with the bar, or an empty strip stays under the lines
+            if bar:IsShown() then
+                bar:Hide()
+                SetInsidePadding(tip, false)
+                lastMode = nil
+            end
             return
         end
         -- Inside only with the room under the lines (made here too: the GUID may come after the

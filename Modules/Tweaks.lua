@@ -82,6 +82,21 @@ local function IsMaximized(frame)
     return frame.IsMaximized and frame:IsMaximized() and true or false
 end
 
+-- Bag windows are held by their bottom left corner, as Blizzard stacks them (UpdateContainerFrameAnchors):
+-- a bag that gets taller grows up (Akumies 12-07). Every other window is held by its top left.
+function Tweaks.IsBagWindow(frame)
+    local name = frame and frame.moveName
+    return type(name) == "string" and name:find("^ContainerFrame") ~= nil
+end
+
+-- A bag spot saved by its top left before 12-07 becomes its bottom left once, where the window is now
+function Tweaks.ConvertBagSpot(frame, store)
+    if store.point ~= "TOPLEFT" or not Tweaks.IsBagWindow(frame) then return end
+    local height = frame:GetHeight()
+    if not (height and height > 0) then return end
+    store.point, store.y = "BOTTOMLEFT", math_floor((store.y or 0) - height + 0.5)
+end
+
 local function ApplySavedPosition(frame)
     if moveSuspended or IsMaximized(frame) then return end
     -- Bag windows held off screen must keep their temporary anchor.
@@ -94,6 +109,7 @@ local function ApplySavedPosition(frame)
         frame:SetScale(store.scale)
     end
     if store.point then
+        Tweaks.ConvertBagSpot(frame, store)
         frame:ClearAllPoints()
         frame:SetPoint(store.point, UIParent, store.relativePoint or "BOTTOMLEFT", store.x or 0, store.y or 0)
     end
@@ -125,10 +141,11 @@ end
 local function SavePosition(frame)
     local store = GetFrameStore(frame.moveName, true)
     if not store then return end
-    local left, top = frame:GetLeft(), frame:GetTop()
-    if not (left and top) then return end
-    store.point, store.relativePoint = "TOPLEFT", "BOTTOMLEFT"
-    store.x, store.y = math_floor(left + 0.5), math_floor(top + 0.5)
+    local left, top, bottom = frame:GetLeft(), frame:GetTop(), frame:GetBottom()
+    if not (left and top and bottom) then return end
+    local bag = Tweaks.IsBagWindow(frame)
+    store.point, store.relativePoint = bag and "BOTTOMLEFT" or "TOPLEFT", "BOTTOMLEFT"
+    store.x, store.y = math_floor(left + 0.5), math_floor((bag and bottom or top) + 0.5)
 end
 
 local function ResetPosition(frame)
@@ -140,13 +157,15 @@ end
 local function SetFrameScale(frame, scale)
     scale = math_max(MIN_SCALE, math_min(MAX_SCALE, math_floor(scale * 100 + 0.5) / 100))
     if not CanTouch(frame) then return end
-    -- the top-left corner stays put
-    local left, top = frame:GetLeft(), frame:GetTop()
+    -- the top-left corner stays put (a bag window's bottom left)
+    local left, top, bottom = frame:GetLeft(), frame:GetTop(), frame:GetBottom()
     local oldScale = frame:GetScale()
     frame:SetScale(scale)
-    if left and top then
+    if left and top and bottom then
+        local bag = Tweaks.IsBagWindow(frame)
         frame:ClearAllPoints()
-        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * oldScale / scale, top * oldScale / scale)
+        frame:SetPoint(bag and "BOTTOMLEFT" or "TOPLEFT", UIParent, "BOTTOMLEFT", left * oldScale / scale,
+            (bag and bottom or top) * oldScale / scale)
     end
     local store = GetFrameStore(frame.moveName, true)
     if store then
@@ -2412,15 +2431,27 @@ end
 
 Tweaks.MailMenu = MailMenu
 
+-- the address book's arrow, and room for it at the end of the name box's text
+function Tweaks.MailButtonShown(shown)
+    local button, box = Tweaks.mailButton, _G.SendMailNameEditBox
+    if not (button and box) then return end
+    button:SetShown(shown)
+    if not Tweaks.mailInsets then Tweaks.mailInsets = { box:GetTextInsets() } end
+    local l, r, t, b = unpack(Tweaks.mailInsets)
+    box:SetTextInsets(l or 0, (r or 0) + (shown and 16 or 0), t or 0, b or 0)
+end
+
 local function InitMailBook()
     EventUtil.ContinueOnAddOnLoaded("Blizzard_MailFrame", function()
         local box = _G.SendMailNameEditBox
         -- not in the Gamepad UI: the controller cursor would land on it and run its menu (addon code)
         -- inside Blizzard's navigation, which hangs the client
         if not box or Tweaks.mailButton or ns.IsGamepadUI() then return end
+        -- inside the name box's right end (Akumies 12-07: beside it, Blizzard's Postage text grew into it
+        -- once the price was longer, "1s 20c"); the box's text stops short of it
         local button = CreateFrame("Button", nil, box)
-        button:SetSize(22, 22)
-        button:SetPoint("LEFT", box, "RIGHT", 2, 0)
+        button:SetSize(18, 18)
+        button:SetPoint("RIGHT", box, "RIGHT", 0, 0)
         button:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
         button:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down")
         button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
@@ -2433,7 +2464,7 @@ local function InitMailBook()
         button:SetScript("OnLeave", GameTooltip_Hide)
         Tweaks.mailButton = button
         local db = GetDb()
-        button:SetShown(db and db.mailBook or false)
+        Tweaks.MailButtonShown(db and db.mailBook or false)
         -- the last recipient, once the mail has gone
         hooksecurefunc("SendMailFrame_SendMail", function() Tweaks.mailPending = box:GetText() end)
         Tweaks:RegisterEvent("MAIL_SEND_SUCCESS", function()
@@ -2447,7 +2478,7 @@ end
 
 local function ApplyMailBook()
     local db = GetDb()
-    if Tweaks.mailButton then Tweaks.mailButton:SetShown(db and db.mailBook or false) end
+    if Tweaks.mailButton then Tweaks.MailButtonShown(db and db.mailBook or false) end
 end
 
 -- Gray Out Known Items: known recipes (or any known item) greyed out at merchants

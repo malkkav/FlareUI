@@ -26,6 +26,8 @@ local env = setmetatable({
     C_Item = {
         GetItemInfoInstant = function() return 100 end,
         GetItemMaxStackSizeByID = function() return 1 end,
+        -- (the loot sells for 5: worth more than the grey)
+        GetItemInfo = function(id) if id == 100 then return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 5 end end,
     },
     C_Container = {
         GetContainerNumFreeSlots = function() return 0, 0 end,

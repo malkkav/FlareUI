@@ -16,7 +16,7 @@ Nameplates gain a plate type for pets and totems, quest icons and a Hot Streak g
 - **Nameplates:** **Quest Marks** > **Objective Icon**: a sword for kill quests, a bag for item quests.
 - **Nameplates:** **Show** > **Swap Sides** (off) swaps the Crowd Control and Defensives sides.
 - **Proc Glow:** Hot Streak lights up Pyroblast.
-- **Buff Reminders:** Blessings count any paladin's blessing, and **Automatic** checks each member.
+- **Buff Reminders:** Blessings on **Automatic** pick for each member: Kings for tanks, Might or Wisdom by class and druid form. Another blessing from that list counts as covered.
 - **Unit Frames:** **Max Buffs** and **Max Debuffs** go up to 16.
 
 ## Changed

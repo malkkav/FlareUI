@@ -287,8 +287,24 @@ bagTitle:RunScript("OnMouseDown", "LeftButton")
 bagTitle:RunScript("OnDragStart", "LeftButton")
 assert(bagWindow.moving)
 ui.leftDown = false
+bagWindow.left, bagWindow.top, bagWindow.bottom = 900.4, 600, 199.6
 bagTitle:RunScript("OnMouseUp", "LeftButton")
 assert(not bagWindow.moving)
+-- (Akumies 12-07) a bag window is held by its bottom left, so a taller bag grows up
+local bagStore = db.frames.ContainerFrame1
+assert(bagStore.point == "BOTTOMLEFT" and bagStore.x == 900 and bagStore.y == 200)
+bagStore.point, bagStore.y = "TOPLEFT", 600   -- a spot saved before 12-07: converted once, where it is now
+bagWindow:SetHeight(400)
+bagWindow:Hide()
+bagWindow:Show()
+local bp, _, _, bx, by = bagWindow:GetPoint()
+assert(bagStore.point == "BOTTOMLEFT" and bagStore.y == 200 and bp == "BOTTOMLEFT" and bx == 900 and by == 200)
+bagWindow.bottom = nil
+ui.control = true
+bagWindow:RunScript("OnMouseWheel", 1)
+ui.control = false
+bp, _, _, bx, by = bagWindow:GetPoint()
+assert(bp == "BOTTOMLEFT" and bagStore.point == "BOTTOMLEFT", "scaling keeps the bottom left")
 bagTitle:RunScript("OnMouseUp", "RightButton")
 bagIcon.mouseOver = true
 bagIcon:RunScript("OnMouseUp", "RightButton")

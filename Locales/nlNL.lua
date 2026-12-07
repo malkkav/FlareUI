@@ -1422,7 +1422,7 @@ L["Zone Text"] = "Zonetekst"
 L["Zooms the minimap back out a while after you zoom in."] = "Zoomt de minimap na verloop van tijd weer uit nadat je hebt ingezoomd."
 L["Skip Gossip"] = "Gesprek overslaan"
 L["Delete Junk When Full"] = "Rommel wissen als vol"
-L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room."] = "Met volle tassen wist een klik op een item in het buitvenster eerst je goedkoopste grijze item om plek te maken."
+L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room. Only when that grey sells for less than the loot."] = "Met volle tassen wist een klik op een item in het buitvenster eerst je goedkoopste grijze item om plek te maken. Alleen als dat grijze item minder waard is dan de buit."
 L["Deleted %s to make room."] = "%s gewist om plek te maken."
 L["Ghost"] = "Geest"
 

@@ -1171,7 +1171,9 @@ function AU.StyleIcon(holder, texture, p, round)
         if region ~= p.border and region.GetAtlas and region:GetAtlas() == BLIZZARD_ICON_OVERLAY then region:SetAlpha(0) end
     end
     if not p.border then
-        local frame = CreateFrame("Frame", nil, holder)
+        -- (an icon placed by aura containers, as Buff Reminders' Your Buffs in a fight, passes Blizzard's
+        -- layout template for its own frames)
+        local frame = CreateFrame("Frame", nil, holder, holder.fuiLayoutTemplate)
         frame:SetAllPoints(holder)
         frame:SetFrameLevel(holder:GetFrameLevel() + 2)
         p.border = frame:CreateTexture(nil, "OVERLAY", nil, 1)

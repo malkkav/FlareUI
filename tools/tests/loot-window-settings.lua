@@ -53,6 +53,23 @@ ns.LootWindow = { Replace = function() called[#called + 1] = 'replace' end, Refr
 order.apply()
 assert(table.concat(called, ',') == 'refresh', 'apply: ' .. table.concat(called, ','))
 ns.LootWindow = nil
+-- (Akumies 12-07) Loot Roll Window: the same Off, Grow Down or Grow Up; the growth moves an open window live
+local rolls = assert(rows['bl.lootRolls'])
+assert(rolls.kind == 'choice' and table.concat(rolls.choices, ',') == 'off,down,up' and rolls.resetValue() == 'down')
+paths['tweaks.lootRolls'] = true
+assert(rolls.get() == 'down')
+rolls.set('up')
+assert(paths['tweaks.lootRolls'] == true and paths['tweaks.lootRollGrowth'] == 'up' and rolls.get() == 'up')
+local placed, tracked = 0, nil
+S.TrackReload = function(_, key, value, start) tracked = { key, value, start } end
+ns.LootRolls = { Place = function() placed = placed + 1 end }
+rolls.apply('up')
+assert(placed == 1 and tracked[1] == 'bl.lootRolls' and tracked[2] == true and tracked[3] == true)
+rolls.set('off')
+rolls.apply('off')
+assert(paths['tweaks.lootRolls'] == false and paths['tweaks.lootRollGrowth'] == 'up' and rolls.get() == 'off' and placed == 1)
+assert(tracked[2] == false, 'off asks for a reload')
+ns.LootRolls = nil
 -- (their defaults: core-profile-lifecycle.lua, a real profile)
 
 local others = {}

@@ -184,6 +184,17 @@ do
     entries["Remove from the List/Friend 7"]()
     tweaks.MailMenu(env.UIParent)
     assert(not entries["Bob Smith"] and not entries["Friend 7"] and entries["Friend 5"])
+    -- (Akumies 12-07) the arrow sits inside the name box's end, and the text stops short of it
+    local box = env.SendMailNameEditBox
+    local insets = { 5, 3, 0, 0 }
+    box.GetTextInsets = function() return unpack(insets) end
+    box.SetTextInsets = function(_, l, r, t, b) insets = { l, r, t, b } end
+    tweaks.mailButton, tweaks.mailInsets = env.CreateFrame("Button", nil, box), nil
+    tweaks.MailButtonShown(true)
+    assert(tweaks.mailButton:IsShown() and insets[1] == 5 and insets[2] == 19, "room for the arrow")
+    tweaks.MailButtonShown(false)
+    assert(not tweaks.mailButton:IsShown() and insets[2] == 3, "Blizzard's own room back")
+    tweaks.mailButton, tweaks.mailInsets = nil, nil
     guidDb.recentMail, ns.db.global.mailContacts = nil, nil
     env.SendMailNameEditBox:SetText("")
     ns.db.global.characters.Old, env.MenuUtil = nil, menuUtil

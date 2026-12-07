@@ -531,6 +531,41 @@ do
     local item = UF.LatencySetting(function() return true end, function() end)
     assert(item.name == "Show Latency" and item.default == true)
 end
+-- (_nmx 12-07) Channel Ticks, the separate Player Cast Bar's switch (off): a line where each tick lands
+do
+    local pc, getName = db.playerCastbar, env.C_Spell.GetSpellName
+    env.C_Spell.GetSpellName = function(id) return ({ [5143] = "Arcane Missiles", [25345] = "Arcane Missiles", [686] = "Shadow Bolt" })[id] end
+    UF.channelTickNames = nil
+    local function shown()
+        local n = 0
+        for _, tick in ipairs(cast.Ticks or {}) do if tick:IsShown() then n = n + 1 end end
+        return n
+    end
+    local function channel(spell, endMs) UF.UpdatePlayerCastExtras(cast, "UNIT_SPELLCAST_CHANNEL_START", true, nil, 1000, endMs or 6000, nil, spell) end
+    channel(25345)
+    assert(shown() == 0, "off by default")
+    pc.channelTicks = true
+    channel(25345)
+    assert(shown() == 4, "five missiles over 5 s, any rank: four lines between them")
+    channel(25345, 4000)
+    assert(shown() == 2, "a channel cut short keeps only the ticks still to come")
+    channel(686)
+    assert(shown() == 0, "a spell with no known tick rate: none")
+    channel(25345)
+    UF.UpdatePlayerCastExtras(cast, "UNIT_SPELLCAST_START", false, nil, 1000, 6000, nil, 5143)
+    assert(shown() == 0, "a cast: none")
+    cast.standalone = false
+    channel(25345)
+    assert(shown() == 0, "only the separate Player Cast Bar")
+    cast.standalone = true
+    channel(25345)
+    UF.HideCastExtras(cast)
+    assert(shown() == 0, "the cast's end hides them")
+    pc.channelTicks = nil
+    env.C_Spell.GetSpellName, UF.channelTickNames = getName, nil
+    local core = assert(io.open("Core.lua")):read("*a")
+    assert(core:find("channelTicks = false") and not core:find("channelTicks = true"), "Show Channel Ticks is off by default")
+end
 -- (11-25) Range Check never asks a "next swing" attack: those are in range at any distance
 do
     local class, known = env.UnitClass, {}

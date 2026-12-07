@@ -1718,7 +1718,7 @@ function hover.Enter(_, chatFrame, link)
     GameTooltip:SetOwner(chatFrame, "ANCHOR_CURSOR")
     if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
         GameTooltip:Show()
-        hover.owner = chatFrame
+        hover.owner, hover.link = chatFrame, link
     else
         GameTooltip:Hide()
     end
@@ -1726,7 +1726,16 @@ end
 
 function hover.Leave()
     if hover.owner and GameTooltip:IsOwned(hover.owner) then GameTooltip:Hide() end
-    hover.owner = nil
+    hover.owner, hover.link = nil, nil
+end
+
+-- (Akumies 12-07) Shift pressed or let go over a link: drawn again, so the item comparison comes and goes
+-- as it does on a bag item (the chat window has no tooltip refresh of its own)
+function hover.Modifier(key)
+    if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
+    local owner, link = hover.owner, hover.link
+    if not (owner and link and GameTooltip:IsShown() and GameTooltip:IsOwned(owner)) then return end
+    hover.Enter(nil, owner, link)
 end
 
 -- Registered once for the session; the setting is read on every hover
@@ -1735,6 +1744,10 @@ function Chat:SetupHoverTooltips()
     hover.registered = true
     EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkEnter", hover.Enter, hover)
     EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkLeave", hover.Leave, hover)
+    hover.watch = CreateFrame("Frame")
+    hover.watch:RegisterEvent("MODIFIER_STATE_CHANGED")
+    hover.watch:SetScript("OnEvent", function(_, _, key) hover.Modifier(key) end)
+    Chat.hover = hover
 end
 
 --------------------------------------------------
@@ -1858,9 +1871,7 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
             -- the main window first; only other temporary windows (the pet battle log) just close
             local whisper = chatFrame.chatType == "WHISPER" or chatFrame.chatType == "BN_WHISPER"
             local label = whisper and CLOSE_CHAT_WHISPER_WINDOW or CLOSE_CHAT_WINDOW
-            rootDescription:CreateButton(label, function()
-                if chatFrame.isTemporary and not whisper then FCF_Close(chatFrame) else FCF_PopInWindow(chatFrame) end
-            end)
+            rootDescription:CreateButton(label, function() Chat.CloseWindow(chatFrame) end)
         end
     end)
 end
@@ -2632,12 +2643,47 @@ local function HitPreClick(self)
     self:SetAttribute("type1", TabSwitchAllowed(btn) and "click" or nil)
 end
 
--- Middle-click on a whisper tab closes it (Blizzard's own tabs do nothing on it). Out of a fight:
--- the dock's windows can be protected in one
+-- Closes a chat window as Blizzard does: a window's channels (and a whisper window's person) go back to
+-- the main window first; only other temporary windows (the pet battle log) just close. In a fight a
+-- protected chat (a protected frame tied to it) can't be hidden from addon code: the window would stay
+-- drawn over the main chat until /reload (Akumies 12-07). It closes when the fight ends instead.
+-- plain: FCF_Close only, as the whisper tab's middle-click
+function Chat.CloseWindow(chatFrame, plain)
+    if not chatFrame then return end
+    if InCombatLockdown() and (chatFrame:IsProtected() or DockProtected()) then
+        local wait = Chat.closeAfterFight
+        if not wait then
+            wait = CreateFrame("Frame")
+            wait.frames = {}
+            Chat.closeAfterFight = wait
+            wait:SetScript("OnEvent", function(self)
+                self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                local frames = self.frames
+                self.frames = {}
+                for frame, want in pairs(frames) do
+                    -- (a whisper window Blizzard already closed or gave to someone else stays)
+                    if frame:IsShown() and frame.inUse ~= false and want.target == (frame.chatTarget or false) then
+                        Chat.CloseWindow(frame, want.plain)
+                    end
+                end
+            end)
+        end
+        wait.frames[chatFrame] = { target = chatFrame.chatTarget or false, plain = plain }
+        wait:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    local whisper = chatFrame.chatType == "WHISPER" or chatFrame.chatType == "BN_WHISPER"
+    if plain or (chatFrame.isTemporary and not whisper) then
+        if _G.FCF_Close then _G.FCF_Close(chatFrame) end
+    elseif _G.FCF_PopInWindow then
+        _G.FCF_PopInWindow(chatFrame)
+    end
+end
+
+-- Middle-click on a whisper tab closes it (Blizzard's own tabs do nothing on it)
 function TabHit.CloseWhisper(btn)
     local frame = btn and btn.chatFrame
-    if not (frame and frame.isTemporary) or InCombatLockdown() then return end
-    if _G.FCF_Close then _G.FCF_Close(frame) end
+    if frame and frame.isTemporary then Chat.CloseWindow(frame, true) end
 end
 
 local function HitPostClick(self, button)

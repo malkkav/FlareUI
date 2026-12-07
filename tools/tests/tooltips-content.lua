@@ -213,6 +213,13 @@ healthWatch:RunScript("OnUpdate", 0.1)
 r, g = bar:GetStatusBarColor()
 assert(r == 0 and g == 1, "a hidden health value keeps the bar green")
 HP = 0.3
+-- (Akumies 12-07) from the unit straight onto an object (no GUID, the tooltip still shown): the room goes too
+env.GameTooltipStatusBar:SetAttribute("guid", nil)
+healthWatch:RunScript("OnUpdate", 0.1)
+assert(not bar:IsShown() and select(2, tip:GetPadding()) == 0, "no empty strip under an object")
+env.GameTooltipStatusBar:SetAttribute("guid", "Player-31")
+healthWatch:RunScript("OnUpdate", 0.1)
+assert(bar:IsShown() and select(2, tip:GetPadding()) == tooltips.INSIDE_PAD and bar:GetPoint() == "BOTTOMLEFT", "back on a unit")
 db.healthBarPlace = "below"
 tooltips:Refresh()
 healthWatch:RunScript("OnUpdate", 0.1)

@@ -689,6 +689,12 @@ function OT.OtherQuestLog()
     if not OT.QUEST_LOG_MODES[mode] then return nil end
     return function(questID)
         local ok, opened = pcall(api.OpenQuest, api, questID)
+        -- OpenQuest only selects the quest: with the log already open its details keep the old one.
+        -- Kerzo's own tracker click shows the details panel and redraws after selecting.
+        if ok and opened and type(log) == "table" then
+            if type(log.ActivarPanel) == "function" then pcall(log.ActivarPanel, log, "VisorDetalle") end
+            if type(log.Refrescar) == "function" then pcall(log.Refrescar, log) end
+        end
         return ok and opened
     end
 end

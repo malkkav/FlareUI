@@ -276,6 +276,24 @@ assert(tweaks.moverLayouts.Modern.loot.x == 17)
 callbacks.exit()
 assert(not lr.previewing and edit.holder:GetHeight() == 26 * 1.25)
 assert(win:GetFrameStrata() == "DIALOG", "out of Edit Mode: above every window again")
+-- Growth (Akumies 12-07, as the Loot Window): Down hangs from the spot's top edge, Up stands on its bottom
+assert(win:GetPoint() == "TOPLEFT" and not lr.GrowsUp())
+tweaks.lootRollGrowth = "up"
+lr.Place()
+assert(win:GetPoint() == "BOTTOMLEFT" and select(3, win:GetPoint()) == "BOTTOMLEFT")
+callbacks.enter()
+assert(edit.holder:GetPoint() == "BOTTOMLEFT", "the samples keep the bottom edge in place")
+local bottom = edit.holder:GetBottom()
+edit.move(nil, "Modern", "BOTTOM", 17, 40)
+assert(tweaks.moverLayouts.Modern.loot.point == "BOTTOM" and tweaks.moverLayouts.Modern.loot.y == math.floor(bottom + 0.5),
+    "the spot saved is the header box at the window's bottom")
+assert(edit.holder:GetPoint() == "BOTTOMLEFT")
+callbacks.exit()
+assert(edit.holder:GetHeight() == 26 * 1.25 and win:GetPoint() == "BOTTOMLEFT")
+tweaks.lootRollGrowth = nil
+lr.Place()
+assert(win:GetPoint() == "TOPLEFT")
+edit.move(nil, "Modern", "TOP", 17, -129)
 assert(lr.ApplyOpacity == nil and win.skin[1]:GetAlpha() == 1)
 -- Fade in Combat (11-24): off until picked, back under the pointer, in a roll's last seconds and after the fight
 do
