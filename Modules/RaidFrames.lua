@@ -30,7 +30,7 @@ local MAX_GROUPS, GROUP_SIZE, MAX_RAID = 8, 5, 40
 local MAX_TANKS = 4
 local TILE_TEMPLATE = "SecureUnitButtonTemplate,PingableUnitFrameTemplate,BackdropTemplate"
 local DEFAULT_POSITION = { point = "LEFT", x = 2, y = 0 }
-local TANK_DEFAULT_POSITION = { point = "BOTTOMLEFT", x = 2, y = 106 }
+local TANK_DEFAULT_POSITION = { point = "BOTTOMLEFT", x = 2, y = 96 }   -- (Malkkav's own spot, 12-07)
 local RANGE_INTERVAL = 1   -- a safety re-check: range comes from UNIT_IN_RANGE_UPDATE
 local READY_CHECK_HOLD = 6
 local INSIDE = { "INSIDE_TOP", "INSIDE_TOPLEFT", "INSIDE_TOPRIGHT", "INSIDE_CENTER", "INSIDE_LEFT", "INSIDE_RIGHT",
@@ -88,23 +88,31 @@ local LAYOUT_SNIPPET = [[
         end
     end
     if used == 0 then return end
+    -- Groups per Line: a line holds that many groups, the next ones start a new line beside it (rows) or
+    -- below it (columns); Growth works inside each line
+    local per = self:GetAttribute("perLine") or 8
+    local lines = math.ceil((self:GetAttribute("maxGroups") or 8) / per)
     local span = rows and h or w
     local across = 5 * (rows and w or h) + 4 * gap
-    local total = used * span + (used - 1) * ggap
-    local full = 8 * span + 7 * ggap
+    local full = per * span + (per - 1) * ggap
+    local band = lines * across + (lines - 1) * ggap
     for i = 1, used do
         local g = order[i]
-        local offset = (i - 1) * (span + ggap) - total / 2
+        local line, j = math.floor((i - 1) / per), (i - 1) % per
+        local inLine = math.min(per, used - line * per)
+        local total = inLine * span + (inLine - 1) * ggap
+        local offset = j * (span + ggap) - total / 2
         if grow == "DOWN" then
-            offset = (i - 1) * (span + ggap) - full / 2
+            offset = j * (span + ggap) - full / 2
         elseif grow == "UP" then
-            offset = full / 2 - span - (i - 1) * (span + ggap)
+            offset = full / 2 - span - j * (span + ggap)
         end
+        local start = -band / 2 + line * (across + ggap)
         g:ClearAllPoints()
         if rows then
-            g:SetPoint("TOPLEFT", self, "CENTER", -across / 2, -offset - room)
+            g:SetPoint("TOPLEFT", self, "CENTER", start, -offset - room)
         else
-            g:SetPoint("TOPLEFT", self, "CENTER", offset, across / 2)
+            g:SetPoint("TOPLEFT", self, "CENTER", offset, -start)
         end
     end
 ]]
@@ -638,16 +646,37 @@ local function Gaps(db)
     return (db.spacing or 10) - pad, (db.groupSpacing or 10) - pad, tanks - pad
 end
 
--- the frame's own size: the largest raid, so its centre (where the raid grows from) stays put
+-- Groups per Line (Group Order Group only; per raid size): how many groups before a new line starts. At most
+-- two lines (Malkkav 12-07: more ran off the screen), so the least is half the size's groups: 10 players 1,
+-- 25 players 3, 40 players 4
+function RF.PerLineMin() return math_ceil(RF.MaxGroups() / 2) end
+function RF.PerLine()
+    local db = GetDb()
+    if Mode() ~= "group" then return MAX_GROUPS end
+    local n = tonumber(db and db.groupsPerLine) or MAX_GROUPS
+    return math.max(RF.PerLineMin(), math.min(MAX_GROUPS, math_floor(n)))
+end
+
+-- the most groups the raid size in use can hold (Edit Mode: the sample raid shown; All Sizes shows 5 groups):
+-- the lines Groups per Line makes are counted from it, so a 10-player raid's frame isn't 8 lines wide
+function RF.MaxGroups()
+    return SAMPLE_RAIDS[RF.SizeTier()] or (IsEditing() and SAMPLE_RAIDS.medium) or MAX_GROUPS
+end
+
+-- the frame's own size: the largest raid of the size in use, so its centre (where the raid grows from) stays put
 local function HolderSize()
     local db = GetDb()
     local w, h = TileSize()
     local gap, ggap = Gaps(db)
     h = h + LabelRoom()
+    local per = RF.PerLine()
+    local lines = math_ceil(RF.MaxGroups() / per)
     if Rows() then
-        return GROUP_SIZE * w + (GROUP_SIZE - 1) * gap, MAX_GROUPS * h + (MAX_GROUPS - 1) * ggap
+        local across = GROUP_SIZE * w + (GROUP_SIZE - 1) * gap
+        return lines * across + (lines - 1) * ggap, per * h + (per - 1) * ggap
     end
-    return MAX_GROUPS * w + (MAX_GROUPS - 1) * ggap, GROUP_SIZE * h + (GROUP_SIZE - 1) * gap
+    local across = GROUP_SIZE * h + (GROUP_SIZE - 1) * gap
+    return per * w + (per - 1) * ggap, lines * across + (lines - 1) * ggap
 end
 
 local function ConfigureHeader(h, w, hh, gap, ggap)
@@ -689,6 +718,8 @@ local function LayoutGroups()
     holder:SetAttribute("groupGap", ggap)
     holder:SetAttribute("labelRoom", LabelRoom())
     holder:SetAttribute("grow", Grow())
+    holder:SetAttribute("perLine", RF.PerLine())
+    holder:SetAttribute("maxGroups", RF.MaxGroups())
     for k = 1, MAX_GROUPS do
         local h = headers[k]
         if h then
@@ -773,10 +804,13 @@ local function PlacePreview()
     local room = LabelRoom()
     local span = rows and (hh + room) or w
     local across = GROUP_SIZE * (rows and w or hh) + (GROUP_SIZE - 1) * gap
-    local total = groups * span + (groups - 1) * ggap
     -- Role and Class sorts fill rows of five in order, as the live header does
     local grow = Grow()
-    local full = MAX_GROUPS * span + (MAX_GROUPS - 1) * ggap
+    -- Groups per Line, as the live layout (LAYOUT_SNIPPET)
+    local per = RF.PerLine()
+    local lines = math_ceil(RF.MaxGroups() / per)
+    local full = per * span + (per - 1) * ggap
+    local band = lines * across + (lines - 1) * ggap
     local count = groups * GROUP_SIZE
     local order = {}
     for i = 1, count do order[i] = i end
@@ -802,17 +836,21 @@ local function PlacePreview()
         if i <= count then
             local k = placeOf[i]
             local g, slot = math_ceil(k / GROUP_SIZE), (k - 1) % GROUP_SIZE
-            local offset = (g - 1) * (span + ggap) - total / 2
+            local line, j = math_floor((g - 1) / per), (g - 1) % per
+            local inLine = math.min(per, groups - line * per)
+            local total = inLine * span + (inLine - 1) * ggap
+            local offset = j * (span + ggap) - total / 2
             if grow == "DOWN" then
-                offset = (g - 1) * (span + ggap) - full / 2
+                offset = j * (span + ggap) - full / 2
             elseif grow == "UP" then
-                offset = full / 2 - span - (g - 1) * (span + ggap)
+                offset = full / 2 - span - j * (span + ggap)
             end
+            local start = -band / 2 + line * (across + ggap)
             local x, y
             if rows then
-                x, y = -across / 2 + slot * (w + gap), -offset - room
+                x, y = start + slot * (w + gap), -offset - room
             else
-                x, y = offset, across / 2 - slot * (hh + gap)
+                x, y = offset, -start - slot * (hh + gap)
             end
             f:ClearAllPoints()
             f:SetPoint("TOPLEFT", holder, "CENTER", x, y)
@@ -1142,6 +1180,13 @@ local function BuildSettings()
         { name = L["Group Gap"], search = L["Group Spacing"], kind = LEM.SettingType.Slider, default = d.groupSpacing or 10, minValue = 0, maxValue = 60, valueStep = 1,
           get = function() Gaps(RawDb()); return get("groupSpacing", 10)() end, set = set("groupSpacing"),
           desc = L["The gap between the groups, measured between the bars."] },
+        -- (its least follows the Raid Size picked: RF.PerLineMin, read each time the dialog draws the slider)
+        setmetatable({ name = L["Groups per Line"], search = L["Groups per Row"], kind = LEM.SettingType.Slider, default = MAX_GROUPS,
+          maxValue = MAX_GROUPS, valueStep = 1,
+          get = function() return RF.PerLine() end, set = set("groupsPerLine"),
+          hidden = function() return Mode() ~= "group" end,
+          desc = L["How many groups go in a line before the next ones start a new line: below with Columns, beside with Rows. 8 keeps them in one line."] },
+          { __index = function(_, key) if key == "minValue" then return RF.PerLineMin() end end }),
         { name = L["Group Numbers"], kind = LEM.SettingType.Checkbox, default = d.groupNumbers ~= false, get = get("groupNumbers", false), set = set("groupNumbers"),
           hidden = function() return Mode() ~= "group" end },
         { name = L["Main Tank Frames"], kind = LEM.SettingType.Checkbox, default = false,
@@ -1204,8 +1249,8 @@ local function BuildSettings()
           -- (every style, Forever Style too: raid tiles are never on its plate)
           get = get("border", d.border), set = set("border") },
         -- (the main tanks follow it)
-        { name = L["Absorb Texture"], kind = LEM.SettingType.Dropdown, default = d.absorbTexture or "FlareUI Striped", values = K.BuildAbsorbValues(),
-          get = get("absorbTexture", "FlareUI Striped"), set = set("absorbTexture"),
+        { name = L["Absorb Texture"], kind = LEM.SettingType.Dropdown, default = d.absorbTexture or "FlareUI Shield", values = K.BuildAbsorbValues(),
+          get = get("absorbTexture", "FlareUI Shield"), set = set("absorbTexture"),
           desc = L["The texture of the shield (absorb) over the health bar."] },
         -- (main tanks follow it)
         K.BgOpacitySetting(K.BAR_BG_OPACITY, get("bgOpacity", K.BAR_BG_OPACITY), set("bgOpacity")),

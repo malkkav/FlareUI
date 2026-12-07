@@ -393,6 +393,39 @@ do
     db.enabled = true
     meterUI.ApplyRowBorder(bar, db)
     assert(border:IsShown() and bar.BackgroundEdge:GetAlpha() == 0)
+    -- (numberthree 12-07) your own row pinned over the last one gets a solid backing, or the row under it shows
+    -- through; an ordinary row keeps the see-through fill
+    do
+        local alpha
+        border.fill.SetColorTexture = function(_, _, _, _, a) alpha = a end
+        local holder = row:GetParent()
+        holder.LocalPlayerEntry = row
+        meterUI.ApplyRowBorder(bar, db)
+        assert(alpha == 1 and border.fuiPinned, "pinned: solid")
+        holder.LocalPlayerEntry = nil
+        meterUI.ApplyRowBorder(bar, db)
+        assert(alpha == meterUI.ROW_BORDER.fill and not border.fuiPinned, "a list row: see-through")
+    end
+    -- (numberthree 12-07) the pinned row goes exactly over the last row in full view, not on the list's edge
+    do
+        local sb = window.ScrollBox
+        local saved = { sb.top, sb.bottom, sb.GetFrames, window.GetLocalPlayerEntry }
+        sb.top, sb.bottom = 400, 290   -- room for 4 rows of 25 and part of a 5th
+        local rows = {}
+        for i = 1, 5 do
+            local f = env.CreateFrame("Button", nil, sb)
+            f.top, f.bottom = 400 - (i - 1) * 25, 400 - i * 25
+            rows[i] = f
+        end
+        sb.GetFrames = function() return rows end
+        local pinned = env.CreateFrame("Button", nil, sb)
+        window.GetLocalPlayerEntry = function() return pinned end
+        meterUI.AlignPinned(window, false)
+        assert(select(2, pinned:GetPoint(1)) == rows[4], "below: over the 4th row, the last one in full")
+        meterUI.AlignPinned(window, true)
+        assert(select(2, pinned:GetPoint(1)) == rows[1], "above: over the first")
+        sb.top, sb.bottom, sb.GetFrames, window.GetLocalPlayerEntry = saved[1], saved[2], saved[3], saved[4]
+    end
     -- (11-27) class icons hidden: the bar starts on the list's edge, so its left end moves in by the border's reach
     local icons = false
     row.ShouldShowBarIcons = function() return icons end

@@ -101,6 +101,54 @@ db.friendlyInCombat = false
 NP.ApplyCombatShow()
 assert(picks() == "100")
 
+-- (Malkkav 12-07) HIDE FRIENDLY PLAYERS IN CITIES: only the players switch goes off while you rest, and comes back
+do
+    cv.nameplateShowFriendlyNpcs = "1"
+    local resting = false
+    env.IsResting = function() return resting end
+    db.friendlyCityHide = true
+    NP.ApplyCombatShow()
+    assert(picks() == "110" and held.cityFriendly == nil, "out in the world: nothing held")
+    resting = true
+    ui:emit("PLAYER_UPDATE_RESTING")
+    assert(picks() == "010" and held.cityFriendly == "1", "in a city: players off, NPCs stay")
+    assert(NP.FriendlyChoice() == "110", "the player's own picks still read as theirs")
+    -- Friendly Types changed in town: kept for later, players stay off
+    NP.SetFriendlyChoice("011")
+    assert(picks() == "011" and held.cityFriendly == "0")
+    NP.SetFriendlyChoice("111")
+    -- a city left in a fight: changed as it ends
+    ui.combat = true
+    resting = false
+    ui:emit("PLAYER_UPDATE_RESTING")
+    assert(picks() == "011", "nothing changes in a fight")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(picks() == "111" and held.cityFriendly == nil, "leaving: the players switch back")
+    -- with In Combat too: its hold keeps all off out of a fight; a fight in town leaves players off
+    resting = true
+    db.friendlyInCombat = true
+    NP.ApplyCombatShow()
+    assert(picks() == "000" and NP.FriendlyHeld() == "111" and held.cityFriendly == nil, "In Combat holds the real picks")
+    ui:emit("PLAYER_REGEN_DISABLED")
+    assert(picks() == "011", "a fight in a city: NPCs and minions, no players")
+    resting = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    ui:emit("PLAYER_REGEN_DISABLED")
+    assert(picks() == "111", "a fight outside: all three")
+    ui:emit("PLAYER_REGEN_ENABLED")
+    -- switched off in town: the players switch comes back at once
+    db.friendlyInCombat = false
+    NP.ApplyCombatShow()
+    resting = true
+    NP.ApplyCombatShow()
+    assert(picks() == "011")
+    db.friendlyCityHide = false
+    NP.ApplyCombatShow()
+    assert(picks() == "111" and held.cityFriendly == nil, "off: given back")
+    env.IsResting = nil
+end
+
 -- COMBO POINTS: none before the module is ready or with the switch off
 local function comboRow() return ui:find(function(f) return f:GetParent() == plate and type(f.gems) == "table" end) end
 db.comboPoints = true

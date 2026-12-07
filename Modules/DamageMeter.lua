@@ -289,6 +289,32 @@ function DamageMeter.SkinBackdrop(skin, db)
     skin:SetBackdrop({ bgFile = bgTexture, edgeFile = borderTexture, tile = false, tileSize = 0, edgeSize = ns.BorderEdgeSize(borderTexture, 16), insets = { left = 3, right = 3, top = 3, bottom = 3 } })
 end
 
+-- Your own row, pinned when you are past the rows that fit (Blizzard ShowLocalPlayerEntry), sits on the list
+-- edge, so a list not a whole number of rows tall had it over two rows. It goes exactly over the last row
+-- in full view (the first, when pinned on top). Blizzard pins it again on every update and scroll.
+function DamageMeter.AlignPinned(window, earlier)
+    local d = GetDb()
+    if not (d and d.enabled) or window:IsForbidden() then return end
+    local entry = window.GetLocalPlayerEntry and window:GetLocalPlayerEntry()
+    local sb = GetWindowScrollBox(window)
+    if not (entry and sb and sb.GetFrames) then return end
+    local function N(v) return canaccessvalue(v) and type(v) == "number" and v or nil end
+    local top, bottom = N(sb:GetTop()), N(sb:GetBottom())
+    if not (top and bottom) then return end
+    local pick, best
+    for _, f in ipairs(sb:GetFrames() or {}) do
+        local ft, fb = f:IsShown() and N(f:GetTop()), f:IsShown() and N(f:GetBottom())
+        if ft and fb and ft <= top + 0.5 and fb >= bottom - 0.5 then
+            if earlier and (not best or ft > best) then pick, best = f, ft
+            elseif not earlier and (not best or fb < best) then pick, best = f, fb end
+        end
+    end
+    if not pick then return end
+    entry:ClearAllPoints()
+    entry:SetPoint("TOPLEFT", pick, "TOPLEFT", 0, 0)
+    entry:SetPoint("TOPRIGHT", pick, "TOPRIGHT", 0, 0)
+end
+
 local function UpdateSkinFrame(window, db)
     if not window or window:IsForbidden() then return end
     local skin = CreateOrGetSkinFrame(window)
@@ -315,6 +341,11 @@ local function UpdateSkinFrame(window, db)
             local b = GetWindowBackground(w)
             if b and b.SetAlpha then b:SetAlpha(0) end
         end)
+    end
+
+    if window.ShowLocalPlayerEntry and not window.FlareUI_PinHooked then
+        window.FlareUI_PinHooked = true
+        hooksecurefunc(window, "ShowLocalPlayerEntry", DamageMeter.AlignPinned)
     end
 
     -- (in the chat the chat's frame is the meter's)
@@ -937,6 +968,15 @@ function DamageMeter.ApplyRowBorder(bar, db)
         end
         border:SetShown(on)
         border.fill:SetShown(on)
+    end
+    -- your own row pinned over the last one (Blizzard's LocalPlayerEntry, when you're past the rows that fit):
+    -- a solid backing, as Blizzard's own, or the row under it showed through its numbers
+    local entry = bar:GetParent()
+    local holder = entry and entry.GetParent and entry:GetParent()
+    local pinned = holder and holder.LocalPlayerEntry == entry or false
+    if on and border.fuiPinned ~= pinned then
+        border.fuiPinned = pinned
+        border.fill:SetColorTexture(0, 0, 0, pinned and 1 or look.fill)
     end
     -- Blizzard's own background and edge: gone with the border, back without it
     for _, key in ipairs({ "Background", "BackgroundEdge" }) do

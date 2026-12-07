@@ -797,7 +797,7 @@ local defaults = {
                     width = 240, height = 70, powerHeight = 12, spacing = 14, healthText = "percent", powerText = "value",
                     showLevel = true, portrait = "none",
                     texture = "FlareUI Dark", border = "FlareUI Thick",
-                    absorbTexture = "FlareUI Striped",
+                    absorbTexture = "FlareUI Shield",
                     debuffs = "INSIDE_TOPRIGHT", buffs = "INSIDE_TOPLEFT", dispels = "PORTRAIT",
                     auraSize = 16, dispelHighlight = "mine",
                     castbar = false, castHeight = 16, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
@@ -809,7 +809,7 @@ local defaults = {
                 raid = {
                     width = 200, height = 70, powerHeight = 6, spacing = 12, healthText = "none",
                     texture = "FlareUI Dark", border = "FlareUI Thin",
-                    absorbTexture = "FlareUI Striped",
+                    absorbTexture = "FlareUI Shield",
                     debuffs = "INSIDE_BOTTOMRIGHT", buffs = "INSIDE_BOTTOMLEFT", dispels = "PORTRAIT",
                     auraSize = 16, dispelHighlight = "mine",
                     castbar = false, castHeight = 10, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = false, castTimer = false,
@@ -827,11 +827,12 @@ local defaults = {
                 layouts = {}, tankLayouts = {},
                 sort = "GROUP",            -- GROUP | ROLE | CLASS
                 orientation = "ROWS",      -- ROWS (each group a row, stacked) | COLUMNS
+                groupsPerLine = 8,         -- Groups per Line (per raid size): a new line of groups after this many
                 -- (new players' spacing; Bar Effects stay off; old accounts keep theirs: Import.lua)
-                spacing = 18, groupSpacing = 18, groupNumbers = false, absorbTexture = "FlareUI Striped",
+                spacing = 10, groupSpacing = 10, groupNumbers = false, absorbTexture = "FlareUI Shield",
                 width = 90, height = 60,
                 -- the main tank frames: their own size, and these of their own (the rest is the raid's)
-                mainTanks = { enabled = true, w = 182, h = 60, spacing = 18,
+                mainTanks = { enabled = true, w = 182, h = 60, spacing = 10,
                               buffs = "INSIDE_LEFT", debuffs = "INSIDE_RIGHT", auraSize = 14,
                               hideBuffs = "OFF", hideDebuffs = "OFF", onlyMyBuffs = true, dispellableOnly = false },
                 powerHeight = 0, healthText = "none", texture = "FlareUI Dark", border = "FlareUI Thin",
@@ -846,7 +847,7 @@ local defaults = {
                 layouts = {},
                 width = 240, height = 70, powerHeight = 12, grow = "DOWN", spacing = 14,
                 healthText = "percent", powerText = "value", showLevel = true, portrait = false, raidIcon = true,
-                mirror = true, onlyMyDebuffs = true, absorbTexture = "FlareUI Striped",
+                mirror = true, onlyMyDebuffs = true, absorbTexture = "FlareUI Shield",
                 texture = "FlareUI Dark", border = "FlareUI Thick",
                 debuffs = "INSIDE_TOPRIGHT", buffs = "INSIDE_TOPLEFT", auraSize = 16, hideBuffs = "OFF", hideDebuffs = "OFF",
                 castbar = true, castHeight = 14, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
@@ -858,7 +859,7 @@ local defaults = {
                 enabled = false, layouts = {},
                 width = 180, height = 50, powerHeight = 8, grow = "DOWN", spacing = 10,
                 healthText = "percent", powerText = "value", showLevel = true,
-                mirror = true, absorbTexture = "FlareUI Striped", texture = "FlareUI Dark", border = "FlareUI Thin",
+                mirror = true, absorbTexture = "FlareUI Shield", texture = "FlareUI Dark", border = "FlareUI Thin",
                 castbar = true, castHeight = 12, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin",
                 castIcon = true, castTimer = true,
             },
@@ -867,7 +868,7 @@ local defaults = {
             units = {
                 player       = { enabled = true, width = 240, height = 60, powerHeight = 15, healthText = "percent", powerText = "value", showLevel = true,
                                  texture = "FlareUI Dark", border = "FlareUI Thick",
-                                 absorbTexture = "FlareUI Striped",
+                                 absorbTexture = "FlareUI Shield",
                                  -- Cast Bar (off): a cast bar on the player frame, apart from the FlareUI Player Cast Bar
                                  castbar = false, castbarPosition = "BOTTOM", castHeight = 16, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
                                  pushback = false, craftBatch = false,
@@ -876,7 +877,7 @@ local defaults = {
                                  combatGlow = true },   -- Combat Glow (Look)
                 target       = { enabled = true, width = 240, height = 60, powerHeight = 15, healthText = "percent", powerText = "value", showLevel = true, mirror = true,
                                  texture = "FlareUI Dark", border = "FlareUI Thick",
-                                 absorbTexture = "FlareUI Striped",
+                                 absorbTexture = "FlareUI Shield",
                                  castbar = true, castbarPosition = "BOTTOM", castHeight = 16, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
                                  buffs = "TOPLEFT", debuffs = "TOPRIGHT", auraSize = 24, onlyMyDebuffs = true,
                                  threatGlow = true },   -- Threat Glow (Look)
@@ -884,7 +885,7 @@ local defaults = {
                                  texture = "FlareUI Dark", border = "FlareUI Thin" },
                 focus        = { enabled = true, width = 160, height = 35, powerHeight = 0, healthText = "percent", powerText = "value", showLevel = true, mirror = true,
                                  texture = "FlareUI Dark", border = "FlareUI Thick",
-                                 absorbTexture = "FlareUI Striped",
+                                 absorbTexture = "FlareUI Shield",
                                  castbar = true, castbarPosition = "BOTTOM", castHeight = 16, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
                                  buffs = "TOPLEFT", debuffs = "TOPRIGHT", auraSize = 18, onlyMyDebuffs = true,
                                  threatGlow = true },   -- Threat Glow (Look)
@@ -892,7 +893,7 @@ local defaults = {
                                  texture = "FlareUI Dark", border = "FlareUI Thin" },
                 pet          = { enabled = true, width = 120, height = 30, powerHeight = 8, healthText = "none", powerText = "value", showLevel = false,
                                  texture = "FlareUI Dark", border = "FlareUI Thin",
-                                 absorbTexture = "FlareUI Striped",
+                                 absorbTexture = "FlareUI Shield",
                                  castbar = false, castbarPosition = "BOTTOM", castHeight = 12, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
                                  buffs = "OFF", debuffs = "OFF", auraSize = 12, hideBuffs = "OFF", hideDebuffs = "OFF",
                                  threatGlow = true },   -- Threat Glow (Look; the styled pet only)
@@ -1129,6 +1130,7 @@ local defaults = {
             questStyle = "mark",        -- per type: the quest mark, or "objective" (a sword to kill, a bag to loot)
             enemyInCombat = false,      -- Show Enemy Plates > In Combat (NameplateExtras.lua)
             friendlyInCombat = false,   -- Show Friendly Plates > In Combat
+            friendlyCityHide = false,   -- Hide Friendly Players in Cities: the players switch held off while you rest
             combatPlates = "friendlyPlayer", -- Show Whole Plate > When You Fight (Name Only Mode): types that leave Name Only in your fights
             fightingPlates = "friendlyPlayer", -- Show Whole Plate > When It Fights: types that leave Name Only while the unit itself fights
             outsidePlates = "none",     -- Show Whole Plate > Outside Cities: types that leave Name Only while you are not resting
@@ -1495,6 +1497,28 @@ function ns.BagModuleOn()
         tweaks.bagModuleSeeded = true
     end
     return tweaks.bagModule == true
+end
+
+-- ABSORB TEXTURE: FlareUI Shield (bold stripes) became the default; FlareUI Striped stays a texture of its own.
+-- Frame styles wrote their Absorb Texture into saved settings, so a saved Striped there becomes Shield once, in
+-- every profile and the account-wide store. Only Absorb Texture options: Striped picked for any other bar stays.
+function ns.MigrateShieldAbsorb(db)
+    if type(db) ~= "table" or type(db.global) ~= "table" or db.global.shieldAbsorb then return end
+    local seen = {}
+    local function Walk(t, depth)
+        if depth > 12 or seen[t] then return end
+        seen[t] = true
+        for k, v in pairs(t) do
+            if k == "absorbTexture" and v == "FlareUI Striped" then t[k] = "FlareUI Shield"
+            elseif type(v) == "table" then Walk(v, depth + 1) end
+        end
+    end
+    local sv = db.sv
+    if type(sv) == "table" then
+        if type(sv.profiles) == "table" then pcall(Walk, sv.profiles, 0) end
+        if type(sv.global) == "table" then pcall(Walk, sv.global, 0) end
+    end
+    db.global.shieldAbsorb = true
 end
 
 -- CAST BAR EDGE GLOW (Kelvan's idea): Blizzard's bright edge at the cast's front, on
@@ -2984,7 +3008,7 @@ do
         -- sliders
         "Scale", "Map Size", "Size", "Width", "Height", "Portrait Scale", "Max Height", "Power Height",
         "Pet Frame Width", "Pet Frame Height", "Target Frame Width", "Target Frame Height",
-        "Icon Size", "Icons per Row", "Totems per Row", "Max Icons", "Max Bars", "Frame Gap", "Group Gap", "Spacing", "Quest Spacing",
+        "Icon Size", "Icons per Row", "Totems per Row", "Groups per Line", "Max Icons", "Max Bars", "Frame Gap", "Group Gap", "Spacing", "Quest Spacing",
         "Background", "@Cast Bar Background", "@Cast Bar Height", "Level Disc Scale",
         -- each aura kind's size, then how many
         "Buff Size", "Max Buffs", "Debuff Size", "Max Debuffs",
@@ -4302,6 +4326,7 @@ f:SetScript("OnEvent", function(self, event, ...)
             if type(db.sv) == "table" and type(db.sv.profiles) == "table" then pcall(Walk, db.sv.profiles, 0) end
             db.global.barNames2 = true
         end
+        ns.MigrateShieldAbsorb(db)
 
         -- once for setups made before it; a new install or a full reset
         -- starts with the flag unset and empty profiles, so it gets the new defaults:

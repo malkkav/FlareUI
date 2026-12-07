@@ -464,10 +464,13 @@ do
     chat.Fades, ns.Visibility, trade.FlareUI_TargetAlpha = fades, vis, target
 end
 assert(select(5, trade.visibleLines[1]:GetPoint()) == 32 and eb.FlareUI_PushedFrame == trade, "Inside: the lines over it")
+-- (Akumies 12-07) the scroll-to-bottom arrow goes up with the lines, above the box: under it, it could not be clicked
+assert(select(5, trade.ScrollToBottomButton:GetPoint()) == 35, "the arrow over the box")
 db.editBoxPosition = "below"
 chat.IdleIMBox(eb, db)
 assert(eb:GetAlpha() == chat.IM_IDLE_ALPHA and eb:GetFrameStrata() == "LOW", "Below: Blizzard's idle box")
 assert(select(5, trade.visibleLines[1]:GetPoint()) == 0 and not eb.FlareUI_PushedFrame, "Below: the lines come down")
+assert(select(5, trade.ScrollToBottomButton:GetPoint()) == 3, "Below: the arrow back in the corner")
 db.editBoxPosition = "inside"
 chat.IdleIMBox(eb, db)
 cv.chatStyle = "classic"

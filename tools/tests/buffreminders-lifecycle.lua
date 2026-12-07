@@ -183,6 +183,33 @@ fort:RunScript("OnLeave")
 ui:flushTimers()
 assert(fort:GetAlpha() == 0)
 db.classScope = "always"
+-- a group buff's tooltip names who is missing it, greyed out of range; alone or with no group buff, no list
+do
+    local function tipLines()
+        env.GameTooltip.lines = nil
+        fort:RunScript("OnEnter")
+        fort:RunScript("OnLeave")
+        return table.concat(env.GameTooltip.lines or {}, " / ")
+    end
+    local lines = tipLines()
+    assert(lines:find("Missing", 1, true) and lines:find("Mira", 1, true), "the missing member is named: " .. lines)
+    outOfSpellRange = "party1"
+    br.Update()
+    assert(tipLines():find("|cff808080Mira|r", 1, true), "out of range: greyed")
+    outOfSpellRange = nil
+    br.Update()
+    local who = fort.entry.who
+    group = false
+    assert(not tipLines():find("Missing", 1, true), "alone: no list")
+    group = true
+    -- many missing: the first ones, then how many more
+    local many = {}
+    for i = 1, br.WHO_MAX + 3 do many[i] = "party1"; many.party1 = "near" end
+    env.GameTooltip.lines = nil
+    br.AddWhoLines(env.GameTooltip, many)
+    assert(table.concat(env.GameTooltip.lines, " / "):find("+3 more", 1, true), "the rest counted")
+    assert(who == fort.entry.who, "the list is reused")
+end
 -- (11-29, veljavex) Tooltips: Never, Always or Hide in Combat; Shift shows a hidden one
 do
     local function tip()

@@ -227,4 +227,36 @@ assert(select(2, debuffs.preview[1].FlareUI_PreviewTimer:GetFont()) == 10, "the 
 assert(select(2, debuffs.preview[1].FlareUI_Count:GetFont()) == 11, "the stacks: 11")
 db.debuffs.font.size, db.debuffs.countFont.size = 11, nil
 auras:SetSettingsPreview(false)
+-- (nell3201 12-07) Growth Centre: the container fills to the right from its left edge and sits on the
+-- frame's top middle (the client sizes it to its icons); the weapon enchants start its row
+do
+    local growth
+    for _, row in ipairs(buffs.settings) do if row.name == "Growth" then growth = row end end
+    local listed = {}
+    for _, v in ipairs(growth.values) do listed[#listed + 1] = v.value end
+    assert(table.concat(listed, ",") == "LEFT,CENTER,RIGHT", "Left, Centre, Right")
+    weapon.hasEnchant, weapon.timeLeft = true, 60000
+    growth.set(nil, "CENTER")
+    ui:emit("UNIT_INVENTORY_CHANGED", "player")
+    local c = buffs.container
+    local point, rel, relPoint = c:GetPoint()
+    assert(point == "TOP" and rel == buffs and relPoint == "TOP", "the container on the frame's top middle")
+    assert(c.corner[1] == "TOPLEFT" and c.growth[1] == env.AnchorUtil.FlowDirection.Right, "fills to the right")
+    local ePoint, eRel, ePointTo, ex = buffs.enchants[1]:GetPoint()
+    assert(ePoint == "TOPLEFT" and eRel == c and ePointTo == "TOPLEFT" and ex == 0, "the enchant starts the row")
+    -- Edit Mode: 2 sample enchants + 3 samples (Max Icons 5, 3 per row): rows 3 wide, centred
+    auras:SetSettingsPreview(true)
+    local sPoint, sRel, sRelPoint, sx = buffs.previewEnchants[1]:GetPoint()
+    assert(sPoint == "TOPLEFT" and sRel == buffs and sRelPoint == "TOP" and sx == -49, "first sample at -49: " .. tostring(sx))
+    assert(select(4, buffs.preview[1]:GetPoint()) == 19, "third in the row")
+    assert(select(4, buffs.preview[2]:GetPoint()) == -49, "second row starts at the left edge")
+    auras:SetSettingsPreview(false)
+    -- debuffs centred: their private anchors centred under the frame too
+    db.debuffs.grow = "CENTER"
+    auras:Refresh()
+    local aPoint, _, aRel, ax = debuffs.privateAnchors[1]:GetPoint()
+    assert(aPoint == "BOTTOMLEFT" and aRel == "TOP" and ax == -(4 * db.debuffs.size + 3 * db.debuffs.spacing) / 2, "private anchors centred")
+    db.debuffs.grow, db.buffs.grow, weapon.hasEnchant = "RIGHT", "LEFT", false
+    auras:Refresh()
+end
 print("PASS: aura container setup, enchant timing, icon restyles, private anchors and preview combat deferral")

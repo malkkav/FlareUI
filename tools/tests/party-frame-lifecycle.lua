@@ -519,4 +519,69 @@ do
     party.style = wasStyle
     pf:Refresh()
 end
-print("PASS: party frames live health, role/order, secure registration, pets, targets and Edit Mode")
+-- (12-07) Growth Centre in a row: the members there close up, centred on the party frame, in a fight too
+do
+    local was = { party.orientation, party.grow, party.showPlayer }
+    -- the secure handler, as plain Lua: an attribute change runs _onattributechanged
+    local setAttribute = Widget.SetAttribute
+    function Widget:SetAttribute(key, value)
+        setAttribute(self, key, value)
+        local snippet = key ~= "_onattributechanged" and self:GetAttribute("_onattributechanged")
+        if snippet then
+            setfenv(assert(loadstring(snippet)), setmetatable({ self = self, name = key, value = value }, { __index = env }))()
+        end
+    end
+    function Widget:SetFrameRef(key, frame) self.frameRefs = self.frameRefs or {}; self.frameRefs[key] = frame end
+    function Widget:GetFrameRef(key) return self.frameRefs and self.frameRefs[key] end
+    env.SecureHandlerSetFrameRef = Widget.SetFrameRef
+    env.RegisterAttributeDriver = function(frame, key, rule)
+        frame:SetAttribute(key, env.UnitExists(assert(rule:match("@([^,]+)"))) and "1" or "0")
+    end
+    party.orientation, party.showPlayer, party.grow = "HORIZONTAL", true, "DOWN"
+    pf:Refresh()
+    local tiles = { [0] = env.FlareUI_Party0, env.FlareUI_Party1, env.FlareUI_Party2, env.FlareUI_Party3, env.FlareUI_Party4 }
+    local function X(f) return select(4, f:GetPoint()) end
+    local function row(list)
+        local xs = {}
+        for _, i in ipairs(list) do xs[#xs + 1] = X(tiles[i]) end
+        table.sort(xs)
+        return xs
+    end
+    local full = row({ 0, 1, 2, 3, 4 })
+    local ox, dx = full[1], full[2] - full[1]
+    assert(dx > 0 and not holder.Centrer, "Right: one after another, no centrer made")
+    party.grow = "CENTER"
+    assert(pf.Centred())
+    pf:Refresh()
+    local c = holder.Centrer
+    assert(c and c:GetFrameRef("m0") == tiles[0] and c:GetAttribute("centred"))
+    -- you, party1 and party2 here: three in the middle of five places
+    local xs = row({ 0, 1, 2 })
+    assert(xs[1] == ox + dx and xs[2] == xs[1] + dx and xs[3] == xs[2] + dx, "centred: " .. table.concat(xs, ","))
+    -- someone joins in a fight: the secure code moves them
+    ui.combat = true
+    unit.party3 = { name = "Tam", class = "MAGE", level = 40, health = 50, power = 50, role = "DAMAGER" }
+    c:SetAttribute("state-m3", "1")
+    xs = row({ 0, 1, 2, 3 })
+    assert(xs[1] == ox + dx / 2 and xs[4] == xs[1] + 3 * dx, "four centred: " .. table.concat(xs, ","))
+    unit.party3 = nil
+    c:SetAttribute("state-m3", "0")
+    xs = row({ 0, 1, 2 })
+    assert(xs[1] == ox + dx, "back to three")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    -- Edit Mode shows every sample: the whole row, and the secure code stays out of it
+    c:SetAttribute("editing", true)
+    c:SetAttribute("state-m4", "1")
+    assert(row({ 0, 1, 2 })[1] == ox + dx, "editing: the secure code doesn't move them")
+    c:SetAttribute("state-m4", "0")
+    -- in a column, a saved Centre lays out as Down
+    party.orientation = "VERTICAL"
+    assert(not pf.Centred())
+    pf:Refresh()
+    assert(not c:GetAttribute("centred"))
+    party.orientation, party.grow, party.showPlayer = was[1], was[2], was[3]
+    pf:Refresh()
+    Widget.SetAttribute = setAttribute
+end
+print("PASS: party frames live health, role/order, secure registration, pets, targets, Edit Mode and Centre growth")

@@ -80,6 +80,8 @@ function NP.Refresh() previewQuest = S:GetPath("nameplates.questMarks") end
 function NP.FriendlyHeld() return held.combatFriendly end
 function NP.FriendlyPicks() return friendly end
 function NP.SetFriendlyPicks(value) friendly = value end
+function NP.FriendlyChoice() return held.combatFriendly or friendly end
+function NP.SetFriendlyChoice(value) if held.combatFriendly then held.combatFriendly = value else friendly = value end end
 local combatApplied = 0
 function NP.ApplyCombatShow() combatApplied = combatApplied + 1 end
 function NP.QuestOn(preview) return preview and previewQuest or false end
@@ -398,6 +400,15 @@ held.combatFriendly = friendly
 set("friendlyShow", "combat")
 set("friendlyTypes", "npcs")
 assert(held.combatFriendly == "010" and friendly == "101" and row("friendlyShow"):Get() == "combat")
+-- (12-07) Hide Friendly Players in Cities: saved, and the city hold applied at once
+do
+    local applied = combatApplied
+    assert(row("friendlyCityHide"):Get() == false)
+    set("friendlyCityHide", true)
+    assert(db.friendlyCityHide == true and row("friendlyCityHide"):Get() == true and combatApplied == applied + 1)
+    set("friendlyCityHide", false)
+    assert(db.friendlyCityHide == false)
+end
 set("stacking", "enemy,friendly")
 assert(mask == 3 and row("stacking"):Get() == "enemy,friendly")
 set("npcNames", "interactive")

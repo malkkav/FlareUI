@@ -52,6 +52,7 @@ Settings.NEW = {
     ["np.bigAuras"] = "7.2",
     ["np.font.cc"] = "7.2",
     ["np.font.quest"] = "7.2",
+    ["np.friendlyCityHide"] = "7.2",
     ["np.hideDebuffs"] = "7.2",
     ["np.softAlpha"] = "7.2",
     ["np.softScale"] = "7.2",

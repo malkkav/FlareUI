@@ -55,7 +55,7 @@ end
 -- "Bar Texture" choices: FlareUI's bars, a divider, then other addons' (the settings page reads them)
 local function TextureValues()
     local values = {}
-    for _, name in ipairs({ "FlareUI Flat", "FlareUI Dark", "FlareUI Light", "FlareUI Striped" }) do
+    for _, name in ipairs({ "FlareUI Flat", "FlareUI Dark", "FlareUI Light", "FlareUI Striped", "FlareUI Shield" }) do
         if LSM:IsValid("statusbar", name) then values[#values + 1] = { text = name, value = name, isRadio = true } end
     end
     local others = ns.AddonMedia("statusbar")

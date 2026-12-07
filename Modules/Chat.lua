@@ -351,13 +351,21 @@ local function UpdateCopyButton(chatFrame, db)
     btn:SetShown(not (chatFrame.isDocked and Chat:MeterTabActive()))
 end
 
+-- the bottom right corner, above an Inside input box when the lines are lifted over it (EditExtras.Push):
+-- under the box it could not be clicked
+function Chat.PlaceScrollButton(chatFrame)
+    local btn = chatFrame.ScrollToBottomButton
+    if not btn then return end
+    btn:ClearAllPoints()
+    btn:SetPoint("BOTTOMRIGHT", chatFrame, "BOTTOMRIGHT", -3, 3 + (chatFrame.FlareUI_LinesUp or 0))
+end
+
 local function RepositionScrollToBottomButton(chatFrame)
     if not chatFrame or chatFrame:IsForbidden() then return end
     local btn = chatFrame.ScrollToBottomButton
     if not btn then return end
     btn:SetParent(chatFrame)
-    btn:ClearAllPoints()
-    btn:SetPoint("BOTTOMRIGHT", chatFrame, "BOTTOMRIGHT", -3, 3)
+    Chat.PlaceScrollButton(chatFrame)
     local level = chatFrame:GetFrameLevel() or 0
     btn:SetFrameLevel(level + 3)
     btn:SetAlpha(0.8)
@@ -3353,6 +3361,9 @@ function EditExtras.Push(chatFrame, up)
     end
     chatFrame.FlareUI_LinesUp = up
     EditExtras.PlaceLines(chatFrame)
+    if chatFrame.ScrollToBottomButton and chatFrame.ScrollToBottomButton.FlareUI_Styled then
+        Chat.PlaceScrollButton(chatFrame)
+    end
 end
 
 -- The window the open box sits over: a docked box covers whichever docked window is shown, which

@@ -106,7 +106,15 @@ local function ApplySavedPosition(frame)
     if not store then return end
     if not CanTouch(frame) then movePending[frame] = true return end
     if store.scale and frame:GetScale() ~= store.scale then
+        -- Blizzard's fit-to-screen windows (Professions, Legacy, the spellbook: checkFit) go back to their full
+        -- size each time they open and are laid out at it. A window at Blizzard's spot keeps the top left Blizzard
+        -- gave it, or the offsets made for the full size slide it up and over its neighbour (Akumies 12-07).
+        local oldScale, left, top = frame:GetScale(), frame:GetLeft(), frame:GetTop()
         frame:SetScale(store.scale)
+        if not store.point and left and top and not Tweaks.IsBagWindow(frame) then
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * oldScale / store.scale, top * oldScale / store.scale)
+        end
     end
     if store.point then
         Tweaks.ConvertBagSpot(frame, store)
@@ -863,6 +871,10 @@ local function LoadSync()
             local i, held = NP.FriendlyIndex(name), NP.FriendlyHeld()
             local on = (tostring(value) == "1" or value == true) and "1" or "0"
             Tweaks.ForcedCVars("combatFriendly").combatFriendly = held:sub(1, i - 1) .. on .. held:sub(i + 1)
+        elseif NP and NP.FriendlyIndex and NP.FriendlyIndex(name) == 1 and ns.db.global
+            and Tweaks.ForcedCVars("cityFriendly").cityFriendly ~= nil then
+            -- Hide Friendly Players in Cities holds the players switch: the source's pick comes back on leaving
+            Tweaks.ForcedCVars("cityFriendly").cityFriendly = (tostring(value) == "1" or value == true) and "1" or "0"
         elseif CVarKnown(name) then
             local ok, current = pcall(GetCVar, name)
             if ok and not SameCVar(current, value) then
@@ -1281,6 +1293,7 @@ Tweaks.FORCED_KEYS = {
     maxZoom = "cameraDistanceMaxZoomFactor", zoomSpeed = "cameraZoomSpeed",
     tips = "showTutorials", combatPlates = "nameplateShowEnemies", mapFade = "mapFade",
     combatFriendly = "nameplateShowFriendlyPlayers",   -- Combat Friendly Plates (holds all three type switches)
+    cityFriendly = "nameplateShowFriendlyPlayers",     -- Hide Friendly Players in Cities (holds the players switch)
     compare = "alwaysCompareItems",   -- the Tooltips module's Compare with Shift
     keyDown = "ActionButtonUseKeyDown",   -- Cast on Key Press
 }

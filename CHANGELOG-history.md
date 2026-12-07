@@ -1,6 +1,28 @@
 # FlareUI changelog history
 
-Versions 7.2.5 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.2.6 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.2.6
+
+Smooth Animated Bars on every nameplate, and fixes for the 7.2.5 login error and arrow-key chat history.
+
+A big thank you to Jordanburch101, the author of Smooth Animated Bars, who added nameplate support to their addon and sent FlareUI's side of it too.
+
+Please tell us on Discord if **Arrow Keys for History** misbehaves with your keyboard layout.
+
+## New
+- **Nameplates:** with Smooth Animated Bars 1.16.0 or later, every FlareUI nameplate gets its liquid health bar, and its DoT marker shows on every mob you've dotted, not only your target. By Jordanburch101.
+
+## Changed
+- **Action Bars:** while DruidActionBarPager is loaded, FlareUI leaves druid form paging to it, so your bar no longer lands on the wrong page.
+
+## Fixed
+- **Buffs & Debuffs:** no more "Cannot assign script handler for 'onhide'" Lua error at login and on /reload. It came with 7.2.5's **Arrival Animation** change.
+- **Chat:** **Arrow Keys for History** now works. With it ticked, Up and Down alone go through the messages you sent.
+- **Bags:** with **Skin Item Slots** set to **Plain Empty Slots**, empty slots light up again when you point at them, or at their bag on the bag bar.
+- **Minimap drawer:** clicking ItemRack in the drawer no longer closes the drawer, and ItemRack's set list with it.
+- **Minimap drawer:** TomTom's waypoint pins no longer show up as an addon in **Addons in the Drawer**.
+- **French:** translations for the 7.2.5 changes. By Brainc3ll.
 
 # FlareUI 7.2.5
 

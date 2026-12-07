@@ -23,6 +23,8 @@ local ASSETS = {
     statusbar = {
         ["FlareUI Flat"]    = "Bars/FlareUI-Flat.tga",
         ["FlareUI Striped"] = "Bars/FlareUI-Striped.tga",
+        -- Shield: bold diagonal stripes, the absorbs' default (Striped's fine ones were hard to see on a shield)
+        ["FlareUI Shield"]  = "Bars/FlareUI-Shield.tga",
         ["FlareUI Dark"]    = "Bars/FlareUI-Forever.tga",
         ["FlareUI Light"]   = "Bars/FlareUI-Forever-Bright.tga",
         -- (their old names: still registered so other addons and old saves find them; never

@@ -2761,6 +2761,66 @@ local function SlotOrder(first)
     return order
 end
 
+-- GROWTH CENTRE (Horizontal only): the members there close up and the row stays centred on the party frame.
+-- Members join and leave in fights, when secure frames can only be moved by secure code, so a centrer does it
+-- (as the boss frames' stacker): one attribute per party slot follows [@partyN,exists], and its snippet places
+-- the members there, in the order handed to it out of combat (Sort by Role's too). Each member's pet, target
+-- and auras hang off its frame and follow. Your own frame is always there when it shows.
+function PF.Centred()
+    local party = GetPartyDb()
+    return party and party.grow == "CENTER" and Horizontal() or false
+end
+PF.CENTRE_SNIPPET = [[
+    if self:GetAttribute("editing") or not self:GetAttribute("centred") then return end
+    if name ~= "relayout" and name:sub(1, 7) ~= "state-m" then return end
+    local dx, ox, oy, slots = self:GetAttribute("dx"), self:GetAttribute("ox"), self:GetAttribute("oy"), self:GetAttribute("slots")
+    if not (dx and ox and oy and slots) then return end
+    local n = 0
+    for k = 1, slots do
+        local i = self:GetAttribute("order" .. k)
+        local v = i and self:GetAttribute("state-m" .. i)
+        if i == 0 or v == 1 or v == "1" then n = n + 1 end
+    end
+    local x = ox + (slots - n) * dx / 2
+    for k = 1, slots do
+        local i = self:GetAttribute("order" .. k)
+        local v = i and self:GetAttribute("state-m" .. i)
+        if i == 0 or v == 1 or v == "1" then
+            local f = self:GetFrameRef("m" .. i)
+            if f then
+                f:ClearAllPoints()
+                f:SetPoint("TOPLEFT", self, "TOPLEFT", x, oy)
+            end
+            x = x + dx
+        end
+    end
+]]
+function PF.CreateCentrer()
+    if holder.Centrer then return holder.Centrer end
+    local c = CreateFrame("Frame", nil, holder, "SecureHandlerAttributeTemplate")
+    c:SetAllPoints(holder)
+    for i = 0, MAX_MEMBERS do SecureHandlerSetFrameRef(c, "m" .. i, members[i]) end
+    c:SetAttribute("_onattributechanged", PF.CENTRE_SNIPPET)
+    for i = 1, MAX_MEMBERS do
+        RegisterAttributeDriver(c, "state-m" .. i, ("[@party%d,exists] 1; 0"):format(i))
+    end
+    holder.Centrer = c
+    return c
+end
+-- out of combat (LayoutHolder): the places the snippet gives, so both agree; in Edit Mode every sample is there
+function PF.CentrePlaces(order, dx, ox, oy, here)
+    local n = 0
+    for _, i in ipairs(order) do if here(i) then n = n + 1 end end
+    local placed, x = {}, ox + (#order - n) * dx / 2
+    for _, i in ipairs(order) do
+        if here(i) then
+            placed[i] = { x, oy }
+            x = x + dx
+        end
+    end
+    return placed
+end
+
 local function LayoutHolder()
     if not holder then return end
     if InCombatLockdown() then pendingLayout = true return end
@@ -2779,19 +2839,41 @@ local function LayoutHolder()
         for k = #order, 1, -1 do reversed[#reversed + 1] = order[k] end
         order = reversed
     end
-    for _, i in ipairs(order) do
-        placed[i] = { x, y }
-        x = x + dx
-        y = y + dy
-        if dy ~= 0 then y = y - BottomRoom(st, SIDE.BottomRow(st, HasPet(i))) end
+    local centred = PF.Centred()
+    local c = (centred or holder.Centrer) and PF.CreateCentrer()
+    if c then
+        local editing = IsEditing()
+        c:SetAttribute("editing", editing)
+        c:SetAttribute("dx", dx)
+        c:SetAttribute("ox", ox)
+        c:SetAttribute("oy", oy)
+        c:SetAttribute("slots", #order)
+        for k = 1, MAX_MEMBERS + 1 do c:SetAttribute("order" .. k, order[k]) end
+        c:SetAttribute("centred", centred)
+    end
+    if centred then
+        placed = PF.CentrePlaces(order, dx, ox, oy, function(i)
+            if i == 0 or IsEditing() then return true end
+            local v = c:GetAttribute("state-m" .. i)
+            return v == 1 or v == "1"
+        end)
+    else
+        for _, i in ipairs(order) do
+            placed[i] = { x, y }
+            x = x + dx
+            y = y + dy
+            if dy ~= 0 then y = y - BottomRoom(st, SIDE.BottomRow(st, HasPet(i))) end
+        end
     end
     for i = 0, MAX_MEMBERS do
         local f = members[i]
         -- your own frame, when it is not shown, waits just outside the first place
-        local p = placed[i] or { ox - dx, oy - dy }
+        -- (centred: a member not there waits at the row's end, hidden by its unit watch)
+        local p = placed[i] or (centred and { ox + (count - 1) * dx, oy }) or { ox - dx, oy - dy }
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", holder, "TOPLEFT", p[1], p[2])
     end
+    if centred then c:SetAttribute("relayout", (c:GetAttribute("relayout") or 0) + 1) end
     if dx ~= 0 then
         holder:SetSize(count * dx - PF.Gap(st, IsRaidStyle() and "raid" or "classic"), st.height or 46)
     else
@@ -3649,13 +3731,20 @@ local function BuildSettings()
         -- in a row, Down / Up read as Right / Left
         { name = L["Growth"], kind = LEM.SettingType.Dropdown, default = "DOWN",
           values = function()
+              -- (Centre in a row only: PF.Centred)
               if Horizontal() then
-                  return { { text = L["Right"], value = "DOWN", isRadio = true }, { text = L["Left"], value = "UP", isRadio = true } }
+                  return { { text = L["Right"], value = "DOWN", isRadio = true }, { text = L["Centre"], value = "CENTER", isRadio = true },
+                      { text = L["Left"], value = "UP", isRadio = true } }
               end
               return { { text = L["Down"], value = "DOWN", isRadio = true }, { text = L["Up"], value = "UP", isRadio = true } }
           end,
           desc = L["Which way the frames go from the first member."],
-          get = getP("grow", "DOWN"), set = setP("grow") },
+          -- (a Centre saved in a row reads as Down in a column, as it lays out)
+          get = function(...)
+              local v = getP("grow", "DOWN")(...)
+              if v == "CENTER" and not Horizontal() then return "DOWN" end
+              return v
+          end, set = setP("grow") },
         -- ("Frame Gap", as on the raid and boss frames; found by "Spacing" too)
         { name = L["Frame Gap"], search = L["Spacing"], kind = LEM.SettingType.Slider, default = D.spacing, minValue = 0, maxValue = 80, valueStep = 1,
           -- (Raid Style: between the bars, migrated first: PF.Gap)

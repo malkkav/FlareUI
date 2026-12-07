@@ -400,6 +400,14 @@ do
     lines, title = {}, nil
     bar.Hovers[2]:RunScript("OnEnter")
     assert(table.concat(lines, ";") == "Cy1=Loch Modan;Cy3=Loch Modan")
+    -- (12-07) a zone matching yours shows green, the others grey
+    local zoneColours = {}
+    tip.AddDoubleLine = function(_, left, right, _, _, _, zr, zg) zoneColours[#zoneColours + 1] = right .. ":" .. zr .. "," .. zg end
+    env.GetRealZoneText = function() return "Westfall" end
+    bar.Hovers[1]:RunScript("OnEnter")
+    assert(table.concat(zoneColours, ";") == "Duskwood:0.7,0.7;Westfall:0.3,1", table.concat(zoneColours, ";"))
+    tip.AddDoubleLine = function(_, left, right) lines[#lines + 1] = left .. "=" .. right end
+    env.GetRealZoneText = nil
     inGuild, lines = false, {}
     bar.Hovers[2]:RunScript("OnEnter")
     ui:emit("PLAYER_GUILD_UPDATE")

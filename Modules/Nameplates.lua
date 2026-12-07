@@ -939,7 +939,7 @@ function NP.Build(parent, sample)
         cast.kickClip:Hide()
         -- a casting plate stays at full opacity (Non-Target Opacity)
         if not sample then
-            local function Fade() ApplyVisual(p, "UpdateFade") NP.PlaceBelow(p) end
+            local function Fade() ApplyVisual(p, "UpdateFade") NP.PlaceBelow(p, true) end
             cast:HookScript("OnShow", Fade)
             cast:HookScript("OnHide", Fade)
             -- the pulses run only while a cast shows (NP.Pulse sleeps with none)
@@ -1446,8 +1446,13 @@ end
 
 -- Under the plate, centred: what hangs below it (combo points). It moves below the cast bar while
 -- one shows.
-function NP.PlaceBelow(p)
-    local under = (p.cast and p.cast:IsShown()) and p.cast or p.box
+-- seen: from the cast bar's OnShow / OnHide, which also fire when the whole plate shows or hides. There the
+-- cast bar counts only while it can be seen: a cast bar hidden while the plate was out of view fires no OnHide,
+-- and the plate's own OnHide (cast bar still "shown") would otherwise leave the combo points under it.
+function NP.PlaceBelow(p, seen)
+    local cast = p.cast
+    local castOn = cast and (seen and cast:IsVisible() or (not seen and cast:IsShown()))
+    local under = castOn and cast or p.box
     p.below:ClearAllPoints()
     p.below:SetPoint("TOPLEFT", under, "BOTTOMLEFT", 0, -1)
     p.below:SetPoint("TOPRIGHT", p.box, "BOTTOMRIGHT", 0, -1)

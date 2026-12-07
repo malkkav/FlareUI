@@ -4217,7 +4217,7 @@ local ABSORB_COLOR    = { 0.67, 0.78, 0.92, 1 }           -- damage absorbs, the
 -- (the Colour Palette writes into these: UF.ApplyPalette)
 UF.HEAL_COLOR, UF.ABSORB_COLOR = HEAL_COLOR, ABSORB_COLOR
 local HEAL_TEXTURE    = "FlareUI Dark"
-local ABSORB_TEXTURE  = "FlareUI Striped"
+local ABSORB_TEXTURE  = "FlareUI Shield"
 
 -- (an atlas found is remembered: GetAtlasInfo makes a new table on each call, and the icons ask on
 -- every update)
@@ -4485,9 +4485,10 @@ function UF.PlaceOverAbsorb(over, health, width, mirror, texture)
     bar:SetReverseFill(not mirror)
     bar:SetStatusBarTexture(texture)
     -- see-through: the health still reads under it, also under a shield larger than the whole bar
-    -- (Templar's Bulwark covered all of it at 0.75)
-    bar:SetStatusBarColor(ABSORB_COLOR[1], ABSORB_COLOR[2], ABSORB_COLOR[3], 0.4)
+    -- (Templar's Bulwark covered all of it at 0.75; at 0.4 a shield on a full bar was hard to see, Edvard 12-07)
+    bar:SetStatusBarColor(ABSORB_COLOR[1], ABSORB_COLOR[2], ABSORB_COLOR[3], UF.OVER_ABSORB_ALPHA)
 end
+UF.OVER_ABSORB_ALPHA = 0.6
 
 -- value nil: none (Edit Mode samples pass theirs on a 0..1 health)
 function UF.SetOverAbsorb(over, unit, max, value)
@@ -6619,7 +6620,7 @@ function UF.MediaValues(mediaType, base, first)
         return values
     end
 end
-UF.FLAREUI_BARS = { "FlareUI Flat", "FlareUI Dark", "FlareUI Light", "FlareUI Striped" }
+UF.FLAREUI_BARS = { "FlareUI Flat", "FlareUI Dark", "FlareUI Light", "FlareUI Striped", "FlareUI Shield" }
 
 -- Bar, Cast Bar and Absorb Texture values
 local function BuildTextureValues()

@@ -224,6 +224,22 @@ assert(p.cast.important:GetAlpha() == 1 and p.cast.targetedPulse:IsPlaying())
 assert(p.debuffIcon:IsShown() and p.buffIcon:IsShown() and p.ccIcon:IsShown() and p.defIcon:IsShown())
 assert(p.quest:IsShown() and p.questText:GetText() == "3/8")
 assert(p.hits["np.castbar"]:IsShown() and p.hits["np.debuffs"]:IsShown())
+-- (12-07, JANGIREY) combo points under the cast bar: from its show / hide hooks, which also fire when the
+-- whole plate hides, only a cast bar that can be seen counts; a layout call goes by its own shown flag
+do
+    local function under() return (select(2, p.below:GetPoint(1))) end
+    plates.PlaceBelow(p)
+    assert(under() == p.cast, "a showing cast bar holds the combo points")
+    local parent = p.cast:GetParent()
+    parent:Hide()
+    plates.PlaceBelow(p, true)
+    assert(under() == p.box, "plate out of view: the points go back under the plate")
+    plates.PlaceBelow(p)
+    assert(under() == p.cast, "a layout call still counts the shown cast bar")
+    parent:Show()
+    plates.PlaceBelow(p, true)
+    assert(under() == p.cast, "plate back with its cast: under the cast bar again")
+end
 ui.time = 0.4
 plates.Pulse.driver:RunScript("OnUpdate", 0.1)
 assert(p.cast.important.edge:GetAlpha() < 0.3)

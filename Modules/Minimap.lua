@@ -786,7 +786,7 @@ Bar.sources = {
 }
 -- Friends and Guild: how many are online, and who while you point at the cell (tip). Names and zones that can't be
 -- read are left out.
-Bar.TIP_MAX = 25
+Bar.TIP_MAX, Bar.SAME_ZONE = 25, { 0.3, 1, 0.3 }
 local function Plain(v) return canaccessvalue(v) and type(v) == "string" and v ~= "" and v or nil end
 function Bar.FriendCount()
     local _, online = 0, 0
@@ -836,12 +836,16 @@ function Bar.ListTip(owner, title, list)
     ns.OwnGameTooltip(owner, "ANCHOR_BOTTOMLEFT")
     GameTooltip:AddLine(title)
     table.sort(list, function(a, b) return a.name < b.name end)
+    -- the zone of anyone in yours shows green, as the well-known guild and friends info texts do
+    local here = GetRealZoneText and Plain(GetRealZoneText())
     for i = 1, math.min(#list, Bar.TIP_MAX) do
         local entry = list[i]
         local color = entry.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[entry.class]
         local r, g, b = 1, 1, 1
         if color then r, g, b = color.r, color.g, color.b end
-        GameTooltip:AddDoubleLine(entry.name, entry.where or "", r, g, b, 0.7, 0.7, 0.7)
+        local zr, zg, zb = 0.7, 0.7, 0.7
+        if here and entry.where == here then zr, zg, zb = Bar.SAME_ZONE[1], Bar.SAME_ZONE[2], Bar.SAME_ZONE[3] end
+        GameTooltip:AddDoubleLine(entry.name, entry.where or "", r, g, b, zr, zg, zb)
     end
     if #list > Bar.TIP_MAX then GameTooltip:AddLine(L["and %d more"]:format(#list - Bar.TIP_MAX), 0.7, 0.7, 0.7) end
     if #list == 0 then GameTooltip:AddLine(L["Nobody is online."], 0.7, 0.7, 0.7) end

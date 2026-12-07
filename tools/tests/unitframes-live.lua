@@ -1087,4 +1087,17 @@ do
     UF:Refresh()
     ns.FlagCarriers, ns.BossFrames = savedFC, savedBoss
 end
+-- (Edvard 12-07) the shield over a full health bar: see-through, but strong enough to read (0.4 was too faint)
+do
+    local health = env.CreateFrame("StatusBar", nil, env.UIParent)
+    local over = UF.CreateOverAbsorb(health)
+    UF.PlaceOverAbsorb(over, health, 200, false, "x")
+    local _, _, _, a = over.Bar:GetStatusBarColor()
+    assert(a == UF.OVER_ABSORB_ALPHA and a == 0.6, "over-shield opacity: " .. tostring(a))
+    -- the absorbs' default is FlareUI Shield, a texture of its own: FlareUI Striped stays as it was for those who use it
+    assert(UF.Kit.ABSORB_TEXTURE == "FlareUI Shield")
+    local listed = {}
+    for _, name in ipairs(UF.FLAREUI_BARS) do listed[name] = true end
+    assert(listed["FlareUI Shield"] and listed["FlareUI Striped"])
+end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")

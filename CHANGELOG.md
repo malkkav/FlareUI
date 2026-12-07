@@ -1,3 +1,36 @@
+# FlareUI 7.2.11
+
+This update is mostly things I said I wouldn't do, or said couldn't be done. Raid groups in lines? "We won't be adding that." Centred party frames? "Not possible." Hiding friendly players in cities? Turned down. It turns out you can be very persuasive. On top of that: centred buffs, and a batch of fixes.
+
+## Heads up
+- **Restart the game fully** after updating. There's a new bar texture.
+- **Raid Frames:** **Frame Gap** and **Group Gap** now default to **10** (was 18) on every raid size. The **Frame Gap** on main tanks does too. This only changes them if you never set them yourself.
+- **Main Tank Frames:** the default position is a little lower. Frames you've moved stay where you put them.
+- **Unit Frames:** the new **FlareUI Shield** texture is the **Absorb Texture** default everywhere.
+  - If you used **FlareUI Striped** as an Absorb Texture, it switches to Shield once.
+  - FlareUI Striped is still there to pick.
+
+## New
+- **Raid Frames:** **Groups per Line** (8) in Edit Mode starts a new line of groups after that many. Set it to 4 for two lines of four in a 40-player raid.
+  - Each raid size keeps its own value.
+  - The lowest setting is 1 for 10 players, 3 for 25 and 4 for 40.
+  - It needs **Group Order** set to Group.
+- **Party Frames:** **Growth** in Horizontal gains **Centre**. The members present close up around the middle of the party frame, in fights too.
+- **Buffs & Debuffs:** **Growth** gains **Centre**.
+- **Nameplates:** **Hide Friendly Players in Cities** (off), in Visibility, hides friendly player plates in cities and inns. Friendly NPC and pet plates stay as you set them.
+- **Buff Reminders:** a group buff's tooltip lists who is missing it, with anyone out of range in grey. Open world only.
+- **Info Bar:** the Guild and Friends tooltips show a zone in green when it matches yours.
+
+## Changed
+- **Unit Frames:** shields over a full health bar are easier to see.
+- **Meters:** when your own bar is pinned at the bottom, it has a solid background and lines up with the row under it.
+- **Translations:** French phrases for 7.2.9 and 7.2.10. By Brainc3ll.
+
+## Fixed
+- **Chat:** with the input box **Inside**, the scroll-to-bottom arrow no longer hides under the box.
+- **Nameplates:** combo points no longer stay low under the plate after a cast ended while the plate was off screen.
+- **Windows:** a window you scaled with Ctrl+scroll (Professions, spellbook) no longer slides onto its neighbour when it opens.
+
 # FlareUI 7.2.10
 
 Buff Reminders now keep watch in fights and dungeons, as far as the game allows. Please test it and tell us how it goes. Plus a big batch of fixes.
@@ -138,26 +171,3 @@ Pick which side Threat Text sits on, centre both lines of Two-Line Text, buff fo
 - **Buff Reminders, Weapon Oil / Stone:** with **Only Items in Your Bags** on, the reminder stays quiet while you carry no oil or stone that suits your weapon.
 - **Tooltips, At the Cursor:** a world tooltip no longer lingers on the pointer for a second after you move off the unit.
 - **Nameplates, Total RP 3:** TRP3's Original Name setting turns roleplay names off again. With **Colour By Class**, plates use TRP3's custom health colour. By z0n.
-
-# FlareUI 7.2.6
-
-Smooth Animated Bars on every nameplate, and fixes for the 7.2.5 login error and arrow-key chat history.
-
-A big thank you to Jordanburch101, the author of Smooth Animated Bars, who added nameplate support to their addon and sent FlareUI's side of it too.
-
-Please tell us on Discord if **Arrow Keys for History** misbehaves with your keyboard layout.
-
-## New
-- **Nameplates:** with Smooth Animated Bars 1.16.0 or later, every FlareUI nameplate gets its liquid health bar, and its DoT marker shows on every mob you've dotted, not only your target. By Jordanburch101.
-
-## Changed
-- **Action Bars:** while DruidActionBarPager is loaded, FlareUI leaves druid form paging to it, so your bar no longer lands on the wrong page.
-
-## Fixed
-- **Buffs & Debuffs:** no more "Cannot assign script handler for 'onhide'" Lua error at login and on /reload. It came with 7.2.5's **Arrival Animation** change.
-- **Chat:** **Arrow Keys for History** now works. With it ticked, Up and Down alone go through the messages you sent.
-- **Bags:** with **Skin Item Slots** set to **Plain Empty Slots**, empty slots light up again when you point at them, or at their bag on the bag bar.
-- **Minimap drawer:** clicking ItemRack in the drawer no longer closes the drawer, and ItemRack's set list with it.
-- **Minimap drawer:** TomTom's waypoint pins no longer show up as an addon in **Addons in the Drawer**.
-- **French:** translations for the 7.2.5 changes. By Brainc3ll.
-

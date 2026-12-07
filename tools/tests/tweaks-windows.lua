@@ -52,7 +52,9 @@ barber.userPlaced = true
 local perks = env.CreateFrame("Frame", "NewFullScreenFrame")
 env.UIPanelWindows = { SpellBookFrame = {}, BarberShopFrame = { area = "full" }, NewFullScreenFrame = { area = "full" } }
 db.frames = { BarberShopFrame = { point = "TOPLEFT", relativePoint = "BOTTOMLEFT", x = 10, y = 900, scale = 1.3 } }
+local panelLayout   -- (a test may stand in Blizzard's own layout; the module's hook still runs after it)
 env.UpdateUIPanelPositions = function()
+    if panelLayout then return panelLayout() end
     book:ClearAllPoints()
     book:SetPoint("CENTER", env.UIParent, "CENTER")
 end
@@ -182,6 +184,31 @@ assert(book:GetScale() == 1 and db.frames.SpellBookFrame.scale == nil)
 ui.control, ui.shift = false, true
 title:RunScript("OnMouseUp", "RightButton")
 assert(book:GetPoint() == "CENTER" and db.frames.SpellBookFrame.point == nil)
+-- (Akumies 12-07) a scaled window at Blizzard's spot: Blizzard's fit-to-screen layout puts it back to full size
+-- and places it for that size; at the saved size it keeps the top left Blizzard gave it
+do
+    -- (Blizzard: full size again, placed for it)
+    db.frames.SpellBookFrame.scale = 0.9
+    panelLayout = function()
+        book:SetScale(1)
+        book:ClearAllPoints()
+        book:SetPoint("TOPLEFT", env.UIParent, "TOPLEFT", 20, -100)
+        book.left, book.top = 20, 668
+    end
+    env.UpdateUIPanelPositions()
+    local point, _, _, x, y = book:GetPoint()
+    assert(book:GetScale() == 0.9 and point == "TOPLEFT", "back at the saved size")
+    assert(math.abs(x * 0.9 - 20) < 1e-6 and math.abs(y * 0.9 - 668) < 1e-6, "same top left on screen")
+    -- a window with a spot of its own goes there, untouched by this
+    db.frames.SpellBookFrame.point, db.frames.SpellBookFrame.relativePoint = "TOPLEFT", "BOTTOMLEFT"
+    db.frames.SpellBookFrame.x, db.frames.SpellBookFrame.y = 150, 341
+    env.UpdateUIPanelPositions()
+    point, _, _, x, y = book:GetPoint()
+    assert(point == "TOPLEFT" and x == 150 and y == 341)
+    db.frames.SpellBookFrame = nil
+    book:SetScale(1)
+    panelLayout = nil
+end
 
 local way = env.SlashCmdList.FLAREWAY
 assert(way and env.SLASH_FLAREWAY1 == "/way")

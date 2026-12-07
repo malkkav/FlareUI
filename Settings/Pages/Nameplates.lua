@@ -1235,7 +1235,7 @@ end
 do
     local T = NP() or {}
     local FRIENDLY = { "players", "npcs", "minions" }   -- in NP.FRIENDLY_CVARS order
-    local function Picks() return (T.FriendlyHeld and T.FriendlyHeld()) or (T.FriendlyPicks and T.FriendlyPicks()) or "000" end
+    local function Picks() return (T.FriendlyChoice and T.FriendlyChoice()) or "000" end
     Row{ key = "np.friendlyShow", kind = "choice", choices = { "off", "always", "combat" }, tab = "visibility", section = "np.which",
         get = function()
             if S:GetPath("nameplates.friendlyInCombat") then return "combat" end
@@ -1245,8 +1245,8 @@ do
             if InCombatLockdown() or not T.SetFriendlyPicks then return end
             S:SetPath("nameplates.friendlyInCombat", v == "combat")
             CombatRefresh()   -- (turning combat-only off puts the player's picks back first)
-            if v == "off" then T.SetFriendlyPicks("000")
-            elseif v == "always" and T.FriendlyPicks() == "000" then T.SetFriendlyPicks("100") end
+            if v == "off" then T.SetFriendlyChoice("000")
+            elseif v == "always" and T.FriendlyChoice() == "000" then T.SetFriendlyChoice("100") end
             if v == "always" then SetGameCVar("nameplateShowAll", true) end   -- (as Show Enemy Plates)
         end,
         resetValue = function() return "always" end,
@@ -1264,8 +1264,16 @@ do
             local want, picks = {}, ""
             for token in tostring(value or ""):gmatch("[^,]+") do want[token] = true end
             for _, t in ipairs(FRIENDLY) do picks = picks .. (want[t] and "1" or "0") end
-            if T.FriendlyHeld() then ns.Tweaks.ForcedCVars("combatFriendly").combatFriendly = picks
-            else T.SetFriendlyPicks(picks) end
+            T.SetFriendlyChoice(picks)
+        end,
+        disabled = Locked, apply = function() end }
+    -- (a game switch: the Nameplates module off, it still works, as In Combat)
+    Row{ key = "np.friendlyCityHide", tab = "visibility", section = "np.which",
+        get = function() return S:GetPath("nameplates.friendlyCityHide") and true or false end,
+        set = function(on)
+            if InCombatLockdown() then return end
+            S:SetPath("nameplates.friendlyCityHide", on and true or false)
+            CombatRefresh()
         end,
         disabled = Locked, apply = function() end }
 end

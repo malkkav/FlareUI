@@ -1591,6 +1591,44 @@ local function ElixirUp(entry, before)
 end
 -- each active reminder's missing / total, the first unit to cast on, the spell (when it is not the
 -- reminder's own: a blessing or a pet's), and whether nothing is missing, only running out
+-- WHO IS MISSING IT: a group buff's tooltip lists the members who need it, class coloured,
+-- greyed when out of the spell's range. Only where group buffs show at all: never where the game keeps auras
+-- secret (dungeons, raids, battlegrounds) or in a fight. The list is the entry's own, refilled every check.
+BR.WHO_MAX = 10
+function BR.WhoList(entry)
+    local who = entry.who
+    if who then wipe(who) else who = {}; entry.who = who end
+    return who
+end
+function BR.AddWho(who, unit, rank)
+    who[#who + 1] = unit
+    who[unit] = BR.SpellReaches(rank, unit) and "near" or "far"
+end
+-- the tooltip lines: nothing alone (it can only be you) or with no names to tell
+function BR.AddWhoLines(tooltip, who)
+    if type(who) ~= "table" or #who == 0 or not IsInGroup() then return end
+    local names = {}
+    for i, unit in ipairs(who) do
+        if i > BR.WHO_MAX then break end
+        local name = UnitName(unit)
+        if Readable(name) and name and name ~= "" then
+            local _, class = UnitClass(unit)
+            local color = Readable(class) and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+            if who[unit] == "far" then
+                name = "|cff808080" .. name .. "|r"
+            elseif color then
+                name = color:WrapTextInColorCode(name)
+            end
+            names[#names + 1] = name
+        end
+    end
+    if #names == 0 then return end
+    local line = table.concat(names, ", ")
+    if #who > BR.WHO_MAX then line = line .. " " .. L["+%d more"]:format(#who - BR.WHO_MAX) end
+    tooltip:AddLine(L["Missing"], 1, 0.82, 0)
+    tooltip:AddLine(line, 1, 1, 1, true)
+end
+
 local function Check(entry, before)
     local def = entry.def
     -- never for blessings: two paladins split them, so another paladin doesn't make yours
@@ -1832,6 +1870,7 @@ local function Check(entry, before)
         local farUnit, farBlessing, farRank   -- the first missing member out of the spell's range, if no one closer
         local members = GroupUnits(units)
         local greaterByClass = (GetDb() or {}).greaterBlessings and {} or nil
+        local who = BR.WhoList(entry)
         for _, unit in ipairs(members) do
             if Reachable(unit) then
                 local b, also = BlessingFor(entry, unit)
@@ -1850,6 +1889,7 @@ local function Check(entry, before)
                     if not fine then
                         missing = missing + 1
                         if not running then gone = true end
+                        BR.AddWho(who, unit, rank)
                         if not first then
                             if BR.SpellReaches(rank, unit) then
                                 first, firstBlessing, firstRank = unit, b, rank
@@ -1901,6 +1941,7 @@ local function Check(entry, before)
     -- Thorns: tanks (their group role, or the raid's main tanks; alone, yourself), you, or everyone
     local pick = def.pick and ((GetDb() or {})[def.pick] or "tank")
     local list = GroupUnits(units)
+    local who = BR.WhoList(entry)
     -- Tanks Only with no tank in the group (invite groups have no roles): yourself, as alone
     local grouped = false
     if pick == "tank" and IsInGroup() then
@@ -1940,6 +1981,7 @@ local function Check(entry, before)
                 if not fine then
                     missing = missing + 1
                     if not running then gone = true end
+                    BR.AddWho(who, unit, rank)
                     if not first then
                         if BR.SpellReaches(rank, unit) then
                             first, firstRank = unit, rank
@@ -2024,6 +2066,8 @@ local function Icon(i)
         -- a weapon buff: which hand, and nothing to put on
         if self.hand then GameTooltip:AddLine(self.hand, 1, 0.82, 0) end
         if self.none then GameTooltip:AddLine(L["None in your bags."], 1, 0.3, 0.3) end
+        local def = self.entry and self.entry.def
+        if def and (def.group or def.blessing) then BR.AddWhoLines(GameTooltip, self.entry.who) end
         GameTooltip:AddLine(L["Right-click to hide this reminder."], 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)

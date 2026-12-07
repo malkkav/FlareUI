@@ -1955,6 +1955,13 @@ ns.Copy = {
             section = "np.fonts",
             tags = { "quest text", "quest count", "quest font", "objective" },
         },
+        ["np.friendlyCityHide"] = {
+            desc = L["Hides friendly player plates while you are in a city or an inn. Friendly NPCs keep theirs."],
+            label = L["Hide Friendly Players in Cities"],
+            section = "np.which",
+            tags = { "cities", "city", "town", "resting", "inn", "hide players", "friendly players", "crowded" },
+            tip = L["Walk into or out of a city during a fight and the plates change once the fight ends."],
+        },
         ["np.friendlyShow"] = {
             choices = { L["Off"], L["Always"], L["In Combat"] },
             desc = L["Whether friends get a plate:\n* Always: whenever they're in view\n* In Combat: only during fights, so you see who is low without them cluttering the world"],
