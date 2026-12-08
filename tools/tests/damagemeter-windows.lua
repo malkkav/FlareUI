@@ -424,6 +424,16 @@ do
         assert(select(2, pinned:GetPoint(1)) == rows[4], "below: over the 4th row, the last one in full")
         meterUI.AlignPinned(window, true)
         assert(select(2, pinned:GetPoint(1)) == rows[1], "above: over the first")
+        -- (Malkkav 12-08) Pin Your Bar off: Blizzard's pinned row is hidden as it shows; on by default
+        assert(db.pinOwnBar ~= false, "on by default")
+        pinned:Show()
+        db.pinOwnBar = false
+        meterUI.AlignPinned(window, false)
+        assert(not pinned:IsShown(), "off: no pinned row")
+        db.pinOwnBar = true
+        pinned:Show()
+        meterUI.AlignPinned(window, false)
+        assert(pinned:IsShown() and select(2, pinned:GetPoint(1)) == rows[4], "on: pinned again")
         sb.top, sb.bottom, sb.GetFrames, window.GetLocalPlayerEntry = saved[1], saved[2], saved[3], saved[4]
     end
     -- (11-27) class icons hidden: the bar starts on the list's edge, so its left end moves in by the border's reach
@@ -438,7 +448,11 @@ do
     bar:ClearAllPoints()
     bar:SetPoint("LEFT", row, "LEFT", 0, 0)
     meterUI.KeepBarTexture(row)
-    assert(select(4, bar:GetPoint(1)) == 0, "with icons Blizzard's place stays")
+    -- (ipulse 12-08) with icons the bar starts clear of the icon's own border, on the icon's frame
+    do
+        local p, r, rp, x = bar:GetPoint(1)
+        assert(p == "LEFT" and r == row.Icon and rp == "RIGHT" and x == meterUI.ROW_BORDER.inset + 2, "room for the icon's border")
+    end
     -- (11-27) Thin style: the bar under the name starts the border's reach lower, clear of the text
     local oldEnum, nameText = env.Enum.DamageMeterStyle, row:CreateFontString()
     env.Enum.DamageMeterStyle = { Default = 0, Thin = 3 }
@@ -453,7 +467,69 @@ do
         if p == "TOP" then found = r == nameText and rp == "BOTTOM" and y == -meterUI.ROW_BORDER.inset end
     end
     assert(found, "Thin: the bar's top moves down")
+    -- (ipulse 12-08) Blizzard's style set-up (the breakdown window runs it after Init) puts the bar's top back
+    -- on the name: the UpdateStyle hook moves it down again
+    do
+        local entry = env.CreateFrame("Button", nil, row:GetParent())
+        entry.UpdateStyle = function() end
+        entry.SetTextScale = function() end
+        entry.Init = function() end
+        entry.GetStatusBar = function() return bar end
+        meterUI.HookEntry(entry)
+        bar:ClearAllPoints()
+        bar:SetPoint("TOP", nameText, "BOTTOM", 0, 0)
+        entry.ShouldShowBarIcons, entry.GetStyle, entry.GetName = function() return true end, function() return 3 end, function() return nameText end
+        entry:UpdateStyle()
+        local moved
+        for i = 1, bar:GetNumPoints() do
+            local p, _, _, _, y = bar:GetPoint(i)
+            if p == "TOP" then moved = y == -meterUI.ROW_BORDER.inset end
+        end
+        assert(moved, "a style set-up keeps the Thin bar clear of the name")
+    end
     env.Enum.DamageMeterStyle, row.GetStyle, row.GetName, row.ShouldShowBarIcons = oldEnum, nil, nil, nil
+end
+-- (ipulse 12-08) the row's class / spec / spell icon wears FlareUI's square icon border while it shows a picture
+do
+    local holder = row.Icon
+    local tex = holder.Icon
+    local masks = {}
+    holder.fuiIcon = nil   -- (made by the row set-ups above, before the mask was watched)
+    tex.AddMaskTexture = function(_, m) masks[m] = true end
+    tex.RemoveMaskTexture = function(_, m) masks[m] = nil end
+    local icons = true
+    row.ShouldShowBarIcons = function() return icons end
+    tex:SetTexture(nil)
+    tex:SetAtlas(nil)
+    meterUI.RowIcon(row, db)
+    local p = assert(holder.fuiIcon, "an icon border")
+    assert(p.border:GetTexture() == meterUI.ROW_ICON.border and masks[p.mask], "the bevel art, the icon clipped to it")
+    assert(not p.frame:IsShown(), "no picture (a creature): no border")
+    tex:SetAtlas("classicon-paladin")
+    meterUI.RowIcon(row, db)
+    assert(p.frame:IsShown(), "a class icon: the border shows")
+    local _, _, _, x = tex:GetPoint(1)
+    assert(x and x > 0 and x < 2, "the icon sits a little in, under the bevel")
+    icons = false
+    meterUI.RowIcon(row, db)
+    assert(not p.frame:IsShown(), "icons off: no border")
+    icons = true
+    db.enabled = false
+    meterUI.RowIcon(row, db)
+    assert(not p.frame:IsShown() and not masks[p.mask], "module off: Blizzard's icon back")
+    assert(select(4, tex:GetPoint(1)) == nil or select(4, tex:GetPoint(1)) == 0, "the icon fills its frame again")
+    db.enabled = true
+    meterUI.RowIcon(row, db)
+    assert(p.frame:IsShown() and masks[p.mask], "and on again")
+    -- (Malkkav 12-08) the icon follows the bar height; back to Blizzard's 24 px with the module off
+    meterUI.KeepIconSize(row, 36)
+    assert(holder:GetWidth() == 36 and holder:GetHeight() == 36, "a 36 px row: a 36 px icon")
+    assert(math.abs(select(4, tex:GetPoint(1)) - 36 * meterUI.ROW_ICON.inset) < 1e-6, "the inset follows the size")
+    db.enabled = false
+    meterUI.RowIcon(row, db)
+    assert(holder:GetWidth() == 24, "off: Blizzard's size")
+    db.enabled = true
+    tex.AddMaskTexture, tex.RemoveMaskTexture, row.ShouldShowBarIcons = nil, nil, nil
 end
 -- pointing at the threat window counts as pointing at the meter while it shows and fades with it, and only then
 do

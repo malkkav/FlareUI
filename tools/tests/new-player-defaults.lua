@@ -67,6 +67,14 @@ assert(env.FlareUI2_DB.global.defaultsV3 and p3.chat.formatNPC == nil, "pass 2 i
 assert(p3.objectivetracker.width == 300 and p3.objectivetracker.maxHeight == 300 and p3.objectivetracker.questGap == 9)
 assert(p3.unitframes.raid.spacing == 10 and p3.unitframes.raid.smoothBars == nil, "raid Bar Effects never changed")
 assert(p3.unitframes.resource.bars.health.barEdgeGlow == false)
+-- (Malkkav 12-08) pass 4: new players start without Main Tank frames; an old account keeps them on,
+-- and one who turned them off keeps that
+env.FlareUI2_DB = { global = { defaultsV2 = true, defaultsV3 = true, whatsNewSeen = "7.2.9" },
+    profiles = { Default = { chat = {} }, Off = { unitframes = { raid = { mainTanks = { enabled = false } } } } } }
+assert(ns.NewPlayerDefaults() == false)
+local p4 = env.FlareUI2_DB.profiles
+assert(env.FlareUI2_DB.global.defaultsV4 and p4.Default.unitframes.raid.mainTanks.enabled == true, "old account: still on")
+assert(p4.Off.unitframes.raid.mainTanks.enabled == false, "a pick stays")
 -- an account whose only trace is an empty profile (never set up) counts as new
 env.FlareUI2_DB = { global = {}, profiles = { Default = {} } }
 assert(ns.NewPlayerDefaults() == true and env.FlareUI2_DB.profiles.Default.chat == nil)

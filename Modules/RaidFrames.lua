@@ -323,7 +323,7 @@ RF.PreviewCtx, RF.PreviewSamples = raidCtx, SAMPLES
 
 local function Mode()
     local db = GetDb()
-    return (db and db.sort ~= "GROUP" and db.sort) and "flat" or "group"
+    return (db and db.sort ~= "GROUP" and db.sort ~= "GROUPTANK" and db.sort) and "flat" or "group"
 end
 
 -- Growth: "CENTER", "DOWN" or "UP"; rows only (columns grow from the middle)
@@ -726,6 +726,11 @@ local function LayoutGroups()
             -- a header that won't show is hidden first: a visible one lays its tiles out on every change
             local show = mode == "group" and not IsEditing()
             if not show then h:Hide() end
+            -- Group, Tanks First (e_Kul 12-08): each group's tanks on top, the others in their order (the header
+            -- groups by the role you set, and those it doesn't list keep their place after them)
+            local tanksFirst = (db.sort or "GROUP") == "GROUPTANK"
+            h:SetAttribute("groupBy", tanksFirst and "ASSIGNEDROLE" or nil)
+            h:SetAttribute("groupingOrder", tanksFirst and "TANK" or nil)
             ConfigureHeader(h, w, hh, gap, ggap)
             h:SetShown(show)
             StyleGroupLabel(h.Label, k)
@@ -819,7 +824,10 @@ local function PlacePreview()
         local rank = {}
         for i = 1, count do
             local s = SAMPLES[i]
-            if sort == "ROLE" then
+            if sort == "GROUPTANK" then
+                -- (each sample's own group first, its tanks on top)
+                rank[i] = math_ceil(i / GROUP_SIZE) * 10 + (s.role == "TANK" and 0 or 1)
+            elseif sort == "ROLE" then
                 rank[i] = SAMPLE_ROLE_RANK[s.role] or 4
             else
                 rank[i] = (CLASS_ORDER:find(s.class or "") or 999)
@@ -1161,8 +1169,9 @@ local function BuildSettings()
           get = get("grow", "CENTER"), set = set("grow") },
         -- ("Group Order": "Sort By" is the aura order everywhere else; found by "Sort By" too)
         { name = L["Group Order"], search = L["Sort By"], kind = LEM.SettingType.Dropdown, default = "GROUP",
-          values = { { text = L["Group"], value = "GROUP", isRadio = true }, { text = L["Role"], value = "ROLE", isRadio = true },
-                     { text = L["Class"], value = "CLASS", isRadio = true } },
+          values = { { text = L["Group"], value = "GROUP", isRadio = true },
+                     { text = L["Group, Tanks First"], value = "GROUPTANK", isRadio = true },
+                     { text = L["Role"], value = "ROLE", isRadio = true }, { text = L["Class"], value = "CLASS", isRadio = true } },
           desc = L["Group keeps each raid group together. Role and Class fill rows of five, tanks or classes first."],
           get = get("sort", "GROUP"), set = set("sort") },
         { name = L["Orientation"], search = L["Groups"], kind = LEM.SettingType.Dropdown, default = "ROWS",

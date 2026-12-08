@@ -485,6 +485,8 @@ local function BuildSettings()
           get = function() return ns.CastGlowOn(get("castGlow")()) end,
           set = function(layoutName, value) set("castGlow")(layoutName, value and true or false) end,
           hidden = noCast, desc = L["A bright edge at the front of the cast, as on Blizzard's cast bars."] },
+        ns.UnitFrames.KickReadySetting(function(key) return get(key)() end,
+            function(layoutName, key, value) set(key)(layoutName, value) end, noCast),
     })
 
     -- no Right of the Frame (the frames sit at the screen's right edge); clashing places grey out

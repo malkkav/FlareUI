@@ -130,6 +130,12 @@ assert(tank.TankTarget:GetWidth() == db.mainTanks.w)
 option(tanks, "Tank Targets").set("Modern", "OFF")
 assert(not tank.TankTarget.unitWatched and not tank.TankTarget:IsShown())
 
+-- (e_Kul 12-08) Group, Tanks First: the groups stay, each group's header puts its tanks on top
+option(holder, "Group Order").set("Modern", "GROUPTANK")
+assert(group1:IsShown() and not (E.FlareUI_RaidAll and E.FlareUI_RaidAll:IsShown()), "Tanks First keeps the groups")
+assert(group1:GetAttribute("groupBy") == "ASSIGNEDROLE" and group1:GetAttribute("groupingOrder") == "TANK")
+option(holder, "Group Order").set("Modern", "GROUP")
+assert(group1:GetAttribute("groupBy") == nil and group1:GetAttribute("groupingOrder") == nil, "Group: index order again")
 option(holder, "Group Order").set("Modern", "ROLE")
 assert(E.FlareUI_RaidAll:GetAttribute("groupBy") == "ASSIGNEDROLE" and not group1:IsShown())
 -- (perf 11-30) the hidden header's tiles let go of their unit; they take it back when it shows
@@ -354,6 +360,8 @@ do
     option(holder, "|cffffd100" .. ns.L["Raid"] .. "|r").set(nil, true)   -- (its section open: rows hide when closed)
     db.sort = "ROLE"
     assert(RF.PerLine() == 8 and option(holder, "Groups per Line").hidden(), "Group Order Role: hidden")
+    db.sort = "GROUPTANK"
+    assert(not option(holder, "Groups per Line").hidden(), "Group, Tanks First keeps Groups per Line")
     db.sort = "GROUP"
     assert(not option(holder, "Groups per Line").hidden())
     -- (Malkkav 12-07) at most two lines on screen: the slider starts at half the size's groups (10: 1, 25: 3, 40: 4)

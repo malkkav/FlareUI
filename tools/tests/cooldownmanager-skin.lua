@@ -42,6 +42,8 @@ local function Item(width)
     function item:SetSize(w, h) self.width, self.height = w, h end
     function item:GetRegions() return self.Icon, ring end
     function item.Icon:SetTexCoord() end
+    item.Applications = { SetFrameLevel = function(self, level) self.level = level end }
+    item.ChargeCount = { SetFrameLevel = function(self, level) self.level = level end }
     return item
 end
 local function Viewer(item)
@@ -60,4 +62,6 @@ assert(essential.ring.alpha == 0, "Blizzard's ring still shows")
 assert(essential.border and essential.border.backdrop.edgeSize == 16, "the border of a 50 px icon")
 -- a Utility icon: a thinner edge for its 30 px
 assert(utility.ring.alpha == 0 and utility.border.backdrop.edgeSize == 10, "the border of a 30 px icon")
+-- (nell3201 12-08) the stack and charge counts sit over the border (level 3), not under it
+assert(essential.Applications.level == 4 and essential.ChargeCount.level == 4, "counts under the border")
 print("PASS: Cooldown Manager icon skin")

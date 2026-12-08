@@ -32,7 +32,7 @@ local function UnitRows()
         { L["Power"], { { "mana", _G.MANA or L["Mana"] }, { "rage", _G.RAGE or "Rage" }, { "energy", _G.ENERGY or "Energy" },
             { "focus", (_G.FOCUS or "Focus") .. " (" .. L["Pets"] .. ")" } } },
         { L["Cast Bars"], { { "cast", L["Cast"] }, { "castChannel", L["Channel"] }, { "castNoInterrupt", L["Uninterruptible"] },
-            { "interrupted", L["Interrupted"] } } },
+            { "interrupted", L["Interrupted"] }, { "kickReady", L["Kick Ready"] } } },
         { L["Your Cast Bar"], { { "playerCast", L["Your Cast"] }, { "playerChannel", L["Your Channel"] }, { "latency", L["Latency Zone"] } } },
         { L["Heals and Shields"], { { "heal", L["Incoming Heals"] }, { "absorb", L["Shields"] }, { "trail", L["Damage Trail"] } } },
     }
@@ -243,7 +243,7 @@ local shown = { uf = {}, rb = {} }
 local PARTS = {
     health = "health", grey = "health", hostile = "health", neutral = "health", friendly = "health",
     mana = "power", rage = "power", energy = "power", focus = "power",
-    cast = "cast", castChannel = "cast", castNoInterrupt = "cast", interrupted = "cast",
+    cast = "cast", castChannel = "cast", castNoInterrupt = "cast", interrupted = "cast", kickReady = "cast",
     playerCast = "playerCast", playerChannel = "playerCast",
 }
 local function PartOf(key)

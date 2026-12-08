@@ -2033,6 +2033,7 @@ local function CastStyle(st, f)
         bgOpacity = st.castBgOpacity or st.bgOpacity,
         glow = ns.CastGlowOn(st.castGlow),   -- Edge Glow (Core.lua ns.CastGlowOn)
         center = st.castCenter,              -- Center Spell Name
+        kick = ns.UnitFrames.KickParts and ns.UnitFrames.KickParts(st),   -- Kick Ready (boss frames)
     }
 end
 

@@ -768,6 +768,37 @@ do
     env.C_SpellBook.IsSpellKnown = function(id) return id == 2139 end
     KICK.Learn()
     assert(KICK.Active() == 2139 and KICK.IsReady() == true)
+    -- (nehcro 12-08) Kick Ready, each frame's own (Edit Mode Cast Bar: target, focus, boss; Malkkav 12-08):
+    -- None until picked; the cast bar carries its frame's pick; the colour follows Frame Colours
+    do
+        local enemy = { unit = "target" }
+        local canAttack = env.UnitCanAttack
+        env.UnitCanAttack = function() return true end
+        assert(UF.KickParts({}) == nil and UF.KickParts(nil) == nil, "never saved: None")
+        assert(KICK.Color(enemy) == nil, "a bar with no pick: the cast's own colour")
+        enemy.fuiKick = UF.KickParts({ kickReady = true })
+        assert(KICK.Color(enemy) == KICK.READY, "Colour: the Kick Ready colour")
+        enemy.fuiKick = UF.KickParts({ kickMark = true })
+        assert(KICK.Color(enemy) == nil, "Mark only: the cast's own colour")
+        -- Mark off: the mark is hidden and nothing is made
+        local host = { hidden = false, Hide = function(self) self.hidden = true end }
+        local cast = { KickHost = host, fuiKick = UF.KickParts({ kickReady = true }) }
+        UF.UpdateKickTick(cast, false, nil, false)
+        assert(host.hidden, "Mark off: hidden")
+        -- the Edit Mode dropdown ticks and unticks each part, Reset clears both
+        local saved = {}
+        local item = UF.KickReadySetting(function(k) return saved[k] end, function(_, k, v) saved[k] = v end)
+        assert(item.multiple and #item.values == 2 and #item.get() == 0, "None first")
+        item.set(nil, "kickMark")
+        assert(saved.kickMark == true and item.get()[1] == "kickMark", "Mark ticked")
+        item.set(nil, "kickMark")
+        assert(saved.kickMark == false, "and unticked")
+        item.set(nil, "kickReady")
+        item.set(nil, nil, true)
+        assert(saved.kickReady == false and saved.kickMark == false, "Reset: None")
+        env.UnitCanAttack = canAttack
+        assert(UF.PALETTES.flareui.kickReady and UF.PALETTES.blizzard.kickReady, "both palettes carry the colour")
+    end
     -- a warrior: only the one the stance (and a shield) allows counts; low rage alone doesn't matter
     env.C_SpellBook.IsSpellKnown = function(id) return id == 6552 or id == 72 end
     local usable = { [6552] = false, [72] = true }
@@ -1094,6 +1125,12 @@ do
     UF.PlaceOverAbsorb(over, health, 200, false, "x")
     local _, _, _, a = over.Bar:GetStatusBarColor()
     assert(a == UF.OVER_ABSORB_ALPHA and a == 0.6, "over-shield opacity: " .. tostring(a))
+    local r = over.Bar:GetStatusBarColor()
+    assert(r == UF.ABSORB_COLOR[1], "no colour given: the unit frames' shield colour")
+    -- (Edvard 12-07) the Personal Resource Bar passes its own palette's shield colour
+    UF.PlaceOverAbsorb(over, health, 200, false, "x", { 0.1, 0.2, 0.3 })
+    local r2, g2, b2, a2 = over.Bar:GetStatusBarColor()
+    assert(r2 == 0.1 and g2 == 0.2 and b2 == 0.3 and a2 == 0.6, "the frame's own shield colour")
     -- the absorbs' default is FlareUI Shield, a texture of its own: FlareUI Striped stays as it was for those who use it
     assert(UF.Kit.ABSORB_TEXTURE == "FlareUI Shield")
     local listed = {}

@@ -92,7 +92,7 @@ UF.PALETTES = {
         hostile = { 0.87, 0.27, 0.27 }, neutral = { 0.93, 0.78, 0.25 }, friendly = { 0.30, 0.78, 0.30 },
         cast = { 0.80, 0.60, 0.36 }, castNoInterrupt = { 0.55, 0.55, 0.55 }, castChannel = { 0.30, 0.65, 0.90 },
         playerCast = { 0.36, 0.56, 0.78 }, playerChannel = { 0.50, 0.75, 0.88 },
-        interrupted = { 0.85, 0.12, 0.10 }, latency = { 1, 0.15, 0.1 },
+        interrupted = { 0.85, 0.12, 0.10 }, latency = { 1, 0.15, 0.1 }, kickReady = { 0.30, 0.72, 0.36 },
         heal = { 11/255, 136/255, 105/255 }, absorb = { 0.67, 0.78, 0.92 }, trail = { 1, 0.9, 0.75 },
         -- health bars only, kept apart from these classes' mana and energy bars; names keep the real colours
         classHealth = { SHAMAN = { 0.00, 0.32, 0.62 }, ROGUE = { 0.90, 0.80, 0.25 } },
@@ -103,7 +103,7 @@ UF.PALETTES = {
         hostile = { 1, 0, 0 }, neutral = { 1, 1, 0 }, friendly = { 0, 1, 0 },
         cast = { 1, 0.7, 0 }, castNoInterrupt = { 0.7, 0.7, 0.7 }, castChannel = { 0, 1, 0 },
         playerCast = { 1, 0.7, 0 }, playerChannel = { 0, 1, 0 },
-        interrupted = { 0.85, 0.12, 0.10 }, latency = { 1, 0.15, 0.1 },
+        interrupted = { 0.85, 0.12, 0.10 }, latency = { 1, 0.15, 0.1 }, kickReady = { 0.30, 0.72, 0.36 },
         heal = { 11/255, 136/255, 105/255 }, absorb = { 0.67, 0.78, 0.92 }, trail = { 1, 0.9, 0.75 },
         texture = "Interface\\AddOns\\FlareUI\\Media\\Bars\\FlareUI-Flat-Bright",
     },
@@ -179,6 +179,7 @@ function UF.ApplyPalette()
     set(PLAYER_CAST_CHANNEL, C("playerChannel"))
     set(UF.INTERRUPT_COLOR, C("interrupted"))
     set(UF.LAG_COLOR, C("latency"))
+    if UF.KICK then set(UF.KICK.READY, C("kickReady")) end   -- (KICK is made further down)
     set(UF.HEAL_COLOR, C("heal"))
     set(UF.ABSORB_COLOR, C("absorb"))
     set(UF.TRAIL_COLOR, C("trail"))   -- (its see-through alpha stays)
@@ -1666,8 +1667,40 @@ function KICK.IsReady()
     return any
 end
 
--- the cast bar colour for an interruptible cast, or nil to keep the normal one
+-- Kick Ready (nehcro 12-08): each frame's own, in its Edit Mode Cast Bar section (target, focus, boss;
+-- Malkkav 12-08), None until picked. The cast bar carries its frame's pick (style.kick, LayoutCastBar).
+-- part: "colour" or "mark"
+function KICK.Shows(cast, part)
+    local kick = cast and cast.fuiKick
+    return kick and kick[part] or false
+end
+-- a frame's saved Kick Ready parts, for its cast style
+function UF.KickParts(db)
+    if not (db and (db.kickReady or db.kickMark)) then return nil end
+    return { colour = db.kickReady == true, mark = db.kickMark == true }
+end
+-- the Cast Bar section's Kick Ready dropdown: read(key) a saved value, write(layoutName, key, value)
+-- (the nameplates' Kick Ready: same name, choices and description)
+UF.KICK_PARTS = { { "kickReady", "Colour" }, { "kickMark", "Mark" } }
+function UF.KickReadySetting(read, write, hidden)
+    local values = {}
+    for _, part in ipairs(UF.KICK_PARTS) do values[#values + 1] = { text = L[part[2]], value = part[1] } end
+    return { name = L["Kick Ready"], kind = LEM.SettingType.Dropdown, multiple = true, values = values, hidden = hidden,
+        desc = L["How a cast you can interrupt shows your interrupt:\n* Colour: the bar turns the Kick Ready colour while your interrupt is ready\n* Mark: while it cools down, a mark shows where on the cast it will be ready"],
+        get = function()
+            local list = {}
+            for _, part in ipairs(UF.KICK_PARTS) do if read(part[1]) == true then list[#list + 1] = part[1] end end
+            return list
+        end,
+        set = function(layoutName, value, fromReset)
+            for _, part in ipairs(UF.KICK_PARTS) do
+                if fromReset then write(layoutName, part[1], false)
+                elseif part[1] == value then write(layoutName, part[1], read(part[1]) ~= true) end
+            end
+        end }
+end
 function KICK.Color(cast)
+    if not KICK.Shows(cast, "colour") then return end
     if cast.standalone or cast.unit == "player" or not KICK.IsReady() then return end
     local canAttack = UnitCanAttack("player", cast.unit)
     if not canaccessvalue(canAttack) or not canAttack then return end
@@ -1749,6 +1782,7 @@ local function GetCastStyle(udb, standalone, plate)
         bgOpacity = udb.castBgOpacity or (plate and UF.BAR_BG_OPACITY) or udb.bgOpacity,
         glow = ns.CastGlowOn(udb.castGlow),   -- Edge Glow (Core.lua ns.CastGlowOn)
         center = udb.castCenter,              -- Center Spell Name
+        kick = UF.KickParts(udb),             -- Kick Ready (target and focus)
     }
 end
 
@@ -1873,6 +1907,7 @@ local function LayoutCastBar(cast, style, anchor, mode, leftExtra, rightExtra)
     local iconGap = CAST_ICON_GAP   -- (the divider sits on the join itself: no hole between)
     local iconOffset = style.icon and (height + iconGap) or 0
 
+    cast.fuiKick = style.kick
     cast:SetStatusBarTexture(texture)
     cast.bg:SetTexture(texture)
     UF.SetBarBackground(cast, style.bgOpacity)
@@ -2562,6 +2597,10 @@ end
 
 function UF.UpdateKickTick(cast, channeling, duration, notInterruptible)
     local host = cast.KickHost
+    if not KICK.Shows(cast, "mark") then
+        if host then host:Hide() end
+        return
+    end
     local spellID = KICK.Active()
     local canAttack = not cast.standalone and cast.unit ~= "player" and spellID and UnitCanAttack("player", cast.unit)
     local cd = canaccessvalue(canAttack) and canAttack and canaccessvalue(duration) and duration
@@ -3951,8 +3990,16 @@ function UF.CreateManaCost(bar, getAmount, getColor)
     local cost = CreateFrame("StatusBar", nil, clip)
     cost:SetMinMaxValues(0, 1)
     cost:SetValue(0)
+    bar.fuiManaCost = cost
     function cost:Refresh(powerType)
+        self.fuiPower = powerType
         local amount = getAmount()
+        -- none on a bar Smooth Animated Bars owns: its liquid recolours the bar, and the darker mana-blue
+        -- block sat over it (NATEwiththeweather 12-08), as the Damage Trail does there
+        if ns.SAB and ns.SAB.owned[bar] then
+            clip:Hide()
+            return
+        end
         if (canaccessvalue(amount) and amount == nil) or not (canaccessvalue(powerType) and powerType == Enum.PowerType.Mana) then
             clip:Hide()
             return
@@ -4471,7 +4518,8 @@ function UF.CreateOverAbsorb(health, clip)
     return over
 end
 
-function UF.PlaceOverAbsorb(over, health, width, mirror, texture)
+-- color: the frame's own shield colour (the Resource Bars' palette); nil: the unit frames'
+function UF.PlaceOverAbsorb(over, health, width, mirror, texture, color)
     if not over then return end
     local fill = health:GetStatusBarTexture()
     local near = mirror and "RIGHT" or "LEFT"
@@ -4486,7 +4534,8 @@ function UF.PlaceOverAbsorb(over, health, width, mirror, texture)
     bar:SetStatusBarTexture(texture)
     -- see-through: the health still reads under it, also under a shield larger than the whole bar
     -- (Templar's Bulwark covered all of it at 0.75; at 0.4 a shield on a full bar was hard to see, Edvard 12-07)
-    bar:SetStatusBarColor(ABSORB_COLOR[1], ABSORB_COLOR[2], ABSORB_COLOR[3], UF.OVER_ABSORB_ALPHA)
+    local c = color or ABSORB_COLOR
+    bar:SetStatusBarColor(c[1], c[2], c[3], UF.OVER_ABSORB_ALPHA)
 end
 UF.OVER_ABSORB_ALPHA = 0.6
 
@@ -4784,6 +4833,9 @@ end
 -- Smooth Animated Bars took or gave back the bar (ns.SAB.Pass)
 function UF.BarLookOwnerChanged(bar)
     if bar and bar.fuiLookMirror ~= nil then UF.BarLook(bar, bar.fuiLookMirror, bar.fuiLookOn) end
+    -- the mana cost preview goes or comes back with it
+    local cost = bar and bar.fuiManaCost
+    if cost and cost.fuiPower ~= nil then cost:Refresh(cost.fuiPower) end
 end
 
 -- After each health update. unit: the bar's unit (nil: a sample, never dead unless dead is given);
@@ -7433,6 +7485,12 @@ local function BuildSettings(unit)
             UF.CastCenterSetting(function() return GetUnitDb(unit) end, set("castCenter"), noCast),
             UF.CastGlowSetting(function() return GetUnitDb(unit) end, set("castGlow"), noCast),
         }
+        -- Kick Ready: enemy casts only, so the frames that show enemies (Malkkav 12-08)
+        if unit == "target" or unit == "focus" then
+            castItems[#castItems + 1] = UF.KickReadySetting(
+                function(key) local u = GetUnitDb(unit); return u and u[key] end,
+                function(layoutName, key, value) set(key)(layoutName, value) end, noCast)
+        end
         if unit == "player" then
             -- the FlareUI Player Cast Bar's extras, on the bar on the player frame too
             local function flag(key, default)

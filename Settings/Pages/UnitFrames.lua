@@ -81,6 +81,7 @@ S:Row{
 -- frames are made at login: the pet's style applies on reload
 -- (two columns: Simple Pet Frame | Simple Target of Target; hidden in Modern, where every frame is plain)
 local function ModernStyle() return not (ns.UFRing and ns.UFRing.Style() ~= "addon") end
+-- (Kick Ready: the target, focus and boss frames' Edit Mode Cast Bar sections)
 S:Row{ key = "uf.simplePet", path = "unitframes.simplePet", reload = true, half = true, hidden = ModernStyle }
 S:Row{ key = "uf.simpleTargetOf", path = "unitframes.simpleTargetOf", reload = true, half = true, hidden = ModernStyle }
 -- (Level Disc Scale: each frame's Edit Mode Text section)

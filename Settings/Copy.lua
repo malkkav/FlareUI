@@ -1387,6 +1387,12 @@ ns.Copy = {
             label = L["Background Opacity"],
             section = "dm.frame",
         },
+        ["dm.pinOwnBar"] = {
+            desc = L["Keeps your own bar at the top or bottom of the meter while you're too far down the list to see it."],
+            label = L["Pin Your Bar"],
+            section = "dm.tweaks",
+            tags = { "pinned bar", "own bar", "my bar", "unpin", "player bar", "local player" },
+        },
         ["dm.pullLine"] = {
             desc = L["A red line on the Threat tab's bars, where you would pull the enemy off the tank."],
             label = L["Pull Aggro Line"],

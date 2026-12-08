@@ -87,7 +87,7 @@ function SB.Seed(layoutName)
     if not store then return end
     for _, def in ipairs(SB.BARS) do
         if rawget(store, def.key) == nil then
-            local s = SB.Read(def)
+            local s = OB.NewSpot(def.key) or SB.Read(def)
             if s and s.point then store[def.key] = s end
         end
     end

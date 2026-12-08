@@ -161,7 +161,7 @@ local units = readUnits()
 assert(units.raid5 and not units.raid6 and not units.raid1, "only raid5 read again")
 assert(rosterReads == 1 and reachReads.raid40 == 1, "roster and reach still asked once in the pass")
 local fort = assert(iconFor("fortitude"))
-assert(fort.count:GetText() == "1/40" and fort:GetAttribute("unit") == "raid5")
+assert(fort.count:GetText() == "1/40" and fort:GetAttribute("*unit*") == "raid5")
 
 -- the player's aura changed: raid1 is the same player, so both tokens are read again
 reset()

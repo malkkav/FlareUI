@@ -94,6 +94,7 @@ env.C_Item = {
     end,
     GetItemInfoInstant = function(id)
         if id == 123 or id == 125 or id == 126 then return id, nil, nil, nil, nil, 0, 5 end
+        if id == 300 then return id, nil, nil, nil, nil, 2, 4 end   -- a one-handed mace
         return id, nil, nil, nil, nil, 2, 1
     end,
     GetWeaponEnchantInfo = function() return {} end,
@@ -145,8 +146,10 @@ local function iconFor(key)
     end
 end
 local fort = assert(iconFor("fortitude"))
-assert(fort:GetAttribute("unit") == "party1" and fort:GetAttribute("spell") == 1243 and fort.count:GetText() == "1/2")
+assert(fort:GetAttribute("*unit*") == "party1" and fort:GetAttribute("spell") == 1243 and fort.count:GetText() == "1/2")
 assert(fort.glow:IsShown() and ui.sounds[1][2] == "Master")
+-- (TRP3, 12-08) never the plain unit: the game would make it the mouseover unit
+assert(fort:GetAttribute("unit") == nil)
 assert(not iconFor("innerFire"))
 fort:RunScript("OnMouseUp", "RightButton")
 menus["Snooze Until Recast"]()
@@ -624,6 +627,15 @@ do
     bag[20749] = 1                    -- Minor Wizard Oil
     br.Update()
     assert(iconFor("oil"), "an oil in the bags: the reminder shows")
+    -- (DamngedEllimist 12-08) a sharpening stone last used, then a mace in that hand: the weightstone is offered
+    bag[20749], bag[12404], bag[12643] = nil, 1, 1
+    ns.CharDB().lastWeapon = { oilMain = "oil12404" }
+    br.Update()
+    assert(iconFor("oil"):GetAttribute("macrotext"):find("item:12404", 1, true), "a blade: the last used sharpening stone")
+    gear[16] = 300
+    br.Update()
+    assert(iconFor("oil"):GetAttribute("macrotext"):find("item:12643", 1, true), "swapped to a mace: the weightstone")
+    gear[16], bag[12404], bag[12643], ns.CharDB().lastWeapon = 100, nil, nil, {}
     bag[20749], db.weaponOil, db.weaponScope, db.consumablesInBags = nil, wasOil, wasScope, wasBags
 end
 
@@ -639,11 +651,11 @@ assert(iconFor("aura"):GetAttribute("spell") == "Devotion Aura")
 assert(iconFor("fury"):GetAttribute("spell") == "Righteous Fury")
 outOfSpellRange = "player"
 br.Update()
-assert(blessing:GetAttribute("spell") == "Blessing of Might" and blessing:GetAttribute("unit") == "party1")
+assert(blessing:GetAttribute("spell") == "Blessing of Might" and blessing:GetAttribute("*unit*") == "party1")
 outOfSpellRange = nil
 auras.player["Blessing of Wisdom"] = { expirationTime = 1000 }
 br.Update()
-assert(blessing:GetAttribute("spell") == "Blessing of Might" and blessing:GetAttribute("unit") == "party1")
+assert(blessing:GetAttribute("spell") == "Blessing of Might" and blessing:GetAttribute("*unit*") == "party1")
 db.blessingPlayer = { ["Unit-party1"] = { key = "wisdom" } }
 br.Update()
 assert(blessing:GetAttribute("spell") == "Blessing of Wisdom")
@@ -667,7 +679,7 @@ do
     env.UnitGroupRolesAssigned = function(unit) return unit == "party1" and "DAMAGER" or role end
     auras.player["Blessing of Wisdom"] = { expirationTime = 1000 }
     br.Update()
-    assert(blessing:GetAttribute("spell") == "Blessing of Might" and blessing:GetAttribute("unit") == "party1", "cat form: Might")
+    assert(blessing:GetAttribute("spell") == "Blessing of Might" and blessing:GetAttribute("*unit*") == "party1", "cat form: Might")
     auras.party1["Blessing of Might"] = { expirationTime = 1000 }
     power = "MANA"
     br.Update()
@@ -700,7 +712,7 @@ do
     assert(blessing:GetAttribute("spell") == "Blessing of Might", "off: the normal one")
     db.greaterBlessings = true
     br.Update()
-    assert(blessing:GetAttribute("spell") == "Greater Blessing of Might" and blessing:GetAttribute("unit") == "party1")
+    assert(blessing:GetAttribute("spell") == "Greater Blessing of Might" and blessing:GetAttribute("*unit*") == "party1")
     -- one answer per class per check: the second member of a class doesn't walk the group again
     do
         local b, walks = { greater = { 25782 } }, 0
@@ -970,10 +982,10 @@ do
     br.Resolve()
     br.Update()
     local icon = iconFor("soulstone")
-    assert(icon and icon:GetAttribute("unit") == "player", "Healers: the healer, here you")
+    assert(icon and icon:GetAttribute("*unit*") == "player", "Healers: the healer, here you")
     db.soulstone = "tank"
     br.Update()
-    assert(iconFor("soulstone"):GetAttribute("unit") == "party1", "Tanks: the tank")
+    assert(iconFor("soulstone"):GetAttribute("*unit*") == "party1", "Tanks: the tank")
     db.soulstone, bag[5232] = nil, nil
 end
 
@@ -988,6 +1000,14 @@ do
     assert(br.TipTitle({ def = { key = "fortitude", group = true }, castID = 10938, names = {} }) == env.C_Spell.GetSpellName(10938))
     assert(br.TipTitle({ def = { key = "x" }, names = {} }) == "Buff Reminders", "never the bare key")
     assert(br.TipTitle(nil) == nil)
+end
+
+-- (minnona 12-08) Soul Link in a battleground: the aura containers match the buff on you (25228), not only the talent
+do
+    local ids = br.SelfIDs({ def = { key = "soulLink", cast = { 19028 }, buffs = { 19028, 25228 } }, names = {} })
+    assert(ids[25228] and ids[19028], "Soul Link: both IDs")
+    local src = io.open("Modules/BuffReminders.lua"):read("*a")
+    assert(src:find("key = \"soulLink\", cast = { 19028 }, buffs = { 19028, 25228 }", 1, true), "the list carries the buff ID")
 end
 
 print("PASS: buff reminders for group ranks, melee weapons, pets, consumables, dialogs and Edit Mode")

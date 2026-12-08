@@ -680,6 +680,7 @@ local defaults = {
             -- the title row: Damage Meter / Threat, the session and its timer (in the header's gold)
             headerFont = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
             combatTimer = true,         -- Blizzard's "[mm:ss]" session timer in the title row
+            pinOwnBar = true,           -- Pin Your Bar: Blizzard pins your own row to the list's edge while you're past the rows that fit
             visibility = "always",      -- always | combat | group | instance | hidden (overrules Blizzard's Edit Mode one)
             showOnMouseover = false,    -- while the visibility hides the meter, it shows under the mouse
             matchChatSize = false,      -- the meter takes the chat frame's size (Edit Mode's is overridden)
@@ -838,7 +839,7 @@ local defaults = {
                 spacing = 10, groupSpacing = 10, groupNumbers = false, absorbTexture = "FlareUI Shield",
                 width = 90, height = 60,
                 -- the main tank frames: their own size, and these of their own (the rest is the raid's)
-                mainTanks = { enabled = true, w = 182, h = 60, spacing = 10,
+                mainTanks = { enabled = false, w = 182, h = 60, spacing = 10,
                               buffs = "INSIDE_LEFT", debuffs = "INSIDE_RIGHT", auraSize = 14,
                               hideBuffs = "OFF", hideDebuffs = "OFF", onlyMyBuffs = true, dispellableOnly = false },
                 powerHeight = 0, healthText = "none", texture = "FlareUI Dark", border = "FlareUI Thin",
@@ -3010,7 +3011,7 @@ do
         "Pet Border", "Target Border",
         -- the merged toggle dropdowns (ns.MergeEditToggles): Show first in Cast Bar, Text in Text, then
         -- Bar Effects and Icons last of Look's dropdowns
-        "Show", "Bar Effects", "Icons", "Pet Happiness",
+        "Show", "Kick Ready", "Bar Effects", "Icons", "Pet Happiness",
         -- sliders
         "Scale", "Map Size", "Size", "Width", "Height", "Portrait Scale", "Max Height", "Power Height",
         "Pet Frame Width", "Pet Frame Height", "Target Frame Width", "Target Frame Height",
@@ -4307,8 +4308,10 @@ f:SetScript("OnEvent", function(self, event, ...)
         if ns.FlagNameplatesForTRP3 then ns.FlagNameplatesForTRP3() end
         -- a new install: marked, so its next login isn't taken for an old account; and the FlareUI button
         -- in the game menu on (account-wide, Settings > General)
-        db.global.defaultsV2, db.global.defaultsV3 = true, true
+        db.global.defaultsV2, db.global.defaultsV3, db.global.defaultsV4 = true, true, true
         if freshInstall and db.global.escMenuButton == nil then db.global.escMenuButton = true end
+        -- and FlareUI's action bars where Malkkav has his (ActionBarsOwn.lua OB.NEW_LAYOUT), not on Blizzard's
+        if freshInstall and db.global.ownBarsNew == nil then db.global.ownBarsNew = true end
         -- a new install starts on Blizzard's Classic chat style: written by Chat:ShouldLoad
         -- before the chat runs, never live (Chat.ApplyWantedChatStyle)
         if freshInstall and db.global.chatStyleWanted == nil and C_CVar and C_CVar.GetCVar("chatStyle") ~= "classic" then

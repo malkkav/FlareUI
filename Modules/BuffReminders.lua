@@ -128,8 +128,9 @@ table.insert(REMINDERS.WARLOCK, { key = "pet", pet = "WARLOCK" })
 table.insert(REMINDERS.WARLOCK, { key = "healthstone", healthstone = true, cast = { 11730, 11729, 5699, 6202, 6201 } })
 -- a Soulstone on a healer, a tank or yourself (the icon's right-click menu), in a group
 table.insert(REMINDERS.WARLOCK, { key = "soulstone", soulstone = true, cast = { 20757, 20756, 20755, 20752, 693 } })
--- Soul Link (talent): only while a pet is out
-table.insert(REMINDERS.WARLOCK, { key = "soulLink", cast = { 19028 }, needPet = true })
+-- Soul Link (talent): only while a pet is out. buffs: the talent's ID and the buff it puts on you (25228), as
+-- battlegrounds match your buffs by ID alone (minnona 12-08: a reminder with Soul Link up)
+table.insert(REMINDERS.WARLOCK, { key = "soulLink", cast = { 19028 }, buffs = { 19028, 25228 }, needPet = true })
 -- Demonic Sacrifice's buffs (Imp, Voidwalker, Succubus, Felhunter): one up, no pet is wanted, unless
 -- Demonic Pact is known: with it the buff stays while another pet is
 -- summoned, so the buff AND a pet (and Soul Link on it) are all wanted. needSpell: shown only once
@@ -443,6 +444,13 @@ local function PickWeapon(entry)
     if not wanted or wanted == "auto" or wanted == "any" then
         wanted = LastWeapons()[WeaponField(entry)]
         if not wanted and kind == "poison" then wanted = entry.slot == 17 and "deadly" or "instant" end
+    end
+    -- a stone picked or last used that doesn't suit the weapon in that hand now (a sharpening stone after
+    -- swapping to a mace): passed over, so the one that suits is offered (DamngedEllimist 12-08)
+    if wanted then
+        for _, o in ipairs(OIL_OPTIONS) do
+            if o.key == wanted and not BR.OilSuits(o, entry.slot) then wanted = nil break end
+        end
     end
     -- the oil reminder with nothing picked or seen: the playstyle's oils first, in its order
     if kind == "oil" and (not wanted or not ClassOption(kind, wanted)) then
@@ -2235,6 +2243,14 @@ end
 
 -- shows: { { entry, missing, total, unit }, ... }
 -- sample: a settings preview's plain frame, which holds its own icons (no clicks, no attributes)
+-- whom a click casts on: as "*unit*" (any button, any modifier), never the plain "unit". The game makes a frame's
+-- plain "unit" the mouseover unit, so pointing at a reminder made you the mouseover: Total RP 3 then put your
+-- character card over the spell's tooltip, and FlareUI's tooltip read the owner's unit (DamngedEllimist 12-08)
+function BR.SetUnit(b, unit)
+    b:SetAttribute("unit", nil)
+    b:SetAttribute("*unit*", unit)
+end
+
 local function Show(shows, sample)
     local db = GetDb() or {}
     local size = db.size or 36
@@ -2277,7 +2293,7 @@ local function Show(shows, sample)
         elseif s.action and s.action.item then
             b:SetAttribute("type", "item")
             b:SetAttribute("item", s.action.item)
-            b:SetAttribute("unit", s.action.unit)
+            BR.SetUnit(b, s.action.unit)
         elseif castID then
             b:SetAttribute("type", "spell")
             -- by name: the game casts your highest rank (imbues list only their first rank's ID);
@@ -2287,7 +2303,7 @@ local function Show(shows, sample)
             else
                 b:SetAttribute("spell", SpellName(castID) or castID)
             end
-            b:SetAttribute("unit", s.unit or "player")
+            BR.SetUnit(b, s.unit or "player")
         else
             b:SetAttribute("type", nil)
         end

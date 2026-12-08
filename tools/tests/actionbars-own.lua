@@ -539,6 +539,24 @@ assert(s.hidden == nil and visibility.show.capRight == "never")
 visibility.group.capLeft, store.capLeft.hidden, visibility.show.capLeft = 2, true, nil
 OB.Seed("Modern")
 assert(visibility.show.capLeft == nil, "a gryphon in a fade group keeps the group's choice")
+-- (Malkkav 12-08) a new install's layouts start on Malkkav's bars and gryphons, from the screen's bottom
+-- centre; an older account's copy Blizzard's (above)
+do
+    assert(OB.NewSpot("bar1") == nil, "an older account: no new-player spots")
+    ns.db.global = { ownBarsNew = true }
+    OB.Seed("Fresh")
+    local fresh = db.ownLayouts.Fresh
+    assert(fresh.bar1.point == "BOTTOM" and fresh.bar1.y == 37 and fresh.bar1.icons == 9 and fresh.bar1.size == 90)
+    assert(fresh.bar3.size == 70 and fresh.bar3.y == 76 and fresh.capLeft.x == -205 and fresh.capRight.scale == 110)
+    assert(fresh.bar1 ~= OB.NEW_LAYOUT.bar1, "each layout its own copy")
+    fresh.bar1.y = 50
+    assert(OB.NEW_LAYOUT.bar1.y == 37, "a change stays in its layout")
+    for _, key in ipairs({ "bar1", "bar2", "bar3", "bar4", "bar5", "bar6", "bar7", "bar8", "capLeft", "capRight",
+                           "stance", "pet", "possess", "totem" }) do
+        assert(OB.NEW_LAYOUT[key].point == "BOTTOM", key .. ": from the screen's bottom, fits any screen")
+    end
+    ns.db.global = nil
+end
 
 -- 7. In a fight nothing secure moves; it waits for the fight to end
 ui.combat = true

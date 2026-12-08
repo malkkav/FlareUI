@@ -200,8 +200,48 @@ function OB.ReadCap(c)
     return s
 end
 
+-- A NEW PLAYER'S BARS (Malkkav 12-08): a fresh install (global.ownBarsNew, Core.lua) starts every layout on
+-- Malkkav's own "FlareUI" layout, not on Blizzard's bars: nothing to keep unnoticed there. Every spot is from the
+-- screen's bottom centre, so it fits any screen. Bars 2-8 still show only when switched on in Options > Action Bars.
+-- An account that used FlareUI before keeps the copy of its Blizzard bars (the switch goes unnoticed).
+local function NewBar(icons, size, padding, y, extra)
+    local s = { alwaysShow = true, hideArt = true, hideScroll = false, horizontal = true, rows = 1, icons = icons,
+                size = size, padding = padding, point = "BOTTOM", x = 0, y = y }
+    for k, v in pairs(extra or {}) do s[k] = v end
+    return s
+end
+OB.NEW_LAYOUT = {
+    bar1 = NewBar(9, 90, -2, 37, { buttonScale = 100, hideScroll = true, visible = "Always" }),
+    bar2 = NewBar(9, 90, -2, -1, { buttonScale = 100 }),
+    bar3 = NewBar(10, 70, -2, 76, { buttonScale = 100, x = 1 }),
+    bar4 = NewBar(12, 100, 2, 146),
+    bar5 = NewBar(12, 100, 2, 194),
+    bar6 = NewBar(12, 100, 2, 242),
+    bar7 = NewBar(12, 100, 2, 290),
+    bar8 = NewBar(12, 100, 2, 338),
+    capLeft  = { point = "BOTTOM", x = -205, y = -1, w = 154, h = 95, scale = 110 },
+    capRight = { point = "BOTTOM", x = 205, y = -1, w = 154, h = 95, scale = 110 },
+    stance  = { horizontal = true, rows = 1, size = 70, padding = 1, point = "BOTTOM", x = -39, y = 107 },
+    possess = { horizontal = true, rows = 1, size = 70, padding = 2, point = "BOTTOM", x = 127, y = 108 },
+    pet     = { horizontal = true, rows = 2, size = 100, padding = -1, point = "BOTTOM", x = -450, y = -3 },
+    -- (Malkkav's sat at the screen's bottom left of centre, on the pet bar's spot: the two never show together)
+    totem   = { horizontal = true, rows = 1, size = 100, padding = 2, point = "BOTTOM", x = -448, y = 0 },
+}
+function OB.NewPlayer()
+    local g = ns.db and ns.db.global
+    return g and g.ownBarsNew == true or false
+end
+-- the new player's copy of a bar's or gryphon's spot, or nil
+function OB.NewSpot(key)
+    local s = OB.NewPlayer() and OB.NEW_LAYOUT[key]
+    if not s then return nil end
+    local copy = {}
+    for k, v in pairs(s) do copy[k] = v end
+    return copy
+end
+
 -- the first time a layout is seen, Blizzard's bars and gryphons are copied into it (only with the layout's name
--- known: Blizzard's bars then stand as that layout has them)
+-- known: Blizzard's bars then stand as that layout has them); a new player's come from OB.NEW_LAYOUT
 function OB.Seed(layoutName)
     layoutName = layoutName or LEM:GetActiveLayoutName()
     if not layoutName then return end
@@ -220,7 +260,7 @@ function OB.Seed(layoutName)
     end
     for _, def in ipairs(OB.BARS) do
         if rawget(store, def.key) == nil then
-            local s = OB.ReadBlizzard(def)
+            local s = OB.NewSpot(def.key) or OB.ReadBlizzard(def)
             if s and s.point then store[def.key] = s end
         end
     end
@@ -237,7 +277,7 @@ function OB.Seed(layoutName)
     end
     for _, c in ipairs(OB.CAPS) do
         if rawget(store, c.key) == nil then
-            local s = OB.ReadCap(c)
+            local s = OB.NewSpot(c.key) or OB.ReadCap(c)
             if s then store[c.key] = s end
         end
         local s = rawget(store, c.key)

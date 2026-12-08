@@ -239,6 +239,10 @@ local function StyleIcon(item)
     b:SetBackdropBorderColor(c.r, c.g, c.b, c.a or 1)
     -- over the cooldown swipe
     b:SetFrameLevel(item:GetFrameLevel() + 2)
+    -- the stack and charge counts over that border: Blizzard's sit one level up, under it, where the border's
+    -- corner covered them (nell3201 12-08, Arcane Blast stacks; CooldownManagerCentered lifts them the same way)
+    if item.Applications and item.Applications.SetFrameLevel then item.Applications:SetFrameLevel(item:GetFrameLevel() + 3) end
+    if item.ChargeCount and item.ChargeCount.SetFrameLevel then item.ChargeCount:SetFrameLevel(item:GetFrameLevel() + 3) end
     -- Stack Count and Cooldown Numbers (Fonts tab)
     SetFont(item.Applications and item.Applications.Applications, db.stackFont)
     SetFont(item.ChargeCount and item.ChargeCount.Current, db.stackFont)

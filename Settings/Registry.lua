@@ -45,17 +45,11 @@ local GROUPS = { "top", "combat", "map", "interface", "bottom" }
 -- FlareUI's version starts with it, until the player has opened the row's page once (db.global.newSeen).
 -- Filled by tools/newtags.js on each release.
 Settings.NEW = {
-    ["bl.lootFeedTime"] = "7.2",
-    ["br.inCombat"] = "7.2",
-    ["ch.arrowHistory"] = "7.2",
-    ["dm.pullSound"] = "7.2",
-    ["np.bigAuras"] = "7.2",
-    ["np.font.cc"] = "7.2",
-    ["np.font.quest"] = "7.2",
-    ["np.friendlyCityHide"] = "7.2",
-    ["np.hideDebuffs"] = "7.2",
-    ["np.softAlpha"] = "7.2",
-    ["np.softScale"] = "7.2",
+    ["ab.buttonEffects"] = "7.3",
+    ["ab.buttonTextShow"] = "7.3",
+    ["ab.font.cooldown"] = "7.3",
+    ["ab.spells"] = "7.3",
+    ["dm.pinOwnBar"] = "7.3",
 }
 
 --------------------------------------------------

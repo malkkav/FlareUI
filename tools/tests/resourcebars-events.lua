@@ -1,6 +1,6 @@
 local H = dofile("tools/tests/perf-helpers.lua")
 local config = {
-    enabled = true, palette = "custom", customBase = "blizzard", customColors = { queued = { 0.9, 0.2, 0.1 }, queueMaul = { 0.9, 0.2, 0.1 } },
+    enabled = true, palette = "custom", customBase = "blizzard", customColors = { absorb = { 0.1, 0.2, 0.3 }, queued = { 0.9, 0.2, 0.1 }, queueMaul = { 0.9, 0.2, 0.1 } },
     layouts = {}, font = { face = "Test Face", size = 10 },
     bars = {
         health = { enabled = true, lowHealth = true, show = "combat", font = {}, smoothBars = true },
@@ -103,6 +103,12 @@ local hp, power, mana, combo = rb:GetHolder("health"), rb:GetHolder("power"), rb
 local main, ranged, timer = rb:GetHolder("swingMain"), rb:GetHolder("swingRanged"), rb:GetHolder("timer")
 assert(hp.Bar:GetValue() == 82 and hp.LowHealth:GetAlpha() == 0 and hp.HealBar:GetValue() == 4)
 assert(hp.TextMid:GetText() == "82 / 100" and power.Bar:GetValue() == 60)
+-- (Edvard 12-07) the shield over the health takes the bar's own shield colour, as the shield after it does
+do
+    local r1, g1, b1 = hp.AbsorbBar:GetStatusBarColor()
+    local r2, g2, b2 = hp.OverAbsorb.Bar:GetStatusBarColor()
+    assert(r1 == 0.1 and r1 == r2 and g1 == g2 and b1 == b2, "over-shield colour: the Resource Bars' palette")
+end
 assert(not mana:IsShown() and not combo:IsShown() and not main:IsShown() and not timer:IsShown())
 assert(not env.MirrorTimerContainer:IsShown() and ranges[1] and ranges[3])
 assert(rb.basePalette == "blizzard" and config.customColors.queueHeroic[1] == 0.9 and not config.customColors.queued)
