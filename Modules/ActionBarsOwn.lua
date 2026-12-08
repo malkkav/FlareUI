@@ -79,7 +79,6 @@ end
 function OB.Wanted()
     local db = GetDb()
     if not (LAB and db and db.enabled) then return false end
-    if db.ownBars == false then return false end      -- (/fui ownbars off: Blizzard's bars, for comparing)
     if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then return false end
     if OB.OtherAddon() then return false end
     for _, name in ipairs(OB.LAB_GLOBALS) do

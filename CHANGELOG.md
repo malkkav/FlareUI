@@ -1,3 +1,38 @@
+# FlareUI 7.3-beta1
+
+This is a beta. Your action bars are now FlareUI's own. They should look exactly like Blizzard's, sit in the same places and cast the same spells, with more you can change. Please try to break them: every class, every form and stance, in fights, in dungeons, in Edit Mode. Post everything you find in #beta-testing on our Discord.
+
+## Heads up
+- **Restart the game fully** after updating. There's a new file and a new library.
+- **Bartender4, Dominos, ElvUI and other action bar addons:** FlareUI keeps Blizzard's bars and stays out of their way, as before. Gamepad mode keeps Blizzard's bars too.
+- **Going back to 7.2.11:** Blizzard's bars come back where they were before the beta. Changes you made to the bars in the beta don't carry over.
+
+## Highlights
+- **Action Bars:** bars 1 to 8 are FlareUI's own, built to match Blizzard's. Your positions, sizes and keybinds come over by themselves, for each Edit Mode layout.
+
+## New
+- **Action Bars, in Edit Mode:**
+  - **Button Scale** on each bar. The panel slider now only shows when Blizzard's bars are in use.
+  - **Hide Bar Art** on every bar. Bars 2 to 8 start with it on, so they look as before.
+  - **Icon Padding** goes down to 0, and **# of Icons** down to 1.
+  - **Keep Page 1** moved to bar 1's dialog: None, In Stealth, In Stances, On Shapeshift. Your choices carry over.
+- **Gryphons:** each gryphon is its own frame in Edit Mode. Move it, change its **Scale**, and pick its **Art**: Default, Alliance Gryphons or Horde Wyverns.
+- **Action Bars > Settings:**
+  - **Flash When Ready** (off): a button flashes once when its cooldown ends. The global cooldown doesn't count.
+  - **Show Casting Animations** (on): Blizzard's animation on a button while you cast or channel.
+  - **Show Spell Rank** (off): a spell below your best rank shows its rank in the corner.
+  - **Right-Click Self-Cast** (off): right-clicking a button casts its spell on you.
+- **Action Bars > Fonts:** **Cooldown Numbers** sets the font of the countdown on cooldowns. Turn the numbers on in the game's Options > Action Bars.
+
+## Changed
+- **Action Bars:** **Bar Visible** is gone from bars 2 to 8. Fading does the same job. In Combat became Fading's In Combat, Hidden became Never.
+- **Gryphons:** the Hidden switch is gone. Fading's Never hides a gryphon. A hidden gryphon stays hidden.
+- **Action Bars > Settings:** now in sections: Bars, Buttons, Text, Behaviour and Hide Bars.
+- **Action Bars:** the Other Bars tab is now **XP Bar**, in three sections: Look, Content and Text. **Hide Bars** moved to the bottom of the Settings tab.
+
+## Fixed
+- **Windows:** no gap opens beside a Legacy, Professions or spellbook window you scaled with Ctrl+scroll.
+
 # FlareUI 7.2.11
 
 This update is mostly things I said I wouldn't do, or said couldn't be done. Raid groups in lines? "We won't be adding that." Centred party frames? "Not possible." Hiding friendly players in cities? Turned down. It turns out you can be very persuasive. On top of that: centred buffs, and a batch of fixes.
@@ -145,29 +180,3 @@ Name Only plates that show the whole plate outside cities, more sounds to pick f
 - **Buff Reminders, Growth:** **Down** and **Up** (Right and Left in a row) start at the frame's edge again, instead of from its middle.
 - **Chat:** with IM style, the edit box no longer stays in sight over a faded chat. It shows faintly while the chat is up and fades out with it.
 
-# FlareUI 7.2.7
-
-Pick which side Threat Text sits on, centre both lines of Two-Line Text, buff food reminders for any food in your bags, and fixes for loot, chat links, the minimap drawer and controller rumble.
-
-## Heads up
-- **Nameplates, Threat Text:** it now always sits further out than the level, on the side you pick (default **Right**). If your level is on the right, the threat text moves from the left side over to the right, past the level. Pick **Left** to have it back where it was.
-
-## New
-- **Nameplates, Threat Text:** new **Left** and **Right** choices under the line in the dropdown. The text always sits further out than the level box: past it when both are on the same side, beside the bar when the level is across or set to Follow Name.
-- **Unit Frames and Party Frames, Two-Line Text:** with it on, a name can share a Health Text slot with numbers, with the name on top and the numbers under it. Put both in the Centre slot to centre both lines.
-
-## Changed
-- **Unit Frames, Tint Health:** with **By Health** and Class Colours both on, players start from their class colour instead of green. They still turn yellow at half health and red near death.
-- **Buff Reminders, Food:** any food in your bags that gives Well Fed counts, not only the last one you ate. This matters most with **Only Items in Your Bags** on.
-- **Cast Bars:** timers over a minute now read in minutes, like "80:00", so a long **Show Craft Batch** timer no longer shows as "4800.0".
-- **Chat:** with IM style and the edit box **Inside**, the box stays faintly in sight when you're not typing, and the chat lines stay pushed up above it.
-
-## Fixed
-- **Bags & Looting, Faster Auto Loot:** the loot window no longer stays open now and then on corpses. Slots the server turned down are asked for again.
-- **Chat:** with IM style and the edit box **Inside**, a link on the bottom chat line can be clicked again.
-- **Minimap drawer:** Dungeon Journal opens from the drawer again and has its round icon back.
-- **Quality of Life, Rumble:** with **Procs** picked, the controller now rumbles on FlareUI's **Proc Glow** glows, which are most procs in Forever.
-- **Buffs:** auras that refresh over and over, like Demonic Knowledge's, no longer make the row flash with **Arrival Animation** on.
-- **Buff Reminders, Weapon Oil / Stone:** with **Only Items in Your Bags** on, the reminder stays quiet while you carry no oil or stone that suits your weapon.
-- **Tooltips, At the Cursor:** a world tooltip no longer lingers on the pointer for a second after you move off the unit.
-- **Nameplates, Total RP 3:** TRP3's Original Name setting turns roleplay names off again. With **Colour By Class**, plates use TRP3's custom health colour. By z0n.

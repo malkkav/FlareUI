@@ -192,10 +192,7 @@ local leave = env.CreateFrame("Button", "MainMenuBarVehicleLeaveButton", main)
 ui:load("Modules/ActionBarsOwn.lua", ns)
 local OB = ns.OwnBars
 
--- 1. When: never with the switch off, another bar addon or the Gamepad UI
-db.ownBars = false
-assert(not OB.Wanted(), "/fui ownbars off")
-db.ownBars = nil
+-- 1. When: never with another bar addon or the Gamepad UI
 loaded.Bartender4 = true
 assert(not OB.Wanted() and OB.OtherAddon() == "Bartender4")
 loaded.Bartender4 = nil
