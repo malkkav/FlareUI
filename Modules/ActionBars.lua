@@ -180,6 +180,9 @@ local function ApplyButtonArt(button)
     SnapshotButtonArt(button)
     button.SlotArt:Show()
     button.SlotBackground:Hide()
+    -- FlareUI's own bars keep Blizzard's frame for their art setting (ActionBarsOwn.lua OB.UpdateButtonArt): only the
+    -- slot art here
+    if button.flareBar then return end
 
     -- read before the hook replaces UpdateButtonArt (after it, the comparison always fails)
     local small = button.FlareUI_Small
@@ -271,7 +274,35 @@ function ActionBars.FitStateArt(button, on)
     end
 end
 
+-- Bar 1 with its bar art (Hide Bar Art unchecked), Blizzard's or FlareUI's own: the bar's frame and dividers are
+-- drawn round the bronze button frames, and FlareUI's border doesn't fit them (Malkkav 12-07). Those buttons keep
+-- the bronze frame; Hide Bar Art on, they take the border again (the art update re-runs SkinBorder).
+function ActionBars.KeepsBronze(button)
+    local bar = button.bar
+    if not bar or bar.hideBarArt ~= false then return false end
+    return bar == _G.MainActionBar or bar.def ~= nil   -- (FlareUI's own bars: any of them, 12-07)
+end
+
+-- Button Scale, except on those bar 1 buttons: at 100% they sit in the bar's frame as Blizzard draws it (Malkkav 12-07)
+function ActionBars.FitButtonScale(button)
+    local db = GetBarConfig()
+    if not db or not db.enabled or not button.SetScale then return end
+    local scale = tonumber(db.buttonScale) or BUTTON_SCALE
+    -- FlareUI's own bars: each bar's own (its Edit Mode dialog)
+    local own = button.bar and button.bar.def and ns.OwnBars and ns.OwnBars.ButtonScale
+    if own then scale = own(button.bar.def) / 100 end
+    scale = math.max(0.5, math.min(2, scale))
+    if ActionBars.KeepsBronze(button) then scale = 1 end
+    if math.abs((button:GetScale() or 1) - scale) < 0.0001 then return end
+    if InCombatLockdown() and button.IsProtected and button:IsProtected() then
+        ActionBars._pendingRefresh = true
+        return
+    end
+    button:SetScale(scale)
+end
+
 local function SkinBorder(button, on)
+    if on and ActionBars.KeepsBronze(button) then on = false end
     local icon = button.icon or button.Icon
     if not (icon and button.NormalTexture) then return end
     local petBar = _G.PetActionBar
@@ -410,6 +441,7 @@ local function UpdateButtonArtAll()
             button.FlareUI_ArtHooked = true
             button.FlareUI_Small = SmallActionButtonMixin and button.UpdateButtonArt == SmallActionButtonMixin.UpdateButtonArt or false
             hooksecurefunc(button, "UpdateButtonArt", ApplyButtonArt)
+            hooksecurefunc(button, "UpdateButtonArt", ActionBars.FitButtonScale)
         end
         if force then
             ApplyButtonArt(button)
@@ -1113,6 +1145,24 @@ local function UpdateButtonText(button, redraw)
         ns.ApplyShadow(count, font)
     end
 
+    -- Cooldown Numbers (Fonts): the game's countdown on the cooldown swipe. Size Automatic keeps the game's size
+    local cooldown = button.cooldown
+    local countdown = cooldown and cooldown.GetCountdownFontString and cooldown:GetCountdownFontString()
+    local cdFont = db.cooldownFont
+    if countdown and cdFont then
+        if not countdown.FlareUI_GameSize then
+            local _, size = countdown:GetFont()
+            countdown.FlareUI_GameSize = canaccessvalue(size) and type(size) == "number" and size > 0 and size or 16
+        end
+        local path, size, flags = FontArgs(cdFont)
+        if (size or 0) > 0 then
+            ns.SetFont(countdown, path, size, flags)
+        else
+            ns.SetFontUnscaled(countdown, path, countdown.FlareUI_GameSize, flags)
+        end
+        ns.ApplyShadow(countdown, cdFont)
+    end
+
     local name = button.Name
     if name then
         if db.hideMacroText then
@@ -1281,7 +1331,7 @@ function ActionBars.PaintStatus(icon, state, desaturate)
     end
 end
 
-local function ApplyStateColor(button, state)
+local function PaintStateColor(button, state)
     if button.FlareUI_ColorState == state then return end
     button.FlareUI_ColorState = state
     ActionBars.painted[button] = true
@@ -1314,6 +1364,12 @@ local function ApplyStateColor(button, state)
             ActionBars.PaintCooldownGrey(icon, dim)
         end
     end
+end
+-- (FlareUI's own paint: an own button's icon hook below leaves it alone)
+local function ApplyStateColor(button, state)
+    button.FlareUI_InPaint = true
+    PaintStateColor(button, state)
+    button.FlareUI_InPaint = nil
 end
 
 local OnUpdateUsable
@@ -1494,7 +1550,56 @@ end
 -- A button's action changed (page, stance, form, a spell dragged in): Blizzard turns range checking
 -- on for the new action but doesn't say whether it's in range until it next changes, so the old
 -- answer would tint the new spell. Read it now.
+-- Show Spell Rank (actionbars.showSpellRank, off): a spell below the best rank you know shows its rank's number in
+-- the top left corner, in the Counts font (the radials' RM.LowRank). The best rank shows nothing.
+function ActionBars.PaintRank(button)
+    local db = GetBarConfig()
+    local rank
+    local RM = ns.RadialMenu
+    if db and db.enabled and db.showSpellRank and RM and RM.LowRank then
+        local slot = button.action
+        if canaccessvalue(slot) and type(slot) == "number" then
+            local kind, id = GetActionInfo(slot)
+            if canaccessvalue(kind) and kind == "spell" and canaccessvalue(id) then rank = RM.LowRank(id) end
+        end
+    end
+    local text = button.FlareUI_Rank
+    if not rank then
+        if text then text:Hide() end
+        return
+    end
+    if not text then
+        text = button:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        text:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -3)
+        button.FlareUI_Rank = text
+    end
+    local font = db.countFont or {}
+    ns.SetFont(text, FontArgs(font))
+    ns.ApplyShadow(text, font)
+    text:SetText(rank)
+    text:Show()
+end
+function ActionBars.PaintRankAll()
+    for _, button in ipairs(GetAllActionButtons()) do ActionBars.PaintRank(button) end
+end
+-- a rank learned (or the book read for the first time): every button again, once for the lot
+do
+    local watch, queued = CreateFrame("Frame"), false
+    watch:RegisterEvent("SPELLS_CHANGED")
+    watch:SetScript("OnEvent", function()
+        local db = GetBarConfig()
+        if queued or not (db and db.enabled and db.showSpellRank) then return end
+        queued = true
+        C_Timer.After(0.2, function()
+            queued = false
+            if ns.RadialMenu and ns.RadialMenu.ForgetRanks then ns.RadialMenu.ForgetRanks() end
+            ActionBars.PaintRankAll()
+        end)
+    end)
+end
+
 local function OnUpdateAction(button)
+    ActionBars.PaintRank(button)
     local slot = button.action
     if not (canaccessvalue(slot) and type(slot) == "number") then return end
     local out = false
@@ -1672,7 +1777,7 @@ local function OnUpdateCooldown(button)
     local slot = button.action
     if not (button.icon and OwnsButton(button) and canaccessvalue(slot) and type(slot) == "number") then return end
     local db = GetBarConfig()
-    local watch = db and db.enabled and (fcmButtons[button] or DimsOnCooldown(db))
+    local watch = db and db.enabled and (fcmButtons[button] or DimsOnCooldown(db) or db.flashReady)
     if not watch and not button.FlareUI_OnCD then return end
 
     local onCD, id = false, nil
@@ -1694,7 +1799,8 @@ local function OnUpdateCooldown(button)
         if not (armedAt and same) then button.FlareUI_OnCD = now end
     elseif armedAt then
         button.FlareUI_OnCD = nil
-        if same and fcmButtons[button] and now - armedAt >= GCD_SPAN and now >= burstQuietUntil then
+        -- (Flash When Ready, off: the same burst on every bar's buttons)
+        if same and (fcmButtons[button] or db.flashReady) and now - armedAt >= GCD_SPAN and now >= burstQuietUntil then
             PlayBurst(button)
         end
     end
@@ -2287,6 +2393,13 @@ do
     -- the warrior or rogue toggle holding page 1 right now: the driver's own conditions
     local HOLDS_PAGE_ONE = { WARRIOR = "noStancePaging", ROGUE = "keepStealthPage" }
     local function HoldingPageOne()
+        -- FlareUI's own bar 1 (its pages set in Edit Mode, any class): page 1 shown while the game has a bonus bar
+        if ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() then
+            if not (ns.OwnBars.MainShownPage and ns.OwnBars.MainShownPage() == 1) then return false end
+            if not C_ActionBar.HasBonusActionBar() or GetActionBarPage() ~= 1 then return false end
+            return not (C_ActionBar.HasOverrideActionBar() or C_ActionBar.HasVehicleActionBar()
+                or C_ActionBar.HasTempShapeshiftActionBar() or (HasPossessBar and HasPossessBar()))
+        end
         if not classPager then return false end
         local db = GetBarConfig()
         local _, class = UnitClass("player")
@@ -2405,8 +2518,9 @@ function ActionBars:Refresh(event)
 
     local buttons = GetAllActionButtons()
     for _, btn in ipairs(buttons) do
-        btn:SetScale(math.max(0.5, math.min(2, tonumber(db.buttonScale) or BUTTON_SCALE)))
+        ActionBars.FitButtonScale(btn)
         UpdateButtonText(btn)
+        ActionBars.PaintRank(btn)
         -- one-off repaint; the hooks keep it current
         OnUpdateUsable(btn)
         OnUpdateCooldown(btn)
@@ -2562,6 +2676,16 @@ function ActionBars.OwnButtonUpdated(button)
     if not button.FlareUI_OwnCDHooked and button.cooldown then
         button.FlareUI_OwnCDHooked = true
         button.cooldown:HookScript("OnCooldownDone", OnCooldownDone)
+    end
+    -- LibActionButton repaints the icon on its own usable and range updates (its fixed grey, with no callback):
+    -- FlareUI's Status Colours go back on top (12-07 review)
+    if not button.FlareUI_OwnTintHooked and button.icon then
+        button.FlareUI_OwnTintHooked = true
+        hooksecurefunc(button.icon, "SetVertexColor", function()
+            if button.FlareUI_InPaint or not button.FlareUI_ColorState then return end
+            button.FlareUI_ColorState = nil
+            OnUpdateUsable(button)
+        end)
     end
     OnUpdateAction(button)
     OnUpdateUsable(button)

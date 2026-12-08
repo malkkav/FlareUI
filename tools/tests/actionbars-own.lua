@@ -13,20 +13,32 @@ local ns = {
     ACTION_BAR_PREFIXES = {},
 }
 function ns.LayoutHome(store, name) store[name] = store[name] or {}; return store[name] end
+-- (Core.lua's sections: each row tagged with its section, in the order the sections are made)
+ns.EditSections = function()
+    local all = {}
+    return function(key, rows)
+        for _, row in ipairs(rows) do row.section = key all[#all + 1] = row end
+    end, all
+end
 local hidden = {}
 function ns.HideFrameSecurely(frame) hidden[#hidden + 1] = frame; frame:Hide() end
 local refreshes, updated = 0, {}
-local clauses = ""
+local forgot, rescans = 0, 0
+ns.ProcGlow = { Rescan = function() rescans = rescans + 1 end }
 ns.ActionBars = {
+    ForgetButtons = function() forgot = forgot + 1 end,
     Refresh = function() refreshes = refreshes + 1 end,
     OwnButtonUpdated = function(button) updated[#updated + 1] = button end,
-    ClassPagingClauses = function() return clauses end,
+    DRUID_FORMS = { [768] = "cat", [5487] = "bear", [9634] = "bear" },
 }
-local visibility = { refreshed = 0, added = 0 }
+local visibility = { refreshed = 0, added = 0, show = { capLeft = "combat" }, group = {} }
 ns.Visibility = {
     Refresh = function() visibility.refreshed = visibility.refreshed + 1 end,
     AddEditModeSettings = function() visibility.added = visibility.added + 1 end,
 }
+function ns.Visibility:GetShow(key) return visibility.show[key] or "always" end
+function ns.Visibility:SetShow(key, show) visibility.show[key] = show end
+function ns.Visibility:GetGroup(key) return visibility.group[key] or 0 end
 
 -- LibActionButton double: what ActionBarsOwn calls on it
 local LAB = { callbacks = {} }
@@ -37,22 +49,55 @@ function LAB:CreateButton(id, name, header, config)
     function button:SetStateFromHandlerInsecure(state, kind, action) self.states[state] = { kind, action } end
     function button:UpdateConfig(c) self.config = c; self.configUpdates = self.configUpdates + 1 end
     function button:SetButtonState(state) self.buttonState = state end
+    -- the template's frame and slot textures
+    button.NormalTexture, button.SlotBackground, button.SlotArt = button:CreateTexture(), button:CreateTexture(), button:CreateTexture()
+    button.PushedTexture = button:CreateTexture()
+    button.NormalTexture:SetAtlas("UI-HUD-ActionBar-IconFrame")
+    function button:SetNormalAtlas(atlas) self.NormalTexture:SetAtlas(atlas) end
+    function button:SetPushedAtlas(atlas) self.PushedTexture:SetAtlas(atlas) end
     return button
 end
 function LAB.RegisterCallback(owner, event, fn) LAB.callbacks[event] = { owner, fn } end
 
 -- FlareEditMode double
 local active = "Modern"
-local LEM = { SettingType = { Dropdown = "dropdown", Slider = "slider", Checkbox = "checkbox" }, frames = {}, settings = {}, cbs = {} }
+local LEM = { SettingType = { Dropdown = "dropdown", Slider = "slider", Checkbox = "checkbox" }, frames = {}, settings = {}, cbs = {}, refreshed = {} }
+function LEM:RefreshFrameSettings(frame) self.refreshed[frame] = true end
 function LEM:GetActiveLayoutName() return active end
 function LEM:AddFrame(frame, onMoved, default, name) self.frames[#self.frames + 1] = { frame = frame, moved = onMoved, default = default, name = name } end
 function LEM:AddFrameSettings(frame, rows) self.settings[frame] = rows end
 function LEM:RegisterCallback(event, fn) self.cbs[event] = fn end
-function env.LibStub(name)
+-- LibButtonGlow double (ConsolePort ships it; LibActionButton would glow our buttons with it)
+local LBG = {}
+function LBG.ShowOverlayGlow(button) button.lbgGlow = true end
+function LBG.HideOverlayGlow(button) button.lbgGlow = false end
+function env.LibStub(name, silent)
     if name == "LibActionButton-1.0" then return LAB end
     if name == "FlareEditMode" then return LEM end
+    if name == "LibButtonGlow-1.0" then return LBG end
+    if silent then return nil end
     error("unexpected library " .. name)
 end
+-- the deprecated action globals LibActionButton calls (Forever has them only with loadDeprecationFallbacks on)
+local flyoutSlot = {}
+for _, name in ipairs({ "HasAction", "IsUsableAction", "GetActionTexture", "IsActionInRange", "GetActionCount", "IsCurrentAction" }) do
+    env[name] = noop
+end
+env.GetActionInfo = function(slot) if flyoutSlot[slot] then return "flyout", 1 end end
+local bindings = { ACTIONBUTTON4 = { "4" }, ACTIONBUTTON7 = { "7", "SHIFT-7" }, ACTIONBUTTON9 = { "MOUSEWHEELUP" } }
+env.GetBindingKey = function(command) return unpack(bindings[command] or {}) end
+local keysDown = {}
+env.IsKeyDown = function(key) return keysDown[key] == true end
+local overrides, cleared = {}, 0
+env.ClearOverrideBindings = function() overrides = {}; cleared = cleared + 1 end
+env.SetOverrideBindingClick = function(_, _, key, name, mouse) overrides[key] = name .. ":" .. mouse end
+env.GetScreenWidth, env.GetScreenHeight = function() return 1920 end, function() return 1080 end
+local lockSetting = true
+env.Settings = { GetValue = function(key) if key == "lockActionBars" then return lockSetting end end, SetOnValueChangedCallback = noop }
+env.C_ActionBar = { GetActionLossOfControlCooldownInfo = function(slot) return slot == 5 and { startTime = 10 } or nil end }
+local glowing = {}
+env.GlowingBars = { RegisterButton = function(button, bar) glowing[#glowing + 1] = { button, bar } end }
+env.IconIntroTracker = { iconList = {}, PushSpellToActionBar = noop }
 
 local Widget = getmetatable(env.UIParent)
 function Widget:GetRect()
@@ -62,11 +107,17 @@ function Widget:GetRect()
 end
 function Widget:SetTexCoord(...) self.texCoord = { ... } end
 function Widget:SetBlendMode(mode) self.blend = mode end
+function Widget:GetBlendMode() return self.blend or "BLEND" end
+function Widget:GetTexCoord() return unpack(self.texCoord or { 0, 1, 0, 1 }) end
 function Widget:SetFrameRef(key, frame) self.refs = self.refs or {}; self.refs[key] = frame end
 function env.RegisterStateDriver(frame, key, value)
     frame.drivers = frame.drivers or {}
     frame.drivers[key] = value
 end
+local playerClass, shapeshift = "MAGE", {}
+env.UnitClass = function() return "Class", playerClass end
+env.GetNumShapeshiftForms = function() return #shapeshift end
+env.GetShapeshiftFormInfo = function(i) return nil, nil, nil, shapeshift[i] end
 function env.Mixin(target, mixin) for k, v in pairs(mixin) do target[k] = v end; return target end
 env.Enum = { EditModeActionBarSetting = { AlwaysShowButtons = 1, HideBarScrolling = 2 }, EditModeMainActionBarEndCapSetting = { Hidden = 9 } }
 local faction = "Alliance"
@@ -78,12 +129,15 @@ env.MultiActionButtonDown, env.MultiActionButtonUp = noop, noop
 env.MultiActionBar_Update = noop
 local quickMode = false
 env.KeybindFrames_InQuickKeybindMode = function() return quickMode end
-local quickEntered = 0
+local quickEntered, quickClicks = 0, {}
 env.QuickKeybindButtonTemplateMixin = {
     QuickKeybindButtonSetTooltip = noop,
     QuickKeybindButtonOnEnter = function() quickEntered = quickEntered + 1 end,
     QuickKeybindButtonOnLeave = noop,
+    QuickKeybindButtonOnClick = function(button, mouse) quickClicks[#quickClicks + 1] = { button, mouse } end,
 }
+local wheel = {}
+env.QuickKeybindFrame = { OnMouseWheel = function(_, delta) wheel[#wheel + 1] = delta end }
 env.ActionButtonUtil = { SetAllQuickKeybindButtonHighlights = noop }
 
 -- Blizzard's bars as Edit Mode left them
@@ -133,6 +187,7 @@ for _, side in ipairs({ "Left", "Right" }) do
 end
 main.ActionBarPageNumber = env.CreateFrame("Frame", nil, main)
 main.ActionBarPageNumber.UpButton = env.CreateFrame("Button", nil, main.ActionBarPageNumber)
+local leave = env.CreateFrame("Button", "MainMenuBarVehicleLeaveButton", main)
 
 ui:load("Modules/ActionBarsOwn.lua", ns)
 local OB = ns.OwnBars
@@ -144,9 +199,17 @@ db.ownBars = nil
 loaded.Bartender4 = true
 assert(not OB.Wanted() and OB.OtherAddon() == "Bartender4")
 loaded.Bartender4 = nil
+for _, name in ipairs({ "DruidActionBarPager", "ClassicUIForever" }) do
+    loaded[name] = true
+    assert(not OB.Wanted() and OB.OtherAddon() == name, name .. " moves Blizzard's bars itself")
+    loaded[name] = nil
+end
 env.InputUtil = { IsGamepadUIEnabled = function() return true end }
 assert(not OB.Wanted(), "the Gamepad UI keeps Blizzard's bars")
 env.InputUtil = nil
+env.IsActionInRange = nil
+assert(not OB.Wanted(), "LibActionButton needs the deprecated action globals")
+env.IsActionInRange = noop
 assert(OB.Wanted() and not OB.Active() and OB.Buttons("bar1") == nil)
 
 -- 2. Grid maths (Blizzard's UpdateGridLayout): 12 in 1 row, 8 in 3 rows (stride 3), columns
@@ -156,11 +219,21 @@ do
     w, h, stride = OB.GridSize({ icons = 8, rows = 3, padding = 4 })
     assert(stride == 3 and w == 3 * 45 + 2 * 4 and h == 3 * 45 + 2 * 4, w .. "x" .. h)
     w, h = OB.GridSize({ icons = 8, rows = 1, padding = 0, horizontal = false })
-    assert(w == 45 and h == 8 * 45 + 7 * 2, "padding never under Blizzard's 2")
+    assert(w == 45 and h == 8 * 45, "(12-07) padding goes down to 0")
+    w = OB.GridSize({ icons = 2, rows = 1, padding = -3 })
+    assert(w == 87, "(12-07) negative: the buttons overlap")
+    w = OB.GridSize({ icons = 2, rows = 1, padding = -15 })
+    assert(w == 80, "never under -10")
     local point, x, y = OB.SlotOffset({}, 5, 4, 2)
     assert(point == "BOTTOMLEFT" and x == 0 and y == 47, "the next row goes up")
     point, x, y = OB.SlotOffset({ horizontal = false }, 3, 12, 2)
     assert(point == "TOPLEFT" and x == 0 and y == -94, "columns go down")
+    -- (12-07) Fill Direction: from the top right, rows go left and the next row down
+    point, x, y = OB.SlotOffset({ fill = "TOPRIGHT" }, 6, 4, 2)
+    assert(point == "TOPRIGHT" and x == -47 and y == -47, point .. " " .. x .. " " .. y)
+    point, x, y = OB.SlotOffset({ horizontal = false, fill = "BOTTOMRIGHT" }, 14, 12, 2)
+    assert(point == "BOTTOMRIGHT" and x == -47 and y == 47, "columns: up, the next one to the left")
+    assert(OB.FillCorner({ fill = "junk" }) == "BOTTOMLEFT" and OB.FillCorner({ horizontal = false }) == "TOPLEFT")
     assert(select(1, OB.PointOffset("TOPRIGHT", 1800, 1000, 100, 50)) == -20 and select(2, OB.PointOffset("TOPRIGHT", 1800, 1000, 100, 50)) == -30)
     local cx, cy = OB.PointOffset("CENTER", 910, 515, 100, 50)
     assert(cx == 0 and cy == 0)
@@ -185,32 +258,68 @@ assert(b1[5].states[3][2] == 29 and b1[5]:GetAttribute("labaction-40") == 473 an
 assert(b1[1].config.keyBoundTarget == "ACTIONBUTTON1" and b1[1].commandName == "ACTIONBUTTON1" and b1[1].flareTwin == env.ActionButton1)
 assert(OB.Buttons("bar4")[2].states[0][2] == 26 and OB.BY_KEY.bar4.page == 3)
 assert(OB.Buttons("bar2")[1].config.keyBoundTarget == "MULTIACTIONBAR1BUTTON1")
+-- (Malkkav 12-07) overlapping bars stack in order, bar 1 on top, all under the keybind text and the gryphons
+for n = 1, 7 do
+    local upper, lower = OB.Buttons("bar" .. n)[1], OB.Buttons("bar" .. (n + 1))[1]
+    assert(upper:GetFrameLevel() >= lower:GetFrameLevel() + OB.LEVEL_STEP, "bar " .. n .. " over bar " .. (n + 1))
+end
+assert(OB.Holder("bar1"):GetFrameLevel() == 160 and OB.Holder("bar8"):GetFrameLevel() == 20)
+assert(b1[1]:GetFrameLevel() + 10 < 500, "the highlight stays under the keybind text")
+-- built after ActionBars:Init: its button lists and Proc Glow's are made again from our names
+assert(forgot == 1 and rescans == 1)
+-- clicks cast as Blizzard's buttons do (Self Cast key, focus, Mouseover Cast), and Lock Action Bars holds the drag
+for _, key in ipairs({ "checkselfcast", "checkfocuscast", "checkmouseovercast", "buttonlock" }) do
+    assert(b1[1]:GetAttribute(key) == true, key)
+end
+assert(b1[1].config.spellCastVFX == true and b1[1].config.actionButtonUI == true)
+-- the loss of control swipe reads the button's slot
+assert(b1[5].GetLoCCooldownInfo == OB.LossOfControl)
+b1[5]._state_type, b1[5]._state_action = "action", 5
+assert(OB.LossOfControl(b1[5]).startTime == 10)
+b1[5]._state_action = 6
+assert(OB.LossOfControl(b1[5]) == nil)
+-- Glowing Bars gets each button on its bar number
+assert(#glowing == 96 and glowing[1][2] == 1 and glowing[96][2] == 8)
+OB.RegisterGlowingBars()
+assert(#glowing == 96, "registered once")
+-- LibButtonGlow's second glow leaves our buttons (Proc Glow already glows them), not others
+LBG.ShowOverlayGlow(b1[1])
+LBG.ShowOverlayGlow(env.ActionButton1)
+assert(b1[1].lbgGlow == false and env.ActionButton1.lbgGlow == true)
 
 -- 4. The layout is known: Blizzard's bars copied in, parked, ours laid out and shown
-clauses = "[bonusbar:1,stealth] 1"
 LEM.cbs.layout("Modern")
 ui:flushTimers()
 assert(OB.swapped and #hidden == 8 and not main:IsShown())
+assert(leave:GetParent() == env.UIParent, "Leave Vehicle (flight paths) stays out of the parked bar")
 assert(visibility.added == 1 and visibility.refreshed == 1)
 local store = db.ownLayouts.Modern
 assert(store.bar1.point == "BOTTOM" and store.bar1.x == -79 and store.bar1.y == 20 and store.bar1.hideScroll == true)
 local s4 = store.bar4
-assert(s4.horizontal == false and s4.icons == 8 and s4.padding == 4 and s4.size == 120 and s4.visible == "InCombat")
+assert(s4.horizontal == false and s4.icons == 8 and s4.padding == 4 and s4.size == 120)
+-- (Malkkav 12-07) no Bar Visible on bars 2-8: Blizzard's In Combat comes over as Fading's Visibility > In Combat
+assert(s4.visible == nil and visibility.show.bar4 == "combat")
 assert(s4.point == "RIGHT" and s4.x == -6 and s4.y == 300 + 233 - 540, s4.x .. "," .. s4.y)
-assert(store.capLeft.w == 120 and store.capLeft.x == 510 and store.capLeft.hidden == false and store.capRight.hidden == true)
+assert(store.capLeft.w == 120 and store.capLeft.x == 510)
+-- (Malkkav 12-07) no Hidden switch: Blizzard's Hidden gryphon comes over as Visibility > Never, a choice already
+-- made stays (the left one: In Combat)
+assert(store.capLeft.hidden == nil and store.capRight.hidden == nil)
+assert(visibility.show.capRight == "never" and visibility.show.capLeft == "combat")
 -- bar 4: one column of 8 at 120 %
 local h4 = OB.Holder("bar4")
 assert(h4.grid:GetScale() == 1.2 and math.abs(h4:GetWidth() - 54) < 0.01 and math.abs(h4:GetHeight() - 388 * 1.2) < 0.01)
 assert(h4.slots[3]:GetPoint(1) == "TOPLEFT" and select(5, h4.slots[3]:GetPoint(1)) == -98)
 assert(OB.Buttons("bar4")[8]:IsShown() and not OB.Buttons("bar4")[9]:IsShown())
-assert(h4:GetPoint(1) == "RIGHT" and h4.visibility == "InCombat" and h4.hideBarArt == true)
--- shown as Blizzard's were: bar 4 in combat, bar 8 switched off, bar 1 always (not in a pet battle)
-assert(h4.drivers.visibility == "[petbattle][vehicleui][overridebar] hide; [combat] show; hide")
+assert(h4:GetPoint(1) == "RIGHT" and h4.visibility == nil and h4.hideBarArt == true)
+-- shown (Fading fades bar 4 in and out of combat), bar 8 switched off, bar 1 always (not in a pet battle)
+assert(h4.drivers.visibility == "[petbattle][vehicleui][overridebar] hide; show")
 assert(OB.Holder("bar8").drivers.visibility == "hide")
 assert(OB.Holder("bar1").drivers.visibility == "[petbattle] hide; show")
 -- bar 1's art: the frame, 11 dividers, Blizzard's page number moved over (hidden: Hide Bar Scrolling)
 local h1 = OB.Holder("bar1")
 assert(h1.borderArt:IsShown() and #h1.dividers == 11 and h1.dividers[1].flareTemplate == "HorizontalDividerTemplate")
+-- (12-07) the dividers sit under the buttons, as on Blizzard's bar 1 (they drew over the buttons' frames)
+assert(h1.dividers[1]:GetFrameLevel() < b1[2]:GetFrameLevel() and h1.dividers[11]:GetFrameLevel() < b1[12]:GetFrameLevel())
 local pager = main.ActionBarPageNumber
 assert(pager:GetParent() == h1 and pager:GetFrameLevel() == 502 and pager.UpButton:GetFrameLevel() == 503 and not pager:IsShown())
 -- the page: one driver, FlareUI's class clauses before the page keys, written onto Blizzard's hidden buttons
@@ -218,12 +327,20 @@ local grid = h1.grid
 assert(grid.refs.twin1 == env.ActionButton1 and grid.refs.twin12 == env.ActionButton12)
 assert(grid:GetAttribute("_onstate-page") == OB.PAGE_SNIPPET)
 local driver = grid.drivers.page
-assert(driver:find("[bonusbar:5] special; [bonusbar:1,stealth] 1; [bar:2] 2", 1, true) and driver:sub(-1) == "1", driver)
--- the gryphons: Alliance art, the left one shown, the right one Hidden as Blizzard's was
+-- bonus bars get their own state names: a stance's page (bonus1, bonus2) never matches a paging key's (2) and skips
+-- the driver's change
+assert(driver:find("[bonusbar:5] bonus5; [bar:2] 2", 1, true) and driver:sub(-1) == "1", driver)
+assert(driver:find("[bar:6] 6; [bonusbar:1] bonus1; [bonusbar:2] bonus2; [bonusbar:3] bonus3; [bonusbar:4] bonus4; 1", 1, true), driver)
+-- the gryphons: Alliance art, both shown (Visibility fades the Never one out)
 local left, right2 = OB.Cap("capLeft"), OB.Cap("capRight")
-assert(left:IsShown() and not right2:IsShown() and left.Texture.texCoord[3] == OB.CAP_COORDS.Alliance.Left[3])
+assert(left:IsShown() and right2:IsShown() and left.Texture.texCoord[3] == OB.CAP_COORDS.Alliance.Left[3])
 assert(left:GetFrameLevel() == 501 and left:GetPoint(1) == "BOTTOMLEFT")
 
+-- bars 2-8 keep their own page: no page driver
+do
+    local h2 = OB.Holder("bar2")
+    assert(not (h2.grid.drivers and h2.grid.drivers.page) and OB.Buttons("bar2")[3].states[7] == nil)
+end
 -- 5. Copied only once per layout: a later change to Blizzard's bar doesn't come over; a new layout copies its own
 right.numButtonsShowable = 4
 OB.Activate("Modern")
@@ -234,29 +351,131 @@ assert(db.ownLayouts.Classic.bar4.icons == 4 and OB.Buttons("bar4")[5]:IsShown()
 active = "Modern"
 OB.Activate("Modern")
 
--- 6. Edit Mode dialogs: Blizzard's rows and order; Bar Visible on bars 2-8, the art rows on bar 1
+-- 6. Edit Mode dialogs: Blizzard's rows and order (no Bar Visible: Fading does it), the art rows on bar 1
 local function Row(frame, name)
     for _, row in ipairs(LEM.settings[frame]) do if row.name == name then return row end end
 end
-assert(Row(h1, "Hide Bar Art") and not Row(h1, "Bar Visible") and Row(h4, "Bar Visible") and not Row(h4, "Hide Bar Art"))
+assert(Row(h1, "Hide Bar Art") and not Row(h1, "Bar Visible") and not Row(h4, "Bar Visible") and Row(h1, "Hide Bar Scrolling"))
+assert(not Row(h4, "Hide Bar Scrolling"))
+-- (12-07) every bar has Hide Bar Art (bars 2-8 start without the art), and bar 1's page number stays on bar 1
+assert(Row(h4, "Hide Bar Art").default == true and Row(h4, "Hide Bar Art").get() == true and not h4.borderArt:IsShown())
+Row(h4, "Hide Bar Art").set(nil, false)
+assert(store.bar4.hideArt == false and h4.hideBarArt == false and h4.borderArt:IsShown() and LEM.refreshed[h4])
+assert(Row(h4, "Icon Padding").hidden() == true, "with the art: no Icon Padding")
+assert(main.ActionBarPageNumber:GetParent() == h1, "the page number is bar 1's")
+Row(h4, "Hide Bar Art").set(nil, true)
+assert(not h4.borderArt:IsShown())
+assert(Row(h4, "Icon Padding").hidden() == false)
+-- Icon Padding down to -10; with the bar's art the gap stays Blizzard's 2, dividers and all
+assert(Row(h1, "Icon Padding").minValue == -10)
+Row(h1, "Icon Padding").set(nil, 0)
+assert(store.bar1.padding == 0 and h1.borderArt:IsShown() and h1.dividers[1]:IsShown())
+assert(select(4, h1.slots[2]:GetPoint(1)) == 47, "2 px with the art")
+assert(OB.GridSize({ icons = 2, rows = 1, padding = 0, hideArt = true }) == 90)
+assert(OB.GridSize({ icons = 2, rows = 1, padding = 0, hideArt = false }) == 92)
+Row(h1, "Icon Padding").set(nil, 2)
+-- Button Scale: each bar's own, the profile's old one (the panel's) until set, then 111
+local scaleRow = Row(h4, "Icon Scale")
+assert(scaleRow and scaleRow.default == 111 and scaleRow.minValue == 70 and scaleRow.maxValue == 150)
+db.buttonScale = 1.005
+assert(scaleRow.get() == 100.5, "the panel's value carries over")
+db.buttonScale = nil
+assert(scaleRow.get() == 111)
+scaleRow.set(nil, 95.3)
+assert(store.bar4.buttonScale == 95.5 and OB.ButtonScale(OB.BARS[4]) == 95.5 and Row(h1, "Icon Scale").get() == 111)
+-- bars 2-8 saved before Hide Bar Art came to them had no art: they keep none
+db.ownArtAll = nil
+store.bar4.hideArt = false
+OB.Seed("Modern")
+assert(store.bar4.hideArt == true and store.bar1.hideArt == false and db.ownArtAll == true)
+store.bar4.hideArt = false
+OB.Seed("Modern")
+assert(store.bar4.hideArt == false, "once")
+store.bar4.hideArt = true
 assert(LEM.settings[h4][1].name == "Orientation" and Row(h4, "Orientation").get() == "v")
+-- (12-07) Fill Direction, right after Orientation: Default first, then a corner
+assert(LEM.settings[h4][2].name == "Fill Direction" and Row(h4, "Fill Direction").get() == "default")
+Row(h4, "Fill Direction").set(nil, "BOTTOMRIGHT")
+assert(store.bar4.fill == "BOTTOMRIGHT" and h4.slots[1]:GetPoint(1) == "BOTTOMRIGHT")
+Row(h4, "Fill Direction").set(nil, "default")
+assert(store.bar4.fill == nil and h4.slots[1]:GetPoint(1) == "TOPLEFT")
+-- (12-07) sections, as the unit frames': Size (the grid), Look (the switches), Behaviour (bar 1's Keep Page 1 only)
+assert(Row(h4, "Orientation").section == "Size" and Row(h4, "Icon Scale").section == "Size" and Row(h4, "Icon Padding").section == "Size")
+assert(Row(h4, "Hide Bar Art").section == "Look" and Row(h4, "Always Show Buttons").section == "Look" and Row(h1, "Hide Bar Scrolling").section == "Look")
+assert(Row(h1, "Keep Page 1").section == "Behaviour")
+for _, row in ipairs(LEM.settings[h4]) do assert(row.section ~= "Behaviour", "bars 2-8: no Behaviour section") end
+assert( LEM.settings[h1][#LEM.settings[h1]].section == "Behaviour")
+-- (Malkkav 12-07) bar 1's Keep Page 1 in its Edit Mode (the panel's dropdown, same switches); no page rows on bars 2-8
+do
+    assert(not Row(h4, "Keep Page 1") and not Row(h4, "Battle Stance Page") and not Row(h1, "Battle Stance Page"))
+    local keep = Row(h1, "Keep Page 1")
+    assert(keep.multiple and keep.hidden == nil, "every class sees it")
+    local names = {}
+    for _, v in ipairs(keep.values()) do names[#names + 1] = v.text end
+    assert(table.concat(names, ",") == "In Stealth,In Stances,On Shapeshift")
+    local g1 = h1.grid
+    local function D() return g1.drivers.page end
+    local function Has(text) return D():find("[bonusbar:5] bonus5; " .. text .. "; [bar:2] 2", 1, true) end
+    local function Plain() return D():find("[bonusbar:5] bonus5; [bar:2] 2", 1, true) end
+    -- warriors: the game's stance pages, or page 1 with In Stances
+    playerClass = "WARRIOR"
+    OB.ApplyPaging()
+    assert(#keep.get() == 0 and Plain(), D())
+    keep.set(nil, 2)
+    assert(db.noStancePaging == true and keep.get()[1] == 2)
+    assert(Has("[actionbar:1,bonusbar:1] 1; [actionbar:1,bonusbar:2] 1; [actionbar:1,bonusbar:3] 1"), D())
+    keep.set(nil, 2)
+    assert(db.noStancePaging == false and Plain(), D())
+    -- rogues: In Stealth, the stealth bonus bar held too
+    playerClass = "ROGUE"
+    keep.set(nil, 1)
+    assert(db.keepStealthPage == true and Has("[actionbar:1,stealth] 1; [actionbar:1,bonusbar:1] 1"), D())
+    -- druids: FlareUI's Prowl 8, Cat 7, Bear 9 by the form (Bear 1, Cat 2 here); In Stealth alone keeps Prowl on Cat's page
+    playerClass, shapeshift = "DRUID", { 5487, 768 }
+    keep.set(nil, 1)
+    assert(db.keepStealthPage == false)
+    assert(Has("[actionbar:1,form:2,stealth] 8; [actionbar:1,bonusbar:2] 8; [actionbar:1,form:2,nostealth] 7; "
+        .. "[actionbar:1,bonusbar:1] 7; [actionbar:1,form:1] 9; [actionbar:1,bonusbar:3] 9"), D())
+    keep.set(nil, 1)
+    assert(D():find("[actionbar:1,form:2,stealth] 7; [actionbar:1,bonusbar:2] 7; [actionbar:1,form:2,nostealth] 7", 1, true), D())
+    keep.set(nil, 3)
+    assert(Has("[actionbar:1,form:2,stealth] 1; [actionbar:1,bonusbar:2] 1; [actionbar:1,form:2,nostealth] 1; "
+        .. "[actionbar:1,bonusbar:1] 1; [actionbar:1,form:1] 1; [actionbar:1,bonusbar:3] 1"), D())
+    -- Reset: all three off
+    keep.set(nil, nil, true)
+    assert(db.keepStealthPage == false and db.noStancePaging == false and db.keepFormPage == false)
+    -- other classes: no clauses
+    playerClass, shapeshift = "MAGE", {}
+    OB.ApplyPaging()
+    assert(Plain(), "a mage: no clauses")
+end
 Row(h4, "# of Icons").set(nil, 6)
 assert(store.bar4.icons == 6 and not OB.Buttons("bar4")[7]:IsShown() and Row(h4, "# of Icons").get() == 6)
-Row(h4, "Bar Visible").set(nil, "OutOfCombat")
-assert(h4.drivers.visibility == "[petbattle][vehicleui][overridebar] hide; [combat] hide; show")
+-- an older save: Hidden becomes Never, Out of Combat (Fading has none) Always; a Visibility already picked stays
+do
+    store.bar5.visible, store.bar6.visible, store.bar7.visible = "Hidden", "OutOfCombat", "Hidden"
+    visibility.show.bar7 = "mouseover"
+    OB.Seed("Modern")
+    assert(visibility.show.bar5 == "never" and (visibility.show.bar6 or "always") == "always" and visibility.show.bar7 == "mouseover")
+    assert(store.bar5.visible == nil and store.bar6.visible == nil and store.bar7.visible == nil)
+    visibility.show.bar5, visibility.show.bar7 = nil, nil
+end
 Row(h4, "Always Show Buttons").set(nil, false)
 assert(OB.Buttons("bar4")[1].config.showGrid == false)
 Row(h1, "# of Rows").set(nil, 2)
 assert(#h1.dividers == 11 and not h1.dividers[1]:IsShown(), "no dividers on two rows")
 Row(h1, "# of Rows").set(nil, 1)
 Row(h1, "Hide Bar Art").set(nil, true)
-assert(not h1.borderArt:IsShown() and not left:IsShown(), "the gryphons go with the bar art")
--- Edit Mode open: every bar and gryphon shows, empty buttons too
+assert(not h1.borderArt:IsShown() and left:IsShown(), "Hide Bar Art leaves the gryphons, as on Forever")
+-- Edit Mode open: every bar switched on and every gryphon shows, empty buttons too; bar 8 (switched off in Options)
+-- stays hidden, as Blizzard's (12-07)
 LEM.cbs.enter()
-assert(OB.Holder("bar8").drivers.visibility == "show" and left:IsShown() and right2:IsShown())
+assert(OB.Holder("bar8").drivers.visibility == "hide" and left:IsShown() and right2:IsShown())
+assert(OB.Holder("bar4").drivers.visibility == "show" and OB.Holder("bar3").drivers.visibility == "show")
 assert(OB.Buttons("bar4")[1].config.showGrid == true)
 LEM.cbs.exit()
-assert(OB.Holder("bar8").drivers.visibility == "hide" and not left:IsShown())
+-- out of Edit Mode: the gryphons still show (Hide Bar Art on)
+assert(OB.Holder("bar8").drivers.visibility == "hide" and left:IsShown() and right2:IsShown())
 Row(h1, "Hide Bar Art").set(nil, false)
 assert(left:IsShown())
 -- moved: the spot is kept per layout, rounded
@@ -264,8 +483,38 @@ LEM.frames[4].moved(h4, "Modern", "CENTER", 10.4, 20.6)
 assert(store.bar4.point == "CENTER" and store.bar4.x == 10 and store.bar4.y == 21)
 LEM.frames[10].moved(right2, "Modern", "BOTTOMLEFT", 1200, 15)
 assert(store.capRight.x == 1200 and store.capRight.w == 120)
-Row(right2, "Hidden").set(nil, false)
-assert(right2:IsShown() and Row(right2, "Hidden").get() == false)
+-- Scale: 50-200 %, about the gryphon's centre (the spot kept in its own scaled units, as Edit Mode gives it)
+assert(not Row(right2, "Hidden") and LEM.settings[right2][2].name == "Scale" and Row(right2, "Scale").get() == 100)
+local scaleRow = Row(right2, "Scale")
+assert(scaleRow.minValue == 50 and scaleRow.maxValue == 200 and scaleRow.valueStep == 5)
+right2.left, right2.bottom = 1200, 15
+scaleRow.set(nil, 150)
+local s = store.capRight
+assert(s.scale == 150 and right2:GetScale() == 1.5 and Row(right2, "Scale").get() == 150)
+assert(s.point == "BOTTOMLEFT" and math.abs((s.x + 60) * 1.5 - 1260) < 0.01 and math.abs((s.y + 35) * 1.5 - 50) < 0.01, "centre kept")
+right2.left, right2.bottom = s.x, s.y
+scaleRow.set(nil, 100)
+assert(s.scale == nil and right2:GetScale() == 1 and math.abs(s.x - 1200) < 0.01 and math.abs(s.y - 15) < 0.01, "back where it was")
+right2.left, right2.bottom = nil, nil
+-- (Malkkav 12-07) Art: Default (the player's faction), or one faction's art whatever the faction; per gryphon
+do
+    local art = Row(right2, "Art")
+    assert(LEM.settings[right2][1] == art and art.values[1].value == "default" and art.get() == "default")
+    assert(art.values[2].text == "Alliance Gryphons" and art.values[3].text == "Horde Wyverns")
+    art.set(nil, "horde")
+    assert(s.art == "horde" and art.get() == "horde" and right2.Texture.texCoord[3] == OB.CAP_COORDS.Horde.Right[3])
+    assert(left.Texture.texCoord[3] == OB.CAP_COORDS.Alliance.Left[3], "the other gryphon keeps its own")
+    art.set(nil, "default")
+    assert(s.art == nil and right2.Texture.texCoord[3] == OB.CAP_COORDS.Alliance.Right[3])
+end
+-- a Hidden saved before 12-07 moves to Never once
+s.hidden = true
+visibility.show.capRight = nil
+OB.Seed("Modern")
+assert(s.hidden == nil and visibility.show.capRight == "never")
+visibility.group.capLeft, store.capLeft.hidden, visibility.show.capLeft = 2, true, nil
+OB.Seed("Modern")
+assert(visibility.show.capLeft == nil, "a gryphon in a fade group keeps the group's choice")
 
 -- 7. In a fight nothing secure moves; it waits for the fight to end
 ui.combat = true
@@ -275,18 +524,45 @@ ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(OB.Buttons("bar4")[12]:IsShown() and not OB.pending)
 
--- 8. Key presses show on our buttons; Quick Keybind finds Blizzard's command
+-- 8. Key presses show on our buttons (our own pressed texture); Quick Keybind finds Blizzard's command
 env.ActionButtonDown(3)
-assert(b1[3].buttonState == "PUSHED")
+assert(b1[3].FlarePushed:IsShown())
 env.ActionButtonUp(3)
-assert(b1[3].buttonState == "NORMAL")
+assert(not b1[3].FlarePushed:IsShown())
 env.MultiActionButtonDown("MultiBarRight", 2)
-assert(OB.Buttons("bar4")[2].buttonState == "PUSHED")
+assert(OB.Buttons("bar4")[2].FlarePushed:IsShown())
+env.MultiActionButtonUp("MultiBarRight", 2)
 env.MultiActionButtonDown("PetActionBar", 2)   -- (not ours)
+-- a key let go with no key-up (a chat box took it) lets go on the next check; a held key stays pressed
+ui:flushTimers()
+keysDown["4"] = true
+env.ActionButtonDown(4)
+env.ActionButtonDown(9)
+ui:flushTimers()
+assert(b1[4].FlarePushed:IsShown(), "still held")
+assert(not b1[9].FlarePushed:IsShown(), "a mouse wheel binding has no key to hold")
+keysDown["4"] = nil
+OB.downTicker.callback()   -- (the double's ticker runs once a flush: the next check by hand)
+assert(not b1[4].FlarePushed:IsShown() and OB.downTicker == nil, "let go, the check stops")
+-- a modifier binding counts by its main key
+keysDown["7"] = true
+assert(not OB.KeysUp({ commandName = "ACTIONBUTTON7" }))
+keysDown["7"] = nil
+assert(OB.KeysUp({ commandName = "ACTIONBUTTON7" }))
 env.ActionButtonUtil.SetAllQuickKeybindButtonHighlights(true)
 assert(b1[1].QuickKeybindHighlightTexture:IsShown())
+-- in the mode a click binds and never casts; the wheel binds too
+assert(b1[1]:GetAttribute("flare-quickbind") == true and b1[1]:GetScript("OnMouseWheel"))
+quickMode = true
+b1[1]:RunScript("PreClick", "Button4")
+b1[1]:GetScript("OnMouseWheel")(b1[1], -1)
+quickMode = false
+assert(quickClicks[1][1] == b1[1] and quickClicks[1][2] == "Button4" and wheel[1] == -1)
 env.ActionButtonUtil.SetAllQuickKeybindButtonHighlights(false)
 assert(not b1[1].QuickKeybindHighlightTexture:IsShown())
+assert(b1[1]:GetAttribute("flare-quickbind") == nil and b1[1]:GetScript("OnMouseWheel") == nil)
+b1[1]:RunScript("PreClick", "LeftButton")
+assert(#quickClicks == 1, "a click outside the mode only casts")
 b1[1]:RunScript("OnEnter")
 assert(quickEntered == 0, "only in Quick Keybind Mode")
 quickMode = true
@@ -298,8 +574,27 @@ quickMode = false
 -- 9. LibActionButton's updates hand the button's slot to FlareUI's looks
 local cb = LAB.callbacks.OnButtonUpdate
 b1[4]._state_type, b1[4]._state_action = "action", 76
+-- (12-07) LibActionButton's update sets its thick frame at the thin one's size: Blizzard's pick comes back after it
+-- (Mainline's UpdateButtonArt): bar 1 with its art the thin frame and slot art
+b1[4]:SetNormalAtlas("UI-HUD-ActionBar-IconFrame-AddRow")
+b1[4].NormalTexture:SetSize(46, 45)
 cb[2](nil, b1[4])
 assert(b1[4].action == 76 and updated[#updated] == b1[4])
+assert(b1[4].NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame" and b1[4].NormalTexture:GetWidth() == 46 and b1[4].NormalTexture:GetHeight() == 45)
+assert(b1[4].SlotArt:IsShown() and not b1[4].SlotBackground:IsShown())
+assert(b1[4].PushedTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame-Down" and b1[4].PushedTexture:GetWidth() == 46)
+-- bars 2-8 (and bar 1 with Hide Bar Art): the thick frame at 51 x 51, the frames side by side make the border
+local b2 = OB.Buttons("bar2")[1]
+cb[2](nil, b2)
+assert(b2.NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame-AddRow" and b2.NormalTexture:GetWidth() == 51 and b2.NormalTexture:GetHeight() == 51)
+assert(not b2.SlotArt:IsShown() and b2.SlotBackground:IsShown())
+Row(h1, "Hide Bar Art").set(nil, true)
+assert(b1[4].NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame-AddRow" and b1[4].NormalTexture:GetWidth() == 51)
+assert(not b1[4].SlotArt:IsShown() and b1[4].SlotBackground:IsShown())
+assert(not h1.borderArt:IsShown(), "no bar frame with Hide Bar Art")
+Row(h1, "Hide Bar Art").set(nil, false)
+assert(b1[4].NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame" and b1[4].NormalTexture:GetWidth() == 46 and h1.borderArt:IsShown())
+assert(b1[4].UpdateButtonArt == OB.UpdateButtonArt, "FlareUI's Button Art hooks it as on Blizzard's buttons")
 
 -- 10. Faction: wyverns for the Horde, none when neutral (Edit Mode still shows them)
 faction = "Horde"
@@ -309,10 +604,93 @@ assert(left.Texture.texCoord[3] == OB.CAP_COORDS.Horde.Left[3] and left:IsShown(
 faction = "Neutral"
 OB.LayoutCaps()
 assert(not left:IsShown() and OB.CapCoords("Left", "Neutral") == nil)
+-- a picked Art shows when neutral too, and an Alliance pick stays gryphons on the Horde
+Row(left, "Art").set(nil, "alliance")
+assert(left:IsShown() and left.Texture.texCoord[3] == OB.CAP_COORDS.Alliance.Left[3])
+faction = "Horde"
+OB.LayoutCaps()
+assert(left.Texture.texCoord[3] == OB.CAP_COORDS.Alliance.Left[3])
+faction = "Neutral"
+Row(left, "Art").set(nil, "default")
+assert(not left:IsShown())
 
 -- 11. A game option switching a bar on comes over at once
 bar8.isShownExternal = true
 env.MultiActionBar_Update()
 assert(OB.Holder("bar8").drivers.visibility == "[petbattle][vehicleui][overridebar] hide; show")
 
-print("PASS: own action bars: switch, grid, build, per-layout copy, Edit Mode rows, paging, visibility, presses, gryphons")
+-- 12. Lock Action Bars follows the game's option; a change in a fight waits for its end
+lockSetting = false
+ui:emit("CVAR_UPDATE", "lockActionBars")
+assert(b1[1]:GetAttribute("buttonlock") == false and OB.Buttons("bar8")[12]:GetAttribute("buttonlock") == false)
+lockSetting = true
+ui.combat = true
+ui:emit("CVAR_UPDATE", "lockActionBars")
+assert(b1[1]:GetAttribute("buttonlock") == false and OB.lockPending)
+ui.combat = false
+ui:emit("PLAYER_REGEN_ENABLED")
+assert(b1[1]:GetAttribute("buttonlock") == true and not OB.lockPending)
+
+-- 12b. (12-08) Right-Click Self-Cast puts "player" on right-clicks, only out of combat; Show Casting Animations off
+-- turns LibActionButton's cast animations off at once, in a fight too
+do
+    local last = OB.Buttons("bar8")[12]
+    assert(b1[1]:GetAttribute("*unit2") == nil and b1[1].config.spellCastVFX == true)
+    db.rightClickSelfCast, db.castAnimations = true, false
+    ui.combat = true
+    OB.ApplyButtonOptionsAll()
+    assert(b1[1]:GetAttribute("*unit2") == nil and b1[1].config.spellCastVFX == false and OB.pending)
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(b1[1]:GetAttribute("*unit2") == "player" and last:GetAttribute("*unit2") == "player" and not OB.pending)
+    db.rightClickSelfCast, db.castAnimations = nil, nil
+    OB.ApplyButtonOptionsAll()
+    assert(b1[1]:GetAttribute("*unit2") == nil and b1[1].config.spellCastVFX == true)
+end
+
+-- 13. Keys on a flyout slot click our button (its flyout shows); written only on a change, and after a fight
+ui:flushTimers()
+b1[7]._state_type, b1[7]._state_action = "action", 7
+flyoutSlot[7] = true
+ui:emit("ACTIONBAR_SLOT_CHANGED", 7)
+ui:emit("UPDATE_BINDINGS")
+ui:flushTimers()
+assert(overrides["7"] == "FlareUI_ActionBar1Button7:Keybind" and overrides["SHIFT-7"] == "FlareUI_ActionBar1Button7:Keybind")
+local writes = cleared
+ui:emit("UPDATE_BINDINGS")   -- (fired by the overrides themselves)
+ui:flushTimers()
+assert(cleared == writes, "no change, nothing written")
+flyoutSlot[7] = nil
+ui.combat = true
+ui:emit("ACTIONBAR_SLOT_CHANGED", 7)
+ui:flushTimers()
+assert(overrides["7"] and OB.flyoutPending, "waits for the fight to end")
+ui.combat = false
+ui:emit("PLAYER_REGEN_ENABLED")
+assert(next(overrides) == nil and cleared == writes + 1 and not OB.flyoutPending)
+
+-- 14. Flyouts open as Blizzard's do: a row up below the middle of the screen, down above; a column left on the
+-- right half, right on the left half
+h1.left, h1.top = 600, 100
+assert(OB.FlyoutDirection(h1, {}) == "UP")
+h1.top = 1000
+assert(OB.FlyoutDirection(h1, {}) == "DOWN")
+h1.top = nil
+h4.left, h4.top = 1800, 700
+assert(OB.FlyoutDirection(h4, { horizontal = false }) == "LEFT")
+OB.Layout(OB.BY_KEY.bar4, "Modern")
+assert(OB.Buttons("bar4")[1].config.flyoutDirection == "LEFT")
+h4.left = 10
+assert(OB.FlyoutDirection(h4, { horizontal = false }) == "RIGHT")
+
+-- 15. A new spell flies to our button, not to Blizzard's hidden one
+local intro = env.CreateFrame("Frame")
+intro.icon = { button = env.ActionButton3 }
+local free = env.CreateFrame("Frame")
+free.isFree, free.icon = true, { button = env.ActionButton4 }
+env.IconIntroTracker.iconList = { intro, free }
+env.IconIntroTracker:PushSpellToActionBar()
+assert(intro:GetPoint(1) == "CENTER" and select(2, intro:GetPoint(1)) == b1[3] and intro:GetFrameLevel() == b1[3]:GetFrameLevel() + 1)
+assert(free:GetPoint(1) == nil, "a finished intro is left alone")
+
+print("PASS: own action bars: switch, grid, build, per-layout copy, Edit Mode rows, paging, visibility, presses, gryphons, lock, flyout keys, quick keybind, glows, intros")

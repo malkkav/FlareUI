@@ -14,7 +14,7 @@ end
 
 S:Module{
     key = "ab", group = "combat", order = 10, enabled = "actionbars.enabled",
-    -- (XP Bar and Hide Bars in one Other Bars tab, "xp")
+    -- (12-07, Malkkav) the XP Bar its own tab, "xp"; Hide Bars moved to the bottom of Settings
     tabs = { { key = "settings" }, { key = "xp" }, { key = "fcm" }, { key = "fonts" } },
     -- Blizzard's bars: no FlareUI frame to select, so plain Edit Mode
     editMode = function() return nil end,
@@ -33,7 +33,9 @@ for tenths = 700, 1500, 5 do
     local percent = tenths / 10
     SCALES[#SCALES + 1] = { tenths / 1000, (percent % 1 == 0 and ("%d"):format(percent) or ("%.1f"):format(percent)) .. "%" }
 end
+-- (12-07) FlareUI's own bars set it per bar in Edit Mode: the slider stays for Blizzard's bars only
 S:Row{ key = "ab.buttonScale", kind = "range", section = "ab.barAppearance", choices = SCALES, apply = Refresh,
+    hidden = function() return ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() or false end,
     get = function()
         local v = tonumber(S:GetPath("actionbars.buttonScale")) or 1.11
         return math.floor(v * 200 + 0.5) * 5 / 1000
@@ -46,9 +48,13 @@ S:Row{ key = "ab.borderlessMenu", section = "ab.barAppearance", path = "actionba
 -- (a folded bar needs the frame gone anyway)
 S:Row{ key = "ab.collapsibleBags", section = "ab.barAppearance", path = "actionbars.collapsibleBags", apply = Refresh, half = true }
 
--- in pairs (half rows): Show Button Art | Proc Glow, Status Colouring | Active Highlight
--- (Dim on Cooldown is part of Status Colouring); then the text (Show Keybind Text | Show
--- Macro Text), the spells, paging
+-- (12-08, Malkkav) three sections under Bars, each in pairs (half rows):
+-- * Buttons: Pick Your Colours, Show Button Art | Equipped Item Border, Proc Glow | Active Highlight,
+--   Show Casting Animations | Flash When Ready
+-- * Text: Show Keybind Text | Show Macro Text, Show Spell Rank
+-- * Behaviour: Keep Page 1 (Blizzard's bars), Stop Auto-Add Spells | Update Spell Ranks, Right-Click Self-Cast
+local function OwnOff() return not (ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active()) end
+local function OwnApply() if ns.OwnBars and ns.OwnBars.ApplyButtonOptionsAll then ns.OwnBars.ApplyButtonOptionsAll() end end
 S:Row{ key = "ab.buttonArt", section = "ab.buttonAppearance", path = "actionbars.buttonArt", apply = Refresh, half = true }
 -- Equipped Item Border: beside Show Button Art
 S:Row{ key = "ab.equippedBorder", section = "ab.buttonAppearance", path = "actionbars.equippedBorder", apply = Refresh, half = true }
@@ -56,17 +62,27 @@ S:Row{ key = "ab.procGlow", section = "ab.buttonAppearance", path = "actionbars.
     apply = function() if ns.ProcGlow then ns.ProcGlow:Refresh() end end }
 -- (Pick Your Colours' Disabled palette turns Status Colouring off)
 S:Row{ key = "ab.activeHighlight", section = "ab.buttonAppearance", path = "actionbars.activeHighlight", apply = Refresh, half = true }
+-- Show Casting Animations (on): FlareUI's own bars only; greyed while another addon's bars replace them
+S:Row{ key = "ab.castAnimations", section = "ab.buttonAppearance", path = "actionbars.castAnimations", apply = OwnApply,
+    disabled = OwnOff, half = true }
+-- Flash When Ready (off): the Fake CM's ready burst on every button (ActionBars.lua OnUpdateCooldown)
+S:Row{ key = "ab.flashReady", section = "ab.buttonAppearance", path = "actionbars.flashReady", apply = Refresh, half = true }
 -- Show Keybind Text / Show Macro Text: on by default, saved inverted as the hide values
-S:Row{ key = "ab.hideKeybinds", section = "ab.buttonAppearance",
+S:Row{ key = "ab.hideKeybinds", section = "ab.buttonText",
     path = "actionbars.hideHotkeys", invert = true, apply = Refresh, half = true }
-S:Row{ key = "ab.hideMacroText", section = "ab.buttonAppearance", path = "actionbars.hideMacroText", invert = true, apply = Refresh, half = true }
+S:Row{ key = "ab.hideMacroText", section = "ab.buttonText", path = "actionbars.hideMacroText", invert = true, apply = Refresh, half = true }
+-- Show Spell Rank (off): a lower rank's number in the top left corner (ActionBars.PaintRank)
+S:Row{ key = "ab.showSpellRank", section = "ab.buttonText", path = "actionbars.showSpellRank",
+    apply = function() if ns.ActionBars and ns.ActionBars.PaintRankAll then ns.ActionBars.PaintRankAll() end end }
 -- Status Colouring's colours and their strength, in the colour window
 S:Row{ key = "ab.statusPick", section = "ab.buttonAppearance", kind = "button", lead = true, buttonText = L["Pick Your Colours"],
     apply = function() if ns.ColorPicker then ns.ColorPicker.Open("ab") end end }
--- (Stop Auto-Add Spells before Update Spell Ranks)
 S:Row{ key = "ab.stopAutoAdd", section = "ab.spellBehavior", path = "actionbars.stopAutoAddSpells", apply = Refresh, half = true }
 S:Row{ key = "ab.autoRanks", section = "ab.spellBehavior", path = "actionbars.autoRanks", half = true,
     apply = function() if ns.ActionBars.CatchUpRanks then ns.ActionBars:CatchUpRanks() end end }
+-- Right-Click Self-Cast (off): FlareUI's own bars only (ActionBarsOwn.lua OB.ApplyButtonOptions)
+S:Row{ key = "ab.rightClickSelfCast", section = "ab.spellBehavior", path = "actionbars.rightClickSelfCast", apply = OwnApply,
+    disabled = OwnOff }
 -- Keep Page 1: In Stealth (keepStealthPage: rogues, druids' Prowl), In Stances (noStancePaging: warriors)
 -- and On Shapeshift (keepFormPage: druids' Cat and Bear) as toggles, shown to every class
 local KEEP_PAGE = { { "stealth", "keepStealthPage" }, { "stances", "noStancePaging" }, { "shapeshift", "keepFormPage" } }
@@ -76,7 +92,9 @@ local function KeepValue(read)
     for _, k in ipairs(KEEP_PAGE) do if read(k[2]) then on[#on + 1] = k[1] end end
     return #on > 0 and table.concat(on, ",") or "none"
 end
+-- (12-07) FlareUI's own bars set bar 1's pages in its Edit Mode (Behaviour), which reads these switches until picked
 S:Row{ key = "ab.keepPage", kind = "dropdown", section = "ab.spellBehavior", toggles = KEEP_SPEC, apply = Refresh,
+    hidden = function() return ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() or false end,
     choices = { "none", { divider = true }, "stealth", "stances", "shapeshift" },
     get = function() return KeepValue(function(key) return S:GetPath("actionbars." .. key) end) end,
     set = function(v)
@@ -107,19 +125,19 @@ S:Row{ key = "ab.xpBar", tab = "xp", kind = "choice", lead = true, choices = { "
         S:TrackReload("ab.xpBar", v == "off", xpStartOff)
         if v ~= "off" then XPRefresh() end
     end }
--- Order: Bar Style; Bar Texture | Border; Quest XP | XP Text; Separators | XP Bar Colours;
--- Show Tooltip
+-- (12-07) one column, three sections (copy doc): Look (Bar Style, XP Bar Colours, Bar Texture, Border, Separators),
+-- Content (Quest XP, Show Pet XP), Text (XP Text, Show Tooltip)
 -- Bar Texture and Border (from its Edit Mode dialog): the bar's fill and its frame
-S:Row{ key = "ab.xpTexture", tab = "xp", kind = "choice", path = "actionbars.xpbar.texture", disabled = XPOff, half = true,
+S:Row{ key = "ab.xpTexture", tab = "xp", kind = "choice", path = "actionbars.xpbar.texture", disabled = XPOff,
     choices = function() return ns.XPBar and ns.XPBar.LookChoices and ns.XPBar.LookChoices("texture") or {} end,
     resetValue = function() return ns.XPBar and ns.XPBar.DEFAULT_TEXTURE end,
     apply = function() if ns.XPBar and ns.XPBar.Refresh then ns.XPBar:Refresh() end end }
-S:Row{ key = "ab.xpBorder", tab = "xp", kind = "choice", path = "actionbars.xpbar.border", disabled = XPOff, half = true,
+S:Row{ key = "ab.xpBorder", tab = "xp", kind = "choice", path = "actionbars.xpbar.border", disabled = XPOff,
     choices = function() return ns.XPBar and ns.XPBar.LookChoices and ns.XPBar.LookChoices("border") or {} end,
     resetValue = function() return ns.XPBar and ns.XPBar.DEFAULT_BORDER end,
     apply = function() if ns.XPBar and ns.XPBar.Refresh then ns.XPBar:Refresh() end end }
 -- one choice for both settings: Off clears questXP, the rest set it and pick the quests counted
-S:Row{ key = "ab.xpQuest", tab = "xp", kind = "choice", choices = { "off", "all", "done", "zone" }, disabled = XPOff, half = true,
+S:Row{ key = "ab.xpQuest", tab = "xp", kind = "choice", choices = { "off", "all", "done", "zone" }, disabled = XPOff,
     get = function()
         if not S:GetPath("actionbars.xpbar.questXP") then return "off" end
         return S:GetPath("actionbars.xpbar.questXPMode") or "done"
@@ -133,7 +151,7 @@ S:Row{ key = "ab.xpQuest", tab = "xp", kind = "choice", choices = { "off", "all"
 -- Show Always or Show On Mouseover (one of the two, ticking one unticks the other), then any of
 -- Percent, Value, Max and Remaining, joined by " / ". It took over XP Text Visibility and the old
 -- one-choice XP Text (XPBar.lua XPB.TextValue reads them until this is set).
-S:Row{ key = "ab.xpText", tab = "xp", kind = "dropdown", disabled = XPOff, half = true,
+S:Row{ key = "ab.xpText", tab = "xp", kind = "dropdown", disabled = XPOff,
     choices = { "always", "hover", { divider = true }, "percent", "value", "max", "remaining" },
     toggles = ns.XPBar and ns.XPBar.TEXT_SPEC,
     get = function() return ns.XPBar and ns.XPBar.TextValue() or "hover,value,max" end,
@@ -141,7 +159,7 @@ S:Row{ key = "ab.xpText", tab = "xp", kind = "dropdown", disabled = XPOff, half 
     resetValue = function() return "hover,value,max" end,
     apply = XPRefresh }
 -- Separators (saved as bubbles): Off, 10 or 20; the old switch saved true for 20, so true still reads as 20
-S:Row{ key = "ab.xpBubbles", tab = "xp", kind = "choice", choices = { "off", "10", "20" }, disabled = XPOff, half = true,
+S:Row{ key = "ab.xpBubbles", tab = "xp", kind = "choice", choices = { "off", "10", "20" }, disabled = XPOff,
     get = function()
         local v = S:GetPath("actionbars.xpbar.bubbles")
         if v == true or v == 20 then return "20" end
@@ -151,20 +169,19 @@ S:Row{ key = "ab.xpBubbles", tab = "xp", kind = "choice", choices = { "off", "10
     set = function(v) S:SetPath("actionbars.xpbar.bubbles", tonumber(v) or false) end,
     resetValue = function() return "off" end,
     apply = function() if ns.XPBar and ns.XPBar.Refresh then ns.XPBar:Refresh() end end }
--- every colour the XP bar paints, in the colour window. rank 1: a button among the dropdowns, right of
--- Separators (there is no other way to pair a button with a dropdown)
-S:Row{ key = "ab.xpColors", tab = "xp", kind = "button", rank = 1, half = true,
+-- every colour the XP bar paints, in the colour window: under Bar Style, as Pick Your Colours buttons lead their section
+S:Row{ key = "ab.xpColors", tab = "xp", kind = "button", lead = true,
     buttonText = L["Pick Your Colours"], disabled = XPOff,
     apply = function() if ns.ColorPicker then ns.ColorPicker.Open("xp") end end }
 -- Show Tooltip (back as a switch, off): the XP, rested and quest details on mouseover
--- Show Pet XP | Show Tooltip. Pet XP sits in the second section: greyed on Single, which has none
-S:Row{ key = "ab.xpPet", tab = "xp", path = "actionbars.xpbar.petXP", half = true, apply = XPRefresh,
+-- Show Pet XP, Show Tooltip. Pet XP sits in the second section: greyed on Single, which has none
+S:Row{ key = "ab.xpPet", tab = "xp", path = "actionbars.xpbar.petXP", apply = XPRefresh,
     disabled = function() return XPOff() or S:GetPath("actionbars.xpbar.style") == "single" end }
-S:Row{ key = "ab.xpTooltip", tab = "xp", path = "actionbars.xpbar.tooltip", disabled = XPOff, half = true }
+S:Row{ key = "ab.xpTooltip", tab = "xp", path = "actionbars.xpbar.tooltip", disabled = XPOff }
 
--- Hide Blizzard elements (also removed from Edit Mode)
+-- Hide Blizzard elements (also removed from Edit Mode): the last section of the Settings tab (12-07)
 local function Hide(key, path)
-    S:Row{ key = "ab." .. key, path = "visibility." .. path, apply = Refresh, tab = "xp", section = "ab.hideBlizzardElements", half = true }
+    S:Row{ key = "ab." .. key, path = "visibility." .. path, apply = Refresh, section = "ab.hideBlizzardElements", half = true }
 end
 Hide("hideMicroMenu", "hideMicroMenu")
 Hide("hideBagBar", "hideBagBar")
@@ -218,6 +235,7 @@ S:FontRows{ module = "ab", tab = "fonts", section = "ab.fonts", apply = Refresh,
     { key = "keybinds", path = "actionbars.hotkeyFont" },
     { key = "count", path = "actionbars.countFont" },
     { key = "macro", path = "actionbars.macroFont" },
+    { key = "cooldown", path = "actionbars.cooldownFont", autoSize = true },
 } }
 -- the XP bar's numbers in a section of their own
 S:FontRows{ module = "ab", tab = "fonts", section = "ab.fontsXp",

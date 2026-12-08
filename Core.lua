@@ -631,6 +631,10 @@ local defaults = {
             keepStealthPage = false,    -- Keep Page 1 in Stealth: bar 1 holds page 1 (druids: Cat Form's) in Stealth / Prowl
             noStancePaging = false,     -- No Auto-Paging for Stances: warriors' bar 1 stays on its page
             keepFormPage = false,       -- Keep Page 1 On Shapeshift: druids' bar 1 stays on page 1 in Cat and Bear Form
+            showSpellRank = false,      -- Show Spell Rank: a lower rank's number in the button's corner
+            flashReady = false,         -- Flash When Ready: a button flashes once when a real cooldown ends
+            rightClickSelfCast = false, -- Right-Click Self-Cast: right-click casts on yourself (FlareUI's own bars)
+            castAnimations = true,      -- Show Casting Animations: the cast and channel animations (FlareUI's own bars)
 
             -- Status colouring (one row sets both)
             colors = {
@@ -645,6 +649,8 @@ local defaults = {
             hotkeyFont = { face = "Arial Narrow", size = 12, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
             countFont = { face = "Arial Narrow", size = 14, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
             macroFont = { face = "Arial Narrow", size = 10, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
+            -- Cooldown Numbers: the game's countdown on cooldowns (size 0: Automatic, the game's size)
+            cooldownFont = { face = "__global", size = 0, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
             -- the XP bar's numbers (starts as a copy of the Keybinds font, XPBar.lua)
             xpFont = { face = "Arial Narrow", size = 12, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
         },
@@ -3008,7 +3014,7 @@ do
         -- sliders
         "Scale", "Map Size", "Size", "Width", "Height", "Portrait Scale", "Max Height", "Power Height",
         "Pet Frame Width", "Pet Frame Height", "Target Frame Width", "Target Frame Height",
-        "Icon Size", "Icons per Row", "Totems per Row", "Groups per Line", "Max Icons", "Max Bars", "Frame Gap", "Group Gap", "Spacing", "Quest Spacing",
+        "# of Rows", "# of Icons", "Icon Size", "Icon Padding", "Icon Scale", "Icons per Row", "Totems per Row", "Groups per Line", "Max Icons", "Max Bars", "Frame Gap", "Group Gap", "Spacing", "Quest Spacing",
         "Background", "@Cast Bar Background", "@Cast Bar Height", "Level Disc Scale",
         -- each aura kind's size, then how many
         "Buff Size", "Max Buffs", "Debuff Size", "Max Debuffs",

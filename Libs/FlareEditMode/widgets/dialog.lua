@@ -154,6 +154,12 @@ function internal.PairCheckboxes(settings)
 end
 
 function dialogMixin:UpdateScroll(resetScroll, offset)
+	self.flareMeasuring = true
+	self:MeasureScroll(resetScroll, offset)
+	self.flareMeasuring = nil
+end
+
+function dialogMixin:MeasureScroll(resetScroll, offset)
 	local settings = self.Settings
 	local width, height
 	if self == internal.dialog then internal.PairCheckboxes(settings) end
@@ -435,6 +441,13 @@ function internal:CreateDialog()
 		dialogScroll.ScrollBar:SetHideIfUnscrollable(true)
 	end
 	dialog.Scroll = dialogScroll
+	-- FlareUI: a row can grow after the list was measured (a paired switch's label wrapping to two lines a
+	-- frame later). The template then shows its scroll bar for those few pixels: the list is measured again
+	dialogScroll:HookScript('OnScrollRangeChanged', function(self)
+		if dialog.flareMeasuring or not dialog:IsShown() then return end
+		dialog:UpdateScroll(false, self:GetVerticalScroll())
+		dialog:Layout()
+	end)
 
 	local dialogSettings = CreateFrame('Frame', nil, dialogScroll, 'VerticalLayoutFrame')
 	dialogSettings:SetPoint('TOPLEFT')

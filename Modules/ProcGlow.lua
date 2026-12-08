@@ -107,6 +107,15 @@ local function Enabled()
     return db and db.enabled and db.procGlow and true or false
 end
 
+-- Proc Glow off with FlareUI's own action bars: Blizzard's buttons glowed for the game's own procs, and ours have no
+-- glow of their own (LibActionButton's needs LibButtonGlow). That glow stays; the option covers FlareUI's extras
+local function GameOnly()
+    if Enabled() then return false end
+    local db = ns.db and ns.db.profile and ns.db.profile.actionbars
+    return db and db.enabled and ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() and true or false
+end
+PG.GameOnly = GameOnly
+
 local function Readable(v)
     return v ~= nil and canaccessvalue(v)
 end
@@ -649,8 +658,13 @@ local function NoteCooldowns()
     end
 end
 
-local function UpdateButton(button, enabled)
-    if not enabled then HideGlow(button) return end
+local function UpdateButton(button, enabled, game)
+    if not enabled then
+        if not game then HideGlow(button) return end
+        local id, name = ButtonSpell(button)
+        if id and flagged[name] then ShowGlow(button, true) else HideGlow(button) end
+        return
+    end
     local id, name, slot = ButtonSpell(button)
     if not id then HideGlow(button) return end
     -- not flagged, empowered or a reaction ability: no glow either way, so Blizzard's own isn't asked about
@@ -687,7 +701,8 @@ end
 local function UpdateAll()
     -- nothing flagged, empowered or reactive: every button ends dark, so no slot needs reading
     local enabled = Enabled() and (next(flagged) or next(boosted) or next(reactive) or next(RS.lit) or next(CT.lit)) ~= nil
-    for _, button in ipairs(buttons) do UpdateButton(button, enabled) end
+    local game = not enabled and next(flagged) ~= nil and GameOnly()
+    for _, button in ipairs(buttons) do UpdateButton(button, enabled, game) end
 end
 
 local function UpdateThrottled()
@@ -827,10 +842,36 @@ local function Setup()
     events:SetScript("OnEvent", OnEvent)
 end
 
+-- FlareUI's own bars were built after the list was made (a reload in a fight): it is made again from their names
+function PG.Rescan()
+    if events then
+        wipe(buttons)
+        for _, prefix in ipairs(BAR_PREFIXES) do
+            for i = 1, 12 do
+                local button = _G[prefix .. i]
+                if button then buttons[#buttons + 1] = button end
+            end
+        end
+    end
+    PG:Refresh()
+end
+
 function PG:Refresh()
-    if not events and not Enabled() then return end
+    if not events and not Enabled() and not GameOnly() then return end
     Setup()
-    if Enabled() then
+    if GameOnly() then
+        -- only the game's own glows: its show and hide, and what puts another spell under a button
+        events:UnregisterAllEvents()
+        BP.Stop()
+        RS.Stop()
+        wipe(CT.lit)
+        for _, event in ipairs({ "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
+            "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM",
+            "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED" }) do
+            pcall(events.RegisterEvent, events, event)
+        end
+        SyncFlagged()
+    elseif Enabled() then
         for _, event in ipairs(EVENTS) do pcall(events.RegisterEvent, events, event) end
         if #RS.spells > 0 then
             pcall(events.RegisterEvent, events, "SPELL_UPDATE_COOLDOWN")

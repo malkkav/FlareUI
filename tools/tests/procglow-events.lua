@@ -506,7 +506,47 @@ local function maelstrom()
     assert(not t.shown(1))
 end
 
+-- (12-07) Proc Glow off with FlareUI's own action bars: their buttons have no glow of their own, so the game's
+-- flagged procs still glow (as Blizzard's buttons did); FlareUI's extras stay off
+local function gameOnly()
+    local t = setup("WARRIOR", { { "spell", 6573 }, { "spell", 133 } })
+    local active = true
+    t.ns.OwnBars = { Active = function() return active end }
+    -- built after the list was made: the list comes from the own bars' names
+    t.ns.ACTION_BAR_PREFIXES[1] = "OwnButton"
+    local own = {}
+    for slot = 1, 2 do
+        local button = F.frame("CheckButton")
+        button.action = slot
+        function button:GetSize() return self:GetWidth(), self:GetHeight() end
+        button:SetSize(40, 40)
+        own[slot], t.env["OwnButton" .. slot] = button, button
+    end
+    local function lit(button) return button.FlareUI_ProcGlow and button.FlareUI_ProcGlow:IsShown() or false end
+    t.ns.ProcGlow.Rescan()
+    t.advance(0)
+    assert(t.registered("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW") and not t.registered("ACTIONBAR_UPDATE_USABLE"),
+        "only the game's own glow events")
+    t.facts.usable[1] = true
+    t.send("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 6572)
+    t.advance(0)
+    assert(lit(own[1]) and not lit(own[2]), "a flagged spell glows (every rank, by name)")
+    assert(not t.shown(1), "on the own bars' buttons, not Blizzard's hidden ones")
+    t.send("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 6572)
+    t.advance(0)
+    assert(not lit(own[1]), "and goes out with the game's")
+    -- Blizzard's own bars back: Blizzard's buttons glow themselves, nothing of ours runs
+    t.send("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 6572)
+    t.advance(0)
+    assert(lit(own[1]))
+    active = false
+    t.ns.ProcGlow:Refresh()
+    t.advance(0)
+    assert(not lit(own[1]) and not t.registered("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW"))
+end
+
 revenge()
+gameOnly()
 mage()
 hotStreak()
 stormstrike()

@@ -393,4 +393,11 @@ do
     env.GetScreenWidth = screen
 end
 
+-- (12-08) the new action bar switches start off; Show Casting Animations (Blizzard's look) on; Cooldown Numbers Automatic
+do
+    local ab = ns.defaults.profile.actionbars
+    assert(ab.flashReady == false and ab.showSpellRank == false and ab.rightClickSelfCast == false)
+    assert(ab.castAnimations == true and ab.cooldownFont.size == 0)
+end
+
 print("PASS: startup, legacy imports, profile changes, Edit Mode layouts and error handling")

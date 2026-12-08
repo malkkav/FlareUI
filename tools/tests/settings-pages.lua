@@ -357,6 +357,12 @@ do
     set("ab.keepPage", "stealth,shapeshift")
     assert(setting("actionbars.keepStealthPage") == true and setting("actionbars.noStancePaging") == false
         and setting("actionbars.keepFormPage") == true)
+    -- (12-07) FlareUI's own bars set bar 1's pages in its Edit Mode: the row hides while they're on
+    assert(not row("ab.keepPage"):IsHidden())
+    local own = ns.OwnBars
+    ns.OwnBars = { Active = function() return true end }
+    assert(row("ab.keepPage"):IsHidden())
+    ns.OwnBars = own
     set("ab.fcmBars", "bar2,bar5")
     assert(setting("fcm.bars.bar2.enabled") == true and setting("fcm.bars.bar1.enabled") == false
         and row("ab.fcmBars"):Get() == "bar2,bar5")
@@ -418,11 +424,38 @@ do
     local got = PageOrder("ab", "settings", "^ab%.[sa][tu][ot][po]")
     assert(got:find("ab.stopAutoAdd| ab.autoRanks|", 1, true), got)
 end
--- (Malkkav 11-27) XP Bar: Bar Style; Bar Texture | Border; Quest XP | XP Text; Separators | XP Bar Colours;
--- (11-29) Show Pet XP | Show Tooltip
+-- (Malkkav 12-07) XP Bar, its own tab, one column: Look (Bar Style, XP Bar Colours, the bar), Content, Text
+
 do
     local got = PageOrder("ab", "xp", "^ab%.xp")
-    assert(got == "ab.xpBar ab.xpTexture| ab.xpBorder| ab.xpQuest| ab.xpText| ab.xpBubbles| ab.xpColors| ab.xpPet| ab.xpTooltip|", got)
+    assert(got == "ab.xpBar ab.xpColors ab.xpTexture ab.xpBorder ab.xpBubbles ab.xpQuest ab.xpPet ab.xpText ab.xpTooltip", got)
+    local keys = {}
+    for _, section in ipairs(S.modules.ab:Sections("xp")) do keys[#keys + 1] = section.key end
+    assert(table.concat(keys, " ") == "ab.xpLook ab.xpContent ab.xpInfo", table.concat(keys, " "))
+end
+-- (Malkkav 12-08) Action Bars > Settings: Bars, Buttons, Text, Behaviour, Hide Bars; the new switches in pairs
+do
+    local keys = {}
+    for _, section in ipairs(S.modules.ab:Sections("settings")) do keys[#keys + 1] = section.key end
+    assert(table.concat(keys, " ") == "ab.barAppearance ab.buttonAppearance ab.buttonText ab.spellBehavior ab.hideBlizzardElements", table.concat(keys, " "))
+    local got = PageOrder("ab", "settings", "^ab%.", "ab.buttonAppearance")
+    assert(got == "ab.statusPick ab.buttonArt| ab.equippedBorder| ab.procGlow| ab.activeHighlight| ab.castAnimations| ab.flashReady|", got)
+    got = PageOrder("ab", "settings", "^ab%.", "ab.buttonText")
+    assert(got == "ab.hideKeybinds| ab.hideMacroText| ab.showSpellRank", got)
+    got = PageOrder("ab", "settings", "^ab%.", "ab.spellBehavior")
+    assert(got == "ab.keepPage ab.stopAutoAdd| ab.autoRanks| ab.rightClickSelfCast", got)
+end
+-- (12-08) the own-bar rows grey without FlareUI's own bars; the others never
+do
+    local own = ns.OwnBars
+    local active = own and own.Active
+    ns.OwnBars = ns.OwnBars or {}
+    ns.OwnBars.Active = function() return false end
+    assert(row("ab.rightClickSelfCast"):IsDisabled() and row("ab.castAnimations"):IsDisabled())
+    ns.OwnBars.Active = function() return true end
+    assert(not row("ab.rightClickSelfCast"):IsDisabled() and not row("ab.castAnimations"):IsDisabled())
+    assert(not row("ab.flashReady"):IsDisabled() and not row("ab.showSpellRank"):IsDisabled())
+    ns.OwnBars.Active = active
 end
 -- (Malkkav 11-27) Minimap: FPS/Latency on Clock, then Middle-Click Menu
 do
