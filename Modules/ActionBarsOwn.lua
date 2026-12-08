@@ -113,6 +113,7 @@ end
 
 -- Blizzard's defaults for a bar with nothing copied (EditModePresetLayouts: Modern)
 function OB.Defaults(def)
+    if def.small and OB.Small then return OB.Small.Defaults(def) end   -- (the stance, pet and possess bars: ActionBarsSmall.lua)
     local vertical = def.key == "bar4" or def.key == "bar5"
     return { horizontal = not vertical, rows = 1, icons = 12, size = 100, padding = OB.MIN_PAD, hideArt = not def.main,
              hideScroll = false, alwaysShow = true }
@@ -245,6 +246,7 @@ function OB.Seed(layoutName)
             s.hidden = nil
         end
     end
+    if OB.Small then OB.Small.Seed(layoutName) end
 end
 
 -- (Malkkav 12-07) the gryphons have no Hidden switch and bars 2-8 no Bar Visible: Fading's Visibility does both.
@@ -308,23 +310,27 @@ end
 -- Blizzard's own button of the same place: its binding command and page are read off it
 local function BlizzardButton(def, i) return _G[def.prefix .. i] end
 
--- A button's frame and slot, as Blizzard's (Mainline ActionButtonOverrides.lua UpdateButtonArt): with the bar's art the
--- thin frame (46 x 45) and the slot art; with Hide Bar Art (bars 2-8 always) the thick frame at 51 x 51 and the plain
--- slot. Side by side the thick frames touch and make the border players know from Blizzard's bar 1 with Hide Bar Art.
+-- A button's frame, as Blizzard's (Mainline ActionButtonOverrides.lua UpdateButtonArt): with the bar's Bar Frame Art the
+-- thin frame (46 x 45), without it the thick frame at 51 x 51. Side by side the thick frames touch and make the border
+-- players know from Blizzard's bar 1 with its art hidden. The slot's backdrop is the panel's Button Backdrop Art, on
+-- every bar alike (Malkkav 12-08: the two never touch each other).
 -- LibActionButton sets the thick frame at the thin one's size on every update: this runs after it (its OnButtonUpdate).
 function OB.UpdateButtonArt(self)
     if not (self.SlotArt and self.SlotBackground and self.NormalTexture and self.PushedTexture) then return end
     local art = self.bar and not self.bar.hideBarArt
     local w, h = 51, 51
     if art then w, h = 46, 45 end
-    self.SlotArt:SetShown(art and true or false)
-    self.SlotBackground:SetShown(not art)
+    local db = GetDb()
+    local backdrop = not db or db.buttonArt ~= false
+    self.SlotArt:SetShown(backdrop)
+    self.SlotBackground:SetShown(not backdrop)
     self:SetNormalAtlas(art and "UI-HUD-ActionBar-IconFrame" or "UI-HUD-ActionBar-IconFrame-AddRow")
     self.NormalTexture:SetDrawLayer("OVERLAY")
     self.NormalTexture:SetSize(w, h)
     self:SetPushedAtlas(art and "UI-HUD-ActionBar-IconFrame-Down" or "UI-HUD-ActionBar-IconFrame-AddRow-Down")
     self.PushedTexture:SetDrawLayer("OVERLAY")
     self.PushedTexture:SetSize(w, h)
+    if ns.ActionBars and ns.ActionBars.TintButtonFrame then ns.ActionBars.TintButtonFrame(self) end
 end
 
 local function MakeBar(def)
@@ -377,6 +383,7 @@ local function MakeBar(def)
             button.GetLoCCooldownInfo = OB.LossOfControl
         end
         OB.SetupQuickKeybind(button)
+        if button.SpellCastAnimFrame then button.SpellCastAnimFrame:HookScript("OnHide", OB.CastAnimDone) end
         if def.main then
             -- every page written at once (SetState would update the button once per page)
             for state = 1, OB.STATES do
@@ -479,7 +486,8 @@ local function Layout(def, layoutName)
     end
     holder:SetSize(w * scale, h * scale)
     holder:ClearAllPoints()
-    if s.point then
+    if OB.Pin(holder, s.pin) then   -- (pinned to the bar it was snapped against: it moves with it)
+    elseif s.point then
         holder:SetPoint(s.point, UIParent, s.point, s.x or 0, s.y or 0)
     else
         holder:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 2 + (def.n - 1) * 48)
@@ -518,19 +526,21 @@ end
 function OB.LayoutAll(layoutName)
     for _, def in ipairs(OB.BARS) do Layout(def, layoutName) end
     OB.LayoutCaps(layoutName)
+    if OB.Small then OB.Small.LayoutAll(layoutName) end
     if ns.ActionBars and ns.ActionBars.Refresh then ns.ActionBars:Refresh() end
 end
 
 --------------------------------------------------
 -- 5. THE BAR ART: Blizzard's bar 1 frame behind the buttons, the dividers between them (MainActionBar.xml: BorderArt,
 -- UpdateDividers), on every bar since 12-07 (Malkkav); bar 1's page number (ActionBarPageNumber). Shown as Blizzard
--- shows them: the art and dividers without Hide Bar Art, dividers on one row with Blizzard's 2 px padding only.
+-- shows them: the art and dividers with Bar Frame Art, dividers on one row with Blizzard's 2 px padding only.
 --------------------------------------------------
 function OB.MainArt(holder, s, scale)
     local grid = holder.grid
     if not holder.borderArt then
         local art = grid:CreateTexture(nil, "BACKGROUND", nil, -3)
         art:SetAtlas("UI-HUD-ActionBar-Frame")
+        if ns.ActionBars and ns.ActionBars.TintArt then ns.ActionBars.TintArt(art) end
         art:SetPoint("TOPLEFT", grid.box, "TOPLEFT", -6, 6)
         art:SetPoint("BOTTOMRIGHT", grid.box, "BOTTOMRIGHT", 4, -5)
         holder.borderArt = art
@@ -554,6 +564,7 @@ function OB.MainArt(holder, s, scale)
                 d = CreateFrame("Frame", nil, grid, template)
                 d.flareTemplate = template
                 holder.dividers[n] = d
+                if ns.ActionBars and ns.ActionBars.TintRegions then ns.ActionBars.TintRegions(d) end
             end
             -- under the buttons, as Blizzard's (its dividers sit on the bar, its buttons a level up in their
             -- containers): made after them on the same level, they drew over the buttons' frames
@@ -618,6 +629,7 @@ end
 
 function OB.UpdateVisibilityAll()
     for _, def in ipairs(OB.BARS) do OB.UpdateVisibility(def) end
+    if OB.Small then OB.Small.UpdateVisibilityAll() end
 end
 
 --------------------------------------------------
@@ -912,6 +924,25 @@ end
 --------------------------------------------------
 -- 8b. WHAT ELSE AIMS AT BLIZZARD'S BUTTONS (12-07 review: Bartender4, Dominos, ElvUI, EllesmereUI, DaylightUI, ConsolePort)
 --------------------------------------------------
+-- (kiwi, 12-08) after a cast's animation LibActionButton puts the cooldown swipe back fully black (retail's alpha 1),
+-- so the spells just cast spun solid black while the others showed their icon through. Forever's buttons use 0.64
+-- (Camelot ActionButtonOverrides.lua GetCooldownFrameAlpha, as the template's swipe): put that back after it
+OB.SWIPE_ALPHA = 0.64
+function OB.CastAnimDone(frame)
+    local button = frame:GetParent()
+    local cooldown = button and button.cooldown
+    if not cooldown then return end
+    local mixin = _G.ActionButtonCastingAnimFrameMixin
+    local alpha = mixin and mixin.GetCooldownFrameAlpha and mixin.GetCooldownFrameAlpha(frame) or OB.SWIPE_ALPHA
+    if type(alpha) ~= "number" then alpha = OB.SWIPE_ALPHA end
+    local loc = _G.COOLDOWN_TYPE_LOSS_OF_CONTROL or 1
+    if cooldown.currentCooldownType == loc then   -- (loss of control: LibActionButton's dark red)
+        cooldown:SetSwipeColor(0.17, 0, 0, alpha)
+    else
+        cooldown:SetSwipeColor(0, 0, 0, alpha)
+    end
+end
+
 function OB.LossOfControl(button)
     if button._state_type ~= "action" or not button._state_action then return nil end
     local ok, info = pcall(C_ActionBar.GetActionLossOfControlCooldownInfo, button._state_action)
@@ -1006,7 +1037,7 @@ end
 --------------------------------------------------
 -- 9. THE GRYPHONS (Malkkav 12-02): drawn by FlareUI from the game's own art (file 7948326, the action bar sheet;
 -- nothing of Blizzard's is shipped): gryphons for the Alliance, wyverns for the Horde, none when neutral (Blizzard's
--- MainActionBarMixin:UpdateEndCaps). Each keeps its own spot and Hidden per layout. Hide Bar Art leaves them alone, as
+-- MainActionBarMixin:UpdateEndCaps). Each keeps its own spot and Hidden per layout. Bar Frame Art leaves them alone, as
 -- on Forever (MAIN_ACTION_BAR_MANAGE_END_CAPS = false: each is its own Edit Mode system). Over the keybind text, always.
 --------------------------------------------------
 OB.CAP_ART = 7948326
@@ -1150,6 +1181,8 @@ function OB.BarSettings(def)
         -- (named as Blizzard's Icon rows beside it; the panel's slider is Button Scale)
         { name = L["Icon Scale"], kind = T.Slider, default = OB.BUTTON_SCALE, minValue = 70, maxValue = 150, valueStep = 0.5,
           formatter = function(value) return value end,
+          -- (Bar Frame Art keeps the buttons at 100% in the frame: ActionBars.KeepsBronze)
+          hidden = function() return GetSetting(def, "hideArt", not def.main) == false end,
           get = function() return OB.ButtonScale(def) end,
           set = function(_, value) SetSetting(def, "buttonScale", math.floor(value * 2 + 0.5) / 2) end },
     }
@@ -1179,12 +1212,15 @@ function OB.BarSettings(def)
     rows[#rows + 1] = { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ALWAYS_SHOW_BUTTONS", L["Always Show Buttons"]), kind = T.Checkbox, default = true,
         get = function() return GetSetting(def, "alwaysShow", true) ~= false end,
         set = function(_, value) SetSetting(def, "alwaysShow", value and true or false) end }
-    rows[#rows + 1] = { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_HIDE_BAR_ART", L["Hide Bar Art"]), kind = T.Checkbox, default = not def.main,
-        get = function() return GetSetting(def, "hideArt", not def.main) and true or false end,
+    -- Bar Frame Art (Malkkav 12-08, was Hide Bar Art, saved inverted as hideArt): the frame round the bar and its dividers,
+    -- the buttons in Blizzard's bronze frames at 100% with its 2 px gap, so Icon Scale, Icon Padding and Skin Action Bars'
+    -- border sit out. Bar 1 starts with it, the others without
+    rows[#rows + 1] = { name = L["Bar Frame Art"], kind = T.Checkbox, default = def.main and true or false,
+        get = function() return GetSetting(def, "hideArt", not def.main) == false end,
         set = function(_, value)
-            SetSetting(def, "hideArt", value and true or false)
+            SetSetting(def, "hideArt", not value)
             local holder = OB.holders[def.key]
-            if holder then LEM:RefreshFrameSettings(holder) end   -- (Icon Padding shows or hides)
+            if holder then LEM:RefreshFrameSettings(holder) end   -- (Icon Padding and Icon Scale show or hide)
         end }
     if def.main then
         rows[#rows + 1] = { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_HIDE_BAR_SCROLLING", L["Hide Bar Scrolling"]), kind = T.Checkbox, default = false,
@@ -1276,7 +1312,20 @@ local function CapSettings(c)
     }
 end
 
-local function OnBarMoved(holder, layoutName, point, x, y)
+-- (Malkkav 12-08) a bar dropped against another bar in Edit Mode is pinned to it, as Blizzard's snapped bars: moving
+-- that bar moves it too. The pin is FlareEditMode's (SetFramePinnable); the plain spot is kept beside it, used when
+-- the other bar can't be found or would end up pinned to this one.
+function OB.Pin(frame, pin)
+    if type(pin) ~= "table" or type(pin.to) ~= "string" or type(pin.point) ~= "string" then return false end
+    local target = _G[pin.to]
+    if not target or target == frame or not (target.GetNumPoints and target.def) then return false end
+    local loops = LEM.internal and LEM.internal.AnchoredTo
+    if loops and loops(target, frame) then return false end
+    return pcall(frame.SetPoint, frame, pin.point, target, pin.relativePoint or pin.point,
+        tonumber(pin.x) or 0, tonumber(pin.y) or 0) and true or false
+end
+
+local function OnBarMoved(holder, layoutName, point, x, y, pin)
     local def = holder.def
     local store = OB.Store(layoutName)
     if not (def and store) then return end
@@ -1287,7 +1336,10 @@ local function OnBarMoved(holder, layoutName, point, x, y)
         store[def.key] = s
     end
     s.point, s.x, s.y = point, math.floor(x + 0.5), math.floor(y + 0.5)
+    s.pin = type(pin) == "table" and { to = pin.to, point = pin.point, relativePoint = pin.relativePoint,
+        x = math.floor(pin.x * 10 + 0.5) / 10, y = math.floor(pin.y * 10 + 0.5) / 10 } or nil
 end
+OB.OnBarMoved = OnBarMoved
 
 local function OnCapMoved(frame, layoutName, point, x, y)
     local c = frame.capDef
@@ -1308,6 +1360,7 @@ function OB.AddEditMode()
     for _, def in ipairs(OB.BARS) do
         local holder = OB.holders[def.key]
         LEM:AddFrame(holder, OnBarMoved, { point = "BOTTOM", x = 0, y = 2 + (def.n - 1) * 48 }, def.label)
+        if LEM.SetFramePinnable then LEM:SetFramePinnable(holder, true) end
         LEM:AddFrameSettings(holder, OB.BarSettings(def))
     end
     for _, c in ipairs(OB.CAPS) do
@@ -1355,6 +1408,7 @@ function OB.Activate(layoutName)
             local bar = _G[def.blizz]
             if bar then ns.HideFrameSecurely(bar, true) end
         end
+        if OB.Small then OB.Small.Swap() end
         OB.FreeVehicleLeave()
         OB.ApplyPaging()
     end
@@ -1414,6 +1468,7 @@ function OB.Build()
     OB.HookIconIntro()
     OB.RegisterGlowingBars()
     OB.AddEditMode()
+    if OB.Small then OB.Small.Build() end
     if Settings and Settings.SetOnValueChangedCallback then
         pcall(Settings.SetOnValueChangedCallback, "lockActionBars", function() OB.UpdateLock() end)
     end

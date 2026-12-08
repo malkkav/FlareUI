@@ -1572,7 +1572,7 @@ local frameAdded = {}
 -- Where a bar's or gryphon's rows go with FlareUI's own bars (ActionBarsOwn.lua): its own frame; false while they
 -- are still to be built (the rows wait: Build calls this again); nil for Blizzard's own dialog
 local OWN_KEYS = { bar1 = true, bar2 = true, bar3 = true, bar4 = true, bar5 = true, bar6 = true, bar7 = true, bar8 = true,
-                   capLeft = true, capRight = true }
+                   capLeft = true, capRight = true, stance = true, pet = true, possess = true, totem = true }
 local function OwnTarget(key)
     local own = ns.OwnBars
     if not (OWN_KEYS[key] and own) then return nil end
@@ -1695,6 +1695,12 @@ local HIDE_KEYS = {
 function Visibility.HidesOn(settingKey)
     if settingKey == "hideRaidManager" then return true end
     return ActionBarsOn() and Visibility:ShouldLoad()
+end
+
+-- a Hide Bars switch that is on and in force (FlareUI's own small bars read it: ActionBarsSmall.lua)
+function Visibility.BarHidden(settingKey)
+    local db = GetDb()
+    return (db and settingKey and db[settingKey] and Visibility.HidesOn(settingKey)) and true or false
 end
 
 --------------------------------------------------
@@ -1894,7 +1900,10 @@ function Visibility:Refresh()
     for _, pair in ipairs(not inCombat and HIDE_KEYS or {}) do
         local key, settingKey = pair[1], pair[2]
         local hidden = db[settingKey] and Visibility.HidesOn(settingKey)
-        if hidden then
+        if OwnFrame(key) then
+            -- FlareUI's own stance, pet and possess bars hide by their state driver (ActionBarsSmall.lua: BarHidden)
+            if ns.OwnBars.UpdateVisibilityAll then ns.OwnBars.UpdateVisibilityAll() end
+        elseif hidden then
             ApplySecureHide(key, true)
             if inEditMode then
                 ForEachFrameOfKey(key, KeepHiddenInEditMode, settingKey)

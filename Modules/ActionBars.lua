@@ -117,9 +117,12 @@ end
 --------------------------------------------------
 -- 6. BUTTON ART
 --------------------------------------------------
--- Blizzard's UpdateButtonArt picks SlotArt or SlotBackground from the bar's hideBarArt flag; a
--- post-hook per button forces slot art. Bars 1-8 and pet only (the others render it badly).
-local ART_BAR_KEYS = { bar1 = true, bar2 = true, bar3 = true, bar4 = true, bar5 = true, bar6 = true, bar7 = true, bar8 = true, pet = true }
+-- Button Backdrop Art (actionbars.buttonArt, on; Malkkav 12-08): the brown slot backdrop with the small wings
+-- (SlotArt) behind every button of every bar: bars 1-8, pet, stance, possess and the totem bar. Off: Blizzard's plain
+-- dark slot (SlotBackground). Only the backdrop: the button's frame follows the bar's own Bar Frame Art (Blizzard's
+-- UpdateButtonArt picks both from the bar's hideBarArt; a post-hook per button sets the backdrop again after it).
+local ART_BAR_KEYS = { bar1 = true, bar2 = true, bar3 = true, bar4 = true, bar5 = true, bar6 = true, bar7 = true, bar8 = true,
+                       pet = true, stance = true, possess = true }
 
 local artButtons
 function ActionBars.ForgetArtButtons() artButtons = nil end
@@ -131,79 +134,68 @@ local function GetAllArtButtons()
             for _, b in ipairs(GetButtonsForBarKey(data.key)) do table_insert(all, b) end
         end
     end
+    -- the totem bar's buttons, its summon and recall too
+    for i = 1, 12 do all[#all + 1] = _G["MultiCastActionButton" .. i] end
+    all[#all + 1] = _G.MultiCastSummonSpellButton
+    all[#all + 1] = _G.MultiCastRecallSpellButton
     if #all > 0 then artButtons = all end
     return all
 end
 
--- remembered for switching off: re-running UpdateButtonArt does not restore it on Forever
-local function SnapshotButtonArt(button)
-    if button.FlareUI_ArtOrig then return end
-    local nw, nh = button.NormalTexture:GetSize()
-    local pw, ph = button.PushedTexture:GetSize()
-    local hw, hh
-    if button.HighlightTexture then
-        hw, hh = button.HighlightTexture:GetSize()
-    end
-    local cw, ch
-    if button.CheckedTexture then
-        cw, ch = button.CheckedTexture:GetSize()
-    end
-    button.FlareUI_ArtOrig = {
-        slotArt = button.SlotArt:IsShown(), slotBg = button.SlotBackground:IsShown(),
-        normalAtlas = button.NormalTexture:GetAtlas(), normalLayer = button.NormalTexture:GetDrawLayer(), nw = nw, nh = nh,
-        pushedAtlas = button.PushedTexture:GetAtlas(), pushedLayer = button.PushedTexture:GetDrawLayer(), pw = pw, ph = ph,
-        hw = hw, hh = hh, cw = cw, ch = ch,
-    }
+-- Blizzard's bar frame, its dividers and the buttons' frames, greyed and tinted FlareUI's bronze (Malkkav 12-08).
+-- Only the gold action bar art: the totem bar's coloured slots and the yellow highlights keep their colours.
+ActionBars.ART_TINT = ns.PALETTE.bronze4
+function ActionBars.TintArt(tex)
+    if not (tex and tex.SetVertexColor and tex.SetDesaturated) then return end
+    tex:SetDesaturated(true)
+    local c = ActionBars.ART_TINT
+    tex:SetVertexColor(c[1], c[2], c[3])
 end
-
-local function RestoreButtonArt(button)
-    local o = button.FlareUI_ArtOrig
-    if not o then return end
-    button.SlotArt:SetShown(o.slotArt)
-    button.SlotBackground:SetShown(o.slotBg)
-    if o.normalAtlas then button:SetNormalAtlas(o.normalAtlas) end
-    button.NormalTexture:SetDrawLayer(o.normalLayer)
-    button.NormalTexture:SetSize(o.nw, o.nh)
-    if o.pushedAtlas then button:SetPushedAtlas(o.pushedAtlas) end
-    button.PushedTexture:SetDrawLayer(o.pushedLayer)
-    button.PushedTexture:SetSize(o.pw, o.ph)
-    if o.hw and button.HighlightTexture then button.HighlightTexture:SetSize(o.hw, o.hh) end
-    if o.cw and button.CheckedTexture then button.CheckedTexture:SetSize(o.cw, o.ch) end
-    button.FlareUI_ArtOrig = nil
+-- every texture of a frame (a divider's three pieces)
+function ActionBars.TintRegions(frame)
+    if not (frame and frame.GetRegions) then return end
+    for _, region in ipairs({ frame:GetRegions() }) do
+        if region.IsObjectType and region:IsObjectType("Texture") then ActionBars.TintArt(region) end
+    end
+end
+local function IsBarAtlas(tex)
+    local atlas = tex and tex.GetAtlas and tex:GetAtlas()
+    return type(atlas) == "string" and atlas:find("^UI%-HUD%-ActionBar%-IconFrame") ~= nil
+end
+-- a button's frame and its pressed frame (hidden under FlareUI's border when that is on)
+function ActionBars.TintButtonFrame(button)
+    for _, tex in ipairs({ button.NormalTexture, button.PushedTexture }) do
+        if IsBarAtlas(tex) then ActionBars.TintArt(tex) end
+    end
+end
+-- Blizzard's own bar 1 (FlareUI's bars off): its frame and the dividers it draws again on each change
+function ActionBars.TintMainBar()
+    local bar = _G.MainActionBar
+    if not bar then return end
+    ActionBars.TintArt(bar.BorderArt)
+    for _, pool in ipairs({ bar.HorizontalDividersPool or false, bar.VerticalDividersPool or false }) do
+        if pool and pool.EnumerateActive then
+            for divider in pool:EnumerateActive() do ActionBars.TintRegions(divider) end
+        end
+    end
+    if bar.UpdateDividers and not bar.FlareUI_TintHooked then
+        bar.FlareUI_TintHooked = true
+        hooksecurefunc(bar, "UpdateDividers", function()
+            local db = GetBarConfig()
+            if db and db.enabled then ActionBars.TintMainBar() end
+        end)
+    end
 end
 
 local function ApplyButtonArt(button)
     local db = GetBarConfig()
-    if not db or not db.enabled or not db.buttonArt then return end
-    if not button or not button.SlotArt or not button.SlotBackground or not button.NormalTexture or not button.PushedTexture then return end
-
-    SnapshotButtonArt(button)
-    button.SlotArt:Show()
-    button.SlotBackground:Hide()
-    -- FlareUI's own bars keep Blizzard's frame for their art setting (ActionBarsOwn.lua OB.UpdateButtonArt): only the
-    -- slot art here
-    if button.flareBar then return end
-
-    -- read before the hook replaces UpdateButtonArt (after it, the comparison always fails)
-    local small = button.FlareUI_Small
-    if small == nil then small = SmallActionButtonMixin and button.UpdateButtonArt == SmallActionButtonMixin.UpdateButtonArt or false end
-    local w, h = 46, 45
-    if small then
-        -- The frame atlases are drawn for a 45 px button and anchored TOPLEFT. Blizzard sizes them
-        -- 35 (frame) or 46x45 (hover, checked) on the 30 px pet and possess buttons, so they hang
-        -- over the right and bottom edges. They are kept in proportion to the button instead.
-        local bw, bh = button:GetSize()
-        if not bw or bw <= 0 then bw, bh = 30, 30 end
-        w, h = bw * 46 / 45, bh
-        if button.HighlightTexture then button.HighlightTexture:SetSize(w, h) end
-        if button.CheckedTexture then button.CheckedTexture:SetSize(w, h) end
-    end
-    button:SetNormalAtlas("UI-HUD-ActionBar-IconFrame")
-    button.NormalTexture:SetDrawLayer("OVERLAY")
-    button.NormalTexture:SetSize(w, h)
-    button:SetPushedAtlas("UI-HUD-ActionBar-IconFrame-Down")
-    button.PushedTexture:SetDrawLayer("OVERLAY")
-    button.PushedTexture:SetSize(w, h)
+    if not (db and db.enabled) then return end
+    if not button then return end
+    ActionBars.TintButtonFrame(button)
+    if not (button.SlotArt and button.SlotBackground) then return end
+    local on = db.buttonArt and true or false
+    button.SlotArt:SetShown(on)
+    button.SlotBackground:SetShown(not on)
 end
 
 --------------------------------------------------
@@ -274,9 +266,9 @@ function ActionBars.FitStateArt(button, on)
     end
 end
 
--- Bar 1 with its bar art (Hide Bar Art unchecked), Blizzard's or FlareUI's own: the bar's frame and dividers are
+-- Bar 1 with its bar art (Bar Frame Art on), Blizzard's or FlareUI's own: the bar's frame and dividers are
 -- drawn round the bronze button frames, and FlareUI's border doesn't fit them (Malkkav 12-07). Those buttons keep
--- the bronze frame; Hide Bar Art on, they take the border again (the art update re-runs SkinBorder).
+-- the bronze frame; Bar Frame Art off, they take the border again (the art update re-runs SkinBorder).
 function ActionBars.KeepsBronze(button)
     local bar = button.bar
     if not bar or bar.hideBarArt ~= false then return false end
@@ -434,22 +426,17 @@ local function UpdateBordersAll()
 end
 
 local function UpdateButtonArtAll()
-    local db = GetBarConfig()
-    local force = db and db.enabled and db.buttonArt
     for _, button in ipairs(GetAllArtButtons()) do
         if not button.FlareUI_ArtHooked and button.UpdateButtonArt then
             button.FlareUI_ArtHooked = true
-            button.FlareUI_Small = SmallActionButtonMixin and button.UpdateButtonArt == SmallActionButtonMixin.UpdateButtonArt or false
             hooksecurefunc(button, "UpdateButtonArt", ApplyButtonArt)
-            hooksecurefunc(button, "UpdateButtonArt", ActionBars.FitButtonScale)
+            -- (the totem bar keeps its own Size: no Button Scale on it)
+            local name = button.GetName and button:GetName() or ""
+            if not name:find("^MultiCast") then hooksecurefunc(button, "UpdateButtonArt", ActionBars.FitButtonScale) end
         end
-        if force then
-            ApplyButtonArt(button)
-        elseif button.FlareUI_ArtForced then
-            RestoreButtonArt(button)
-        end
-        button.FlareUI_ArtForced = force or nil
+        ApplyButtonArt(button)
     end
+    ActionBars.TintMainBar()
 end
 
 --------------------------------------------------
@@ -1204,13 +1191,7 @@ function ActionBars.DrawSampleButton(b, icon, macro, skin)
     else
         b.icon:Hide()
     end
-    if db.buttonArt then
-        ApplyButtonArt(b)
-    elseif not icon then
-        -- an empty slot without the art: its border stays, the background goes
-        if b.SlotArt then b.SlotArt:Hide() end
-        if b.SlotBackground then b.SlotBackground:Hide() end
-    end
+    ApplyButtonArt(b)
     if b.NormalTexture then b.NormalTexture:SetAlpha(1) end
     if skin == nil then skin = db.flareBorders and true or false end
     SkinBorder(b, skin)
@@ -1393,6 +1374,10 @@ local function RefreshButtonColor(button)
         button.FlareUI_UsableSkipped = nil
         OnUpdateUsable(button)
     end
+    -- FlareUI's own bars: LibActionButton keeps the range answer itself (button.outOfRange, from the game's
+    -- ACTION_RANGE_CHECK_UPDATE) and repaints after each change; the answer read when the action changed
+    -- went stale, so out-of-range buttons stayed uncoloured (7.3-beta1 report)
+    if button.flareBar then button.FlareUI_OutOfRange = button.outOfRange == true end
     local usable = button.FlareUI_Usable or "normal"
     if usable == "normal" and button.FlareUI_OutOfRange then usable = "range" end
     ApplyStateColor(button, usable)
@@ -2552,6 +2537,9 @@ end
 local function ApplyTotemScale()
     local bar, db = _G.MultiCastActionBarFrame, GetBarConfig()
     if not (bar and db and db.enabled) then return end
+    -- FlareUI's own totem bar holds Blizzard's parts: it lays itself out at this Scale (ActionBarsSmall.lua)
+    local own = ns.OwnBars and ns.OwnBars.Small
+    if own and own.holders.totem and own.holders.totem.took then own.Layout(own.BY_KEY.totem) return end
     local scale = (db.totemScale or 100) / 100
     if scale == 1 and not bar.FlareUI_Scaled then return end
     if InCombatLockdown() then ActionBars._pendingTotemScale = true return end

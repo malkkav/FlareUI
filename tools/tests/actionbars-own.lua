@@ -25,7 +25,11 @@ function ns.HideFrameSecurely(frame) hidden[#hidden + 1] = frame; frame:Hide() e
 local refreshes, updated = 0, {}
 local forgot, rescans = 0, 0
 ns.ProcGlow = { Rescan = function() rescans = rescans + 1 end }
+local tinted = {}
 ns.ActionBars = {
+    TintArt = function(tex) tinted[tex] = true end,
+    TintRegions = function(frame) tinted[frame] = true end,
+    TintButtonFrame = function(button) tinted[button] = true end,
     ForgetButtons = function() forgot = forgot + 1 end,
     Refresh = function() refreshes = refreshes + 1 end,
     OwnButtonUpdated = function(button) updated[#updated + 1] = button end,
@@ -66,6 +70,8 @@ function LEM:RefreshFrameSettings(frame) self.refreshed[frame] = true end
 function LEM:GetActiveLayoutName() return active end
 function LEM:AddFrame(frame, onMoved, default, name) self.frames[#self.frames + 1] = { frame = frame, moved = onMoved, default = default, name = name } end
 function LEM:AddFrameSettings(frame, rows) self.settings[frame] = rows end
+LEM.pinnable = {}
+function LEM:SetFramePinnable(frame, on) self.pinnable[frame] = on end
 function LEM:RegisterCallback(event, fn) self.cbs[event] = fn end
 -- LibButtonGlow double (ConsolePort ships it; LibActionButton would glow our buttons with it)
 local LBG = {}
@@ -107,6 +113,8 @@ function Widget:GetRect()
 end
 function Widget:SetTexCoord(...) self.texCoord = { ... } end
 function Widget:SetBlendMode(mode) self.blend = mode end
+function Widget:SetDesaturated(on) self.desaturated = on end
+function Widget:SetVertexColor(...) self.color = { ... } end
 function Widget:GetBlendMode() return self.blend or "BLEND" end
 function Widget:GetTexCoord() return unpack(self.texCoord or { 0, 1, 0, 1 }) end
 function Widget:SetFrameRef(key, frame) self.refs = self.refs or {}; self.refs[key] = frame end
@@ -317,6 +325,8 @@ local h1 = OB.Holder("bar1")
 assert(h1.borderArt:IsShown() and #h1.dividers == 11 and h1.dividers[1].flareTemplate == "HorizontalDividerTemplate")
 -- (12-07) the dividers sit under the buttons, as on Blizzard's bar 1 (they drew over the buttons' frames)
 assert(h1.dividers[1]:GetFrameLevel() < b1[2]:GetFrameLevel() and h1.dividers[11]:GetFrameLevel() < b1[12]:GetFrameLevel())
+-- (Malkkav 12-08) the frame and dividers in FlareUI's bronze
+assert(tinted[h1.borderArt] and tinted[h1.dividers[1]] and tinted[h1.dividers[11]], "bronze bar frame")
 local pager = main.ActionBarPageNumber
 assert(pager:GetParent() == h1 and pager:GetFrameLevel() == 502 and pager.UpButton:GetFrameLevel() == 503 and not pager:IsShown())
 -- the page: one driver, FlareUI's class clauses before the page keys, written onto Blizzard's hidden buttons
@@ -352,17 +362,19 @@ OB.Activate("Modern")
 local function Row(frame, name)
     for _, row in ipairs(LEM.settings[frame]) do if row.name == name then return row end end
 end
-assert(Row(h1, "Hide Bar Art") and not Row(h1, "Bar Visible") and not Row(h4, "Bar Visible") and Row(h1, "Hide Bar Scrolling"))
+assert(Row(h1, "Bar Frame Art") and not Row(h1, "Hide Bar Art") and not Row(h1, "Bar Visible") and not Row(h4, "Bar Visible") and Row(h1, "Hide Bar Scrolling"))
 assert(not Row(h4, "Hide Bar Scrolling"))
--- (12-07) every bar has Hide Bar Art (bars 2-8 start without the art), and bar 1's page number stays on bar 1
-assert(Row(h4, "Hide Bar Art").default == true and Row(h4, "Hide Bar Art").get() == true and not h4.borderArt:IsShown())
-Row(h4, "Hide Bar Art").set(nil, false)
+-- (Malkkav 12-08) every bar has Bar Frame Art (was Hide Bar Art, saved inverted): bar 1 starts with it, bars 2-8
+-- without; with it no Icon Padding or Icon Scale. Bar 1's page number stays on bar 1
+assert(Row(h1, "Bar Frame Art").default == true and Row(h1, "Bar Frame Art").get() == true)
+assert(Row(h4, "Bar Frame Art").default == false and Row(h4, "Bar Frame Art").get() == false and not h4.borderArt:IsShown())
+Row(h4, "Bar Frame Art").set(nil, true)
 assert(store.bar4.hideArt == false and h4.hideBarArt == false and h4.borderArt:IsShown() and LEM.refreshed[h4])
-assert(Row(h4, "Icon Padding").hidden() == true, "with the art: no Icon Padding")
+assert(Row(h4, "Icon Padding").hidden() == true and Row(h4, "Icon Scale").hidden() == true, "with the frame: no padding or scale")
 assert(main.ActionBarPageNumber:GetParent() == h1, "the page number is bar 1's")
-Row(h4, "Hide Bar Art").set(nil, true)
+Row(h4, "Bar Frame Art").set(nil, false)
 assert(not h4.borderArt:IsShown())
-assert(Row(h4, "Icon Padding").hidden() == false)
+assert(Row(h4, "Icon Padding").hidden() == false and Row(h4, "Icon Scale").hidden() == false)
 -- Icon Padding down to -10; with the bar's art the gap stays Blizzard's 2, dividers and all
 assert(Row(h1, "Icon Padding").minValue == -10)
 Row(h1, "Icon Padding").set(nil, 0)
@@ -380,7 +392,7 @@ db.buttonScale = nil
 assert(scaleRow.get() == 111)
 scaleRow.set(nil, 95.3)
 assert(store.bar4.buttonScale == 95.5 and OB.ButtonScale(OB.BARS[4]) == 95.5 and Row(h1, "Icon Scale").get() == 111)
--- bars 2-8 saved before Hide Bar Art came to them had no art: they keep none
+-- bars 2-8 saved before the bar art switch came to them had no art: they keep none
 db.ownArtAll = nil
 store.bar4.hideArt = false
 OB.Seed("Modern")
@@ -398,7 +410,7 @@ Row(h4, "Fill Direction").set(nil, "default")
 assert(store.bar4.fill == nil and h4.slots[1]:GetPoint(1) == "TOPLEFT")
 -- (12-07) sections, as the unit frames': Size (the grid), Look (the switches), Behaviour (bar 1's Keep Page 1 only)
 assert(Row(h4, "Orientation").section == "Size" and Row(h4, "Icon Scale").section == "Size" and Row(h4, "Icon Padding").section == "Size")
-assert(Row(h4, "Hide Bar Art").section == "Look" and Row(h4, "Always Show Buttons").section == "Look" and Row(h1, "Hide Bar Scrolling").section == "Look")
+assert(Row(h4, "Bar Frame Art").section == "Look" and Row(h4, "Always Show Buttons").section == "Look" and Row(h1, "Hide Bar Scrolling").section == "Look")
 assert(Row(h1, "Keep Page 1").section == "Behaviour")
 for _, row in ipairs(LEM.settings[h4]) do assert(row.section ~= "Behaviour", "bars 2-8: no Behaviour section") end
 assert( LEM.settings[h1][#LEM.settings[h1]].section == "Behaviour")
@@ -462,8 +474,8 @@ assert(OB.Buttons("bar4")[1].config.showGrid == false)
 Row(h1, "# of Rows").set(nil, 2)
 assert(#h1.dividers == 11 and not h1.dividers[1]:IsShown(), "no dividers on two rows")
 Row(h1, "# of Rows").set(nil, 1)
-Row(h1, "Hide Bar Art").set(nil, true)
-assert(not h1.borderArt:IsShown() and left:IsShown(), "Hide Bar Art leaves the gryphons, as on Forever")
+Row(h1, "Bar Frame Art").set(nil, false)
+assert(not h1.borderArt:IsShown() and left:IsShown(), "Bar Frame Art off leaves the gryphons, as on Forever")
 -- Edit Mode open: every bar switched on and every gryphon shows, empty buttons too; bar 8 (switched off in Options)
 -- stays hidden, as Blizzard's (12-07)
 LEM.cbs.enter()
@@ -471,13 +483,28 @@ assert(OB.Holder("bar8").drivers.visibility == "hide" and left:IsShown() and rig
 assert(OB.Holder("bar4").drivers.visibility == "show" and OB.Holder("bar3").drivers.visibility == "show")
 assert(OB.Buttons("bar4")[1].config.showGrid == true)
 LEM.cbs.exit()
--- out of Edit Mode: the gryphons still show (Hide Bar Art on)
+-- out of Edit Mode: the gryphons still show (Bar Frame Art off)
 assert(OB.Holder("bar8").drivers.visibility == "hide" and left:IsShown() and right2:IsShown())
-Row(h1, "Hide Bar Art").set(nil, false)
+Row(h1, "Bar Frame Art").set(nil, true)
 assert(left:IsShown())
 -- moved: the spot is kept per layout, rounded
 LEM.frames[4].moved(h4, "Modern", "CENTER", 10.4, 20.6)
 assert(store.bar4.point == "CENTER" and store.bar4.x == 10 and store.bar4.y == 21)
+-- (Malkkav 12-08) dropped against another bar: pinned to it, so it moves with that bar; the plain spot kept beside
+assert(LEM.pinnable[h4] and LEM.pinnable[h1], "every bar can be pinned")
+LEM.frames[4].moved(h4, "Modern", "BOTTOM", 0, 120, { to = "FlareUI_ActionBar1", point = "BOTTOMLEFT", relativePoint = "TOPLEFT", x = 0.04, y = 2.26 })
+assert(store.bar4.point == "BOTTOM" and store.bar4.y == 120 and store.bar4.pin.to == "FlareUI_ActionBar1" and store.bar4.pin.y == 2.3)
+OB.LayoutAll()
+local point, rel, relPoint, px, py = h4:GetPoint(1)
+assert(point == "BOTTOMLEFT" and rel == h1 and relPoint == "TOPLEFT" and px == 0 and py == 2.3, "laid out on bar 1")
+-- a bar that can't be found, or one that would end up pinned to this one: the plain spot
+store.bar4.pin.to = "NoSuchBar"
+OB.LayoutAll()
+assert(select(2, h4:GetPoint(1)) == env.UIParent and h4:GetPoint(1) == "BOTTOM")
+assert(OB.Pin(h4, { to = "FlareUI_ActionBar4", point = "TOP" }) == false, "never to itself")
+-- moved again with no pin (dragged away, nudged, Reset Position): free again
+LEM.frames[4].moved(h4, "Modern", "CENTER", 10.4, 20.6)
+assert(store.bar4.pin == nil)
 LEM.frames[10].moved(right2, "Modern", "BOTTOMLEFT", 1200, 15)
 assert(store.capRight.x == 1200 and store.capRight.w == 120)
 -- Scale: 50-200 %, about the gryphon's centre (the spot kept in its own scaled units, as Edit Mode gives it)
@@ -580,16 +607,26 @@ assert(b1[4].action == 76 and updated[#updated] == b1[4])
 assert(b1[4].NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame" and b1[4].NormalTexture:GetWidth() == 46 and b1[4].NormalTexture:GetHeight() == 45)
 assert(b1[4].SlotArt:IsShown() and not b1[4].SlotBackground:IsShown())
 assert(b1[4].PushedTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame-Down" and b1[4].PushedTexture:GetWidth() == 46)
--- bars 2-8 (and bar 1 with Hide Bar Art): the thick frame at 51 x 51, the frames side by side make the border
+assert(tinted[b1[4]], "its frame tinted bronze")
+-- bars without Bar Frame Art (2-8, and bar 1 with it off): the thick frame at 51 x 51, the frames side by side make
+-- the border. (Malkkav 12-08) The backdrop is Button Backdrop Art's alone, the same with the frame or without
 local b2 = OB.Buttons("bar2")[1]
 cb[2](nil, b2)
 assert(b2.NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame-AddRow" and b2.NormalTexture:GetWidth() == 51 and b2.NormalTexture:GetHeight() == 51)
+assert(b2.SlotArt:IsShown() and not b2.SlotBackground:IsShown(), "the backdrop without the bar's frame")
+db.buttonArt = false
+cb[2](nil, b2)
 assert(not b2.SlotArt:IsShown() and b2.SlotBackground:IsShown())
-Row(h1, "Hide Bar Art").set(nil, true)
+Row(h1, "Bar Frame Art").set(nil, false)
 assert(b1[4].NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame-AddRow" and b1[4].NormalTexture:GetWidth() == 51)
 assert(not b1[4].SlotArt:IsShown() and b1[4].SlotBackground:IsShown())
-assert(not h1.borderArt:IsShown(), "no bar frame with Hide Bar Art")
-Row(h1, "Hide Bar Art").set(nil, false)
+assert(not h1.borderArt:IsShown(), "no bar frame with Bar Frame Art off")
+Row(h1, "Bar Frame Art").set(nil, true)
+assert(h1.borderArt:IsShown() and not b1[4].SlotArt:IsShown(), "the frame back, still no backdrop: they don't touch")
+db.buttonArt = nil
+Row(h1, "Bar Frame Art").set(nil, false)
+assert(b1[4].SlotArt:IsShown(), "the backdrop without the frame")
+Row(h1, "Bar Frame Art").set(nil, true)
 assert(b1[4].NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame" and b1[4].NormalTexture:GetWidth() == 46 and h1.borderArt:IsShown())
 assert(b1[4].UpdateButtonArt == OB.UpdateButtonArt, "FlareUI's Button Art hooks it as on Blizzard's buttons")
 
@@ -679,6 +716,26 @@ OB.Layout(OB.BY_KEY.bar4, "Modern")
 assert(OB.Buttons("bar4")[1].config.flyoutDirection == "LEFT")
 h4.left = 10
 assert(OB.FlyoutDirection(h4, { horizontal = false }) == "RIGHT")
+
+-- 14b. (kiwi 12-08) after a cast's animation the swipe goes back to Forever's 0.64, not LibActionButton's solid black
+do
+    local button = OB.Buttons("bar2")[1]
+    local anim = env.CreateFrame("Frame", nil, button)
+    local colour
+    local saved = button.cooldown
+    button.cooldown = { SetSwipeColor = function(_, ...) colour = { ... } end }
+    OB.CastAnimDone(anim)
+    assert(colour[1] == 0 and colour[4] == 0.64)
+    env.ActionButtonCastingAnimFrameMixin = { GetCooldownFrameAlpha = function() return 0.5 end }
+    env.COOLDOWN_TYPE_LOSS_OF_CONTROL = 1
+    button.cooldown.currentCooldownType = 1
+    OB.CastAnimDone(anim)
+    assert(colour[1] == 0.17 and colour[4] == 0.5, "loss of control stays dark red")
+    env.ActionButtonCastingAnimFrameMixin, env.COOLDOWN_TYPE_LOSS_OF_CONTROL = nil, nil
+    button.cooldown = nil
+    OB.CastAnimDone(anim)
+    button.cooldown = saved
+end
 
 -- 15. A new spell flies to our button, not to Blizzard's hidden one
 local intro = env.CreateFrame("Frame")

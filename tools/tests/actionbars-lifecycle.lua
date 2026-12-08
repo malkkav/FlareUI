@@ -14,6 +14,7 @@ local ns = {
     L = setmetatable({}, { __index = function(_, key) return key end }),
     db = { profile = { actionbars = db, fcm = fcm, tweaks = { enabled = true } }, global = {} },
     BORDER_COLOR = { r = 0.6, g = 0.5, b = 0.3, a = 1 },
+    PALETTE = { bronze4 = { 0.80, 0.60, 0.34 } },
     SetFont = function(widget, ...) widget:SetFont(...) end,
     GetFontPath = function(face) return "Fonts/" .. face end,
     ApplyShadow = noop,
@@ -102,6 +103,7 @@ function Widget:GetDrawLayer() return self.layer or "BACKGROUND" end
 function Widget:SetDrawLayer(layer) self.layer = layer end
 function Widget:SetVertexColor(...) self.color = { ... } end
 function Widget:SetDesaturation(amount) self.desaturation = amount end
+function Widget:SetDesaturated(on) self.desaturated = on end
 function Widget:SetLooping(value) self.looping = value end
 function Widget:SetSmoothing(value) self.smoothing = value end
 function Widget:SetFrameRef(key, frame) self.refs = self.refs or {}; self.refs[key] = frame end
@@ -242,22 +244,30 @@ assert(a.FlareUI_ColorState == "range" and a.icon.desaturation == 1)
 slot[1].usable, slot[1].noMana = false, true
 a:UpdateUsable()
 assert(a.FlareUI_ColorState == "mana")
--- (12-07) Show Button Art on an own bar's button (bars 2-8): the slot art only, its thick 51 x 51 frame stays
-b.flareBar = true
+-- (Malkkav 12-08) Button Backdrop Art: only the backdrop, on every button; the frame is the bar's (Bar Frame Art)
 b:SetNormalAtlas("UI-HUD-ActionBar-IconFrame-AddRow")
 b.NormalTexture:SetSize(51, 51)
 b.SlotArt:Hide(); b.SlotBackground:Show()
 b:UpdateButtonArt()
 assert(b.SlotArt:IsShown() and not b.SlotBackground:IsShown())
 assert(b.NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame-AddRow" and b.NormalTexture:GetWidth() == 51, "frame left alone")
--- own bar 1 with Hide Bar Art the same: its empty slots keep the slot art
-b.bar = { hideBarArt = true, def = { main = true } }
-b.SlotArt:Hide(); b.SlotBackground:Show()
+-- (Malkkav 12-08) the frame greyed and tinted bronze, so Blizzard's gold matches FlareUI's
+assert(b.NormalTexture.desaturated == true and b.NormalTexture.color[1] == 0.80 and b.NormalTexture.color[3] == 0.34, "bronze frame")
+do
+    local other = env.CreateFrame("Frame", nil, env.UIParent):CreateTexture()
+    other:SetAtlas("UI-HUD-ActionBar-Totem-Slot")   -- (any art that is not the gold frame keeps its colour)
+    bars.TintButtonFrame({ NormalTexture = other })
+    assert(not other.desaturated and not other.color, "only the action bar frame")
+end
+db.buttonArt = false
 b:UpdateButtonArt()
-assert(b.SlotArt:IsShown() and not b.SlotBackground:IsShown() and b.NormalTexture:GetWidth() == 51, "bar 1 slot art")
-b.flareBar, b.bar = nil, nil
+assert(not b.SlotArt:IsShown() and b.SlotBackground:IsShown(), "off: the plain slot")
+b.bar = { hideBarArt = false, def = { main = true } }   -- (a bar with its frame: the backdrop still follows the option)
 b:UpdateButtonArt()
-assert(b.NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame" and b.NormalTexture:GetWidth() == 46, "Blizzard's buttons keep the thin frame")
+assert(not b.SlotArt:IsShown() and b.SlotBackground:IsShown())
+db.buttonArt, b.bar = true, nil
+b:UpdateButtonArt()
+assert(b.SlotArt:IsShown())
 -- (12-07) an own bar's button: LibActionButton's own repaint (its fixed grey) gets FlareUI's Status Colours back
 bars.OwnButtonUpdated(a)
 local tint = a.icon.color
@@ -265,6 +275,27 @@ a.icon:SetVertexColor(0.4, 0.4, 0.4)
 assert(a.FlareUI_ColorState == "mana" and a.icon.color[1] == tint[1] and a.icon.color[2] == tint[2], "repainted")
 slot[1].usable, slot[1].noMana = true, false
 a:UpdateUsable()
+-- (7.3-beta1 report) an own bar's button out of range: LibActionButton's own range answer (button.outOfRange) and
+-- its repaint turn it the Status Colours' range colour, and back when in range again
+do
+    a.flareBar = "bar1"
+    a.outOfRange = true
+    a.icon:SetVertexColor(0.8, 0.1, 0.1)     -- (LibActionButton's UpdateUsable after a range change)
+    assert(a.FlareUI_ColorState == "range", tostring(a.FlareUI_ColorState))
+    a.outOfRange = false
+    a.icon:SetVertexColor(1, 1, 1)
+    assert(a.FlareUI_ColorState == "normal", tostring(a.FlareUI_ColorState))
+    slot[1].usable, slot[1].noMana = false, true
+    a.outOfRange = true
+    a.icon:SetVertexColor(0.8, 0.1, 0.1)
+    assert(a.FlareUI_ColorState == "mana", "out of mana wins over range, as on Blizzard's buttons")
+    slot[1].usable, slot[1].noMana = false, false
+    a.icon:SetVertexColor(0.4, 0.4, 0.4)
+    assert(a.FlareUI_ColorState == "unusable")
+    slot[1].usable, slot[1].noMana = true, false
+    a.flareBar, a.outOfRange = nil, nil
+    a:UpdateUsable()
+end
 env.ActionButton_UpdateRangeIndicator(a, true, true)
 slot[1].cooldown = { isActive = true, duration = 1.5, startTime = 10 }
 env.ActionButton_UpdateCooldown(a)
@@ -354,6 +385,19 @@ ui.combat = false
 send("PLAYER_REGEN_ENABLED")
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(totem:GetScale() == 1.25 and bag:GetScale() == 0.55)
+-- (12-08) with FlareUI's own totem bar holding Blizzard's parts, Scale lays that out instead (ActionBarsSmall.lua)
+do
+    local laid = {}
+    local def = { key = "totem" }
+    ns.OwnBars = { Small = { holders = { totem = { took = true } }, BY_KEY = { totem = def },
+        Layout = function(d) laid[#laid + 1] = d end } }
+    bars.TotemSizeSetting().set(nil, 150)
+    assert(laid[1] == def and totem:GetScale() == 1.25, "Blizzard's parked bar keeps its scale")
+    ns.OwnBars.Small.holders.totem.took = nil
+    bars.TotemSizeSetting().set(nil, 125)
+    assert(#laid == 1 and totem:GetScale() == 1.25)
+    ns.OwnBars = nil
+end
 -- (Malkkav 11-29, 7.1.8) the gryphons are Blizzard's again: FlareUI never sizes them
 assert(caps.LeftEndCap:GetScale() == 1 and not ns.Gryphons)
 bag:UpdateSystemSettingSize()

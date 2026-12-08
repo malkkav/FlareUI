@@ -124,8 +124,29 @@ set("qt.sort", "progress")
 assert(not row("qt.zoneHeaders"):IsDisabled(), "(11-26) never greyed: its text says it needs a zone sort")
 set("qt.sort", "zone")
 assert(not row("qt.zoneHeaders"):IsDisabled())
-set("ab.hideKeybinds", false)
-assert(setting("actionbars.hideHotkeys") == true and row("ab.hideKeybinds"):Get() == false)
+-- (Malkkav 12-08) Button Text, Button Effects and Spells tick the old switches, saved as they were (keybinds and
+-- macro names saved inverted as the hide values)
+local textWas = row("ab.buttonTextShow"):Get()
+assert(textWas:find("keybind") and textWas == row("ab.buttonTextShow").resetValue(), textWas)
+set("ab.buttonTextShow", "macro,rank")
+assert(setting("actionbars.hideHotkeys") == true and setting("actionbars.hideMacroText") == false and setting("actionbars.showSpellRank") == true)
+assert(row("ab.buttonTextShow"):Get() == "macro,rank")
+set("ab.buttonTextShow", "none")
+assert(setting("actionbars.hideHotkeys") == true and setting("actionbars.hideMacroText") == true and setting("actionbars.showSpellRank") == false)
+set("ab.buttonTextShow", row("ab.buttonTextShow").resetValue())
+assert(row("ab.buttonTextShow"):Get() == textWas and setting("actionbars.hideHotkeys") == false, "back to the defaults")
+for _, key in ipairs({ "procGlow", "activeHighlight", "castAnimations" }) do S:SetPath("actionbars." .. key, true) end
+S:SetPath("actionbars.equippedBorder", false)
+assert(row("ab.buttonEffects"):Get() == "procGlow,activeHighlight,castAnimations", row("ab.buttonEffects"):Get())
+set("ab.buttonEffects", "flashReady")
+assert(setting("actionbars.flashReady") == true and setting("actionbars.procGlow") == false and setting("actionbars.castAnimations") == false)
+set("ab.buttonEffects", "procGlow,equippedBorder")
+assert(setting("actionbars.procGlow") == true and setting("actionbars.equippedBorder") == true and setting("actionbars.flashReady") == false)
+assert(row("ab.spells"):Get() == row("ab.spells").resetValue() and not row("ab.spells"):Get():find("rightClick"), row("ab.spells"):Get())
+set("ab.spells", "rightClickSelfCast")
+assert(setting("actionbars.rightClickSelfCast") == true and setting("actionbars.stopAutoAddSpells") == false and setting("actionbars.autoRanks") == false)
+set("ab.spells", "stopAutoAdd,autoRanks")
+assert(setting("actionbars.stopAutoAddSpells") == true and setting("actionbars.autoRanks") == true and setting("actionbars.rightClickSelfCast") == false)
 
 assert(not row("bl.bagColumns"):IsDisabled() and row("bl.combinedNote"):IsHidden())
 set("bl.bagCombined", false)
@@ -419,11 +440,8 @@ local function PageOrder(module, tab, pattern, sectionKey)
     end
     return table.concat(got, " ")
 end
--- (Malkkav 11-27) Action Bars: Stop Auto-Add Spells before Update Spell Ranks
-do
-    local got = PageOrder("ab", "settings", "^ab%.[sa][tu][ot][po]")
-    assert(got:find("ab.stopAutoAdd| ab.autoRanks|", 1, true), got)
-end
+-- (Malkkav 11-27) Action Bars: Stop Auto-Add Spells before Update Spell Ranks (12-08: in the Spells list)
+assert(table.concat(row("ab.spells").choices, " ", 3) == "stopAutoAdd autoRanks rightClickSelfCast")
 -- (Malkkav 12-07) XP Bar, its own tab, one column: Look (Bar Style, XP Bar Colours, the bar), Content, Text
 
 do
@@ -433,29 +451,21 @@ do
     for _, section in ipairs(S.modules.ab:Sections("xp")) do keys[#keys + 1] = section.key end
     assert(table.concat(keys, " ") == "ab.xpLook ab.xpContent ab.xpInfo", table.concat(keys, " "))
 end
--- (Malkkav 12-08) Action Bars > Settings: Bars, Buttons, Text, Behaviour, Hide Bars; the new switches in pairs
+-- (Malkkav 12-08) Action Bars > Settings: Buttons, Behaviour, Hide Bars. Lists of switches are tick-list dropdowns,
+-- the switches left in pairs
 do
     local keys = {}
     for _, section in ipairs(S.modules.ab:Sections("settings")) do keys[#keys + 1] = section.key end
-    assert(table.concat(keys, " ") == "ab.barAppearance ab.buttonAppearance ab.buttonText ab.spellBehavior ab.hideBlizzardElements", table.concat(keys, " "))
+    assert(table.concat(keys, " ") == "ab.buttonAppearance ab.spellBehavior ab.hideBlizzardElements", table.concat(keys, " "))
     local got = PageOrder("ab", "settings", "^ab%.", "ab.buttonAppearance")
-    assert(got == "ab.statusPick ab.buttonArt| ab.equippedBorder| ab.procGlow| ab.activeHighlight| ab.castAnimations| ab.flashReady|", got)
-    got = PageOrder("ab", "settings", "^ab%.", "ab.buttonText")
-    assert(got == "ab.hideKeybinds| ab.hideMacroText| ab.showSpellRank", got)
+    assert(got == "ab.statusPick ab.buttonTextShow ab.buttonEffects ab.buttonScale ab.flareBorders| ab.buttonArt|", got)
     got = PageOrder("ab", "settings", "^ab%.", "ab.spellBehavior")
-    assert(got == "ab.keepPage ab.stopAutoAdd| ab.autoRanks| ab.rightClickSelfCast", got)
-end
--- (12-08) the own-bar rows grey without FlareUI's own bars; the others never
-do
-    local own = ns.OwnBars
-    local active = own and own.Active
-    ns.OwnBars = ns.OwnBars or {}
-    ns.OwnBars.Active = function() return false end
-    assert(row("ab.rightClickSelfCast"):IsDisabled() and row("ab.castAnimations"):IsDisabled())
-    ns.OwnBars.Active = function() return true end
-    assert(not row("ab.rightClickSelfCast"):IsDisabled() and not row("ab.castAnimations"):IsDisabled())
-    assert(not row("ab.flashReady"):IsDisabled() and not row("ab.showSpellRank"):IsDisabled())
-    ns.OwnBars.Active = active
+    assert(got == "ab.spells ab.keepPage ab.borderlessMenu| ab.collapsibleBags|", got)
+    got = PageOrder("ab", "settings", "^ab%.", "ab.hideBlizzardElements")
+    assert(got == "ab.hideMicroMenu| ab.hideBagBar| ab.hidePetBar| ab.hideStanceBar| ab.hideTotemBar| ab.hidePossessBar|", got)
+    for _, key in ipairs({ "ab.procGlow", "ab.hideKeybinds", "ab.stopAutoAdd", "ab.rightClickSelfCast", "ab.castAnimations" }) do
+        assert(S.rows[key] == nil, key .. " is in a list now")
+    end
 end
 -- (Malkkav 11-27) Minimap: FPS/Latency on Clock, then Middle-Click Menu
 do

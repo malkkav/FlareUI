@@ -1,0 +1,429 @@
+local _, ns = ...
+local L = ns.L
+
+--------------------------------------------------
+-- FlareUI's own stance, pet, possess and totem bars (Malkkav 12-08), beside its bars 1-8 (ActionBarsOwn.lua).
+-- Blizzard's buttons (StanceButton1-10, PetActionButton1-10, PossessButton1-2) move into FlareUI's frames, as
+-- Dominos does with the pet bar: Blizzard keeps updating them (its bars still get their events while parked),
+-- their clicks and key bindings stay Blizzard's own (StanceBar:Select, PetActionBar:PetActionButtonDown), and
+-- FlareUI's skins find them where they were (PetActionBar.actionButtons). Blizzard's bars are parked.
+-- The frames take Edit Mode's snapping and pinning, Fading (Visibility.lua, OWN_KEYS) and Hide Bars.
+-- Only out of combat: the buttons are protected.
+--------------------------------------------------
+local LEM = LibStub("FlareEditMode")
+local OB = ns.OwnBars
+if not OB then return end
+
+local SB = {}
+OB.Small = SB
+SB.SIZE = 30         -- a small action button's side (SmallActionButtonTemplate)
+SB.LEVEL = 180       -- over bars 1-8 (OB.BarLevel), as Blizzard's pet bar sits over its bars
+SB.RANGE_TIME = 0.2  -- the pet bar's range check (PetActionBarMixin:OnUpdate, TOOLTIP_UPDATE_TIME)
+
+-- small = true: OB.Defaults gives these their own defaults. hide: Visibility's Hide Bars switch
+SB.BARS = {
+    { key = "stance", blizz = "StanceBar", name = "FlareUI_StanceBar", buttons = 10, small = true,
+      label = "HUD_EDIT_MODE_STANCE_BAR_LABEL", fallback = "Stance Bar", hide = "hideStanceBar",
+      driver = "[petbattle][vehicleui][overridebar][possessbar] hide; show", y = 100 },
+    { key = "pet", blizz = "PetActionBar", name = "FlareUI_PetBar", buttons = 10, small = true,
+      label = "HUD_EDIT_MODE_PET_ACTION_BAR_LABEL", fallback = "Pet Bar", hide = "hidePetBar",
+      driver = "[petbattle][vehicleui][overridebar] hide; [@pet,exists] show; hide", y = 140 },
+    { key = "possess", blizz = "PossessActionBar", name = "FlareUI_PossessBar", buttons = 2, small = true,
+      label = "HUD_EDIT_MODE_POSSESS_ACTION_BAR_LABEL", fallback = "Possess Bar", hide = "hidePossessBar",
+      driver = "[possessbar] show; hide", y = 180 },
+    -- the shaman's totem bar: Blizzard's whole bar (summon, slots, the three pages, recall, the flyout) moves in as
+    -- it is, laid out by Blizzard's own code; its Scale is the profile's (ActionBars.lua TotemSizeSetting)
+    { key = "totem", blizz = "MultiCastActionBarFrame", name = "FlareUI_TotemBar", totem = true, small = true,
+      label = "HUD_EDIT_MODE_TOTEM_ACTION_BAR_LABEL", fallback = "Totem Bar", hide = "hideTotemBar",
+      driver = "[petbattle][vehicleui][overridebar] hide; show", y = 220 },
+}
+SB.TOTEM_W, SB.TOTEM_H = 230, 38   -- Blizzard's totem bar (MultiCastActionBarFrame.xml)
+SB.BY_KEY = {}
+for _, def in ipairs(SB.BARS) do SB.BY_KEY[def.key] = def end
+
+function SB.Label(def)
+    local text = _G[def.label]
+    return type(text) == "string" and text or L[def.fallback]
+end
+
+-- Blizzard's buttons of a bar (its own list, the same table FlareUI's skins read)
+function SB.Buttons(def)
+    if def.totem then return {} end
+    local bar = _G[def.blizz]
+    return bar and bar.actionButtons or {}
+end
+
+--------------------------------------------------
+-- SETTINGS: per Edit Mode layout, in the same store as bars 1-8 (OB.Store)
+--------------------------------------------------
+function SB.Defaults()
+    return { horizontal = true, rows = 1, size = 100, padding = 2 }
+end
+
+-- Blizzard's bar as the layout has it: copied once per layout (SB.Seed)
+function SB.Read(def)
+    local bar = _G[def.blizz]
+    if not bar then return nil end
+    local s = SB.Defaults()
+    if bar.isHorizontal ~= nil then s.horizontal = bar.isHorizontal and true or false end
+    if type(bar.numRows) == "number" then s.rows = bar.numRows end
+    if type(bar.buttonPadding) == "number" then s.padding = math.max(OB.PAD_FLOOR, bar.buttonPadding) end
+    local first = bar.actionButtons and bar.actionButtons[1]
+    if first and first.container then s.size = math.floor(first.container:GetScale() * 100 + 0.5) end
+    if not (bar.GetRect and bar.GetPoint) then return s end
+    local ok, left, bottom, width, height = pcall(bar.GetRect, bar)
+    if ok and type(left) == "number" and type(width) == "number" and width > 0 then
+        local k = bar:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        local point = bar:GetPoint(1)
+        if type(point) ~= "string" or point == "" then point = "CENTER" end
+        s.point = point
+        s.x, s.y = OB.PointOffset(point, left * k, bottom * k, width * k, height * k)
+    end
+    return s
+end
+
+function SB.Seed(layoutName)
+    local store = OB.Store(layoutName)
+    if not store then return end
+    for _, def in ipairs(SB.BARS) do
+        if rawget(store, def.key) == nil then
+            local s = SB.Read(def)
+            if s and s.point then store[def.key] = s end
+        end
+    end
+end
+
+function SB.Get(def, field, fallback)
+    local value = OB.Settings(def)[field]
+    if value == nil then return fallback end
+    return value
+end
+
+function SB.Set(def, field, value)
+    local store = OB.Store()
+    if not store then return end
+    local s = rawget(store, def.key)
+    if type(s) ~= "table" then
+        s = {}
+        for k, v in pairs(OB.Settings(def)) do s[k] = v end
+        store[def.key] = s
+    end
+    s[field] = value
+    SB.Layout(def)
+end
+
+--------------------------------------------------
+-- THE FRAMES
+--------------------------------------------------
+SB.holders = {}
+
+function SB.Make(def)
+    local holder = CreateFrame("Frame", def.name, UIParent)
+    holder:SetFrameStrata("MEDIUM")
+    holder:SetFrameLevel(SB.LEVEL)
+    holder:SetSize(SB.SIZE, SB.SIZE)
+    holder:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, def.y)
+    holder.def = def
+    holder.editModeName = SB.Label(def)
+    local grid = CreateFrame("Frame", nil, holder)
+    grid:SetPoint("BOTTOMLEFT")
+    grid:SetSize(1, 1)
+    holder.grid = grid
+    holder.slots = {}
+    for i = 1, def.buttons or 0 do
+        local slot = CreateFrame("Frame", nil, grid)
+        slot:SetSize(SB.SIZE, SB.SIZE)
+        holder.slots[i] = slot
+        SB.MakePreview(grid, slot)
+    end
+    -- (Visibility.lua fades and takes the mouse by this list; the totem bar has none, as Blizzard's)
+    if not def.totem then holder.actionButtons = SB.Buttons(def) end
+    if def.key == "pet" then holder:SetScript("OnUpdate", SB.PetRange) end
+    holder:Hide()   -- (until a layout is known: OB.Activate)
+    SB.holders[def.key] = holder
+    OB.holders[def.key] = holder
+    return holder
+end
+
+-- Edit Mode's preview of a slot (Malkkav 12-08): Blizzard shows no pet buttons without a pet, so the bar could
+-- not be placed by its look. An empty button's slot and frame, Blizzard's art (the small button's, no bar art),
+-- drawn on the grid: under the buttons, so a real one covers it.
+SB.PREVIEW_FRAME = 34   -- the thick frame round a 30 px button (51 x 51 round 45: ActionBarsOwn UpdateButtonArt)
+function SB.MakePreview(grid, slot)
+    local art = grid:CreateTexture(nil, "BACKGROUND")
+    art:SetAtlas("ui-hud-actionbar-iconframe-slot")
+    art:SetAllPoints(slot)
+    local frame = grid:CreateTexture(nil, "BORDER")
+    frame:SetAtlas("UI-HUD-ActionBar-IconFrame-AddRow")
+    frame:SetSize(SB.PREVIEW_FRAME, SB.PREVIEW_FRAME)
+    frame:SetPoint("CENTER", slot, "CENTER")
+    if ns.ActionBars and ns.ActionBars.TintArt then ns.ActionBars.TintArt(frame) end
+    art:Hide()
+    frame:Hide()
+    slot.previewArt, slot.previewFrame = art, frame
+end
+
+-- the previews show in Edit Mode only, one per button the bar lays out
+function SB.UpdatePreview(def)
+    local holder = SB.holders[def.key]
+    if not (holder and holder.slots) then return end
+    local count = SB.Count(def)
+    for i, slot in ipairs(holder.slots) do
+        local show = OB.editing and i <= count or false
+        if slot.previewArt then
+            slot.previewArt:SetShown(show)
+            slot.previewFrame:SetShown(show)
+        end
+    end
+end
+
+-- Blizzard's buttons into FlareUI's frame, each on its slot (Blizzard anchors them only once, at load:
+-- ActionBarMixin:ActionBar_OnLoad). Its bar parked: its own updates go on, out of sight.
+function SB.TakeButtons(def)
+    local holder = SB.holders[def.key]
+    local bar = _G[def.blizz]
+    if not (holder and bar) or holder.took then return end
+    holder.took = true
+    if def.totem then return SB.TakeTotems(holder, bar) end
+    -- parked first: the bar is protected through its buttons, and only a protected bar goes under the hidden
+    -- parent (Core.lua SecureReHide). Without them it would be hidden by hand at each of Blizzard's shows, and
+    -- the pet bar's OnHide cancels its icons' loading.
+    ns.HideFrameSecurely(bar, true)
+    for i, button in ipairs(SB.Buttons(def)) do
+        local slot = holder.slots[i]
+        if slot then
+            button:SetParent(holder.grid)
+            button:ClearAllPoints()
+            button:SetPoint("CENTER", slot, "CENTER")
+        end
+    end
+end
+
+-- The totem bar's parts: Blizzard re-anchors them to their parent (MultiCastSummonSpellButton_Update), so they
+-- follow FlareUI's frame; whatever pointed at Blizzard's bar points at it. Blizzard's bar goes under a hidden parent
+-- of its own, still shown: its update runs only while shown (MultiCastActionBarFrame_Update). A bar FlareUI hid
+-- before (Hide Bars, now the frame's driver) comes back first.
+function SB.TakeTotems(holder, bar)
+    if bar.FlareUI_Hidden then ns.HideFrameSecurely(bar, false) end
+    if not SB.parking then
+        SB.parking = CreateFrame("Frame", "FlareUI_TotemBarParked", UIParent)
+        SB.parking:SetAllPoints(UIParent)
+        SB.parking:Hide()
+    end
+    bar:SetParent(SB.parking)
+    for _, child in ipairs({ bar:GetChildren() }) do
+        local points = {}
+        for i = 1, child:GetNumPoints() do points[i] = { child:GetPoint(i) } end
+        child:SetParent(holder.grid)
+        child:ClearAllPoints()
+        for _, p in ipairs(points) do
+            if p[2] == bar or p[2] == nil then p[2] = holder.grid end
+            child:SetPoint(p[1], p[2], p[3], p[4], p[5])
+        end
+    end
+end
+
+function SB.TotemScale()
+    local db = ns.db and ns.db.profile and ns.db.profile.actionbars
+    return math.max(0.5, math.min(2, (tonumber(db and db.totemScale) or 100) / 100))
+end
+
+-- how many buttons the bar lays out: the stance bar's forms (all ten in Edit Mode, as Blizzard's), the others all
+function SB.Count(def)
+    if def.key ~= "stance" then return def.buttons end
+    local n = GetNumShapeshiftForms and GetNumShapeshiftForms() or 0
+    if n == 0 and OB.editing then n = def.buttons end
+    return math.max(1, math.min(def.buttons, n))
+end
+
+-- Blizzard's grid (ActionBarMixin:UpdateGridLayout), as bars 1-8 (OB.GridSize, OB.SlotOffset) at 30 px
+function SB.GridSize(s, count)
+    local rows = math.max(1, math.min(4, count, tonumber(s.rows) or 1))
+    local stride = math.ceil(count / rows)
+    local lines = math.ceil(count / stride)
+    local pad = math.max(OB.PAD_FLOOR, tonumber(s.padding) or 2)
+    local long = stride * SB.SIZE + (stride - 1) * pad
+    local short = lines * SB.SIZE + (lines - 1) * pad
+    if s.horizontal ~= false then return long, short, stride, pad end
+    return short, long, stride, pad
+end
+
+function SB.SlotOffset(s, i, stride, pad)
+    local along, across = (i - 1) % stride, math.floor((i - 1) / stride)
+    local step = SB.SIZE + pad
+    local corner = OB.FillCorner(s)
+    local sx = corner:find("RIGHT") and -1 or 1
+    local sy = corner:find("TOP") and -1 or 1
+    if s.horizontal ~= false then return corner, along * step * sx, across * step * sy end
+    return corner, across * step * sx, along * step * sy
+end
+
+function SB.Layout(def, layoutName)
+    local holder = SB.holders[def.key]
+    if not holder then return end
+    if InCombatLockdown() then OB.pending = true return end
+    local s = OB.Settings(def, layoutName)
+    local scale, w, h
+    local grid = holder.grid
+    if def.totem then
+        scale, w, h = SB.TotemScale(), SB.TOTEM_W, SB.TOTEM_H
+    else
+        scale = math.max(0.5, math.min(2, (tonumber(s.size) or 100) / 100))
+        local count = SB.Count(def)
+        local stride, pad
+        w, h, stride, pad = SB.GridSize(s, count)
+        for i, slot in ipairs(holder.slots) do
+            slot:ClearAllPoints()
+            local point, x, y = SB.SlotOffset(s, math.min(i, count), stride, pad)
+            slot:SetPoint(point, grid, point, x, y)
+        end
+    end
+    grid:SetScale(scale)
+    grid:SetSize(w, h)
+    holder:SetSize(w * scale, h * scale)
+    holder:ClearAllPoints()
+    if OB.Pin(holder, s.pin) then
+    elseif s.point then
+        holder:SetPoint(s.point, UIParent, s.point, s.x or 0, s.y or 0)
+    else
+        holder:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, def.y)
+    end
+    holder.layoutSettings = s
+    SB.UpdatePreview(def)
+    SB.UpdateVisibility(def)
+end
+
+function SB.LayoutAll(layoutName)
+    for _, def in ipairs(SB.BARS) do SB.Layout(def, layoutName) end
+end
+
+--------------------------------------------------
+-- SHOWN OR NOT: a state driver per bar, as Blizzard decides (the stance bar with forms and not while possessing,
+-- the pet bar with a pet, the possess bar while possessing). Hide Bars hides it for good, even in Edit Mode
+-- (Visibility.lua hands it here); otherwise Edit Mode shows it to be placed.
+--------------------------------------------------
+function SB.Hidden(def)
+    local V = ns.Visibility
+    return V and V.BarHidden and V.BarHidden(def.hide) or false
+end
+
+function SB.Driver(def)
+    if SB.Hidden(def) or not SB.Shown(def) then return "hide" end
+    if OB.editing then return "show" end
+    if def.key == "stance" and (not GetNumShapeshiftForms or GetNumShapeshiftForms() == 0) then return "hide" end
+    return def.driver
+end
+
+-- (the totem bar: a shaman's only, in Edit Mode too; its parts hide themselves while no totem is known)
+function SB.Shown(def)
+    if not def.totem then return true end
+    local _, class = UnitClass("player")
+    return class == "SHAMAN"
+end
+
+function SB.UpdateVisibility(def)
+    local holder = SB.holders[def.key]
+    if not holder or not OB.swapped then return end
+    if InCombatLockdown() then OB.pending = true return end
+    local driver = SB.Driver(def)
+    if holder.flareDriver == driver then return end
+    holder.flareDriver = driver
+    RegisterStateDriver(holder, "visibility", driver)
+end
+
+function SB.UpdateVisibilityAll()
+    for _, def in ipairs(SB.BARS) do SB.UpdateVisibility(def) end
+end
+
+-- The pet bar's red key text out of range: Blizzard checks it in its bar's OnUpdate, which stops with the bar
+-- parked. The same check here, on FlareUI's frame (it runs only while shown). Only the key text's colour changes.
+function SB.PetRange(holder, elapsed)
+    holder.rangeTimer = (holder.rangeTimer or 0) - elapsed
+    if holder.rangeTimer > 0 then return end
+    holder.rangeTimer = SB.RANGE_TIME
+    local update = _G.ActionButton_UpdateRangeIndicator
+    if not (update and GetPetActionInfo) then return end
+    for i, button in ipairs(holder.actionButtons) do
+        local _, _, _, _, _, _, _, checksRange, inRange = GetPetActionInfo(i)
+        if button.HotKey then pcall(update, button, checksRange, inRange) end
+    end
+end
+
+--------------------------------------------------
+-- EDIT MODE: Blizzard's rows for these bars (Orientation, # of Rows, Icon Size, Icon Padding) and Fill Direction,
+-- in Size; Fading after (Visibility.lua)
+--------------------------------------------------
+function SB.Settings(def)
+    local T = LEM.SettingType
+    local function G(name, fallback) return _G[name] or fallback end
+    local rows = {
+        { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ORIENTATION", L["Orientation"]), kind = T.Dropdown, default = "h",
+          values = {
+              { text = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ORIENTATION_HORIZONTAL", L["Horizontal"]), value = "h", isRadio = true },
+              { text = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ORIENTATION_VERTICAL", L["Vertical"]), value = "v", isRadio = true },
+          },
+          get = function() return SB.Get(def, "horizontal", true) == false and "v" or "h" end,
+          set = function(_, value) SB.Set(def, "horizontal", value ~= "v") end },
+        { name = L["Fill Direction"], kind = T.Dropdown, default = "default",
+          values = {
+              { text = L["Default"], value = "default", isRadio = true },
+              { text = L["Bottom Left"], value = "BOTTOMLEFT", isRadio = true },
+              { text = L["Bottom Right"], value = "BOTTOMRIGHT", isRadio = true },
+              { text = L["Top Left"], value = "TOPLEFT", isRadio = true },
+              { text = L["Top Right"], value = "TOPRIGHT", isRadio = true },
+          },
+          get = function() return SB.Get(def, "fill", "default") end,
+          set = function(_, value) SB.Set(def, "fill", OB.FILL_CORNERS[value] and value or nil) end },
+        { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_NUM_ROWS", L["# of Rows"]), kind = T.Slider, default = 1,
+          minValue = 1, maxValue = math.min(4, def.buttons), valueStep = 1,
+          get = function() return SB.Get(def, "rows", 1) end,
+          set = function(_, value) SB.Set(def, "rows", value) end },
+        { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ICON_SIZE", L["Icon Size"]), kind = T.Slider, default = 100,
+          minValue = 50, maxValue = 200, valueStep = 10,
+          formatter = function(value) return value end,
+          get = function() return SB.Get(def, "size", 100) end,
+          set = function(_, value) SB.Set(def, "size", value) end },
+        { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ICON_PADDING", L["Icon Padding"]), kind = T.Slider, default = 2,
+          minValue = OB.PAD_FLOOR, maxValue = 10, valueStep = 1,
+          get = function() return SB.Get(def, "padding", 2) end,
+          set = function(_, value) SB.Set(def, "padding", value) end },
+    }
+    if not ns.EditSections then return rows end
+    local Section, settings = ns.EditSections()
+    Section("Size", rows)
+    return settings
+end
+
+function SB.AddEditMode()
+    for _, def in ipairs(SB.BARS) do
+        local holder = SB.holders[def.key]   -- (none where the game has no such bar)
+        if holder then
+            LEM:AddFrame(holder, OB.OnBarMoved, { point = "BOTTOM", x = 0, y = def.y }, holder.editModeName)
+            if LEM.SetFramePinnable then LEM:SetFramePinnable(holder, true) end
+            -- (the totem bar has no rows of its own: Visibility.lua adds its Scale and Fading)
+            LEM:AddFrameSettings(holder, def.totem and {} or SB.Settings(def))
+        end
+    end
+end
+
+--------------------------------------------------
+-- BUILD (from OB.Build) AND THE SWAP (OB.Activate, once)
+--------------------------------------------------
+function SB.Build()
+    for _, def in ipairs(SB.BARS) do
+        if _G[def.blizz] then SB.Make(def) end
+    end
+    SB.AddEditMode()
+    local events = CreateFrame("Frame")
+    SB.events = events
+    -- the stance bar's forms come and go (a new form learnt, a talent): its size and whether it shows
+    events:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
+    events:SetScript("OnEvent", function()
+        local def = SB.BY_KEY.stance
+        if def and SB.holders.stance then SB.Layout(def) end
+    end)
+end
+
+function SB.Swap()
+    for _, def in ipairs(SB.BARS) do SB.TakeButtons(def) end
+end

@@ -9,6 +9,7 @@ local ns = {
     L = setmetatable({}, { __index = function(_, key) return key end }),
     db = { profile = { actionbars = { enabled = true }, fcm = { bars = {} }, tweaks = {} }, global = {} },
     BORDER_COLOR = { r = 0.6, g = 0.5, b = 0.3, a = 1 },
+    PALETTE = { bronze4 = { 0.80, 0.60, 0.34 } },
     CharDB = function() return character end,
     IsGamepadUI = function() return false end,
 }

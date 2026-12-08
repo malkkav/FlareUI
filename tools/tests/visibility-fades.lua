@@ -539,6 +539,19 @@ do
     assert(vis.OwnFrame("bar4") == nil, "Blizzard's bars while ours aren't built")
     on = true
     assert(vis.OwnFrame("bar4") == ownBar and vis.OwnFrame("capLeft") == ownCap and vis.OwnFrame("xp") == nil)
+    -- (12-08) FlareUI's own pet bar: Hide Bars goes to its state driver (ActionBarsSmall.lua reads BarHidden), never
+    -- the secure hide, and Blizzard's bar is left as FlareUI parked it
+    local ownPet, updates = env.CreateFrame("Frame", nil, env.UIParent), 0
+    ns.OwnBars.Holder = function(key) return key == "pet" and ownPet or nil end
+    ns.OwnBars.UpdateVisibilityAll = function() updates = updates + 1 end
+    profile.actionbars.enabled = true
+    db.hidePetBar = true
+    vis:Refresh()
+    assert(updates > 0 and not ownPet.FlareUI_Hidden and vis.OwnFrame("pet") == ownPet)
+    assert(vis.BarHidden("hidePetBar") == true and vis.BarHidden("hideStanceBar") == false and vis.BarHidden(nil) == false)
+    profile.actionbars.enabled = false
+    assert(vis.BarHidden("hidePetBar") == false, "only with Action Bars on")
+    db.hidePetBar = false
     ns.OwnBars = nil
 end
 print("PASS: visibility migrates fades, groups bars, handles mouse and combat, and restores native opacity")

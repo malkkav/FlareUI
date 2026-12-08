@@ -126,18 +126,6 @@ ns.Copy = {
         },
     },
     rows = {
-        ["ab.activeHighlight"] = {
-            desc = L["Puts a gold edge and a light on the active button:\n* Your stance or form\n* A queued Heroic Strike, Cleave, Maul or Raptor Strike (it pulses)\n* Auto Shot and wands while they repeat"],
-            label = L["Active Highlight"],
-            section = "ab.buttonAppearance",
-            tags = { "active stance", "queued attack", "checked" },
-        },
-        ["ab.autoRanks"] = {
-            desc = L["A newly learned rank replaces the lower rank on your bars."],
-            label = L["Update Spell Ranks"],
-            section = "ab.spellBehavior",
-            tip = L["Lower ranks you placed yourself stay. Radials always cast your best rank."],
-        },
         ["ab.bar.group"] = {
             choices = { L["None"], L["1"], L["2"], L["3"], L["4"], L["5"] },
             desc = L["Bars and frames in the same group fade together and share their `Visibility`, speeds and `Faded Opacity`."],
@@ -154,41 +142,46 @@ ns.Copy = {
         ["ab.borderlessMenu"] = {
             desc = L["Removes the micro menu's frame and adds an arrow beside it that shows or hides the menu."],
             label = L["Collapsible Micro Menu"],
-            section = "ab.barAppearance",
+            section = "ab.spellBehavior",
             tags = { "micro menu border", "menu frame", "borderless micro menu", "collapse micro menu", "fold menu", "hide micro menu" },
             tip = L["Edit Mode's Orientation for the micro menu turns the arrow too."],
         },
         ["ab.buttonArt"] = {
-            desc = L["Shows Blizzard's slot frame on every button of bars 1 to 8 and the pet bar, even on bars that hide their art."],
-            label = L["Show Button Art"],
+            desc = L["Shows the brown backdrop with small wings behind every button, on every bar: bars 1 to 8, pet, stance, possess and totem."],
+            label = L["Button Backdrop Art"],
             section = "ab.buttonAppearance",
+            tags = { "show button art", "slot art", "button background", "wings", "backdrop" },
+            tip = L["The frame round a bar is `Bar Frame Art`, set for each bar in Edit Mode."],
+        },
+        ["ab.buttonEffects"] = {
+            choices = { L["None"], L["Proc Glow"], L["Active Highlight"], L["Equipped Item Border"], L["Casting Animations"], L["Flash When Ready"] },
+            desc = L["Effects on your buttons:\n* Proc Glow: a glow when an ability becomes usable or a proc buffs it\n* Active Highlight: a gold edge on your stance, form, queued attack or Auto Shot\n* Equipped Item Border: a worn item's button in its quality colour\n* Casting Animations: Blizzard's animation while you cast (FlareUI's bars only)\n* Flash When Ready: a flash when a cooldown ends"],
+            label = L["Button Effects"],
+            section = "ab.buttonAppearance",
+            tags = { "proc glow", "ability proc glow", "active highlight", "active stance", "queued attack", "checked", "equipped item border", "equipped items", "trinkets", "quality colour", "rarity", "equipment set", "show casting animations", "cast animation", "channel animation", "spell vfx", "flash when ready", "cooldown ready", "cooldown finish", "pulse" },
+            tip = L["In combat, a buff proc only glows if the buff is in the Cooldown Manager's `Tracked Buffs` (or the game shows a proc alert)."],
         },
         ["ab.buttonScale"] = {
             desc = L["The size of every action button."],
             label = L["Button Scale"],
-            section = "ab.barAppearance",
+            section = "ab.buttonAppearance",
             tags = { "bar scale", "action bar size", "button size" },
             tip = L["Edit Mode's `Icon Size` still scales each bar on top of this."],
         },
-        ["ab.castAnimations"] = {
-            desc = L["Shows Blizzard's animation on a button while you cast or channel its spell."],
-            label = L["Show Casting Animations"],
+        ["ab.buttonTextShow"] = {
+            choices = { L["None"], L["Keybind"], L["Macro Name"], L["Spell Rank"] },
+            desc = L["The text on your buttons:\n* Keybind: the key in short form, like SM4 for Shift + Mouse Button 4\n* Macro Name: a macro's name\n* Spell Rank: the rank of a spell below your best rank"],
+            label = L["Button Text"],
             section = "ab.buttonAppearance",
-            tags = { "cast animation", "casting effect", "channel animation", "spell vfx", "cast fill" },
-            tip = L["Not available while another action bar addon replaces the bars."],
+            tags = { "show keybind text", "clean keybind text", "short keys", "hotkeys", "show macro text", "macro names", "show spell rank", "rank number", "low rank", "old rank" },
+            tip = L["Your best ranks show no number, so a lower rank you placed on purpose stands out."],
         },
         ["ab.collapsibleBags"] = {
             desc = L["Removes the bag bar's frame and adds an arrow beside the backpack that shows or hides the other bags. They open by themselves while you hold an item, so you can drop it in."],
             label = L["Collapsible Bag Bar"],
-            section = "ab.barAppearance",
+            section = "ab.spellBehavior",
             tags = { "bag bar", "collapse bags", "fold bags", "expand bags", "borderless bag bar", "bag bar border", "bag frame" },
             tip = L["Edit Mode's Orientation and Direction for the bag bar turn the arrow too."],
-        },
-        ["ab.equippedBorder"] = {
-            desc = L["Buttons with an item you wear (a trinket, a helmet you use) get a border in the item's quality colour, instead of Blizzard's faint green. The button of the equipment set you wear lights too."],
-            label = L["Equipped Item Border"],
-            section = "ab.buttonAppearance",
-            tags = { "equipped items", "trinkets", "quality colour", "rarity", "green border", "equipment set", "gear set" },
         },
         ["ab.fcmBars"] = {
             choices = { L["None"], L["Action Bar 1"], L["Action Bar 2"], L["Action Bar 3"], L["Action Bar 4"], L["Action Bar 5"], L["Action Bar 6"], L["Action Bar 7"], L["Action Bar 8"] },
@@ -229,16 +222,9 @@ ns.Copy = {
         ["ab.flareBorders"] = {
             desc = L["Puts FlareUI's border on your action buttons in place of the bronze frame. Nothing else changes."],
             label = L["Skin Action Bars"],
-            section = "ab.barAppearance",
+            section = "ab.buttonAppearance",
             tags = { "button border", "skin action bars" },
             tip = L["Works on the main, pet, stance, possess, totem and vehicle bars."],
-        },
-        ["ab.flashReady"] = {
-            desc = L["Makes a button flash once when its cooldown ends. The global cooldown doesn't count."],
-            label = L["Flash When Ready"],
-            section = "ab.buttonAppearance",
-            tags = { "cooldown ready", "cooldown finish", "pulse", "ready flash", "cooldown alert" },
-            tip = L["Fake Cooldown Manager bars always flash."],
         },
         ["ab.font.cooldown"] = {
             desc = L["The countdown on buttons that are on cooldown."],
@@ -273,17 +259,6 @@ ns.Copy = {
             label = L["Bag Bar"],
             section = "ab.hideBlizzardElements",
             tip = L["B still opens your bags."],
-        },
-        ["ab.hideKeybinds"] = {
-            desc = L["Shows each button's key in short form, like:\n* SM4: Shift + Mouse Button 4\n* SP: Spacebar\n* WU: Mouse Wheel Up"],
-            label = L["Show Keybind Text"],
-            section = "ab.buttonText",
-            tags = { "clean keybind text", "short keys", "hotkeys" },
-        },
-        ["ab.hideMacroText"] = {
-            desc = L["Shows macro names on their buttons."],
-            label = L["Show Macro Text"],
-            section = "ab.buttonText",
         },
         ["ab.hideMicroMenu"] = {
             desc = L["Hides the row of menu buttons (character, spellbook, talents...)."],
@@ -327,26 +302,13 @@ ns.Copy = {
             section = "ab.spellBehavior",
             tags = { "no auto-paging for stealth", "no auto-paging for stances", "keep page 1 in stealth", "keep page 1 in stances", "shapeshift", "cat form", "bear form", "paging" },
         },
-        ["ab.procGlow"] = {
-            desc = L["Makes abilities glow when they become usable or a proc buffs them, like:\n* Overpower, Execute, Hammer of Wrath\n* Ice Lance with Fingers of Frost"],
-            label = L["Proc Glow"],
-            section = "ab.buttonAppearance",
-            tags = { "ability proc glow" },
-            tip = L["In combat, a buff proc only glows if the buff is in the Cooldown Manager's `Tracked Buffs` (or the game shows a proc alert)."],
-        },
-        ["ab.rightClickSelfCast"] = {
-            desc = L["Right-clicking a button casts its spell on you, whatever you target."],
-            label = L["Right-Click Self-Cast"],
+        ["ab.spells"] = {
+            choices = { L["None"], L["Stop Auto-Add Spells"], L["Update Spell Ranks"], L["Right-Click Self-Cast"] },
+            desc = L["How spells get onto your bars and cast from them:\n* Stop Auto-Add Spells: new spells aren't placed on your bars\n* Update Spell Ranks: a new rank replaces the lower one on your bars\n* Right-Click Self-Cast: a right-click casts on you (FlareUI's bars only)"],
+            label = L["Spells"],
             section = "ab.spellBehavior",
-            tags = { "self cast", "right click", "cast on self", "heal yourself" },
-            tip = L["Left-click still casts on your target. Not available while another action bar addon replaces the bars."],
-        },
-        ["ab.showSpellRank"] = {
-            desc = L["Shows the rank in the corner of a spell that is below your best rank."],
-            label = L["Show Spell Rank"],
-            section = "ab.buttonText",
-            tags = { "spell rank", "rank number", "low rank", "old rank" },
-            tip = L["Your best ranks show no number, so a lower rank you placed on purpose stands out."],
+            tags = { "stop auto-add spells", "update spell ranks", "right-click self-cast", "self cast", "right click", "cast on self", "new spells", "spell ranks" },
+            tip = L["Lower ranks you placed yourself stay. Radials always cast your best rank."],
         },
         ["ab.statusPick"] = {
             desc = L["Pick the colours your buttons turn when they are:\n* Out of Range\n* Out of Mana\n* Unusable\n* On Cooldown (not the global cooldown)"],
@@ -354,12 +316,6 @@ ns.Copy = {
             section = "ab.buttonAppearance",
             tags = { "status colouring colors range mana unusable red blue tint opacity" },
             tip = L["Pick the Disabled palette to keep the game's colours. Lower a colour's opacity for a softer tint."],
-        },
-        ["ab.stopAutoAdd"] = {
-            desc = L["New spells you learn aren't placed on your bars."],
-            label = L["Stop Auto-Add Spells"],
-            section = "ab.spellBehavior",
-            tip = L["Drag them from your spellbook."],
         },
         ["ab.xpBar"] = {
             choices = { L["Off"], L["Single"], L["Split"], L["Double"] },
@@ -3480,9 +3436,7 @@ ns.Copy = {
         },
     },
     sections = {
-        ["ab.barAppearance"] = L["Bars"],
         ["ab.buttonAppearance"] = L["Buttons"],
-        ["ab.buttonText"] = L["Text"],
         ["ab.fakeCooldownManager"] = L["Fake Cooldown Manager"],
         ["ab.fcmAbout"] = L["How It Works"],
         ["ab.fonts"] = L["Action Bars"],

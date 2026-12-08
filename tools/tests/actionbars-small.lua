@@ -1,0 +1,418 @@
+-- FlareUI's own stance, pet, possess and totem bars (Modules/ActionBarsSmall.lua): Blizzard's buttons in FlareUI's frames,
+-- copied from Blizzard's bars once per Edit Mode layout, shown by state drivers, Hide Bars, pins and the pet range.
+-- (The doubles are the own bars test's: actionbars-own.lua.)
+local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
+local env = ui.env
+local noop = function() end
+
+local db = { enabled = true }
+local layouts = {}
+local ns = {
+    L = setmetatable({}, { __index = function(_, key) return key end }),
+    db = { profile = { actionbars = db } },
+    ACTION_BAR_PREFIXES = {},
+}
+function ns.LayoutHome(store, name) store[name] = store[name] or {}; return store[name] end
+-- (Core.lua's sections: each row tagged with its section, in the order the sections are made)
+ns.EditSections = function()
+    local all = {}
+    return function(key, rows)
+        for _, row in ipairs(rows) do row.section = key all[#all + 1] = row end
+    end, all
+end
+local hidden = {}
+function ns.HideFrameSecurely(frame) hidden[#hidden + 1] = frame; frame:Hide() end
+local refreshes, updated = 0, {}
+local forgot, rescans = 0, 0
+ns.ProcGlow = { Rescan = function() rescans = rescans + 1 end }
+local tinted = {}
+ns.ActionBars = {
+    TintArt = function(tex) tinted[tex] = true end,
+    TintRegions = function(frame) tinted[frame] = true end,
+    TintButtonFrame = function(button) tinted[button] = true end,
+    ForgetButtons = function() forgot = forgot + 1 end,
+    Refresh = function() refreshes = refreshes + 1 end,
+    OwnButtonUpdated = function(button) updated[#updated + 1] = button end,
+    DRUID_FORMS = { [768] = "cat", [5487] = "bear", [9634] = "bear" },
+}
+local visibility = { refreshed = 0, added = 0, show = { capLeft = "combat" }, group = {} }
+ns.Visibility = {
+    Refresh = function() visibility.refreshed = visibility.refreshed + 1 end,
+    AddEditModeSettings = function() visibility.added = visibility.added + 1 end,
+}
+function ns.Visibility:GetShow(key) return visibility.show[key] or "always" end
+function ns.Visibility:SetShow(key, show) visibility.show[key] = show end
+function ns.Visibility:GetGroup(key) return visibility.group[key] or 0 end
+
+-- LibActionButton double: what ActionBarsOwn calls on it
+local LAB = { callbacks = {} }
+function LAB:CreateButton(id, name, header, config)
+    local button = env.CreateFrame("CheckButton", name, header, "ActionButtonTemplate, SecureActionButtonTemplate")
+    button.id, button.config, button.states, button.configUpdates = id, config, {}, 0
+    function button:SetState(state, kind, action) self.states[state] = { kind, action } end
+    function button:SetStateFromHandlerInsecure(state, kind, action) self.states[state] = { kind, action } end
+    function button:UpdateConfig(c) self.config = c; self.configUpdates = self.configUpdates + 1 end
+    function button:SetButtonState(state) self.buttonState = state end
+    -- the template's frame and slot textures
+    button.NormalTexture, button.SlotBackground, button.SlotArt = button:CreateTexture(), button:CreateTexture(), button:CreateTexture()
+    button.PushedTexture = button:CreateTexture()
+    button.NormalTexture:SetAtlas("UI-HUD-ActionBar-IconFrame")
+    function button:SetNormalAtlas(atlas) self.NormalTexture:SetAtlas(atlas) end
+    function button:SetPushedAtlas(atlas) self.PushedTexture:SetAtlas(atlas) end
+    return button
+end
+function LAB.RegisterCallback(owner, event, fn) LAB.callbacks[event] = { owner, fn } end
+
+-- FlareEditMode double
+local active = "Modern"
+local LEM = { SettingType = { Dropdown = "dropdown", Slider = "slider", Checkbox = "checkbox" }, frames = {}, settings = {}, cbs = {}, refreshed = {} }
+function LEM:RefreshFrameSettings(frame) self.refreshed[frame] = true end
+function LEM:GetActiveLayoutName() return active end
+function LEM:AddFrame(frame, onMoved, default, name) self.frames[#self.frames + 1] = { frame = frame, moved = onMoved, default = default, name = name } end
+function LEM:AddFrameSettings(frame, rows) self.settings[frame] = rows end
+LEM.pinnable = {}
+function LEM:SetFramePinnable(frame, on) self.pinnable[frame] = on end
+function LEM:RegisterCallback(event, fn) self.cbs[event] = fn end
+-- LibButtonGlow double (ConsolePort ships it; LibActionButton would glow our buttons with it)
+local LBG = {}
+function LBG.ShowOverlayGlow(button) button.lbgGlow = true end
+function LBG.HideOverlayGlow(button) button.lbgGlow = false end
+function env.LibStub(name, silent)
+    if name == "LibActionButton-1.0" then return LAB end
+    if name == "FlareEditMode" then return LEM end
+    if name == "LibButtonGlow-1.0" then return LBG end
+    if silent then return nil end
+    error("unexpected library " .. name)
+end
+-- the deprecated action globals LibActionButton calls (Forever has them only with loadDeprecationFallbacks on)
+local flyoutSlot = {}
+for _, name in ipairs({ "HasAction", "IsUsableAction", "GetActionTexture", "IsActionInRange", "GetActionCount", "IsCurrentAction" }) do
+    env[name] = noop
+end
+env.GetActionInfo = function(slot) if flyoutSlot[slot] then return "flyout", 1 end end
+local bindings = { ACTIONBUTTON4 = { "4" }, ACTIONBUTTON7 = { "7", "SHIFT-7" }, ACTIONBUTTON9 = { "MOUSEWHEELUP" } }
+env.GetBindingKey = function(command) return unpack(bindings[command] or {}) end
+local keysDown = {}
+env.IsKeyDown = function(key) return keysDown[key] == true end
+local overrides, cleared = {}, 0
+env.ClearOverrideBindings = function() overrides = {}; cleared = cleared + 1 end
+env.SetOverrideBindingClick = function(_, _, key, name, mouse) overrides[key] = name .. ":" .. mouse end
+env.GetScreenWidth, env.GetScreenHeight = function() return 1920 end, function() return 1080 end
+local lockSetting = true
+env.Settings = { GetValue = function(key) if key == "lockActionBars" then return lockSetting end end, SetOnValueChangedCallback = noop }
+env.C_ActionBar = { GetActionLossOfControlCooldownInfo = function(slot) return slot == 5 and { startTime = 10 } or nil end }
+local glowing = {}
+env.GlowingBars = { RegisterButton = function(button, bar) glowing[#glowing + 1] = { button, bar } end }
+env.IconIntroTracker = { iconList = {}, PushSpellToActionBar = noop }
+
+local Widget = getmetatable(env.UIParent)
+function Widget:GetRect()
+    local r = self.rect
+    if not r then return nil end
+    return r[1], r[2], r[3], r[4]
+end
+function Widget:SetTexCoord(...) self.texCoord = { ... } end
+function Widget:SetBlendMode(mode) self.blend = mode end
+function Widget:SetDesaturated(on) self.desaturated = on end
+function Widget:SetVertexColor(...) self.color = { ... } end
+function Widget:GetBlendMode() return self.blend or "BLEND" end
+function Widget:GetTexCoord() return unpack(self.texCoord or { 0, 1, 0, 1 }) end
+function Widget:SetFrameRef(key, frame) self.refs = self.refs or {}; self.refs[key] = frame end
+function env.RegisterStateDriver(frame, key, value)
+    frame.drivers = frame.drivers or {}
+    frame.drivers[key] = value
+end
+local playerClass, shapeshift = "MAGE", {}
+env.UnitClass = function() return "Class", playerClass end
+env.GetNumShapeshiftForms = function() return #shapeshift end
+env.GetShapeshiftFormInfo = function(i) return nil, nil, nil, shapeshift[i] end
+function env.Mixin(target, mixin) for k, v in pairs(mixin) do target[k] = v end; return target end
+env.Enum = { EditModeActionBarSetting = { AlwaysShowButtons = 1, HideBarScrolling = 2 }, EditModeMainActionBarEndCapSetting = { Hidden = 9 } }
+local faction = "Alliance"
+env.UnitFactionGroup = function() return faction end
+local loaded = {}
+env.C_AddOns.IsAddOnLoaded = function(name) return loaded[name] == true end
+env.ActionButtonDown, env.ActionButtonUp = noop, noop
+env.MultiActionButtonDown, env.MultiActionButtonUp = noop, noop
+env.MultiActionBar_Update = noop
+local quickMode = false
+env.KeybindFrames_InQuickKeybindMode = function() return quickMode end
+local quickEntered, quickClicks = 0, {}
+env.QuickKeybindButtonTemplateMixin = {
+    QuickKeybindButtonSetTooltip = noop,
+    QuickKeybindButtonOnEnter = function() quickEntered = quickEntered + 1 end,
+    QuickKeybindButtonOnLeave = noop,
+    QuickKeybindButtonOnClick = function(button, mouse) quickClicks[#quickClicks + 1] = { button, mouse } end,
+}
+local wheel = {}
+env.QuickKeybindFrame = { OnMouseWheel = function(_, delta) wheel[#wheel + 1] = delta end }
+env.ActionButtonUtil = { SetAllQuickKeybindButtonHighlights = noop }
+
+-- Blizzard's bars as Edit Mode left them
+local BLIZZ = {
+    { "MainActionBar", "ActionButton", "ACTIONBUTTON" },
+    { "MultiBarBottomLeft", "MultiBarBottomLeftButton", "MULTIACTIONBAR1BUTTON" },
+    { "MultiBarBottomRight", "MultiBarBottomRightButton", "MULTIACTIONBAR2BUTTON" },
+    { "MultiBarRight", "MultiBarRightButton", "MULTIACTIONBAR3BUTTON" },
+    { "MultiBarLeft", "MultiBarLeftButton", "MULTIACTIONBAR4BUTTON" },
+    { "MultiBar5", "MultiBar5Button", "MULTIACTIONBAR5BUTTON" },
+    { "MultiBar6", "MultiBar6Button", "MULTIACTIONBAR6BUTTON" },
+    { "MultiBar7", "MultiBar7Button", "MULTIACTIONBAR7BUTTON" },
+}
+for n, b in ipairs(BLIZZ) do
+    local bar = env.CreateFrame("Frame", b[1], env.UIParent)
+    bar.isHorizontal, bar.numRows, bar.numButtonsShowable, bar.buttonPadding = true, 1, 12, 2
+    bar.visibility, bar.isShownExternal = "Always", true
+    bar.rect = { 600, 20 + (n - 1) * 50, 562, 49 }
+    bar:SetPoint("BOTTOM", env.UIParent, "BOTTOM", 0, 0)
+    bar.settings = { [1] = true, [2] = false }
+    function bar:GetSettingValueBool(setting) return self.settings[setting] end
+    function bar:GetSystemName() return "Action Bar " .. n end
+    bar.actionButtons = {}
+    for i = 1, 12 do
+        local button = env.CreateFrame("CheckButton", b[2] .. i, bar)
+        button.commandName = b[3] .. i
+        button.container = env.CreateFrame("Frame", nil, bar)
+        bar.actionButtons[i] = button
+    end
+end
+local main, right, bar8 = env.MainActionBar, env.MultiBarRight, env.MultiBar7
+right:SetAttribute("actionpage", 3)
+right.isHorizontal, right.numButtonsShowable, right.buttonPadding, right.visibility = false, 8, 4, "InCombat"
+right.actionButtons[1].container:SetScale(1.2)
+right:ClearAllPoints()
+right:SetPoint("RIGHT", env.UIParent, "RIGHT", 0, 0)
+right.rect = { 1860, 300, 54, 466 }
+bar8.isShownExternal = false
+main.settings[2] = true   -- Hide Bar Scrolling on
+main.EndCaps = env.CreateFrame("Frame", nil, main)
+for _, side in ipairs({ "Left", "Right" }) do
+    local cap = env.CreateFrame("Frame", nil, main.EndCaps)
+    cap.Texture = cap:CreateTexture()
+    cap.Texture.rect = { side == "Left" and 510 or 1130, 10, 120, 70 }
+    function cap:GetSettingValueBool() return side == "Right" end
+    main.EndCaps[side .. "EndCap"] = cap
+end
+main.ActionBarPageNumber = env.CreateFrame("Frame", nil, main)
+main.ActionBarPageNumber.UpButton = env.CreateFrame("Button", nil, main.ActionBarPageNumber)
+local leave = env.CreateFrame("Button", "MainMenuBarVehicleLeaveButton", main)
+
+-- Blizzard's stance, pet and possess bars as Edit Mode left them
+visibility.hides = {}
+ns.Visibility.BarHidden = function(key) return visibility.hides[key] == true end
+local function SmallBar(name, prefix, count)
+    local bar = env.CreateFrame("Frame", name, env.UIParent)
+    bar.isHorizontal, bar.numRows, bar.buttonPadding = true, 1, 4
+    bar.rect = { 700, 120, 300, 30 }
+    bar:SetPoint("BOTTOMLEFT", env.UIParent, "BOTTOMLEFT", 700, 120)
+    bar.actionButtons = {}
+    for i = 1, count do
+        local button = env.CreateFrame("CheckButton", prefix .. i, bar)
+        button.container = env.CreateFrame("Frame", nil, bar)
+        button:SetPoint("CENTER", button.container, "CENTER")
+        button.HotKey = button:CreateFontString()
+        bar.actionButtons[i] = button
+    end
+    return bar
+end
+-- (parked while it still holds its buttons: Core.lua parks a bar protected through them)
+local parkedWith = {}
+local hideSecurely = ns.HideFrameSecurely
+local unhid = {}
+function ns.HideFrameSecurely(frame, on)
+    if on == false then
+        unhid[frame], frame.FlareUI_Hidden = true, nil
+        frame:Show()
+        return
+    end
+    if frame.actionButtons then parkedWith[frame] = frame.actionButtons[1]:GetParent() == frame end
+    return hideSecurely(frame, on)
+end
+local stanceBar = SmallBar("StanceBar", "StanceButton", 10)
+stanceBar.actionButtons[1].container:SetScale(1.5)
+local petBar = SmallBar("PetActionBar", "PetActionButton", 10)
+petBar.isHorizontal, petBar.numRows = false, 2
+petBar.rect = { 100, 400, 64, 160 }
+petBar:ClearAllPoints()
+petBar:SetPoint("LEFT", env.UIParent, "LEFT", 100, 0)
+local possessBar = SmallBar("PossessActionBar", "PossessButton", 2)
+env.HUD_EDIT_MODE_STANCE_BAR_LABEL = "Stance Bar (Blizzard)"
+-- the totem bar: its parts anchored to it or to each other (MultiCastActionBarFrame.xml), hidden before by Hide Bars
+local totemBar = env.CreateFrame("Frame", "MultiCastActionBarFrame", env.UIParent)
+totemBar.rect = { 400, 200, 230, 38 }
+totemBar:SetPoint("BOTTOMLEFT", env.UIParent, "BOTTOMLEFT", 400, 200)
+local summon = env.CreateFrame("CheckButton", "MultiCastSummonSpellButton", totemBar)
+summon:SetPoint("BOTTOMLEFT", totemBar, "BOTTOMLEFT", 3, 3)
+local slot1 = env.CreateFrame("CheckButton", "MultiCastSlotButton1", totemBar)
+slot1:SetPoint("BOTTOMLEFT", totemBar, "BOTTOMLEFT", 36, 3)
+local slot2 = env.CreateFrame("CheckButton", "MultiCastSlotButton2", totemBar)
+slot2:SetPoint("LEFT", slot1, "RIGHT", 8, 0)
+totemBar.FlareUI_Hidden = true
+db.totemScale = 150
+
+ui:load("Modules/ActionBarsOwn.lua", ns)
+ui:load("Modules/ActionBarsSmall.lua", ns)
+local OB = ns.OwnBars
+local SB = OB.Small
+assert(SB and #SB.BARS == 4, "the module hangs off FlareUI's own bars")
+
+-- 1. Grid: Blizzard's at 30 px, # of Rows never over the buttons, the stance bar as many as its forms
+do
+    local w, h, stride = SB.GridSize({ rows = 1, padding = 2 }, 10)
+    assert(w == 10 * 30 + 9 * 2 and h == 30 and stride == 10, w .. "x" .. h)
+    w, h, stride = SB.GridSize({ rows = 2, padding = 0, horizontal = false }, 10)
+    assert(stride == 5 and w == 60 and h == 150, "columns: two of five")
+    w, h = SB.GridSize({ rows = 4, padding = 2 }, 2)
+    assert(w == 30 and h == 62, "two buttons make two rows at most")
+    w = SB.GridSize({ rows = 1, padding = -20 }, 2)
+    assert(w == 50, "never under -10")
+    local point, x, y = SB.SlotOffset({ fill = "TOPRIGHT" }, 3, 2, 2)
+    assert(point == "TOPRIGHT" and x == 0 and y == -32, point .. " " .. x .. " " .. y)
+    local d = OB.Defaults({ small = true, key = "pet" })
+    assert(d.size == 100 and d.padding == 2 and d.icons == nil and d.hideArt == nil, "their own defaults")
+    shapeshift = {}
+    assert(SB.Count(SB.BY_KEY.stance) == 1 and SB.Count(SB.BY_KEY.pet) == 10 and SB.Count(SB.BY_KEY.possess) == 2)
+    OB.editing = true
+    assert(SB.Count(SB.BY_KEY.stance) == 10, "Edit Mode lays out all ten, as Blizzard's")
+    OB.editing = nil
+    shapeshift = { 1, 2, 3 }
+    assert(SB.Count(SB.BY_KEY.stance) == 3)
+end
+
+-- 2. Build: three hidden frames with Edit Mode (pinnable, Size rows); Blizzard's buttons stay put until the swap
+assert(OB.Build() == true)
+local stance, pet, possess = OB.Holder("stance"), OB.Holder("pet"), OB.Holder("possess")
+assert(stance and pet and possess and stance:GetName() == "FlareUI_StanceBar" and pet:GetName() == "FlareUI_PetBar")
+assert(not stance:IsShown() and not pet:IsShown() and not possess:IsShown())
+assert(pet.actionButtons == petBar.actionButtons, "Fading reads Blizzard's own list")
+assert(#LEM.frames == 14 and LEM.frames[11].name == "Stance Bar (Blizzard)" and LEM.frames[12].name == "Pet Bar")
+assert(LEM.frames[14].name == "Totem Bar" and #LEM.settings[OB.Holder("totem")] == 0, "Visibility adds its Scale and Fading")
+assert(LEM.frames[12].moved == OB.OnBarMoved and LEM.pinnable[pet] == true)
+local rows = LEM.settings[possess]
+assert(#rows == 5 and rows[1].section == "Size" and rows[3].maxValue == 2, "possess: two rows at most")
+assert(LEM.settings[pet][3].maxValue == 4)
+assert(env.PetActionButton1:GetParent() == petBar, "not before the swap")
+
+-- 3. The swap: each layout copies Blizzard's bars once; the buttons move into FlareUI's frames, Blizzard's bars park
+OB.Activate("Modern")
+local store = db.ownLayouts.Modern
+assert(store.stance.size == 150 and store.stance.padding == 4 and store.stance.point == "BOTTOMLEFT")
+assert(store.stance.x == 700 and store.stance.y == 120)
+assert(store.pet.horizontal == false and store.pet.rows == 2 and store.pet.point == "LEFT" and store.pet.x == 100)
+local parked = {}
+for _, f in ipairs(hidden) do parked[f] = true end
+assert(parked[stanceBar] and parked[petBar] and parked[possessBar], "Blizzard's small bars parked")
+assert(parkedWith[stanceBar] and parkedWith[petBar] and parkedWith[possessBar], "parked before the buttons leave")
+assert(env.StanceButton1:GetParent() == stance.grid and env.PetActionButton10:GetParent() == pet.grid)
+assert(env.PossessButton2:GetParent() == possess.grid)
+assert(select(2, env.StanceButton2:GetPoint(1)) == stance.slots[2], "each on its slot")
+-- three forms at 150%: 3 x 30 + 2 x 4, scaled
+assert(stance.grid:GetScale() == 1.5 and stance:GetWidth() == 98 * 1.5 and stance:GetHeight() == 45)
+assert(stance:GetPoint(1) == "BOTTOMLEFT" and select(4, stance:GetPoint(1)) == 700)
+-- two columns of five, at 4 px
+assert(pet:GetWidth() == 64 and pet:GetHeight() == 5 * 30 + 4 * 4, pet:GetWidth() .. "x" .. pet:GetHeight())
+assert(stance.drivers.visibility == SB.BY_KEY.stance.driver)
+assert(pet.drivers.visibility:find("%[@pet,exists%] show; hide$"), "the pet bar with a pet")
+assert(not pet.drivers.visibility:find("possessbar"), "a possessed unit's spells show on the pet bar")
+assert(possess.drivers.visibility == "[possessbar] show; hide")
+-- a second layout: copied again, the buttons don't move twice
+local took = 0
+for _, f in ipairs(hidden) do if f == stanceBar then took = took + 1 end end
+active = "Raid"
+OB.Activate("Raid")
+assert(db.ownLayouts.Raid.stance and db.ownLayouts.Raid.stance.size == 150)
+local again = 0
+for _, f in ipairs(hidden) do if f == stanceBar then again = again + 1 end end
+assert(again == took, "parked once")
+active = "Modern"
+OB.Activate("Modern")
+
+-- the totem bar: Blizzard's parts in FlareUI's frame, re-pointed at it; Blizzard's bar under a hidden parent, still
+-- shown (its update runs only then), after Hide Bars let go of it; the profile's Scale; a shaman's only
+local totem = OB.Holder("totem")
+assert(unhid[totemBar] and totemBar:IsShown() and totemBar:GetParent() == SB.parking and not SB.parking:IsShown())
+assert(summon:GetParent() == totem.grid and select(2, summon:GetPoint(1)) == totem.grid and select(4, summon:GetPoint(1)) == 3)
+assert(select(2, slot1:GetPoint(1)) == totem.grid and select(2, slot2:GetPoint(1)) == slot1, "the rest keep their anchors")
+assert(totem.grid:GetScale() == 1.5 and totem:GetWidth() == 230 * 1.5 and totem:GetHeight() == 38 * 1.5)
+assert(store.totem.point == "BOTTOMLEFT" and store.totem.x == 400 and store.totem.y == 200)
+assert(totem.drivers.visibility == "hide" and totem.actionButtons == nil, "not on a mage")
+playerClass = "SHAMAN"
+OB.UpdateVisibilityAll()
+assert(totem.drivers.visibility == SB.BY_KEY.totem.driver)
+visibility.hides.hideTotemBar = true
+OB.UpdateVisibilityAll()
+assert(totem.drivers.visibility == "hide")
+visibility.hides.hideTotemBar = nil
+db.totemScale = nil
+SB.Layout(SB.BY_KEY.totem)
+assert(totem:GetWidth() == 230 and totem.drivers.visibility == SB.BY_KEY.totem.driver)
+playerClass = "MAGE"
+OB.UpdateVisibilityAll()
+
+-- 4. Forms come and go: no forms hides the bar; new forms grow it (out of combat)
+shapeshift = {}
+ui:emit("UPDATE_SHAPESHIFT_FORMS")
+assert(stance.drivers.visibility == "hide" and stance:GetWidth() == 30 * 1.5)
+shapeshift = { 1, 2, 3, 4 }
+ui.combat = true
+OB.pending = nil
+ui:emit("UPDATE_SHAPESHIFT_FORMS")
+assert(OB.pending == true and stance.drivers.visibility == "hide", "waits for the fight to end")
+ui.combat = false
+ui:emit("PLAYER_REGEN_ENABLED")
+assert(stance.drivers.visibility == SB.BY_KEY.stance.driver and stance:GetWidth() == (4 * 30 + 3 * 4) * 1.5)
+
+-- 5. Edit Mode shows every bar to be placed; Hide Bars hides one for good, even there
+assert(not pet.slots[1].previewArt:IsShown(), "no preview outside Edit Mode")
+LEM.cbs.enter()
+assert(stance.drivers.visibility == "show" and pet.drivers.visibility == "show" and possess.drivers.visibility == "show")
+-- (12-08) Edit Mode previews every slot, petless or not: Blizzard's slot and a bronze frame, under the buttons
+for i = 1, 10 do assert(pet.slots[i].previewArt:IsShown() and pet.slots[i].previewFrame:IsShown()) end
+assert(pet.slots[3].previewArt:GetParent() == pet.grid and pet.slots[3].previewArt:GetAtlas() == "ui-hud-actionbar-iconframe-slot")
+assert(tinted[pet.slots[3].previewFrame] and stance.slots[4].previewArt:IsShown() and not stance.slots[5].previewArt:IsShown(), "as many as its forms")
+assert(possess.slots[2].previewFrame:IsShown() and totem.slots[1] == nil)
+visibility.hides.hidePetBar = true
+OB.UpdateVisibilityAll()
+assert(pet.drivers.visibility == "hide" and possess.drivers.visibility == "show")
+LEM.cbs.exit()
+assert(pet.drivers.visibility == "hide" and stance.drivers.visibility == SB.BY_KEY.stance.driver)
+assert(not pet.slots[1].previewArt:IsShown() and not stance.slots[1].previewFrame:IsShown(), "gone after Edit Mode")
+visibility.hides.hidePetBar = nil
+OB.UpdateVisibilityAll()
+assert(pet.drivers.visibility == SB.BY_KEY.pet.driver)
+
+-- 6. Edit Mode rows save per layout and lay the bar out again
+local stanceRows = LEM.settings[stance]
+stanceRows[1].set(nil, "v")
+assert(store.stance.horizontal == false and stanceRows[1].get() == "v")
+assert(stance:GetWidth() == 45 and stance:GetHeight() == (4 * 30 + 3 * 4) * 1.5, "a column now")
+stanceRows[5].set(nil, 0)
+assert(stanceRows[5].get() == 0 and stance:GetHeight() == 120 * 1.5)
+stanceRows[2].set(nil, "junk")
+assert(store.stance.fill == nil and stanceRows[2].get() == "default")
+stanceRows[4].set(nil, 100)
+assert(stance.grid:GetScale() == 1)
+
+-- 7. Moved and pinned to bar 1: kept per layout, laid out against it
+OB.OnBarMoved(pet, "Modern", "CENTER", 10.4, 20.6, { to = "FlareUI_ActionBar1", point = "BOTTOM", relativePoint = "TOP", x = 0, y = 4.04 })
+assert(store.pet.point == "CENTER" and store.pet.x == 10 and store.pet.y == 21 and store.pet.pin.y == 4)
+SB.Layout(SB.BY_KEY.pet)
+assert(select(2, pet:GetPoint(1)) == OB.Holder("bar1") and select(3, pet:GetPoint(1)) == "TOP")
+OB.OnBarMoved(pet, "Modern", "CENTER", 10, 20, nil)
+SB.Layout(SB.BY_KEY.pet)
+assert(store.pet.pin == nil and select(2, pet:GetPoint(1)) == env.UIParent)
+
+-- 8. The pet bar's range colour goes on while Blizzard's bar is parked (its OnUpdate stops there)
+local ranged = {}
+env.GetPetActionInfo = function(i) return nil, nil, nil, nil, nil, nil, nil, true, i ~= 2 end
+env.ActionButton_UpdateRangeIndicator = function(button, checks, inRange) ranged[#ranged + 1] = { button, checks, inRange } end
+local onUpdate = pet:GetScript("OnUpdate")
+assert(onUpdate and stance:GetScript("OnUpdate") == nil)
+onUpdate(pet, 1)
+assert(#ranged == 10 and ranged[2][1] == env.PetActionButton2 and ranged[2][3] == false and ranged[1][3] == true)
+onUpdate(pet, 0.05)
+assert(#ranged == 10, "every 0.2 s")
+onUpdate(pet, 0.2)
+assert(#ranged == 20)
+
+print("PASS: own stance, pet, possess and totem bars: grid, build, swap, per-layout copy, forms, visibility, Hide Bars, Edit Mode rows, pins, pet range")

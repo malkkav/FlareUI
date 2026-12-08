@@ -23,9 +23,66 @@ S:Module{
     editSystems = function() return ns.Visibility and ns.Visibility.EditSystems and ns.Visibility:EditSystems() or {} end,
 }
 
--- BAR APPEARANCE: the bars as a whole, above the buttons' own look
--- Skin Action Bars: a full row on top; Borderless Micro Menu | Collapsible Bag Bar the pair under it
-S:Row{ key = "ab.flareBorders", section = "ab.barAppearance", path = "actionbars.flareBorders", apply = Refresh, lead = true }
+-- (Malkkav 12-08) three sections: Buttons, Behaviour, Hide Bars. Switches about one thing are one tick-list
+-- dropdown (None first), so every section fills its rows: Button Text, Button Effects and Spells keep each
+-- switch's saved key and value (Toggles below). The rest sit in pairs.
+local function OwnApply() if ns.OwnBars and ns.OwnBars.ApplyButtonOptionsAll then ns.OwnBars.ApplyButtonOptionsAll() end end
+
+-- a tick-list over saved switches: { token, path, invert } each (invert: saved as the hide value)
+local function Toggles(list)
+    local tokens = {}
+    for i, t in ipairs(list) do tokens[i] = t[1] end
+    local spec = { exclusive = { "none" }, tokens = tokens, empty = "none" }
+    local choices = { "none", { divider = true } }
+    for _, token in ipairs(tokens) do choices[#choices + 1] = token end
+    local function Value(read)
+        local on = {}
+        for _, t in ipairs(list) do
+            local v = read("actionbars." .. t[2])
+            if v == nil then v = S:DefaultPath("actionbars." .. t[2]) end   -- (never saved: its default)
+            if t[3] then v = not v end
+            if v then on[#on + 1] = t[1] end
+        end
+        return #on > 0 and table.concat(on, ",") or "none"
+    end
+    return {
+        kind = "dropdown", toggles = spec, choices = choices,
+        get = function() return Value(function(path) return S:GetPath(path) end) end,
+        set = function(v)
+            local on = ns.Conditions.Set(v, spec)
+            for _, t in ipairs(list) do
+                local value = on[t[1]] and true or false
+                if t[3] then value = not value end
+                S:SetPath("actionbars." .. t[2], value)
+            end
+        end,
+        resetValue = function() return Value(function(path) return S:DefaultPath(path) end) end,
+    }
+end
+local function Row(spec, extra)
+    for k, v in pairs(extra) do spec[k] = v end
+    S:Row(spec)
+end
+
+-- BUTTONS: Pick Your Colours, Button Text, Button Effects, Button Scale (Blizzard's bars), Skin Action Bars | Button Backdrop Art
+S:Row{ key = "ab.statusPick", section = "ab.buttonAppearance", kind = "button", lead = true, buttonText = L["Pick Your Colours"],
+    apply = function() if ns.ColorPicker then ns.ColorPicker.Open("ab") end end }
+-- Keybind and Macro Name: on by default, saved inverted as the hide values; Spell Rank (off): ActionBars.PaintRank
+Row(Toggles({ { "keybind", "hideHotkeys", true }, { "macro", "hideMacroText", true }, { "rank", "showSpellRank" } }),
+    { key = "ab.buttonTextShow", section = "ab.buttonAppearance",
+      apply = function()
+          Refresh()
+          if ns.ActionBars and ns.ActionBars.PaintRankAll then ns.ActionBars.PaintRankAll() end
+      end })
+-- Casting Animations: FlareUI's own bars only (OB.ApplyButtonOptions); Flash When Ready: ActionBars.lua OnUpdateCooldown
+Row(Toggles({ { "procGlow", "procGlow" }, { "activeHighlight", "activeHighlight" }, { "equippedBorder", "equippedBorder" },
+              { "castAnimations", "castAnimations" }, { "flashReady", "flashReady" } }),
+    { key = "ab.buttonEffects", section = "ab.buttonAppearance",
+      apply = function()
+          Refresh()
+          if ns.ProcGlow then ns.ProcGlow:Refresh() end
+          OwnApply()
+      end })
 -- every button's scale
 local SCALES = {}
 -- in half-percent steps; kept as tenths of a percent so no float drifts
@@ -34,7 +91,7 @@ for tenths = 700, 1500, 5 do
     SCALES[#SCALES + 1] = { tenths / 1000, (percent % 1 == 0 and ("%d"):format(percent) or ("%.1f"):format(percent)) .. "%" }
 end
 -- (12-07) FlareUI's own bars set it per bar in Edit Mode: the slider stays for Blizzard's bars only
-S:Row{ key = "ab.buttonScale", kind = "range", section = "ab.barAppearance", choices = SCALES, apply = Refresh,
+S:Row{ key = "ab.buttonScale", kind = "range", section = "ab.buttonAppearance", choices = SCALES, apply = Refresh,
     hidden = function() return ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() or false end,
     get = function()
         local v = tonumber(S:GetPath("actionbars.buttonScale")) or 1.11
@@ -42,47 +99,19 @@ S:Row{ key = "ab.buttonScale", kind = "range", section = "ab.barAppearance", cho
     end,
     set = function(v) S:SetPath("actionbars.buttonScale", v) end,
     resetValue = function() return S:DefaultPath("actionbars.buttonScale") end }
-
--- the micro menu and the bag bar
-S:Row{ key = "ab.borderlessMenu", section = "ab.barAppearance", path = "actionbars.borderlessMenu", apply = Refresh, half = true }
--- (a folded bar needs the frame gone anyway)
-S:Row{ key = "ab.collapsibleBags", section = "ab.barAppearance", path = "actionbars.collapsibleBags", apply = Refresh, half = true }
-
--- (12-08, Malkkav) three sections under Bars, each in pairs (half rows):
--- * Buttons: Pick Your Colours, Show Button Art | Equipped Item Border, Proc Glow | Active Highlight,
---   Show Casting Animations | Flash When Ready
--- * Text: Show Keybind Text | Show Macro Text, Show Spell Rank
--- * Behaviour: Keep Page 1 (Blizzard's bars), Stop Auto-Add Spells | Update Spell Ranks, Right-Click Self-Cast
-local function OwnOff() return not (ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active()) end
-local function OwnApply() if ns.OwnBars and ns.OwnBars.ApplyButtonOptionsAll then ns.OwnBars.ApplyButtonOptionsAll() end end
+S:Row{ key = "ab.flareBorders", section = "ab.buttonAppearance", path = "actionbars.flareBorders", apply = Refresh, half = true }
 S:Row{ key = "ab.buttonArt", section = "ab.buttonAppearance", path = "actionbars.buttonArt", apply = Refresh, half = true }
--- Equipped Item Border: beside Show Button Art
-S:Row{ key = "ab.equippedBorder", section = "ab.buttonAppearance", path = "actionbars.equippedBorder", apply = Refresh, half = true }
-S:Row{ key = "ab.procGlow", section = "ab.buttonAppearance", path = "actionbars.procGlow", half = true,
-    apply = function() if ns.ProcGlow then ns.ProcGlow:Refresh() end end }
--- (Pick Your Colours' Disabled palette turns Status Colouring off)
-S:Row{ key = "ab.activeHighlight", section = "ab.buttonAppearance", path = "actionbars.activeHighlight", apply = Refresh, half = true }
--- Show Casting Animations (on): FlareUI's own bars only; greyed while another addon's bars replace them
-S:Row{ key = "ab.castAnimations", section = "ab.buttonAppearance", path = "actionbars.castAnimations", apply = OwnApply,
-    disabled = OwnOff, half = true }
--- Flash When Ready (off): the Fake CM's ready burst on every button (ActionBars.lua OnUpdateCooldown)
-S:Row{ key = "ab.flashReady", section = "ab.buttonAppearance", path = "actionbars.flashReady", apply = Refresh, half = true }
--- Show Keybind Text / Show Macro Text: on by default, saved inverted as the hide values
-S:Row{ key = "ab.hideKeybinds", section = "ab.buttonText",
-    path = "actionbars.hideHotkeys", invert = true, apply = Refresh, half = true }
-S:Row{ key = "ab.hideMacroText", section = "ab.buttonText", path = "actionbars.hideMacroText", invert = true, apply = Refresh, half = true }
--- Show Spell Rank (off): a lower rank's number in the top left corner (ActionBars.PaintRank)
-S:Row{ key = "ab.showSpellRank", section = "ab.buttonText", path = "actionbars.showSpellRank",
-    apply = function() if ns.ActionBars and ns.ActionBars.PaintRankAll then ns.ActionBars.PaintRankAll() end end }
--- Status Colouring's colours and their strength, in the colour window
-S:Row{ key = "ab.statusPick", section = "ab.buttonAppearance", kind = "button", lead = true, buttonText = L["Pick Your Colours"],
-    apply = function() if ns.ColorPicker then ns.ColorPicker.Open("ab") end end }
-S:Row{ key = "ab.stopAutoAdd", section = "ab.spellBehavior", path = "actionbars.stopAutoAddSpells", apply = Refresh, half = true }
-S:Row{ key = "ab.autoRanks", section = "ab.spellBehavior", path = "actionbars.autoRanks", half = true,
-    apply = function() if ns.ActionBars.CatchUpRanks then ns.ActionBars:CatchUpRanks() end end }
--- Right-Click Self-Cast (off): FlareUI's own bars only (ActionBarsOwn.lua OB.ApplyButtonOptions)
-S:Row{ key = "ab.rightClickSelfCast", section = "ab.spellBehavior", path = "actionbars.rightClickSelfCast", apply = OwnApply,
-    disabled = OwnOff }
+
+-- BEHAVIOUR: Spells, Keep Page 1 (Blizzard's bars), Collapsible Micro Menu | Collapsible Bag Bar
+-- Right-Click Self-Cast: FlareUI's own bars only (OB.ApplyButtonOptions)
+Row(Toggles({ { "stopAutoAdd", "stopAutoAddSpells" }, { "autoRanks", "autoRanks" }, { "rightClickSelfCast", "rightClickSelfCast" } }),
+    { key = "ab.spells", section = "ab.spellBehavior",
+      apply = function()
+          Refresh()
+          if ns.ActionBars and ns.ActionBars.CatchUpRanks then ns.ActionBars:CatchUpRanks() end
+          OwnApply()
+      end })
+
 -- Keep Page 1: In Stealth (keepStealthPage: rogues, druids' Prowl), In Stances (noStancePaging: warriors)
 -- and On Shapeshift (keepFormPage: druids' Cat and Bear) as toggles, shown to every class
 local KEEP_PAGE = { { "stealth", "keepStealthPage" }, { "stances", "noStancePaging" }, { "shapeshift", "keepFormPage" } }
@@ -102,6 +131,11 @@ S:Row{ key = "ab.keepPage", kind = "dropdown", section = "ab.spellBehavior", tog
         for _, k in ipairs(KEEP_PAGE) do S:SetPath("actionbars." .. k[2], on[k[1]] and true or false) end
     end,
     resetValue = function() return KeepValue(function(key) return S:DefaultPath("actionbars." .. key) end) end }
+
+-- the micro menu and the bag bar (a folded bar needs the frame gone anyway)
+S:Row{ key = "ab.borderlessMenu", section = "ab.spellBehavior", path = "actionbars.borderlessMenu", apply = Refresh, half = true }
+S:Row{ key = "ab.collapsibleBags", section = "ab.spellBehavior", path = "actionbars.collapsibleBags", apply = Refresh, half = true }
+
 
 -- the FlareUI XP Bar. One Style choice over the saved switch: Off (Blizzard's bars,
 -- saved as enabled = false), Single, Split (the default) or Double (XPBar.lua XPB.Style).

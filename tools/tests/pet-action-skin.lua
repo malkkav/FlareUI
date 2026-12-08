@@ -10,6 +10,7 @@ local ns = {
     L = setmetatable({}, { __index = function(_, key) return key end }),
     db = { profile = { actionbars = db, fcm = { bars = {} } }, global = {} },
     BORDER_COLOR = { r = 1, g = 1, b = 1 },
+    PALETTE = { bronze4 = { 0.80, 0.60, 0.34 } },
     BorderEdgeSize = function(_, size) return size end,
     FCMActive = function() return false end,
     CharDB = function() return {} end,
