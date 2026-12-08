@@ -106,20 +106,7 @@ local function ApplySavedPosition(frame)
     if not store then return end
     if not CanTouch(frame) then movePending[frame] = true return end
     if store.scale and frame:GetScale() ~= store.scale then
-        -- Blizzard's fit-to-screen windows (Professions, Legacy, the spellbook: checkFit) go back to their full
-        -- size each time they open and are laid out at it. A window at Blizzard's spot keeps the top left Blizzard
-        -- gave it, or the offsets made for the full size slide it up and over its neighbour (Akumies 12-07).
-        local oldScale, left, top = frame:GetScale(), frame:GetLeft(), frame:GetTop()
         frame:SetScale(store.scale)
-        if not store.point and left and top and not Tweaks.IsBagWindow(frame) then
-            frame:ClearAllPoints()
-            frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * oldScale / store.scale, top * oldScale / store.scale)
-            -- the windows beside it were lined up against its full width: Blizzard lines them up again at the
-            -- new size (no frame passed, so nothing goes back to full size), or a gap opens (Akumies 12-07)
-            if UIPanelWindows and UIPanelWindows[frame:GetName() or ""] and UpdateUIPanelPositions then
-                pcall(UpdateUIPanelPositions)
-            end
-        end
     end
     if store.point then
         Tweaks.ConvertBagSpot(frame, store)
