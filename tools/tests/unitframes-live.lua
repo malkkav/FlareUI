@@ -175,10 +175,14 @@ env.PlayerBottomManagedFrameContainer = env.CreateFrame("Frame", nil, env.Player
 targetDb.rangeCheck = false
 ns.db.profile.auras = {}
 ui:load("Modules/Auras.lua", ns)
+env.DoesItDieAdvancedDB = { customHealthBar = "", customFocusHealthBar = "" }
+ui:load("Modules/UnitFramesDoesItDie.lua", ns)
 
 UF:Init()
 local player, target = UF:GetUnitButton("player"), UF:GetUnitButton("target")
 assert(UF.initialized and moduleEvents.PLAYER_REGEN_ENABLED and not UF:GetUnitButton("focus"))
+assert(env.DoesItDieAdvancedDB.customHealthBar == "FlareUI_UF_Target.Health", "Advanced can attach to the replacement target")
+assert(env.DoesItDieAdvancedDB.customFocusHealthBar == "", "Advanced keeps Blizzard's focus frame when it was not replaced")
 -- (11-29, MiniAuras compatibility) FlareUI_UnitFramesAPI: the frames and their portraits (API.md)
 do
     local api = env.FlareUI_UnitFramesAPI
