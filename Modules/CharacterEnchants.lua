@@ -1,0 +1,164 @@
+local _, ns = ...
+local L = ns.L
+
+--------------------------------------------------
+-- CHARACTER SHEET ENCHANTS (pero's idea, 12-08; Quality of Life > Gameplay > Convenience > Character Sheet Enchants):
+-- each worn item's enchant in small green text beside its slot, towards the model, as EllesmereUI and
+-- DaylightUI do (ideas only, both all rights reserved). "missing" also puts a red "No Enchant" on a slot
+-- that takes one and has none. Blizzard's sheet is only written on, never moved.
+-- tweaks.charEnchants: "off" (default), or the ticked parts of a toggle dropdown: "show", "missing", "show,missing"
+--------------------------------------------------
+local CE = {}
+ns.CharacterEnchants = CE
+
+-- the sheet's columns: text right of the left column, left of the right column, above the weapons
+CE.LEFT = { "Head", "Neck", "Shoulder", "Back", "Chest", "Shirt", "Tabard", "Wrist" }
+CE.RIGHT = { "Hands", "Waist", "Legs", "Feet", "Finger0", "Finger1", "Trinket0", "Trinket1" }
+CE.BOTTOM = { "MainHand", "SecondaryHand", "Ranged" }
+-- slots that take a permanent enchant (Enchanting's, plus the head, shoulder and leg ones from reputation)
+CE.ENCHANTABLE = { Head = true, Shoulder = true, Back = true, Chest = true, Wrist = true, Hands = true,
+                   Legs = true, Feet = true, MainHand = true, SecondaryHand = true, Ranged = true }
+CE.WIDTH = 78           -- the text's room beside a column slot
+CE.WEAPON_WIDTH = 70    -- above a weapon slot
+CE.GREEN = { 0.1, 1, 0.1 }
+CE.RED = { 1, 0.25, 0.25 }
+CE.texts = {}           -- slot button -> its font string
+CE.cache = {}           -- item link -> enchant text ("" for none)
+
+function CE.Mode()
+    local db = ns.db and ns.db.profile and ns.db.profile.tweaks
+    if db and db.enabled == false then return "off" end   -- (Quality of Life off: its rows grey, so nothing shows)
+    local mode = type(db and db.charEnchants) == "string" and db.charEnchants or "off"
+    local show, missing = mode:find("show", 1, true) ~= nil, mode:find("missing", 1, true) ~= nil
+    if show and missing then return "show,missing" end
+    return show and "show" or missing and "missing" or "off"
+end
+
+-- "Enchanted: %s" in the player's language, so only the enchant's own words are kept
+function CE.Bare(text)
+    local fmt = ENCHANTED_TOOLTIP_LINE
+    if type(fmt) == "string" and fmt:find("%s", 1, true) then
+        local before, after = fmt:match("^(.-)%%s(.*)$")
+        if before and before ~= "" and text:sub(1, #before) == before then text = text:sub(#before + 1) end
+        if after and after ~= "" and text:sub(-#after) == after then text = text:sub(1, -#after - 1) end
+    end
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- the item's permanent enchant from its tooltip ("+7 Agility", "Crusader"); "" with none, nil when unreadable
+function CE.EnchantOf(slotID, link)
+    local id = link:match("item:%-?%d+:(%d*)")
+    if not id or id == "" or id == "0" then return "" end
+    if CE.cache[link] then return CE.cache[link] end
+    local get = C_TooltipInfo and C_TooltipInfo.GetInventoryItem
+    if not get then return nil end
+    local ok, data = pcall(get, "player", slotID)
+    if not (ok and type(data) == "table" and type(data.lines) == "table") then return nil end
+    local kind = Enum and Enum.TooltipDataLineType and Enum.TooltipDataLineType.ItemEnchantmentPermanent or 15
+    for _, line in ipairs(data.lines) do
+        local text = line.leftText
+        if line.type == kind and type(text) == "string" and (not canaccessvalue or canaccessvalue(text)) then
+            text = CE.Bare(text)
+            if text ~= "" then
+                CE.cache[link] = text
+                return text
+            end
+        end
+    end
+    -- an enchant ID with no line yet: the item's data isn't in, so not remembered
+    return nil
+end
+
+-- an off hand takes one as a weapon or a shield, the ranged slot only as a bow, gun or crossbow (a scope)
+function CE.CanEnchant(name, link)
+    if not CE.ENCHANTABLE[name] then return false end
+    if name ~= "SecondaryHand" and name ~= "Ranged" then return true end
+    local get = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if not get then return false end
+    local _, _, _, _, _, class, sub = get(link)
+    if name == "Ranged" then return class == 2 and (sub == 2 or sub == 3 or sub == 18) end
+    return class == 2 or (class == 4 and sub == 6)
+end
+
+function CE.Text(button, side)
+    local fs = CE.texts[button]
+    if fs then return fs end
+    fs = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    fs:SetWordWrap(false)
+    fs:SetMaxLines(1)
+    if side == "left" then
+        fs:SetPoint("LEFT", button, "RIGHT", 5, 0)
+        fs:SetWidth(CE.WIDTH)
+        fs:SetJustifyH("LEFT")
+    elseif side == "right" then
+        fs:SetPoint("RIGHT", button, "LEFT", -5, 0)
+        fs:SetWidth(CE.WIDTH)
+        fs:SetJustifyH("RIGHT")
+    else
+        fs:SetPoint("BOTTOM", button, "TOP", 0, 3)
+        fs:SetWidth(CE.WEAPON_WIDTH)
+        fs:SetJustifyH("CENTER")
+    end
+    CE.texts[button] = fs
+    return fs
+end
+
+function CE.UpdateSlot(name, side, mode)
+    local button = _G["Character" .. name .. "Slot"]
+    if not button then return end
+    local fs = CE.texts[button]
+    if mode == "off" then
+        if fs then fs:Hide() end
+        return
+    end
+    fs = CE.Text(button, side)
+    fs:Hide()
+    local slotID = button:GetID()
+    local link = slotID and GetInventoryItemLink("player", slotID)
+    if not link then return end
+    local text = CE.EnchantOf(slotID, link)
+    if text == nil then
+        -- the item isn't loaded yet: again once it is
+        local item = Item and Item.CreateFromItemLink and Item:CreateFromItemLink(link)
+        if item and not item:IsItemEmpty() then
+            item:ContinueOnItemLoad(function()
+                if GetInventoryItemLink("player", slotID) == link then CE.UpdateSlot(name, side, CE.Mode()) end
+            end)
+        end
+        return
+    end
+    local color
+    if text ~= "" then
+        if not mode:find("show", 1, true) then return end   -- (Show Missing alone: only the gaps)
+        color = CE.GREEN
+    elseif mode:find("missing", 1, true) and CE.CanEnchant(name, link) then
+        text, color = L["No Enchant"], CE.RED
+    else
+        return
+    end
+    fs:SetText(text)
+    fs:SetTextColor(color[1], color[2], color[3])
+    fs:Show()
+end
+
+function CE.Update()
+    local frame = _G.CharacterFrame
+    local mode = CE.Mode()
+    if mode ~= "off" and not (frame and frame:IsShown()) then return end
+    for _, name in ipairs(CE.LEFT) do CE.UpdateSlot(name, "left", mode) end
+    for _, name in ipairs(CE.RIGHT) do CE.UpdateSlot(name, "right", mode) end
+    for _, name in ipairs(CE.BOTTOM) do CE.UpdateSlot(name, "bottom", mode) end
+end
+
+CE.events = CreateFrame("Frame")
+CE.events:RegisterEvent("PLAYER_LOGIN")
+CE.events:SetScript("OnEvent", function(self, event)
+    if event == "PLAYER_LOGIN" then
+        self:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
+        self:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+        if _G.CharacterFrame then _G.CharacterFrame:HookScript("OnShow", CE.Update) end
+        return
+    end
+    -- an enchant put on an item changes its link, so the cache never holds a stale one
+    if CE.Mode() ~= "off" then CE.Update() end
+end)

@@ -300,6 +300,11 @@ function UI:load(path, ns)
         ns.AfterSettingsLoaded = function(fn) fn() end
         ns.SettingsReady = function() return true end
     end
+    -- (Compat.lua loads right after Core.lua in the TOC: every module may read ns.Compat)
+    if ns and ns.Compat == nil and path ~= "Compat.lua" then
+        ns.Compat = false   -- (no second try while it loads)
+        self:load("Compat.lua", ns)
+    end
     -- (Core.lua's menu lines, out of a fight, for a test without Core)
     if ns and ns.MenuLinesAllowed == nil then
         ns.MenuLinesAllowed = function() return not self.combat end

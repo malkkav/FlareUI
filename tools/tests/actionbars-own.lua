@@ -103,6 +103,8 @@ env.Settings = { GetValue = function(key) if key == "lockActionBars" then return
 env.C_ActionBar = { GetActionLossOfControlCooldownInfo = function(slot) return slot == 5 and { startTime = 10 } or nil end }
 local glowing = {}
 env.GlowingBars = { RegisterButton = function(button, bar) glowing[#glowing + 1] = { button, bar } end }
+local manaRise = {}
+env.ManaRise_RegisterBarAddon = function(def) manaRise[#manaRise + 1] = def return true end
 env.IconIntroTracker = { iconList = {}, PushSpellToActionBar = noop }
 
 local Widget = getmetatable(env.UIParent)
@@ -118,6 +120,7 @@ function Widget:SetVertexColor(...) self.color = { ... } end
 function Widget:GetBlendMode() return self.blend or "BLEND" end
 function Widget:GetTexCoord() return unpack(self.texCoord or { 0, 1, 0, 1 }) end
 function Widget:SetFrameRef(key, frame) self.refs = self.refs or {}; self.refs[key] = frame end
+function env.UnregisterStateDriver(frame, key) if frame.drivers then frame.drivers[key] = nil end end
 function env.RegisterStateDriver(frame, key, value)
     frame.drivers = frame.drivers or {}
     frame.drivers[key] = value
@@ -132,6 +135,7 @@ local faction = "Alliance"
 env.UnitFactionGroup = function() return faction end
 local loaded = {}
 env.C_AddOns.IsAddOnLoaded = function(name) return loaded[name] == true end
+env.C_AddOns.GetAddOnMetadata = function(name, field) if field == "Title" then return name end return "7.0.4" end
 env.ActionButtonDown, env.ActionButtonUp = noop, noop
 env.MultiActionButtonDown, env.MultiActionButtonUp = noop, noop
 env.MultiActionBar_Update = noop
@@ -198,16 +202,30 @@ main.ActionBarPageNumber.UpButton = env.CreateFrame("Button", nil, main.ActionBa
 local leave = env.CreateFrame("Button", "MainMenuBarVehicleLeaveButton", main)
 
 ui:load("Modules/ActionBarsOwn.lua", ns)
+ui:load("Modules/ActionBarsPaging.lua", ns)
 local OB = ns.OwnBars
 
 -- 1. When: never with another bar addon or the Gamepad UI
 loaded.Bartender4 = true
 assert(not OB.Wanted() and OB.OtherAddon() == "Bartender4")
 loaded.Bartender4 = nil
-for _, name in ipairs({ "DruidActionBarPager", "ClassicUIForever" }) do
-    loaded[name] = true
-    assert(not OB.Wanted() and OB.OtherAddon() == name, name .. " moves Blizzard's bars itself")
-    loaded[name] = nil
+-- (Malkkav 12-08) addons whose bars are a switch step in only while it's on (Compat.lua); unreadable counts as on
+do
+    -- DruidActionBarPager no longer: FlareUI's bars page themselves (ActionBarsPaging.lua)
+    loaded.DruidActionBarPager, playerClass = true, "DRUID"
+    assert(OB.OtherAddon() == nil, "DruidActionBarPager: FlareUI's bars stay")
+    loaded.DruidActionBarPager, playerClass = nil, "MAGE"
+    loaded.ClassicUIForever = true
+    assert(OB.OtherAddon() == "ClassicUIForever", "ClassicUIForever's bar on by default")
+    env.ForeverClassicUIDB = { classicBar = false }
+    assert(OB.OtherAddon() == nil, "its classic bar off: FlareUI's bars")
+    env.ForeverClassicUIDB, loaded.ClassicUIForever = nil, nil
+    loaded.ElvUI = true
+    env.ElvUI = { { private = { actionbar = { enable = false } } } }
+    assert(OB.OtherAddon() == nil, "ElvUI with its action bars off: FlareUI's bars")
+    env.ElvUI[1].private.actionbar.enable = true
+    assert(OB.OtherAddon() == "ElvUI")
+    env.ElvUI, loaded.ElvUI = nil, nil
 end
 env.InputUtil = { IsGamepadUIEnabled = function() return true end }
 assert(not OB.Wanted(), "the Gamepad UI keeps Blizzard's bars")
@@ -272,8 +290,8 @@ assert(OB.Holder("bar1"):GetFrameLevel() == 160 and OB.Holder("bar8"):GetFrameLe
 assert(b1[1]:GetFrameLevel() + 10 < 500, "the highlight stays under the keybind text")
 -- built after ActionBars:Init: its button lists and Proc Glow's are made again from our names
 assert(forgot == 1 and rescans == 1)
--- clicks cast as Blizzard's buttons do (Self Cast key, focus, Mouseover Cast), and Lock Action Bars holds the drag
-for _, key in ipairs({ "checkselfcast", "checkfocuscast", "checkmouseovercast", "buttonlock" }) do
+-- clicks cast as Blizzard's buttons do (Self Cast key, focus, Mouseover Cast), and Lock Action Bars holds the drag; a press that starts a drag never uses the item (unlockedpreventdrag, Deathcomz 12-08)
+for _, key in ipairs({ "checkselfcast", "checkfocuscast", "checkmouseovercast", "buttonlock", "unlockedpreventdrag" }) do
     assert(b1[1]:GetAttribute(key) == true, key)
 end
 assert(b1[1].config.spellCastVFX == true and b1[1].config.actionButtonUI == true)
@@ -287,6 +305,12 @@ assert(OB.LossOfControl(b1[5]) == nil)
 assert(#glowing == 96 and glowing[1][2] == 1 and glowing[96][2] == 8)
 OB.RegisterGlowingBars()
 assert(#glowing == 96, "registered once")
+-- (wolvegrimm 12-08) ManaRise: our buttons through its public registration, the shared library, our names only
+assert(#manaRise == 1 and manaRise[1].name == "FlareUI" and manaRise[1].lib == "LibActionButton-1.0"
+    and manaRise[1].prefix == "FlareUI_ActionBar", "ManaRise told about our bars")
+assert(b1[1]:GetName():sub(1, #manaRise[1].prefix) == manaRise[1].prefix, "the prefix matches our buttons")
+OB.RegisterManaRise()
+assert(#manaRise == 1, "ManaRise told once")
 -- LibButtonGlow's second glow leaves our buttons (Proc Glow already glows them), not others
 LBG.ShowOverlayGlow(b1[1])
 LBG.ShowOverlayGlow(env.ActionButton1)
@@ -343,10 +367,12 @@ local left, right2 = OB.Cap("capLeft"), OB.Cap("capRight")
 assert(left:IsShown() and right2:IsShown() and left.Texture.texCoord[3] == OB.CAP_COORDS.Alliance.Left[3])
 assert(left:GetFrameLevel() == 501 and left:GetPoint(1) == "BOTTOMLEFT")
 
--- bars 2-8 keep their own page: no page driver
+-- bars 2-8 keep their own page while nothing is picked: no page driver, but every page Paging can pick is ready
 do
     local h2 = OB.Holder("bar2")
-    assert(not (h2.grid.drivers and h2.grid.drivers.page) and OB.Buttons("bar2")[3].states[7] == nil)
+    assert(not (h2.grid.drivers and h2.grid.drivers.page) and OB.Buttons("bar2")[3].states[7] ~= nil)
+    assert(h2.grid:GetAttribute("state-page") == "6" and h2.grid:GetAttribute("_onstate-page") == OB.BAR_PAGE_SNIPPET)
+    assert(h2.grid:GetAttribute("flare-base") == 6 and h2.grid.refs.twin1 == env.MultiBarBottomLeftButton1)
 end
 -- 5. Copied only once per layout: a later change to Blizzard's bar doesn't come over; a new layout copies its own
 right.numButtonsShowable = 4
@@ -365,24 +391,32 @@ end
 assert(Row(h1, "Bar Frame Art") and not Row(h1, "Hide Bar Art") and not Row(h1, "Bar Visible") and not Row(h4, "Bar Visible") and Row(h1, "Hide Bar Scrolling"))
 assert(not Row(h4, "Hide Bar Scrolling"))
 -- (Malkkav 12-08) every bar has Bar Frame Art (was Hide Bar Art, saved inverted): bar 1 starts with it, bars 2-8
--- without; with it no Icon Padding or Icon Scale. Bar 1's page number stays on bar 1
+-- without; with it no Icon Scale, and Icon Padding from Blizzard's 2. Bar 1's page number stays on bar 1
 assert(Row(h1, "Bar Frame Art").default == true and Row(h1, "Bar Frame Art").get() == true)
 assert(Row(h4, "Bar Frame Art").default == false and Row(h4, "Bar Frame Art").get() == false and not h4.borderArt:IsShown())
 Row(h4, "Bar Frame Art").set(nil, true)
 assert(store.bar4.hideArt == false and h4.hideBarArt == false and h4.borderArt:IsShown() and LEM.refreshed[h4])
-assert(Row(h4, "Icon Padding").hidden() == true and Row(h4, "Icon Scale").hidden() == true, "with the frame: no padding or scale")
+assert(Row(h4, "Icon Padding").hidden == nil and Row(h4, "Icon Scale").hidden() == true, "with the frame: padding, no scale")
+assert(Row(h4, "Icon Padding").minValue == 2, "with the frame: Blizzard's lowest padding")
 assert(main.ActionBarPageNumber:GetParent() == h1, "the page number is bar 1's")
 Row(h4, "Bar Frame Art").set(nil, false)
 assert(not h4.borderArt:IsShown())
-assert(Row(h4, "Icon Padding").hidden() == false and Row(h4, "Icon Scale").hidden() == false)
--- Icon Padding down to -10; with the bar's art the gap stays Blizzard's 2, dividers and all
-assert(Row(h1, "Icon Padding").minValue == -10)
+assert(Row(h4, "Icon Padding").hidden == nil and Row(h4, "Icon Scale").hidden() == false)
+assert(Row(h4, "Icon Padding").minValue == -10, "without the frame: down to -10")
+-- (Malkkav 12-08) with the bar's art, Blizzard's rule: 2 px at the least, dividers only at 2, a wider gap keeps the
+-- frame and drops them (MainActionBarMixin:UpdateDividers)
+assert(Row(h1, "Icon Padding").minValue == 2)
 Row(h1, "Icon Padding").set(nil, 0)
 assert(store.bar1.padding == 0 and h1.borderArt:IsShown() and h1.dividers[1]:IsShown())
-assert(select(4, h1.slots[2]:GetPoint(1)) == 47, "2 px with the art")
+assert(select(4, h1.slots[2]:GetPoint(1)) == 47, "below 2 with the art: 2 px")
 assert(OB.GridSize({ icons = 2, rows = 1, padding = 0, hideArt = true }) == 90)
 assert(OB.GridSize({ icons = 2, rows = 1, padding = 0, hideArt = false }) == 92)
+Row(h1, "Icon Padding").set(nil, 6)
+assert(h1.borderArt:IsShown() and not h1.dividers[1]:IsShown(), "a wider gap: the frame stays, the dividers go")
+assert(select(4, h1.slots[2]:GetPoint(1)) == 51, "6 px with the art")
+assert(OB.GridSize({ icons = 2, rows = 1, padding = 6, hideArt = false }) == 96)
 Row(h1, "Icon Padding").set(nil, 2)
+assert(h1.dividers[1]:IsShown(), "back to 2: the dividers return")
 -- Button Scale: each bar's own, the profile's old one (the panel's) until set, then 111
 local scaleRow = Row(h4, "Icon Scale")
 assert(scaleRow and scaleRow.default == 111 and scaleRow.minValue == 70 and scaleRow.maxValue == 150)
@@ -408,55 +442,144 @@ Row(h4, "Fill Direction").set(nil, "BOTTOMRIGHT")
 assert(store.bar4.fill == "BOTTOMRIGHT" and h4.slots[1]:GetPoint(1) == "BOTTOMRIGHT")
 Row(h4, "Fill Direction").set(nil, "default")
 assert(store.bar4.fill == nil and h4.slots[1]:GetPoint(1) == "TOPLEFT")
--- (12-07) sections, as the unit frames': Size (the grid), Look (the switches), Behaviour (bar 1's Keep Page 1 only)
+-- (12-07) sections, as the unit frames': Size (the grid), Look (the switches), Paging (12-08)
 assert(Row(h4, "Orientation").section == "Size" and Row(h4, "Icon Scale").section == "Size" and Row(h4, "Icon Padding").section == "Size")
 assert(Row(h4, "Bar Frame Art").section == "Look" and Row(h4, "Always Show Buttons").section == "Look" and Row(h1, "Hide Bar Scrolling").section == "Look")
-assert(Row(h1, "Keep Page 1").section == "Behaviour")
-for _, row in ipairs(LEM.settings[h4]) do assert(row.section ~= "Behaviour", "bars 2-8: no Behaviour section") end
-assert( LEM.settings[h1][#LEM.settings[h1]].section == "Behaviour")
--- (Malkkav 12-07) bar 1's Keep Page 1 in its Edit Mode (the panel's dropdown, same switches); no page rows on bars 2-8
-do
-    assert(not Row(h4, "Keep Page 1") and not Row(h4, "Battle Stance Page") and not Row(h1, "Battle Stance Page"))
-    local keep = Row(h1, "Keep Page 1")
-    assert(keep.multiple and keep.hidden == nil, "every class sees it")
+-- (Malkkav 12-08) Paging: every bar, its own section last; three rows, each a menu of submenus as Bar Text's (Held Keys,
+-- Target, Stances and Forms: every class's), the page list inside; Keep Page 1 left bar 1's Edit Mode
+local function Menu(row)
+    local function Node(t)
+        t.items = {}
+        function t:CreateButton(text) local n = Node({ text = text }) self.items[#self.items + 1] = n return n end
+        function t:CreateRadio(text, isSel, setSel) local r = { text = text, isSel = isSel, setSel = setSel } self.items[#self.items + 1] = r return r end
+        function t:CreateDivider() self.items[#self.items + 1] = { divider = true } end
+        function t:CreateTitle(text) self.items[#self.items + 1] = { title = text } end
+        return t
+    end
+    local root, owner = Node({}), { OverrideText = function(self, text) self.text = text end }
+    row.generator(owner, root)
+    return root, owner
+end
+-- picks a page (by its name) for a state (by its label) in a row's menu; returns the box's new text
+local function Choose(h, rowName, label, pageName)
+    local root, owner = Menu(Row(h, rowName))
+    for _, sub in ipairs(root.items) do
+        if sub.text == label or (sub.text and sub.text:sub(1, #label + 2) == label .. "  ") then
+            for _, radio in ipairs(sub.items) do
+                if radio.text == pageName then radio.setSel() return owner.text end
+            end
+            error("no page " .. pageName .. " under " .. label)
+        end
+    end
+    error("no " .. label .. " in " .. rowName)
+end
+for _, h in ipairs({ h1, h4 }) do
     local names = {}
-    for _, v in ipairs(keep.values()) do names[#names + 1] = v.text end
-    assert(table.concat(names, ",") == "In Stealth,In Stances,On Shapeshift")
+    for _, row in ipairs(LEM.settings[h]) do if row.section == "Paging" then names[#names + 1] = row.name end end
+    assert(table.concat(names, ",") == "Held Keys,Target,Stances and Forms", table.concat(names, ","))
+end
+assert(not Row(h1, "Keep Page 1") and not Row(h1, "Shift"))
+assert(LEM.settings[h1][#LEM.settings[h1]].section == "Paging" and LEM.settings[h4][#LEM.settings[h4]].section == "Paging")
+do
+    -- the menus: every key combo; every class's stances and forms under its name
+    local keys = Menu(Row(h1, "Held Keys"))
+    local list = {}
+    for _, sub in ipairs(keys.items) do list[#list + 1] = sub.text end
+    assert(table.concat(list, ",") == "Shift,Ctrl,Alt,Ctrl + Shift,Alt + Shift,Ctrl + Alt,Ctrl + Alt + Shift", table.concat(list, ","))
+    local forms = Menu(Row(h1, "Stances and Forms"))
+    assert(forms.items[1].title and forms.items[5].divider and forms.items[6].title, "class titles, a line between classes")
     local g1 = h1.grid
     local function D() return g1.drivers.page end
     local function Has(text) return D():find("[bonusbar:5] bonus5; " .. text .. "; [bar:2] 2", 1, true) end
     local function Plain() return D():find("[bonusbar:5] bonus5; [bar:2] 2", 1, true) end
-    -- warriors: the game's stance pages, or page 1 with In Stances
+    -- warriors: the game's stance pages, or the panel's Keep Page 1 until a page is picked
     playerClass = "WARRIOR"
     OB.ApplyPaging()
-    assert(#keep.get() == 0 and Plain(), D())
-    keep.set(nil, 2)
-    assert(db.noStancePaging == true and keep.get()[1] == 2)
+    assert(Plain() and Row(h1, "Stances and Forms").get() == "Default" and Row(h1, "Held Keys").get() == "None", D())
+    assert(Menu(Row(h1, "Stances and Forms")).items[2].text == "Battle Stance  |cffffd100Action Bar 1 in Battle Stance|r")
+    db.noStancePaging = true
+    OB.ApplyPaging()
     assert(Has("[actionbar:1,bonusbar:1] 1; [actionbar:1,bonusbar:2] 1; [actionbar:1,bonusbar:3] 1"), D())
-    keep.set(nil, 2)
-    assert(db.noStancePaging == false and Plain(), D())
-    -- rogues: In Stealth, the stealth bonus bar held too
+    db.noStancePaging = false
+    assert(Choose(h1, "Stances and Forms", "Battle Stance", "Action Bar 6") == "Battle Stance: Action Bar 6")
+    assert(db.paging.WARRIOR.bar1.battle == 13 and Has("[actionbar:1,bonusbar:1] 13"), D())
+    Choose(h1, "Stances and Forms", "Battle Stance", "No Change")
+    assert(Has("[actionbar:1,bonusbar:1] 1") and Row(h1, "Stances and Forms").get() == "Battle Stance: No Change", D())
+    Row(h1, "Stances and Forms").set(nil, nil, true)
+    assert(db.paging.WARRIOR.bar1.battle == nil and Plain(), "a reset: the game's pages again")
+    -- rogues: Keep Page 1 In Stealth still read
     playerClass = "ROGUE"
-    keep.set(nil, 1)
-    assert(db.keepStealthPage == true and Has("[actionbar:1,stealth] 1; [actionbar:1,bonusbar:1] 1"), D())
-    -- druids: FlareUI's Prowl 8, Cat 7, Bear 9 by the form (Bear 1, Cat 2 here); In Stealth alone keeps Prowl on Cat's page
-    playerClass, shapeshift = "DRUID", { 5487, 768 }
-    keep.set(nil, 1)
-    assert(db.keepStealthPage == false)
+    db.keepStealthPage = true
+    OB.ApplyPaging()
+    assert(Has("[actionbar:1,stealth] 1; [actionbar:1,bonusbar:1] 1"), D())
+    db.keepStealthPage = false
+    -- druids: FlareUI's Prowl 8, Cat 7, Bear 9 by the form (Bear 1, Cat 2 here); Moonkin by its spell, only once picked
+    playerClass, shapeshift = "DRUID", { 5487, 768, 24858 }
+    OB.ApplyPaging()
     assert(Has("[actionbar:1,form:2,stealth] 8; [actionbar:1,bonusbar:2] 8; [actionbar:1,form:2,nostealth] 7; "
         .. "[actionbar:1,bonusbar:1] 7; [actionbar:1,form:1] 9; [actionbar:1,bonusbar:3] 9"), D())
-    keep.set(nil, 1)
-    assert(D():find("[actionbar:1,form:2,stealth] 7; [actionbar:1,bonusbar:2] 7; [actionbar:1,form:2,nostealth] 7", 1, true), D())
-    keep.set(nil, 3)
-    assert(Has("[actionbar:1,form:2,stealth] 1; [actionbar:1,bonusbar:2] 1; [actionbar:1,form:2,nostealth] 1; "
-        .. "[actionbar:1,bonusbar:1] 1; [actionbar:1,form:1] 1; [actionbar:1,bonusbar:3] 1"), D())
-    -- Reset: all three off
-    keep.set(nil, nil, true)
-    assert(db.keepStealthPage == false and db.noStancePaging == false and db.keepFormPage == false)
-    -- other classes: no clauses
+    Choose(h1, "Stances and Forms", "Moonkin Form", "Spare Page 10")
+    assert(D():find("[actionbar:1,bonusbar:3] 9; [actionbar:1,form:3] 10; [bar:2] 2", 1, true), D())
+    -- held keys and the target: keys first (a combo before its single keys), the target after the game's bonus bars
+    Choose(h1, "Held Keys", "Shift", "Spare Page 2")
+    assert(Choose(h1, "Held Keys", "Ctrl + Shift", "Spare Page 11") == "Shift, Ctrl + Shift")
+    Choose(h1, "Target", "Hostile Target", "Action Bar 4")
+    assert(Row(h1, "Target").get() == "Hostile Target: Action Bar 4")
+    assert(D():find("[bonusbar:5] bonus5; [mod:ctrl,mod:shift] 11; [mod:shift] 2; [actionbar:1,form:2,stealth] 8", 1, true), D())
+    assert(D():find("[bonusbar:4] bonus4; [harm] 3; 1", 1, true), D())
+    -- bars 2-8: a driver only once something is picked, forms on any page of bar 1, the bar's own page last
+    local h2 = OB.Holder("bar2")
+    local g2 = h2.grid
+    assert(not g2.drivers or not g2.drivers.page)
+    assert(Row(h2, "Stances and Forms").get() == "None")
+    Choose(h2, "Stances and Forms", "Cat Form", "Action Bar 6")
+    Choose(h2, "Held Keys", "Alt", "Action Bar 3")
+    assert(g2.drivers.page == "[mod:alt] 5; [form:2,nostealth] 13; [bonusbar:1] 13; 6", g2.drivers.page)
+    Row(h2, "Stances and Forms").set(nil, nil, true)
+    Choose(h2, "Held Keys", "Alt", "No Change")
+    assert(g2.drivers.page == nil and g2:GetAttribute("state-page") == "6", "nothing picked: its own page again")
+    -- the choices: No Change, the bars (its own left out), bar 1's form pages for the class, then the spare pages
+    local pages = {}
+    for _, v in ipairs(OB.PageChoices(OB.BY_KEY.bar2)) do pages[#pages + 1] = v.isDivider and "-" or tostring(v.value) end
+    assert(table.concat(pages, ",") == "0,-,1,5,3,4,13,14,15,-,7,8,9,-,2,10,11", table.concat(pages, ","))
+    db.paging = nil
     playerClass, shapeshift = "MAGE", {}
     OB.ApplyPaging()
     assert(Plain(), "a mage: no clauses")
+end
+-- imports: another paging addon's pages, once per class, into a class with nothing picked; its own paging switched off
+do
+    db.paging, db.pagingImported = nil, nil
+    playerClass = "WARRIOR"
+    loaded.ActionBarPaging = true
+    env.ABP_CharDB = { activeProfile = "Default" }
+    env.ABP_AccountDB = { profiles = { Default = {
+        ACTION = { { cond = "[Mod:Shift, Mod:Ctrl]", target = "VIRTUALPAGE2" }, { cond = "stance:2", target = "CLASSPAGE4" },
+                   { cond = "group:raid", target = "MULTIACTIONBAR1" }, { cond = "mod:shift,mod:ctrl", target = "ACTION" } },
+        MULTIACTIONBAR3 = { { cond = "mod:alt", target = "MULTIACTIONBAR3" }, { cond = "harm", target = "MULTIACTIONBAR5" } } } } }
+    local proxy = env.CreateFrame("Frame", "ABP_StateProxy_Action", nil, "SecureHandlerStateTemplate")
+    env.ABP_StateProxy_Action = proxy
+    proxy:SetAttribute("_onstate-page", "its code")
+    OB.ApplyPaging()
+    local w = db.paging.WARRIOR
+    assert(w.bar1.ctrlShift == 11 and w.bar1.defensive == 10 and w.bar4.alt == 0 and w.bar4.harm == 13)
+    assert(proxy:GetAttribute("_onstate-page") == OB.SILENT and db.pagingImported["ActionBarPaging:WARRIOR"])
+    w.bar1.ctrlShift = 2
+    OB.ApplyPaging()
+    assert(w.bar1.ctrlShift == 2, "once")
+    loaded.ActionBarPaging = nil
+    -- DruidActionBarPager: a druid's bar 1 form pages, Prowl following Cat Form
+    playerClass = "DRUID"
+    loaded.DruidActionBarPager = true
+    env.DruidActionBarPagerDB = { enabled = true, pages = { bear = 2, cat = 3, travel = 0, moonkin = 4 }, prowlPage = 0 }
+    OB.ApplyPaging()
+    local d = db.paging.DRUID.bar1
+    assert(d.bear == 2 and d.cat == 3 and d.moonkin == 4 and d.travel == nil and d.prowl == 3)
+    assert(OB.ReadDABP("WARRIOR") == nil and OB.ABPState("stealth", "DRUID") == "prowl" and OB.ABPState("form:1", "PRIEST") == "shadowform")
+    env.DruidActionBarPagerDB, loaded.DruidActionBarPager, env.ABP_AccountDB, env.ABP_CharDB = nil, nil, nil, nil
+    db.paging, db.pagingImported = nil, nil
+    playerClass = "MAGE"
+    OB.ApplyPaging()
 end
 Row(h4, "# of Icons").set(nil, 6)
 assert(store.bar4.icons == 6 and not OB.Buttons("bar4")[7]:IsShown() and Row(h4, "# of Icons").get() == 6)

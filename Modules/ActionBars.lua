@@ -892,10 +892,12 @@ do
     end
 
     -- Collapsible Micro Menu (saved under Borderless Micro Menu's switch): the frame art goes, and an arrow
-    -- beside the menu hides or shows its buttons,
-    -- kept per character. Only while the menu sits in its own box: a vehicle or a pet battle borrows it.
-    -- The arrow points where a click moves the buttons (Blizzard's bag arrow art points left at 0).
-    local micro = { on = false }
+    -- beside the menu folds it into the Game Menu button (bron7, Malkkav 12-08: as the bags fold into the
+    -- backpack), kept per character. Blizzard's menu packs the buttons that show, so the box shrinks to that
+    -- one button. Only while the menu sits in its own box: a vehicle or a pet battle borrows it whole.
+    -- The arrow sits on the Game Menu button's inner side, which Edit Mode's Orientation and Order decide
+    -- (PlaceMicroArrow), and points where a click moves the buttons (Blizzard's bag arrow art points left at 0).
+    local micro = { on = false, hid = {} }
     ActionBars.micro = micro
     local function MicroFolded() return ns.CharDB().microMenuFolded and true or false end
     local function MicroHome()
@@ -908,30 +910,24 @@ do
         if not (micro.on and MicroHome()) then a:Hide() return end
         local folded = MicroFolded()
         local horizontal = menu.isHorizontal ~= false
-        local bx, by = box:GetCenter()
-        local cx, cy = UIParent:GetCenter()
+        -- (Malkkav 12-08) the side follows Edit Mode's Order, as the bag arrow follows its Direction, never the
+        -- screen side: Default lays the buttons right (or down), so the Game Menu button, the last, ends the row
+        -- on the right (or bottom) and the others reach out the other way; Reverse is the mirror
+        local default = menu.layoutFramesGoingRight ~= false and not menu.layoutFramesGoingUp
         a:SetSize(horizontal and 10 or 16, horizontal and 16 or 10)
         a:ClearAllPoints()
         local rotation
         if horizontal then
-            -- on the right half the buttons sit against the right edge and come out to the left
             local edge, far = "RIGHT", "LEFT"
-            if (bx or 0) < (cx or 0) then edge, far = "LEFT", "RIGHT" end
-            if folded then
-                a:SetPoint(edge, box, edge, 0, 0)
-            else
-                a:SetPoint(edge, box, far, edge == "RIGHT" and -2 or 2, 0)
-            end
+            if not default then edge, far = "LEFT", "RIGHT" end
+            -- (folded, the box is the Game Menu button: the arrow beside it, as the bag arrow by the backpack)
+            a:SetPoint(edge, box, far, edge == "RIGHT" and -2 or 2, 0)
             local out = edge == "RIGHT" and 0 or math.pi   -- left or right: the way they come out
             rotation = folded and out or (out + math.pi)
         else
             local edge, far = "BOTTOM", "TOP"
-            if (by or 0) > (cy or 0) then edge, far = "TOP", "BOTTOM" end
-            if folded then
-                a:SetPoint(edge, box, edge, 0, 0)
-            else
-                a:SetPoint(edge, box, far, 0, edge == "TOP" and -2 or 2)
-            end
+            if not default then edge, far = "TOP", "BOTTOM" end
+            a:SetPoint(edge, box, far, 0, edge == "TOP" and -2 or 2)
             local up, down = 3 * math.pi / 2, math.pi / 2
             local out = edge == "BOTTOM" and up or down
             rotation = folded and out or (out == up and down or up)
@@ -940,13 +936,55 @@ do
         a.Glow:SetRotation(rotation)
         a:Show()
     end
+    -- Folds (or unfolds) the menu's buttons, all but the Game Menu button. Unfolding shows only the ones the
+    -- fold hid: a button Blizzard keeps hidden (a game rule, a level gate) stays so.
+    function ActionBars.FoldMicroButtons(fold)
+        local menu, box = _G.MicroMenu, _G.MicroMenuContainer
+        local keep = _G.MainMenuMicroButton
+        local changed = false
+        for _, button in ipairs({ menu:GetChildren() }) do
+            if button.layoutIndex and button ~= keep then
+                if fold then
+                    if not button.FlareUI_MicroFold then
+                        button.FlareUI_MicroFold = true
+                        -- Blizzard shows a button again (UpdateMicroButtons, a level up): folded, it goes again
+                        button:HookScript("OnShow", function(self)
+                            if micro.on and MicroFolded() and MicroHome() and not micro.busy then
+                                micro.hid[self] = true
+                                self:Hide()
+                                micro.busy = true
+                                _G.MicroMenuContainer:Layout()
+                                micro.busy = nil
+                            end
+                        end)
+                    end
+                    if button:IsShown() then
+                        micro.hid[button] = true
+                        button:Hide()
+                        changed = true
+                    end
+                elseif micro.hid[button] then
+                    micro.hid[button] = nil
+                    button:Show()
+                    changed = true
+                end
+            end
+        end
+        if changed and not micro.busy then
+            micro.busy = true
+            if MicroHome() then box:Layout() elseif menu.MarkDirty then menu:MarkDirty() end
+            micro.busy = nil
+        end
+    end
     function ActionBars.ApplyMicroFold(on)
         local menu, box = _G.MicroMenu, _G.MicroMenuContainer
         if not (menu and box) then return end
         micro.on = on and true or false
         if micro.on and not micro.arrow then
             local a = CreateFrame("Button", "FlareUI_MicroMenuToggle", box)
-            a:SetFrameLevel(box:GetFrameLevel() + 60)
+            -- (BorlandC 12-08) above FlareUI's own bars too (bar 1 at 160, the gryphons at 501): the menu snapped
+            -- beside bar 1 put the arrow under its buttons
+            a:SetFrameLevel(math.max(box:GetFrameLevel() + 60, 510))
             a.Art = a:CreateTexture(nil, "ARTWORK")
             a.Art:SetAtlas("bag-arrow")
             a.Art:SetSize(10, 16)
@@ -969,30 +1007,18 @@ do
         end
         if micro.on and not micro.hooked then
             micro.hooked = true
-            -- Blizzard shows the menu again after a pet battle or a vehicle: folded, it goes again
-            menu:HookScript("OnShow", function(self)
-                if micro.on and MicroFolded() and MicroHome() then micro.hidByUs = true self:Hide() end
-            end)
-            -- (back home without a Show, after a pet battle: the box lays itself out again)
+            -- the box lays itself out again (back home after a pet battle or a vehicle, a button added)
             hooksecurefunc(box, "Layout", function()
-                if micro.on and MicroFolded() and MicroHome() and menu:IsShown() then micro.hidByUs = true menu:Hide() end
+                if not micro.busy then ActionBars.FoldMicroButtons(micro.on and MicroFolded() and MicroHome()) end
                 ActionBars.PlaceMicroArrow()
             end)
-            -- Gamepad Mode hides the menu itself: then it is Blizzard's hide, never ours to undo
-            for _, fn in ipairs({ "MainActionBar_InitializeGamepad", "MainActionBar_UnInitializeMKB" }) do
-                if _G[fn] then hooksecurefunc(fn, function() micro.hidByUs = nil end) end
+            -- a vehicle or a pet battle borrows the menu: whole there, folded again back home
+            for _, fn in ipairs({ "OverrideMicroMenuPosition", "ResetMicroMenuPosition" }) do
+                if menu[fn] then hooksecurefunc(menu, fn, function() ActionBars.ApplyMicroFold(micro.on) end) end
             end
         end
-        if MicroHome() then
-            if micro.on and MicroFolded() then
-                if menu:IsShown() then micro.hidByUs = true end
-                menu:Hide()
-            elseif micro.hidByUs then
-                -- unfolded, or the switch turned off: back only if FlareUI hid it (Gamepad Mode hides it too)
-                micro.hidByUs = nil
-                menu:Show()
-            end
-        end
+        -- (the menu itself is never hidden: Gamepad Mode's own hide stays Blizzard's)
+        ActionBars.FoldMicroButtons(micro.on and MicroFolded() and MicroHome())
         ActionBars.PlaceMicroArrow()
     end
 end

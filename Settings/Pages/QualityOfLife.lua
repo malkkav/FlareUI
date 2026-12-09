@@ -47,6 +47,21 @@ S:Row{ key = "qol.fishCast", half = true, tab = "gameplay", section = "qol.other
 S:Row{ key = "qol.fishSound", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.fishSound", apply = Refresh }
 S:Row{ key = "qol.acceptRes", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.acceptRes" }
 S:Row{ key = "qol.acceptSummon", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.acceptSummon" }
+-- each worn item's enchant beside its slot on the character sheet (CharacterEnchants.lua; Malkkav 12-08: a
+-- Quality of Life helper, not General). A toggle dropdown (Malkkav 12-08): Off alone, then Show Enchants and Show
+-- Missing ticked together or apart; saved as "off" or the ticked tokens ("show,missing"). It sorts first in the
+-- section, over the switch pairs
+local ENCHANT_SPEC = { exclusive = { "off" }, tokens = { "show", "missing" }, empty = "off" }
+S:Row{ key = "qol.charEnchants", kind = "dropdown", tab = "gameplay", section = "qol.other",
+    toggles = ENCHANT_SPEC, choices = { "off", { divider = true }, "show", "missing" },
+    get = function() return S:GetPath("tweaks.charEnchants") or "off" end,
+    set = function(value)
+        local on, picked = ns.Conditions.Set(value, ENCHANT_SPEC), {}
+        for _, token in ipairs(ENCHANT_SPEC.tokens) do if on[token] then picked[#picked + 1] = token end end
+        S:SetPath("tweaks.charEnchants", #picked > 0 and table.concat(picked, ",") or "off")
+    end,
+    resetValue = function() return S:DefaultPath("tweaks.charEnchants") or "off" end,
+    apply = function() if ns.CharacterEnchants then ns.CharacterEnchants.Update() end end }
 -- the one exception to "nameplates only on the Nameplates page": combo points under Blizzard's plates,
 -- for those who keep the module off. Gone while it's on: it has its own (np.comboPoints).
 S:Row{ key = "qol.plateCombo", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.plateCombo",

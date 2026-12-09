@@ -1,6 +1,57 @@
 # FlareUI changelog history
 
-Versions 7.2.8 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.2.9 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.2.9
+
+Nameplates gain a plate type for pets and totems, quest icons and a Hot Streak glow, plus a batch of fixes.
+
+## Heads up
+- **Chat:** **Whisper Sound** has a new **Blizzard** choice, now the default, which plays the game's own sound.
+  - Picking **Off** or another sound now mutes Blizzard's whisper sound.
+  - If you had **Off** before, it is now **Blizzard**.
+- **Nameplates:** the **Defensives** and **Crowd Control** switches are now one **Show** dropdown. Your settings are kept.
+- **Nameplates:** **Quest Marks** > **Icon** is now called **Exclamation Mark**.
+- **Dungeons:** **Pull Warning** sound **Boss Whisper** is now **Boss Emote**.
+
+## New
+- **Nameplates:** **Minion NPC** plate type for pets, totems and guardians. It sits above **Minor NPC** in the list.
+  - Each profile's Minor NPC setup was copied to it, so your plates look the same.
+- **Nameplates:** **Quest Marks** > **Objective Icon**: a sword for kill quests, a bag for item quests.
+- **Nameplates:** **Show** > **Swap Sides** (off) swaps the Crowd Control and Defensives sides.
+- **Proc Glow:** Hot Streak lights up Pyroblast.
+- **Buff Reminders:** Blessings on **Automatic** pick for each member: Kings for tanks, Might or Wisdom by class and druid form. Another blessing from that list counts as covered.
+- **Unit Frames:** **Max Buffs** and **Max Debuffs** go up to 16.
+
+## Changed
+- **Rumble:** **Procs** also covers Clearcasting, Omen of Clarity, Elemental Focus and Searing Light.
+- **Proc Glow:** Overpower, Revenge, Riposte, Counterattack and Mongoose Bite stay lit when you are short of rage or mana.
+- **Range Fading:**
+  - Hunter frames fade below level 12.
+  - Arcane Shot and Serpent Sting are now used for the range check.
+  - Out of combat, the range check uses about 28 yards.
+- **Bags:** the Bank works with Bagnon when Bagnon's own bag is off.
+- **Tooltips:** item tooltips in loot rolls and the loot window open toward the centre of the screen.
+- **Nameplates:** Name Only plates show the quest mark.
+- **Compatibility:** works with Total RP 3.
+- **Spellbook:** **Update Spell Ranks** places every move at once and runs faster.
+- **Performance:** less work in nameplates, Proc Glow, the threat list, auras and unit tooltips.
+- **Translations:** unused phrases removed from every language.
+- **French:** translations for the 7.2.8 changes. By Brainc3ll.
+
+## Fixed
+- **Quest Log:** clicks in Kerzo's Quest Log work again.
+- **Buff Reminders:**
+  - The spot no longer moves as it grows from the centre.
+  - The spot no longer jumps after fights.
+  - Poisons and sharpening stones no longer set off a false weapon reminder.
+- **Dungeons:** the **Pull Warning** Boss sound plays again.
+- **Rumble:** works on the game's big proc art.
+- **Faster Auto Loot:**
+  - The loot window stays hidden while it loots, with Gamepad UI on or off.
+  - The loot window comes back at full opacity.
+- **Bags:** blocked item use from bags.
+- **Mail:** the TSM mail window no longer sits in the top right corner.
 
 # FlareUI 7.2.8
 

@@ -680,7 +680,6 @@ local defaults = {
             -- the title row: Damage Meter / Threat, the session and its timer (in the header's gold)
             headerFont = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
             combatTimer = true,         -- Blizzard's "[mm:ss]" session timer in the title row
-            pinOwnBar = true,           -- Pin Your Bar: Blizzard pins your own row to the list's edge while you're past the rows that fit
             visibility = "always",      -- always | combat | group | instance | hidden (overrules Blizzard's Edit Mode one)
             showOnMouseover = false,    -- while the visibility hides the meter, it shows under the mouse
             matchChatSize = false,      -- the meter takes the chat frame's size (Edit Mode's is overridden)
@@ -1205,6 +1204,7 @@ local defaults = {
             acceptSummon = false,       -- Accept Summons: taken after 10 seconds unless cancelled
             enabled = false,
             moveAnyFrame = true,        -- drag any Blizzard panel by its header; positions in frames{}
+            charEnchants = "off",       -- Character Sheet Enchants: "off", or the ticked "show" / "missing" ("show,missing") (CharacterEnchants.lua)
             way = false,                -- /way map pins
             syncUI = false,             -- account-wide copy of character-specific Blizzard settings
             sellJunk = false,
@@ -3011,14 +3011,14 @@ do
         "Pet Border", "Target Border",
         -- the merged toggle dropdowns (ns.MergeEditToggles): Show first in Cast Bar, Text in Text, then
         -- Bar Effects and Icons last of Look's dropdowns
-        "Show", "Kick Ready", "Bar Effects", "Icons", "Pet Happiness",
+        "Show", "Kick Ready", "Bar Effects", "Colours & Glows", "Icons", "Pet Happiness",
         -- sliders
         "Scale", "Map Size", "Size", "Width", "Height", "Portrait Scale", "Max Height", "Power Height",
         "Pet Frame Width", "Pet Frame Height", "Target Frame Width", "Target Frame Height",
         "# of Rows", "# of Icons", "Icon Size", "Icon Padding", "Icon Scale", "Icons per Row", "Totems per Row", "Groups per Line", "Max Icons", "Max Bars", "Frame Gap", "Group Gap", "Spacing", "Quest Spacing",
         "Background", "@Cast Bar Background", "@Cast Bar Height", "Level Disc Scale",
-        -- each aura kind's size, then how many
-        "Buff Size", "Max Buffs", "Debuff Size", "Max Debuffs",
+        -- each aura kind's size, then how many, then per row: buffs and debuffs side by side (ns.MarkHalfSliders)
+        "Buff Size", "Debuff Size", "Max Buffs", "Max Debuffs", "Buffs per Row", "Debuffs per Row",
         -- the Fading sections' sliders: Fade Delay (the chat and the meter) after Faded Opacity
         "Faded Opacity", "Opacity", "Fade Delay",
         -- switches
@@ -3078,6 +3078,47 @@ do
     end
 end
 
+-- LIVE SLIDER MAXIMUM: an Edit Mode slider whose top value follows other settings (Buffs per Row: as
+-- many as fit in one row, from the aura size and the frame's width). item.liveMax() returns it.
+-- The dialog reads maxValue when it builds a row, just after the row's hidden() (FlareEditMode
+-- slider.lua Setup -> Refresh), so hidden() brings it up to date first. A row built while its section
+-- was closed (ns.EditSections skips hidden() then) is caught when the section opens: hidden() sees the
+-- new top and ns.RefreshLiveMax runs next frame. It rebuilds each open-dialog row whose slider shows
+-- another top (also after a frame's aura layout), never the one being dragged.
+function ns.ApplyLiveMax(item)
+    local ok, top = pcall(item.liveMax)
+    if ok and type(top) == "number" then
+        item.maxValue = math.max((item.minValue or 0) + 1, math.floor(top))
+    end
+    return item.maxValue
+end
+function ns.WithLiveMax(item)
+    local hidden = item.hidden
+    ns.ApplyLiveMax(item)
+    item.hidden = function(...)
+        local old = item.maxValue
+        if ns.ApplyLiveMax(item) ~= old and C_Timer then C_Timer.After(0, ns.RefreshLiveMax) end
+        if type(hidden) == "function" then return hidden(...) end
+        return hidden
+    end
+    return item
+end
+function ns.RefreshLiveMax()
+    local LEM = LibStub("FlareEditMode", true)
+    local dialog = LEM and LEM.internal and LEM.internal.dialog
+    if not (dialog and dialog:IsShown() and dialog.Settings and dialog.Settings.widgets) then return end
+    for _, widget in ipairs(dialog.Settings.widgets) do
+        local data = widget.setting
+        local slider = widget.Slider and widget.Slider.Slider
+        if data and data.liveMax and slider and slider.GetMinMaxValues and widget.Setup then
+            local _, shown = slider:GetMinMaxValues()
+            if ns.ApplyLiveMax(data) ~= shown and not (slider.IsDraggingThumb and slider:IsDraggingThumb()) then
+                widget:Setup(data)
+            end
+        end
+    end
+end
+
 -- TOGGLE DROPDOWNS IN EDIT MODE: switches about one thing become one
 -- dropdown of toggles, on every frame at once. Each switch keeps its own get, set, default and hidden;
 -- the dropdown ticks them (a hidden one leaves the list). Found by name, in the sections below; a
@@ -3085,6 +3126,7 @@ end
 --   Bar Effects: Bar Animations, Bar Edge Glow, Damage Trail (any section)
 --   Show: the cast bar's Show Icon, Show Spell Timer, Center Spell Name, Edge Glow, Show Latency,
 --         Show Spell Pushback, Show Channel Ticks (Cast Bar, and the player cast bar's Look and Behaviour)
+--   Colours & Glows: Class Colours, Class Colour Name Box, Threat Glow, Combat Glow (Look)
 --   Text: the timer bars' Show Name, Show Timer, Show Icon (Text)
 --   Icons: every switch in the Icons part a frame hands over with toggleGroup = "Icons"
 do
@@ -3095,13 +3137,16 @@ do
           members = { { "Show Icon", "Icon" }, { "Show Spell Timer", "Spell Timer" },
                       { "Edge Glow", "Edge Glow" }, { "Show Latency", "Latency" }, { "Show Spell Pushback", "Spell Pushback" }, { "Show Channel Ticks", "Channel Ticks" },
                       { "Show Craft Batch", "Craft Batch" }, { "Center Spell Name", "Centred Spell Name" } } },
+        -- (Malkkav 12-08) the frame's colour and glow switches at the bottom of Look
+        { name = "Colours & Glows", sections = { Look = true },
+          members = { { "Class Colours" }, { "Class Colour Name Box" }, { "Threat Glow" }, { "Combat Glow" } } },
         { name = "Text", sections = { Text = true },
           members = { { "Show Name", "Name" }, { "Show Timer", "Timer" }, { "Show Icon", "Icon" } } },
     }
     -- (the phrase list reads L["..."] literals: tools/enus.js)
     ns.EDIT_TOGGLE_WORDS = function()
         local L = ns.L
-        return L["Bar Effects"], L["Show"], L["Text"], L["Icons"], L["Icon"], L["Spell Timer"], L["Centred Spell Name"],
+        return L["Bar Effects"], L["Colours & Glows"], L["Show"], L["Text"], L["Icons"], L["Icon"], L["Spell Timer"], L["Centred Spell Name"],
             L["Latency"], L["Spell Pushback"], L["Channel Ticks"], L["Craft Batch"], L["Name"], L["Timer"]
     end
     local function Hidden(item)
@@ -3153,9 +3198,113 @@ do
             end,
         }
     end
+    -- CHOICES WITH TICKS (Malkkav 12-08): switches about what a dropdown already answers join it, under a
+    -- line after its choices (the panel's Skin Item Slots), on every frame at once. Each keeps its own
+    -- get, set, default and hidden (a hidden one leaves the menu); the box reads the choice, then the
+    -- ticked switches. Found by name in the sections listed.
+    --   Sort By: Reverse Order, Your Auras First
+    --   Filter Buffs: Only My Buffs, Weapon Enchants
+    --   Filter Debuffs: Only My Debuffs, Only Dispellable Debuffs
+    local INTO = {
+        { into = "Sort By", sections = { Auras = true }, members = { "Reverse Order", "Your Auras First" } },
+        { into = "Filter Buffs", sections = { Auras = true }, members = { "Only My Buffs", "Weapon Enchants" } },
+        { into = "Filter Debuffs", sections = { Auras = true }, members = { "Only My Debuffs", "Only Dispellable Debuffs" } },
+    }
+    function ns.ChoiceWithToggles(main, toggles)
+        local LEM = LibStub("FlareEditMode")
+        local function Values()
+            local values = main.values
+            if type(values) == "function" then values = values() end
+            return values or {}
+        end
+        local function Summary(layout)
+            local current, text = main.get(layout), nil
+            for _, v in ipairs(Values()) do
+                if not v.isDivider and v.value == current then text = v.text end
+            end
+            local parts = { text or tostring(current or "") }
+            for _, t in ipairs(toggles) do
+                if not Hidden(t) and t.get(layout) then parts[#parts + 1] = t.name end
+            end
+            return table.concat(parts, ", ")
+        end
+        local function Redraw(owner, layout)
+            if owner and owner.OverrideText then owner:OverrideText(Summary(layout)) end
+            local dialog = owner and LEM.internal and LEM.internal.GetDialogOf and LEM.internal:GetDialogOf(owner:GetParent())
+            if dialog and dialog.RefreshWidgets then dialog:RefreshWidgets() end
+        end
+        local descs, searches = { main.desc }, { main.search or main.name }
+        for _, t in ipairs(toggles) do
+            searches[#searches + 1] = t.search or t.name
+            if t.desc then descs[#descs + 1] = "* " .. t.name .. ": " .. t.desc end
+        end
+        return {
+            name = main.name, kind = LEM.SettingType.Dropdown, default = main.default, canon = main.canon,
+            hidden = main.hidden, choiceMerge = true,
+            search = table.concat(searches, ", "), desc = #descs > 0 and table.concat(descs, "\n") or nil,
+            generator = function(owner, rootDescription)
+                local layout = LEM.GetActiveLayoutName and LEM:GetActiveLayoutName() or nil
+                for _, v in ipairs(Values()) do
+                    if v.isDivider then
+                        ns.MenuDivider(rootDescription)
+                    else
+                        rootDescription:CreateRadio(v.text, function() return main.get(layout) == v.value end,
+                            function() main.set(layout, v.value); Redraw(owner, layout) end)
+                    end
+                end
+                local shown = {}
+                for _, t in ipairs(toggles) do if not Hidden(t) then shown[#shown + 1] = t end end
+                if #shown > 0 then ns.MenuDivider(rootDescription) end
+                for _, t in ipairs(shown) do
+                    rootDescription:CreateCheckbox(t.name, function() return t.get(layout) and true or false end,
+                        function() t.set(layout, not t.get(layout)); Redraw(owner, layout) end)
+                end
+                if owner and owner.OverrideText then owner:OverrideText(Summary(layout)) end
+            end,
+            get = function(layout) return Summary(layout) end,
+            -- Edit Mode's Reset: the choice and every switch back to their defaults
+            set = function(layout, value, fromReset)
+                if not fromReset then return end
+                main.set(layout, main.default, true)
+                for _, t in ipairs(toggles) do t.set(layout, t.default, true) end
+            end,
+        }
+    end
+    local function MergeInto(section, items)
+        local L = ns.L
+        local T = LibStub("FlareEditMode").SettingType
+        for _, group in ipairs(INTO) do
+            if group.sections[section] then
+                local main
+                for _, item in ipairs(items) do
+                    if item.kind == T.Dropdown and item.name == L[group.into] and not item.choiceMerge then main = item break end
+                end
+                local toggles, taken = {}, {}
+                for _, member in ipairs(main and group.members or {}) do
+                    for _, item in ipairs(items) do
+                        if item.kind == T.Checkbox and item.name == L[member] and not taken[item] then
+                            toggles[#toggles + 1], taken[item] = item, true
+                            break
+                        end
+                    end
+                end
+                if #toggles > 0 then
+                    local merged = ns.ChoiceWithToggles(main, toggles)
+                    local out = {}
+                    for _, item in ipairs(items) do
+                        if item == main then out[#out + 1] = merged
+                        elseif not taken[item] then out[#out + 1] = item end
+                    end
+                    for i = #items, 1, -1 do items[i] = nil end
+                    for i, item in ipairs(out) do items[i] = item end
+                end
+            end
+        end
+    end
     function ns.MergeEditToggles(section, items)
         local L = ns.L
         local T = LibStub("FlareEditMode").SettingType
+        MergeInto(section, items)
         local function Take(name, found)
             if #found < 2 then return end
             local first
@@ -3210,6 +3359,24 @@ end
 -- A section with every setting hidden hides too.
 --   local Section, settings = ns.EditSections(); Section("Frame", { ... }); return settings
 -- ns.EditSection(key, items): one section's settings, for a dialog that is one section.
+-- TWO-COLUMN SLIDERS (Malkkav 12-08): these sliders are half wide, so two in a row share it (FlareEditMode
+-- dialog.lua pairs them as it pairs switches; an odd one out keeps its full row)
+do
+    local HALF = { "Width", "Height", "Buff Size", "Debuff Size", "Max Buffs", "Max Debuffs", "Buffs per Row", "Debuffs per Row",
+                   "Pet Frame Width", "Pet Frame Height", "Target Frame Width", "Target Frame Height" }
+    local half
+    function ns.MarkHalfSliders(items)
+        if not half then
+            half = {}
+            for _, name in ipairs(HALF) do half[ns.L[name]] = true end
+        end
+        local T = LibStub("FlareEditMode").SettingType
+        for _, item in ipairs(items) do
+            if item.kind == T.Slider and half[item.name] and not item.canon then item.half = true end
+        end
+        return items
+    end
+end
 function ns.EditSections()
     local LEM = LibStub("FlareEditMode")
     local open = {}   -- this dialog's sections (one EditSections call per frame)
@@ -3253,6 +3420,7 @@ function ns.EditSections()
         end
         ns.MergeEditToggles(key, items)   -- related switches as one dropdown of toggles
         ns.OrderEditSettings(items)   -- dropdowns, sliders, switches; the same order on every frame
+        ns.MarkHalfSliders(items)   -- pairs of sliders in two columns
         local own = {}
         for i, item in ipairs(items) do own[i] = item.hidden end
         if key == "Look" then look = { items = items, own = own, at = #settings + 1 } end

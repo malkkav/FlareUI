@@ -142,6 +142,12 @@ assert(not sample:IsShown() and not sample:IsMouseEnabled())
 tooltip:Show()
 local _, _, _, opacity = sample.backdrop:GetBackdropColor()
 assert(sample:IsShown() and opacity == 0.35 and sample:GetFrameLevel() == 9)
+-- (ipulse 12-08) overlays showing: Blizzard names the box, so our title hides; the eye shut brings it back
+assert(not sample.title:IsShown(), "no second title under Blizzard's")
+eye:Click()
+assert(ns.db.profile.editModeOverlaysHidden and sample.title:IsShown(), "overlays hidden: our title shows")
+eye:Click()
+assert(not sample.title:IsShown())
 tooltip:Hide()
 assert(not sample:IsShown())
 

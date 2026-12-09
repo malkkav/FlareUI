@@ -1,3 +1,44 @@
+# FlareUI 7.3.2
+
+Paging for FlareUI's own action bars, smaller Edit Mode windows, and fixes from your reports.
+
+## Heads up
+- **Restart the game fully** after updating. There are new files.
+- **Meters:** **Pin Your Bar** is gone. Your own bar now stays in its place in the list, because the pinned bar could cover a row you could still see, or show twice while scrolling.
+- **Unit Frames, party and boss frames:** if you changed **Max Buffs** but never **Max Debuffs**, your debuff count goes back to its default. Max Debuffs had been using the Max Buffs number by mistake.
+- **DruidActionBarPager and ActionBarPaging:** FlareUI's new **Paging** replaces them on FlareUI's own bars. It brings over your pages from both addons once, for each class.
+
+## New
+- **Action Bars, in each bar's Edit Mode:** a **Paging** section that switches a bar to another page:
+  - **Held Keys**: while you hold Shift, Ctrl, Alt or a mix of them.
+  - **Target**: when your target is friendly or hostile.
+  - **Stances and Forms**: in a stance, form, Stealth or Shadowform.
+- **Unit Frames, in the Auras section of Edit Mode:** **Buffs per Row** and **Debuffs per Row** for the player, target, focus, pet, party and boss frames. They start at as many as fit, so nothing changes until you move them.
+- **Quality of Life > Convenience:** **Character Sheet Enchants** (Off). Tick **Show Enchants** for each item's enchant beside its slot on the Character sheet, and **Show Missing** to mark gear that could take an enchant but has none.
+- **Action Bars:** FlareUI's own bars work with ManaRise.
+
+## Changed
+- **Collapsible Micro Menu:** the arrow now folds the menu into the Game Menu button, the way the bags fold into the backpack.
+- **Collapsible Micro Menu:** the arrow's side follows the menu's **Order** in Edit Mode, as the bag arrow follows **Direction**. On the left edge of the screen, set Order to Reverse.
+- **Unit Frames:** **Max Buffs** and **Max Debuffs** on the player, target and focus frames now go up to three full rows.
+- **Edit Mode, Auras section:**
+  - **Sort By** now holds Reverse Order and Your Auras First.
+  - **Filter Buffs** holds Only My Buffs and Weapon Enchants.
+  - **Filter Debuffs** holds Only My Debuffs and Only Dispellable Debuffs.
+- **Edit Mode:** size sliders now sit two to a row: Width and Height, the buff and debuff sizes, the Max and per-row sliders.
+- **Edit Mode, Look section:** Class Colours, Class Colour Name Box, Threat Glow and Combat Glow are now one **Colours & Glows** dropdown.
+- **Player Cast Bar:** **Show Icon**, **Show Latency** and **Show Channel Ticks** moved from Behaviour to the Look section's Show dropdown.
+- **Action Bars:** **Icon Padding** now works with **Bar Frame Art** on, from 2 to 10, as on Blizzard's bars.
+- **Edit Mode:** the "Tooltips show here" box drops its title while Blizzard's blue boxes are showing, so the name isn't written twice.
+- **Action Bars and Nameplates pages:** when another addon runs that part, the page names it.
+
+## Fixed
+- **Action Bars:** dragging food or another item off a button no longer uses it.
+- **Collapsible Micro Menu:** the arrow no longer hides under FlareUI's action bar 1 when the menu sits beside it.
+- **Compatibility:** FlareUI no longer steps aside for EnhanceQoL, ClassicUIForever or ElvUI unless their own bags or bars are turned on. It now also steps aside for ElvUI's bags and chat, and for EUIStandaloneNameplates.
+- **Nameplates:** Does It Die Advanced's marker now shows on FlareUI's plates. Does It Die Plus finds the plates' health bars straight away.
+- **French:** new phrases translated, by Brainc3ll (#294).
+
 # FlareUI 7.3.1
 
 A quick fix for a crash in 7.3.
@@ -142,55 +183,3 @@ Buff Reminders now keep watch in fights and dungeons, as far as the game allows.
 - **Loot Feed:** **At the Cursor** opens at the pointer when Scale isn't 100%.
 - **Buff Reminders:** after a reload during a fight, **In Combat** works straight away.
 - **Minimap:** an error from another addon's map button no longer stops map buttons from staying above the border.
-
-# FlareUI 7.2.9
-
-Nameplates gain a plate type for pets and totems, quest icons and a Hot Streak glow, plus a batch of fixes.
-
-## Heads up
-- **Chat:** **Whisper Sound** has a new **Blizzard** choice, now the default, which plays the game's own sound.
-  - Picking **Off** or another sound now mutes Blizzard's whisper sound.
-  - If you had **Off** before, it is now **Blizzard**.
-- **Nameplates:** the **Defensives** and **Crowd Control** switches are now one **Show** dropdown. Your settings are kept.
-- **Nameplates:** **Quest Marks** > **Icon** is now called **Exclamation Mark**.
-- **Dungeons:** **Pull Warning** sound **Boss Whisper** is now **Boss Emote**.
-
-## New
-- **Nameplates:** **Minion NPC** plate type for pets, totems and guardians. It sits above **Minor NPC** in the list.
-  - Each profile's Minor NPC setup was copied to it, so your plates look the same.
-- **Nameplates:** **Quest Marks** > **Objective Icon**: a sword for kill quests, a bag for item quests.
-- **Nameplates:** **Show** > **Swap Sides** (off) swaps the Crowd Control and Defensives sides.
-- **Proc Glow:** Hot Streak lights up Pyroblast.
-- **Buff Reminders:** Blessings on **Automatic** pick for each member: Kings for tanks, Might or Wisdom by class and druid form. Another blessing from that list counts as covered.
-- **Unit Frames:** **Max Buffs** and **Max Debuffs** go up to 16.
-
-## Changed
-- **Rumble:** **Procs** also covers Clearcasting, Omen of Clarity, Elemental Focus and Searing Light.
-- **Proc Glow:** Overpower, Revenge, Riposte, Counterattack and Mongoose Bite stay lit when you are short of rage or mana.
-- **Range Fading:**
-  - Hunter frames fade below level 12.
-  - Arcane Shot and Serpent Sting are now used for the range check.
-  - Out of combat, the range check uses about 28 yards.
-- **Bags:** the Bank works with Bagnon when Bagnon's own bag is off.
-- **Tooltips:** item tooltips in loot rolls and the loot window open toward the centre of the screen.
-- **Nameplates:** Name Only plates show the quest mark.
-- **Compatibility:** works with Total RP 3.
-- **Spellbook:** **Update Spell Ranks** places every move at once and runs faster.
-- **Performance:** less work in nameplates, Proc Glow, the threat list, auras and unit tooltips.
-- **Translations:** unused phrases removed from every language.
-- **French:** translations for the 7.2.8 changes. By Brainc3ll.
-
-## Fixed
-- **Quest Log:** clicks in Kerzo's Quest Log work again.
-- **Buff Reminders:**
-  - The spot no longer moves as it grows from the centre.
-  - The spot no longer jumps after fights.
-  - Poisons and sharpening stones no longer set off a false weapon reminder.
-- **Dungeons:** the **Pull Warning** Boss sound plays again.
-- **Rumble:** works on the game's big proc art.
-- **Faster Auto Loot:**
-  - The loot window stays hidden while it loots, with Gamepad UI on or off.
-  - The loot window comes back at full opacity.
-- **Bags:** blocked item use from bags.
-- **Mail:** the TSM mail window no longer sits in the top right corner.
-

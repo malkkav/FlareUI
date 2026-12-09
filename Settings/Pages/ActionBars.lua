@@ -21,6 +21,11 @@ S:Module{
     -- the XP bar is FlareUI's own frame; each bar's fade settings sit in Blizzard's bar dialogs
     editFrames = { function() return _G.FlareUI_XPBar end },
     editSystems = function() return ns.Visibility and ns.Visibility.EditSystems and ns.Visibility:EditSystems() or {} end,
+    -- (Malkkav 12-08) another action bar addon in charge: FlareUI's own bars stay off and the page says why (Compat.lua)
+    banner = function()
+        local other = ns.OwnBars and ns.OwnBars.OtherAddon and ns.OwnBars.OtherAddon()
+        if other then return S:ModuleText("ab", "banner"):format(other) end
+    end,
 }
 
 -- (Malkkav 12-08) three sections: Buttons, Behaviour, Hide Bars. Switches about one thing are one tick-list

@@ -286,11 +286,14 @@ local function UpdateEye()
     SetEyeFrame(eyeButton:GetNormalTexture(), hidden and EYE_FRAME_CLOSED or EYE_FRAME_OPEN)
 end
 
+local SyncTooltipSample   -- (3c)
+
 local function ToggleEditModeOverlays()
     if not ns.db or not ns.db.profile then return end
     ns.db.profile.editModeOverlaysHidden = not ns.db.profile.editModeOverlaysHidden
     ApplyOverlays()
     UpdateEye()
+    SyncTooltipSample()
     -- the minimap edge icons' grab glow follows the boxes
     local moves = ns.Minimap and ns.Minimap.Moves
     if moves and moves.UpdateHandles then moves.UpdateHandles() end
@@ -365,10 +368,13 @@ end
 --------------------------------------------------
 local tooltipSample
 
-local function SyncTooltipSample()
+function SyncTooltipSample()
     local box = _G.GameTooltipDefaultContainer
     if not (tooltipSample and box) then return end
     tooltipSample:SetShown(box:IsShown())
+    -- (ipulse 12-08) with the overlays showing, Blizzard's mover writes its own name on the box: ours would sit
+    -- under it twice. Our title only while the overlays are hidden (eye)
+    tooltipSample.title:SetShown(IsHidden() and true or false)
     -- the chat window follows its Background Opacity setting live; so does the sample
     local chat = ns.db and ns.db.profile and ns.db.profile.chat
     tooltipSample.backdrop:SetBackdropColor(1, 1, 1, (chat and chat.opacity) or 0.6)
@@ -405,6 +411,7 @@ local function MakeTooltipSample()
     title:SetJustifyH("LEFT")
     title:SetTextColor(0.80, 0.60, 0.34)
     title:SetText(HUD_EDIT_MODE_HUD_TOOLTIP_LABEL or L["Tooltips"])
+    f.title = title
     local line = f.backdrop:CreateFontString(nil, "ARTWORK", "GameTooltipText")
     line:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
     line:SetPoint("RIGHT", -12, 0)

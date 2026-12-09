@@ -139,6 +139,30 @@ do
     party.classic.width, party.classic.buffAmount = (width or 200) + 120, 9
     pf:Refresh()
     assert(Max("ABOVE_WIDE") == 9 and Line("ABOVE_WIDE") > narrow, "a wider tile, a longer line")
+    -- (Malkkav 12-08) Buffs per Row: unset or at the top keeps the line; a set number narrows it
+    do
+        local st = party.classic
+        local wide = Line("ABOVE_WIDE")
+        local fit = assert(pf.RowFit(st, false, a), "beside the frame: a top")
+        local row = pf.PerRowSetting(function() return st end, function() return a end,
+            function(key) return function(_, value) st[key] = value; pf:Refresh() end end, false)
+        ns.ApplyLiveMax(row)
+        assert(row.maxValue == math.max(2, fit) and row.get() == fit and not row.hidden(), "top = fit: " .. fit)
+        row.set(nil, fit)
+        assert(st.buffPerRow == nil and Line("ABOVE_WIDE") == wide, "the top keeps today's look")
+        local size = ns.AuraSize(st, false, 18)
+        row.set(nil, 2)
+        assert(st.buffPerRow == 2 and Line("ABOVE_WIDE") == 2 * (size + 2) - 2, "two to a row: " .. tostring(Line("ABOVE_WIDE")))
+        assert(pf.PerRow({ buffPerRow = 2 }, true, 6) == 6, "Buffs per Row leaves the debuffs alone")
+        assert(pf.TileAmount({ buffAmount = 9 }, true) == pf.TileAmountDefault(), "an unset Max Debuffs is its own default")
+        -- both kinds in one place: the one still filling the row keeps it whole
+        assert(pf.CapRow({ buffs = "BELOW", debuffs = "BELOW", buffPerRow = 2 }, "BELOW", 18, 6, 120) == 6)
+        assert(select(2, pf.CapRow({ buffs = "BELOW", debuffs = "BELOW", buffPerRow = 2, debuffPerRow = 3 }, "BELOW", 18, 6, 120)) == 3 * 20 - 2)
+        row.set(nil, row.default, true)
+        assert(st.buffPerRow == nil, "a reset clears it")
+        -- inside the frame (a fixed grid) the row hides
+        assert(pf.RowFit({ buffs = "INSIDE_TOP" }, false) == nil)
+    end
     party.classic.buffAmount, party.classic.width = amount, width
     pf:Refresh()
 end

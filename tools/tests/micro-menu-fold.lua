@@ -29,6 +29,7 @@ box:SetPoint("BOTTOMRIGHT", env.UIParent, "BOTTOMRIGHT", 0, 0)
 function box:Layout() end
 local menu = env.CreateFrame("Frame", "MicroMenu", box)
 menu.isHorizontal = true
+menu.layoutFramesGoingRight, menu.layoutFramesGoingUp = true, false   -- Edit Mode Order: Default
 local gamepadInit, mkbUninit = 0, 0
 env.MainActionBar_InitializeGamepad = function() gamepadInit = gamepadInit + 1 end
 env.MainActionBar_UnInitializeMKB = function() mkbUninit = mkbUninit + 1 end
@@ -37,46 +38,83 @@ setfenv(assert(loadfile("Shared.lua")), ui.env)("FlareUI", ns)
 ui:load("Modules/ActionBars.lua", ns)
 local AB = ns.ActionBars
 
+-- the menu's buttons: Character, Spellbook, Talents (hidden by Blizzard: a level gate), the Game Menu
+local buttons = {}
+for i, name in ipairs({ "CharacterMicroButton", "SpellbookMicroButton", "TalentMicroButton", "MainMenuMicroButton" }) do
+    local b = env.CreateFrame("Button", name, menu)
+    b.layoutIndex = i
+    buttons[name] = b
+end
+local char, spell, talent, game = buttons.CharacterMicroButton, buttons.SpellbookMicroButton, buttons.TalentMicroButton, buttons.MainMenuMicroButton
+talent:Hide()
+local layouts = 0
+function box:Layout() layouts = layouts + 1 end
+
 -- off: no arrow, the menu untouched
 AB.ApplyMicroFold(false)
-assert(menu:IsShown() and not _G.FlareUI_MicroMenuToggle)
+assert(menu:IsShown() and char:IsShown() and not _G.FlareUI_MicroMenuToggle)
 
--- on and open: an arrow, the menu shown
+-- on and open: an arrow, every button shown
 AB.ApplyMicroFold(true)
 local arrow = assert(env.FlareUI_MicroMenuToggle, "arrow made")
-assert(arrow:IsShown() and menu:IsShown())
+assert(arrow:IsShown() and menu:IsShown() and char:IsShown() and spell:IsShown())
+assert(arrow:GetFrameLevel() >= 510, "above FlareUI's own bars (BorlandC 12-08)")
 
--- a click folds it and keeps that per character
+-- (bron7, Malkkav 12-08) a click folds the menu into the Game Menu button, kept per character
+local before = layouts
 arrow:GetScript("OnClick")(arrow)
-assert(character.microMenuFolded == true and not menu:IsShown())
--- Blizzard showing it again (after a vehicle) folds it again
-menu:Show()
-assert(not menu:IsShown(), "folded menu stays folded on Show")
--- a second click opens it
+assert(character.microMenuFolded == true and menu:IsShown() and game:IsShown(), "the Game Menu button stays")
+assert(not char:IsShown() and not spell:IsShown() and layouts > before, "the rest fold; the box packs again")
+-- the arrow sits outside the box (its near edge on the box's far one), beside the button
+local point, rel, relPoint = arrow:GetPoint(1)
+assert(rel == box and point ~= relPoint, "outside the box, beside the folded button: " .. tostring(point) .. " " .. tostring(relPoint))
+-- (Malkkav 12-08) the side follows Edit Mode's Order, as the bag arrow follows Direction, never the screen side.
+-- Default: the Game Menu button ends the row on the right, so the arrow sits on the box's left
+assert(point == "RIGHT" and relPoint == "LEFT", "Default order: arrow on the left")
+menu.layoutFramesGoingRight, menu.layoutFramesGoingUp = false, true   -- Reverse
+AB.PlaceMicroArrow()
+point, rel, relPoint = arrow:GetPoint(1)
+assert(point == "LEFT" and relPoint == "RIGHT", "Reverse order: arrow on the right, wherever the menu sits")
+menu.isHorizontal = false   -- Vertical, Reverse: the Game Menu button on top, the arrow below the box
+AB.PlaceMicroArrow()
+point, rel, relPoint = arrow:GetPoint(1)
+assert(point == "TOP" and relPoint == "BOTTOM", "Vertical Reverse: below")
+menu.layoutFramesGoingRight, menu.layoutFramesGoingUp = true, false   -- Vertical, Default: above
+AB.PlaceMicroArrow()
+point, rel, relPoint = arrow:GetPoint(1)
+assert(point == "BOTTOM" and relPoint == "TOP", "Vertical Default: above")
+menu.isHorizontal = true
+AB.PlaceMicroArrow()
+-- Blizzard showing a button again (a level up) folds it again
+spell:Show()
+assert(not spell:IsShown(), "a folded button stays folded on Show")
+-- a second click opens it; a button Blizzard hid stays hidden
 arrow:GetScript("OnClick")(arrow)
-assert(character.microMenuFolded == nil and menu:IsShown())
+assert(character.microMenuFolded == nil and char:IsShown() and spell:IsShown() and not talent:IsShown())
 
--- switching the option off while folded gives the menu back
+-- switching the option off while folded gives the buttons back
 arrow:GetScript("OnClick")(arrow)
-assert(not menu:IsShown())
+assert(not char:IsShown())
 AB.ApplyMicroFold(false)
-assert(menu:IsShown() and not arrow:IsShown())
+assert(char:IsShown() and spell:IsShown() and not arrow:IsShown())
 
--- Gamepad Mode hides the menu while folded: unfolding leaves Blizzard's hide alone
+-- the menu itself is never hidden: Gamepad Mode's hide stays Blizzard's
 AB.ApplyMicroFold(true)
-assert(not menu:IsShown())
-env.MainActionBar_InitializeGamepad()
 menu:Hide()
-assert(gamepadInit == 1)
 arrow:GetScript("OnClick")(arrow)
-assert(not menu:IsShown(), "unfold never undoes Gamepad Mode's hide")
+assert(not menu:IsShown(), "unfold never shows a menu Gamepad Mode hid")
+menu:Show()
 
--- away from home (a vehicle borrows it): no arrow, no fold
+-- away from home (a vehicle borrows it): no arrow, every button back
 character.microMenuFolded = true
-menu:Show()
-menu:SetParent(env.UIParent)
-menu:Show()
 AB.ApplyMicroFold(true)
-assert(menu:IsShown() and not arrow:IsShown(), "borrowed menu left alone")
+assert(not char:IsShown())
+menu:SetParent(env.UIParent)
+AB.ApplyMicroFold(true)
+assert(char:IsShown() and spell:IsShown() and not arrow:IsShown(), "borrowed menu shows whole")
+-- home again: folded again
+menu:SetParent(box)
+AB.ApplyMicroFold(true)
+assert(not char:IsShown() and game:IsShown() and arrow:IsShown())
 
-print("PASS: collapsible micro menu folds per character, survives Blizzard's shows, respects Gamepad Mode")
+print("PASS: collapsible micro menu folds into the Game Menu button per character, survives Blizzard's shows, leaves Gamepad Mode's hide alone")

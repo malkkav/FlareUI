@@ -3259,15 +3259,92 @@ function UF.AuraAmountDefault(unit)
     return style == "addon" and UF.AURA_AMOUNT.addon or UF.AURA_AMOUNT.ring
 end
 function UF.AuraAmount(udb, isDebuff, unit)
-    local v = udb and (isDebuff and udb.debuffAmount or udb.buffAmount)
+    local v = udb and udb[isDebuff and "debuffAmount" or "buffAmount"]   -- (an unset Max Debuffs read Max Buffs before 12-08)
     if type(v) ~= "number" then return UF.AuraAmountDefault(unit) end
-    return math.max(UF.AURA_AMOUNT.min, math.min(UF.AURA_AMOUNT.max, math_floor(v + 0.5)))
+    return math.max(UF.AURA_AMOUNT.min, math.min(UF.AuraAmountMax(unit, isDebuff), math_floor(v + 0.5)))
 end
 
 -- A whole-width line's room
 function UF.AuraLine(f)
     local clear = (ns.UFRing and ns.UFRing.Applies(f)) and ns.UFRing.Clearance(f, AURA_GAP) or 0
     return f:GetWidth() - 2 * INSET - clear
+end
+
+-- BUFFS PER ROW / DEBUFFS PER ROW: how many of a kind go in one row before the next starts. Unset
+-- (the default, and the slider at its top): as many as fit, as before. The top is always how many fit
+-- in one row at the kind's size, in the room its place has (a corner: up to the frame's middle while
+-- the edge's other corner is in use; Above / Below the Frame and a corner on its own: the whole width
+-- less the ring's room), so it follows Buff / Debuff Size and Width.
+-- The room a place gives a row: frame width f (or the saved width, before the frame is laid out)
+function UF.AuraRoom(f, udb, place, alone)
+    local width = f and f:GetWidth() or 0
+    if width < 1 then width = udb and udb.width or 220 end
+    if not AURA.OPPOSITE[place] or alone then
+        local clear = (f and ns.UFRing and ns.UFRing.Applies(f)) and ns.UFRing.Clearance(f, AURA_GAP) or 0
+        return width - 2 * INSET - clear
+    end
+    return math_floor(width / 2) - INSET - 4
+end
+-- How many icons of size fit in a row of room (FlowLayout: n icons and the n - 1 gaps between them)
+function UF.AuraFit(size, room)
+    return math.max(1, math_floor((math.max(size, room) + AURA_SPACING) / (size + AURA_SPACING)))
+end
+function UF.AuraRowFit(unit, isDebuff)
+    local udb = GetUnitDb(unit)
+    local place = udb and udb[isDebuff and "debuffs" or "buffs"] or "OFF"
+    local other = udb and udb[isDebuff and "buffs" or "debuffs"] or "OFF"
+    local opposite = AURA.OPPOSITE[place]
+    return UF.AuraFit(ns.AuraSize(udb, isDebuff, 20), UF.AuraRoom(frames[unit], udb, place, opposite and other ~= opposite))
+end
+-- The saved Buffs / Debuffs per Row, no more than fit
+function UF.AuraPerRow(udb, isDebuff, fit)
+    local v = udb and udb[isDebuff and "debuffPerRow" or "buffPerRow"]   -- (not "a and b or c": an unset debuffPerRow would read the buffs')
+    if type(v) ~= "number" then return fit end
+    return math.max(1, math.min(fit, math_floor(v + 0.5)))
+end
+-- Max Buffs / Max Debuffs' top: 16, or on these frames three full rows when that is more
+UF.AURA_ROWS = { player = 3, target = 3, focus = 3 }
+function UF.AuraAmountMax(unit, isDebuff)
+    local rows = unit and UF.AURA_ROWS[unit]
+    if not rows then return UF.AURA_AMOUNT.max end
+    local fit = UF.AuraRowFit(unit, isDebuff)
+    return math.max(UF.AURA_AMOUNT.max, rows * UF.AuraPerRow(GetUnitDb(unit), isDebuff, fit))
+end
+-- The line a corner's lanes share, narrowed to a set per-row (a shared place: the wider of its kinds,
+-- so neither shows fewer than its setting). Nothing set: the line as it was.
+function UF.CapAuraLine(udb, lanes, lineSize)
+    if not udb or (type(udb.buffPerRow) ~= "number" and type(udb.debuffPerRow) ~= "number") then return lineSize end
+    local widest, largest = 0, 0
+    for _, lane in ipairs(lanes) do
+        if not lane.lead then
+            local size = ns.AuraSize(udb, lane.isDebuff, 20)
+            local per = UF.AuraPerRow(udb, lane.isDebuff, UF.AuraFit(size, lineSize))
+            widest = math.max(widest, per * (size + AURA_SPACING) - AURA_SPACING)
+            largest = math.max(largest, size)
+        end
+    end
+    if widest <= 0 then return lineSize end
+    return math.min(lineSize, math.max(widest, largest))
+end
+-- The Edit Mode rows (each unit frame's Auras section)
+function UF.PerRowSetting(unit, isDebuff)
+    local key = isDebuff and "debuffPerRow" or "buffPerRow"
+    local function Fit() return math.max(2, UF.AuraRowFit(unit, isDebuff)) end
+    return ns.WithLiveMax({
+        name = isDebuff and L["Debuffs per Row"] or L["Buffs per Row"], kind = LEM.SettingType.Slider,
+        default = Fit(), minValue = 1, maxValue = Fit(), valueStep = 1, liveMax = Fit,
+        get = function() return UF.AuraPerRow(GetUnitDb(unit), isDebuff, UF.AuraRowFit(unit, isDebuff)) end,
+        set = function(_, value, fromReset)
+            local u = GetUnitDb(unit)
+            if not u then return end
+            -- the top (or a reset): unset, so the row keeps filling up as the frame or icons change
+            if fromReset or type(value) ~= "number" or value >= UF.AuraRowFit(unit, isDebuff) then value = nil end
+            u[key] = value
+            local f = frames[unit]
+            if f then UF.Redraw(f) end
+        end,
+        desc = isDebuff and L["How many debuffs go in one row. At the top, as many as fit."]
+            or L["How many buffs go in one row. At the top, as many as fit."] })
 end
 
 -- Blizzard's sample auras are a fixed
@@ -3321,6 +3398,7 @@ local function ConfigureAuraCorner(f, corner, lanes, alone)
     else
         lineSize = math.max(largest, math_floor(f:GetWidth() / 2) - INSET - 4)
     end
+    lineSize = UF.CapAuraLine(udb, lanes, lineSize)   -- Buffs / Debuffs per Row
     local unit, font = f.fuiUnit, UF.Font(f.fuiUnit, "auras")
     local auraTimer = db and db.auraTimer or "none"
     local showTimer = auraTimer ~= "none"
@@ -3679,6 +3757,8 @@ LayoutAuras = function(f)
     UF.UpdateEnchants()
     -- the groups were just given their layout-time filters: the unit's side and reach apply on top
     ns.AuraPolicy.Done(f, f.fuiUnit)
+    -- Buffs / Debuffs per Row and Max Buffs / Debuffs: their tops follow size and width
+    if editing then ns.RefreshLiveMax() end
 end
 
 -- Edit Mode: the containers render Blizzard's sample auras
@@ -6985,25 +7065,19 @@ local function BuildPlayerCastSettings()
     end
     local getShowIcon, setShowIcon = show("icon")
     local getShowTimer, setShowTimer = show("timer")
-    -- the same sections, in the same order, as the frames (Show Icon, Show Spell Timer and Spell
-    -- Pushback are their Cast Bar section's rows too)
+    -- the same sections, in the same order, as the frames (on the frames these are all Cast Bar rows)
     local Section, settings = EditSections()
     Section("Size", {
         { name = L["Width"], kind = LEM.SettingType.Slider, default = UF.CAST_WIDTH, minValue = 100, maxValue = 650, valueStep = 1, get = get("width", UF.CAST_WIDTH), set = set("width") },
         { name = L["Height"], kind = LEM.SettingType.Slider, default = 25, minValue = 8, maxValue = 48, valueStep = 1, get = get("height", 25), set = set("height") },
     })
     local castItems = {
-        { name = L["Show Icon"], kind = LEM.SettingType.Checkbox, default = true, get = getShowIcon, set = setShowIcon,
-          desc = L["The spell's icon, left of the bar."] },
         { name = L["Show Spell Timer"], kind = LEM.SettingType.Checkbox, default = true, get = getShowTimer, set = setShowTimer,
           desc = L["The time left, at the right end of the bar."] },
         { name = L["Show Spell Pushback"], kind = LEM.SettingType.Checkbox, default = false, get = get("pushback", false), set = set("pushback"),
           desc = L["Next to the timer: how far hits pushed your cast back or cut your channel short, like \"+0.5\"."] },
-        { name = L["Show Channel Ticks"], kind = LEM.SettingType.Checkbox, default = false, get = get("channelTicks", false), set = set("channelTicks"),
-          desc = L["Lines on channelled spells (Arcane Missiles, Drain Life, Mind Flay, Blizzard…) where each tick lands."] },
         { name = L["Show Craft Batch"], kind = LEM.SettingType.Checkbox, default = false, get = get("craftBatch", false), set = set("craftBatch"),
           desc = L["Crafting several of one item runs one bar over them all, with how many are made, like (2/5). Off: a bar per craft, with the batch's time left after it."] },
-        UF.LatencySetting(get("latency", true), set("latency")),
     }
     Section("Look", {
         { name = L["Bar Texture"], kind = LEM.SettingType.Dropdown, default = DEFAULT_TEXTURE, values = BuildTextureValues(), get = get("texture", DEFAULT_TEXTURE), set = set("texture") },
@@ -7012,8 +7086,14 @@ local function BuildPlayerCastSettings()
         -- (here under Look; on the frames, in their Cast Bar section)
         UF.CastCenterSetting(GetPlayerCastDb, set("castCenter")),
         UF.CastGlowSetting(GetPlayerCastDb, set("castGlow")),
+        -- (Malkkav 12-08) what the bar draws: Look's Show; Behaviour's Show keeps the timer, pushback and craft batch
+        { name = L["Show Icon"], kind = LEM.SettingType.Checkbox, default = true, get = getShowIcon, set = setShowIcon,
+          desc = L["The spell's icon, left of the bar."] },
+        { name = L["Show Channel Ticks"], kind = LEM.SettingType.Checkbox, default = false, get = get("channelTicks", false), set = set("channelTicks"),
+          desc = L["Lines on channelled spells (Arcane Missiles, Drain Life, Mind Flay, Blizzard…) where each tick lands."] },
+        UF.LatencySetting(get("latency", true), set("latency")),
     })
-    -- the bar is the frame here: no Cast Bar section, its rows are Behaviour
+    -- the bar is the frame here: no Cast Bar section; Look draws, Behaviour times
     Section("Behaviour", castItems)
     -- last: Visibility and Faded Opacity (Visibility.lua; Always by default)
     if ns.Visibility and ns.Visibility.PlayerCastSettings then
@@ -7546,16 +7626,20 @@ local function BuildSettings(unit)
               generator = Corner("debuffs", "buffs"), get = get("debuffs"), set = SetPlace("debuffs", "buffs") },
             { name = L["Buff Size"], kind = LEM.SettingType.Slider, default = defaults.auraSize or 22, minValue = 8, maxValue = 48, valueStep = 1,
               get = function() return ns.AuraSize(GetUnitDb(unit), false, defaults.auraSize or 22) end, set = set("buffSize") },
-            { name = L["Max Buffs"], kind = LEM.SettingType.Slider, default = UF.AuraAmountDefault(unit),
+            ns.WithLiveMax({ name = L["Max Buffs"], kind = LEM.SettingType.Slider, default = UF.AuraAmountDefault(unit),
               minValue = UF.AURA_AMOUNT.min, maxValue = UF.AURA_AMOUNT.max, valueStep = 1,
+              liveMax = function() return UF.AuraAmountMax(unit, false) end,
               get = function() return UF.AuraAmount(GetUnitDb(unit), false, unit) end, set = set("buffAmount"),
-              desc = L["How many buffs show. They take as many rows as they need."] },
+              desc = L["How many buffs show. They take as many rows as they need."] }),
+            UF.PerRowSetting(unit, false),
             { name = L["Debuff Size"], kind = LEM.SettingType.Slider, default = defaults.auraSize or 22, minValue = 8, maxValue = 48, valueStep = 1,
               get = function() return ns.AuraSize(GetUnitDb(unit), true, defaults.auraSize or 22) end, set = set("debuffSize") },
-            { name = L["Max Debuffs"], kind = LEM.SettingType.Slider, default = UF.AuraAmountDefault(unit),
+            ns.WithLiveMax({ name = L["Max Debuffs"], kind = LEM.SettingType.Slider, default = UF.AuraAmountDefault(unit),
               minValue = UF.AURA_AMOUNT.min, maxValue = UF.AURA_AMOUNT.max, valueStep = 1,
+              liveMax = function() return UF.AuraAmountMax(unit, true) end,
               get = function() return UF.AuraAmount(GetUnitDb(unit), true, unit) end, set = set("debuffAmount"),
-              desc = L["How many debuffs show. They take as many rows as they need."] },
+              desc = L["How many debuffs show. They take as many rows as they need."] }),
+            UF.PerRowSetting(unit, true),
         }
         table.insert(auraItems, 3, UF.HideBuffsSetting("OFF",
             function() local u = GetUnitDb(unit); return u and u.hideBuffs or "OFF" end, set("hideBuffs")))

@@ -289,44 +289,15 @@ function DamageMeter.SkinBackdrop(skin, db)
     skin:SetBackdrop({ bgFile = bgTexture, edgeFile = borderTexture, tile = false, tileSize = 0, edgeSize = ns.BorderEdgeSize(borderTexture, 16), insets = { left = 3, right = 3, top = 3, bottom = 3 } })
 end
 
--- Your own row, pinned when you are past the rows that fit (Blizzard ShowLocalPlayerEntry), sits on the list
--- edge, so a list not a whole number of rows tall had it over two rows. It goes exactly over the last row
--- in full view (the first, when pinned on top). Blizzard pins it again on every update and scroll.
-function DamageMeter.AlignPinned(window, earlier)
+-- YOUR PINNED BAR: Blizzard pins your own row over the list's edge while you're past the rows that fit
+-- (ShowLocalPlayerEntry, again on every update and scroll). FlareUI hides it (Malkkav 12-08): at some window
+-- heights it covered a row that was still in view, and while scrolling your row could show twice. Your row
+-- stays in the list. (Pin Your Bar, 7.3, is gone until a way without those problems is found.)
+function DamageMeter.HidePinned(window)
     local d = GetDb()
     if not (d and d.enabled) or window:IsForbidden() then return end
     local entry = window.GetLocalPlayerEntry and window:GetLocalPlayerEntry()
-    -- Pin Your Bar off (Malkkav 12-08): the pinned row goes as Blizzard shows it; your row stays in the list
-    if entry and d.pinOwnBar == false then entry:Hide() return end
-    local sb = GetWindowScrollBox(window)
-    if not (entry and sb and sb.GetFrames) then return end
-    local function N(v) return canaccessvalue(v) and type(v) == "number" and v or nil end
-    local top, bottom = N(sb:GetTop()), N(sb:GetBottom())
-    if not (top and bottom) then return end
-    local pick, best
-    for _, f in ipairs(sb:GetFrames() or {}) do
-        local ft, fb = f:IsShown() and N(f:GetTop()), f:IsShown() and N(f:GetBottom())
-        if ft and fb and ft <= top + 0.5 and fb >= bottom - 0.5 then
-            if earlier and (not best or ft > best) then pick, best = f, ft
-            elseif not earlier and (not best or fb < best) then pick, best = f, fb end
-        end
-    end
-    if not pick then return end
-    entry:ClearAllPoints()
-    entry:SetPoint("TOPLEFT", pick, "TOPLEFT", 0, 0)
-    entry:SetPoint("TOPRIGHT", pick, "TOPRIGHT", 0, 0)
-end
-
--- Pin Your Bar changed: each window pins (or drops) your row again now, not at its next update
-function DamageMeter.Repin()
-    local meter = _G.DamageMeter
-    if not (meter and type(meter.ForEachSessionWindow) == "function") then return end
-    meter:ForEachSessionWindow(function(window)
-        if window:IsForbidden() then return end
-        local entry = window.GetLocalPlayerEntry and window:GetLocalPlayerEntry()
-        if entry then entry:Hide() end
-        if window.EnsureLocalPlayerPresent then window:EnsureLocalPlayerPresent() end
-    end)
+    if entry then entry:Hide() end
 end
 
 local function UpdateSkinFrame(window, db)
@@ -359,8 +330,9 @@ local function UpdateSkinFrame(window, db)
 
     if window.ShowLocalPlayerEntry and not window.FlareUI_PinHooked then
         window.FlareUI_PinHooked = true
-        hooksecurefunc(window, "ShowLocalPlayerEntry", DamageMeter.AlignPinned)
+        hooksecurefunc(window, "ShowLocalPlayerEntry", DamageMeter.HidePinned)
     end
+    DamageMeter.HidePinned(window)   -- (one already showing before the hook)
 
     -- (in the chat the chat's frame is the meter's)
     local frameDb = db
@@ -983,15 +955,6 @@ function DamageMeter.ApplyRowBorder(bar, db)
         end
         border:SetShown(on)
         border.fill:SetShown(on)
-    end
-    -- your own row pinned over the last one (Blizzard's LocalPlayerEntry, when you're past the rows that fit):
-    -- a solid backing, as Blizzard's own, or the row under it showed through its numbers
-    local entry = bar:GetParent()
-    local holder = entry and entry.GetParent and entry:GetParent()
-    local pinned = holder and holder.LocalPlayerEntry == entry or false
-    if on and border.fuiPinned ~= pinned then
-        border.fuiPinned = pinned
-        border.fill:SetColorTexture(0, 0, 0, pinned and 1 or look.fill)
     end
     -- Blizzard's own background and edge: gone with the border, back without it
     for _, key in ipairs({ "Background", "BackgroundEdge" }) do

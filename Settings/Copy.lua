@@ -6,6 +6,7 @@ local L = ns.L
 ns.Copy = {
     modules = {
         ab = {
+            banner = L["%s is handling your action bars, so FlareUI's own bars stay off. Turn off its action bars and reload to use FlareUI's."],
             desc = L["Blizzard's action bars in FlareUI's style."],
             editButton = L["Edit Bars in Edit Mode"],
             editNote = L["Each bar's size, buttons, rows and fading are set in Edit Mode."],
@@ -78,6 +79,8 @@ ns.Copy = {
             title = L["Minimap"],
         },
         np = {
+            banner = L["%s is handling your nameplates, so FlareUI's stay off. Turn off its nameplates and reload to use FlareUI's."],
+            banner2 = L["Another addon took over the game's nameplates, so FlareUI's stepped aside until you reload."],
             desc = L["FlareUI's own nameplates, for enemies and friends."],
             offCard = L["* Nameplates for enemies and friends in the FlareUI style\n* Threat colours for tanks, damage and healers\n* Cast bars, your debuffs and crowd control on each plate\n* Pick every colour yourself"],
             tabs = { L["Plate"], L["Extras"], L["Cast Bar"], L["Auras"], L["Targeting"], L["Visibility"], L["Fonts"] },
@@ -140,7 +143,7 @@ ns.Copy = {
             tip = L["Always clears the others; nothing ticked means Always. Opening your spellbook always shows it."],
         },
         ["ab.borderlessMenu"] = {
-            desc = L["Removes the micro menu's frame and adds an arrow beside it that shows or hides the menu."],
+            desc = L["Removes the micro menu's frame and adds an arrow that folds the menu into the Game Menu button, or opens it again."],
             label = L["Collapsible Micro Menu"],
             section = "ab.spellBehavior",
             tags = { "micro menu border", "menu frame", "borderless micro menu", "collapse micro menu", "fold menu", "hide micro menu" },
@@ -1387,12 +1390,6 @@ ns.Copy = {
             label = L["Background Opacity"],
             section = "dm.frame",
         },
-        ["dm.pinOwnBar"] = {
-            desc = L["Keeps your own bar at the top or bottom of the meter while you're too far down the list to see it."],
-            label = L["Pin Your Bar"],
-            section = "dm.tweaks",
-            tags = { "pinned bar", "own bar", "my bar", "unpin", "player bar", "local player" },
-        },
         ["dm.pullLine"] = {
             desc = L["A red line on the Threat tab's bars, where you would pull the enemy off the tank."],
             label = L["Pull Aggro Line"],
@@ -2344,6 +2341,14 @@ ns.Copy = {
             tags = { "better camera", "camera speed", "zoom faster", "mouse wheel" },
             tip = L["Faster speeds also move the camera further with each turn of the wheel. In Gamepad mode the camera keeps Blizzard's speed."],
         },
+        ["qol.charEnchants"] = {
+            choices = { L["Off"], L["Show Enchants"], L["Show Missing"] },
+            desc = L["Adds enchant notes beside each slot on the character sheet. Tick one or both:\n* Show Enchants: each item's enchant, in green\n* Show Missing: a red \"No Enchant\" on gear that can take one"],
+            label = L["Character Sheet Enchants"],
+            section = "qol.other",
+            tags = { "enchant", "enchants", "missing enchant", "character panel", "character sheet", "paper doll", "gear" },
+            tip = L["Head, shoulder and leg enchants come from reputation and quests, not from Enchanting."],
+        },
         ["qol.copyNow"] = {
             desc = L["Copies all of the source's settings to this character now."],
             label = L["Copy Now"],
@@ -3134,6 +3139,12 @@ ns.Copy = {
             label = L["Bar Effects"],
             tags = { "glow", "spark", "edge", "shine", "health bar", "smooth", "animations", "damage trail" },
         },
+        ["uf.*.buffPerRow"] = {
+            desc = L["How many buffs go in one row. At the top, as many as fit."],
+            label = L["Buffs per Row"],
+            tags = { "buff rows", "icons per row" },
+            tip = L["The top follows Buff Size and the frame's width."],
+        },
         ["uf.*.buffSize"] = {
             desc = L["The size of buff icons. Each row holds as many as fit."],
             label = L["Buff Size"],
@@ -3150,6 +3161,12 @@ ns.Copy = {
             desc = L["Where the cast bar sits."],
             label = L["Cast Bar Position"],
         },
+        ["uf.*.coloursGlows"] = {
+            choices = { L["Class Colours"], L["Class Colour Name Box"], L["Threat Glow"], L["Combat Glow"] },
+            desc = L["The frame's colour and glow switches in one list. Tick the ones you want."],
+            label = L["Colours & Glows"],
+            tags = { "class colours", "name box", "threat glow", "combat glow" },
+        },
         ["uf.*.comboPoints"] = {
             desc = L["Your combo points on the target frame:\n* Classic: gems round the portrait (the ring styles)\n* Modern: a bar along the top of the health bar"],
             label = L["Combo Points"],
@@ -3157,6 +3174,12 @@ ns.Copy = {
         ["uf.*.copyLook"] = {
             desc = L["Copies this frame's Bar Texture, Border, Absorb Texture, Background, Class Colours and Bar Effects to every other unit frame and the Resource Bars."],
             label = L["Copy Look to All Frames"],
+        },
+        ["uf.*.debuffPerRow"] = {
+            desc = L["How many debuffs go in one row. At the top, as many as fit."],
+            label = L["Debuffs per Row"],
+            tags = { "debuff rows", "icons per row" },
+            tip = L["The top follows Debuff Size and the frame's width."],
         },
         ["uf.*.debuffSize"] = {
             desc = L["The size of debuff icons. Each row holds as many as fit."],

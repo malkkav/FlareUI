@@ -429,6 +429,12 @@ end
 local function TabLabel(name) return rawget(L, name .. " (tab)") end
 S:Module{ key = "np", group = "combat", order = 5,   -- (first in Combat)
     enabled = "nameplates.enabled",
+    -- (Malkkav 12-08) another nameplate addon in charge: FlareUI's plates stay off and the page says why (Compat.lua)
+    banner = function()
+        local other = ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon()
+        if type(other) == "string" then return S:ModuleText("np", "banner"):format(other) end
+        if other then return S:ModuleText("np", "banner2") end
+    end,
     -- (Targeting moved next to Visibility; it, Visibility and Fonts are shared by every type)
     -- (#165 Nico-Mayer) two groups with a label each: the tabs that change only the unit
     -- type picked in Plate Setup, then the ones every plate shares (Panel.lua UpdateHeader, groupLabel)

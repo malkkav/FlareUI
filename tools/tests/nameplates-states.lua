@@ -56,10 +56,18 @@ ui:load("Modules/Nameplates.lua", ns)
 local plates = ns.Nameplates
 
 assert(plates:ShouldLoad())
-for _, other in ipairs({ "Platynator", "MFNameplates" }) do
+for _, other in ipairs({ "Platynator", "MFNameplates", "EUIStandaloneNameplates" }) do
     env.C_AddOns.IsAddOnLoaded = function(name) return name == other end
-    assert(plates.OtherAddon() == other, other .. " runs the nameplates")
+    assert(select(2, ns.Compat.Owner("nameplates")) == other and plates.OtherAddon(), other .. " runs the nameplates")
 end
+-- (Malkkav 12-08) ElvUI only while its nameplates are on; unreadable counts as on
+env.C_AddOns.IsAddOnLoaded = function(name) return name == "ElvUI" end
+env.ElvUI = { { private = { nameplates = { enable = false } } } }
+assert(not plates.OtherAddon(), "ElvUI with its nameplates off: FlareUI's run")
+env.ElvUI[1].private.nameplates.enable = true
+assert(plates.OtherAddon(), "ElvUI's nameplates on: FlareUI's step aside")
+env.ElvUI = nil
+assert(plates.OtherAddon(), "ElvUI's settings unreadable: FlareUI's step aside, as before")
 env.C_AddOns.IsAddOnLoaded = function() return false end
 assert(not plates.OtherAddon())
 assert(db.ownSwitches and db.questMarks and not db.comboPoints and not db.enemyInCombat and next(ns.db.profile.tweaks) == nil,
@@ -1787,6 +1795,16 @@ assert(proxy:GetReverseFill() == (live.health:GetReverseFill() and true or false
 plates.DieProxy(gamePlate, nil)
 assert(not proxy:IsShown(), "hidden when we let the plate go")
 env.DoesItDie = nil
+-- (12-08) Does It Die Advanced leaves no global: found by name, it gets the same bar
+plates.dieAdvanced = nil
+local wasLoaded = env.C_AddOns.IsAddOnLoaded
+env.C_AddOns.IsAddOnLoaded = function(name) return name == "DoesItDieAdvanced" end
+plates.DieProxy(gamePlate, live)
+assert(proxy:IsShown(), "Advanced: the bar too")
+plates.DieProxy(gamePlate, nil)
+env.C_AddOns.IsAddOnLoaded = wasLoaded
+plates.dieAdvanced = nil
+assert(not plates.DieWanted(), "neither loaded: no bar")
 
 -- Change a saved setting and switch profiles with a health event already pending.
 -- Refresh must lay out the new display, including numeric slots that were previously unused.

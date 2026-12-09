@@ -25,6 +25,7 @@ end
 local sliderMixin = {}
 function sliderMixin:Setup(data)
 	self.setting = data
+	if self.flareHalf then self:SetHalf(false) end -- FlareUI: full row until the dialog pairs it
 	-- FlareUI (dialog.lua LabelWidth): Blizzard's template is 343 wide for its 100 px label
 	local labelWidth = lib.internal.LabelWidth(self)
 	self.Label:SetWidth(labelWidth)
@@ -55,6 +56,34 @@ function sliderMixin:Refresh()
 	else
 		self:SetShown(not data.hidden)
 	end
+end
+
+-- FlareUI (dialog.lua PairCheckboxes): a half-wide slider for two columns, its label over the bar;
+-- false: the usual full row, label left of the bar
+local HALF = { width = 175, height = 46, label = 16, bar = 128 }
+lib.internal.SLIDER_HALF = HALF
+function sliderMixin:SetHalf(half)
+	if (self.flareHalf or false) == (half or false) then return end
+	self.flareHalf = half or nil
+	local labelWidth = lib.internal.LabelWidth(self)
+	self.Label:ClearAllPoints()
+	self.Slider:ClearAllPoints()
+	if half then
+		self:SetSize(HALF.width, HALF.height)
+		self.Label:SetPoint('TOPLEFT', 0, -2)
+		self.Label:SetSize(HALF.width - 4, HALF.label)
+		self.Label:SetWordWrap(false)
+		self.Slider:SetPoint('TOPLEFT', self.Label, 'BOTTOMLEFT', 0, 2)
+		self.Slider:SetSize(HALF.bar, 28)
+	else
+		self:SetSize(243 + labelWidth, 32)
+		self.Label:SetPoint('LEFT')
+		self.Label:SetSize(labelWidth, 32)
+		self.Label:SetWordWrap(true)
+		self.Slider:SetPoint('LEFT', self.Label, 'RIGHT', 5, 0)
+		self.Slider:SetSize(200, 32)
+	end
+	if self.MarkDirty then self:MarkDirty() end
 end
 
 function sliderMixin:OnSliderValueChanged(value)
@@ -150,4 +179,5 @@ lib.internal:CreatePool(lib.SettingType.Slider, function()
 end, function(_, frame)
 	frame:Hide()
 	frame.layoutIndex = nil
+	frame:SetHalf(false) -- FlareUI: a pooled slider starts as a full row
 end)

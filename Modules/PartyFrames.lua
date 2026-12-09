@@ -295,7 +295,7 @@ function PF.TileAmountDefault()
 end
 PF.TILE_MAX = 16   -- as the unit frames' Max Buffs / Max Debuffs
 function PF.TileAmount(st, isDebuff)
-    local v = st and (isDebuff and st.debuffAmount or st.buffAmount)
+    local v = st and st[isDebuff and "debuffAmount" or "buffAmount"]   -- (an unset Max Debuffs read Max Buffs before 12-08)
     if type(v) ~= "number" then return PF.TileAmountDefault() end
     return math_max(1, math.min(PF.TILE_MAX, math_floor(v + 0.5)))
 end
@@ -310,7 +310,7 @@ end
 
 PF.OTHER_SIDE = { ABOVE = "ABOVE_RIGHT", ABOVE_RIGHT = "ABOVE", BELOW = "BELOW_RIGHT", BELOW_RIGHT = "BELOW" }
 -- Returns how many a lane holds, how many to a row and, where Max Buffs / Max Debuffs count, the row's room
-local function AuraFit(st, pos, f)
+local function AuraFit(st, pos, f, raw)
     local size = PlaceAuraSize(st, pos)
     local function PerRow(lineSize)
         return math_max(2, math_floor((math_max(size, lineSize) + AURA_SPACING) / (size + AURA_SPACING)))
@@ -336,8 +336,57 @@ local function AuraFit(st, pos, f)
         lineSize = math_floor((st.width or 200) / 2) - K.INSET - 4
     end
     local perRow = PerRow(lineSize)
-    if amount then return PF.TileAmount(st, st.debuffs == pos), perRow, lineSize end
+    if amount then
+        perRow, lineSize = PF.CapRow(st, pos, size, perRow, lineSize, raw)
+        return PF.TileAmount(st, st.debuffs == pos), perRow, lineSize
+    end
     return perRow, perRow
+end
+
+-- BUFFS PER ROW / DEBUFFS PER ROW beside the frame (the unit frames' rows, UnitFrames.lua
+-- UF.PerRowSetting): a kind's set number narrows its place's row; a place both kinds share takes the
+-- wider. Unset, or raw (the slider's top): as many as fit, as before. The rows below follow (LanesExtent).
+function PF.PerRow(st, isDebuff, fit)
+    local v = st and st[isDebuff and "debuffPerRow" or "buffPerRow"]   -- (not "a and b or c": an unset debuffPerRow would read the buffs')
+    if type(v) ~= "number" then return fit end
+    return math_max(1, math.min(fit, math_floor(v + 0.5)))
+end
+function PF.CapRow(st, pos, size, fit, lineSize, raw)
+    if raw then return fit, lineSize end
+    local per
+    if st.buffs == pos and type(st.buffPerRow) == "number" then per = PF.PerRow(st, false, fit) end
+    if st.debuffs == pos and type(st.debuffPerRow) == "number" then per = math_max(per or 0, PF.PerRow(st, true, fit)) end
+    -- (a kind that keeps filling the row keeps the whole row)
+    if not per or (st.buffs == pos and st.debuffs == pos and (type(st.buffPerRow) ~= "number" or type(st.debuffPerRow) ~= "number")) then
+        return fit, lineSize
+    end
+    return per, math.min(lineSize, per * (size + AURA_SPACING) - AURA_SPACING)
+end
+-- The slider's top: how many fit in one row of the kind's place now; an inside place (a fixed grid) has none
+function PF.RowFit(st, isDebuff, f)
+    local pos = st and st[isDebuff and "debuffs" or "buffs"]
+    if not (pos and EDGE_PLACES[pos]) then return nil end
+    local _, fit = AuraFit(st, pos, f, true)
+    return fit
+end
+-- st(): the tile settings; tile(): a frame to measure (the ring's room), or nil
+function PF.PerRowSetting(st, tile, setS, isDebuff)
+    local key = isDebuff and "debuffPerRow" or "buffPerRow"
+    local function Fit() return math_max(2, PF.RowFit(st(), isDebuff, tile()) or 2) end
+    local apply = setS(key)
+    return ns.WithLiveMax({
+        name = isDebuff and L["Debuffs per Row"] or L["Buffs per Row"], kind = LEM.SettingType.Slider,
+        default = Fit(), minValue = 1, maxValue = Fit(), valueStep = 1, liveMax = Fit,
+        get = function() return PF.PerRow(st(), isDebuff, Fit()) end,
+        set = function(layoutName, value, fromReset)
+            -- the top (or a reset): unset, so the row keeps filling up as the frame or icons change
+            if fromReset or type(value) ~= "number" or value >= Fit() then value = nil end
+            apply(layoutName, value)
+        end,
+        -- inside the frame the icons sit in a fixed grid
+        hidden = function() return PF.RowFit(st(), isDebuff, tile()) == nil end,
+        desc = isDebuff and L["How many debuffs go in one row. At the top, as many as fit."]
+            or L["How many buffs go in one row. At the top, as many as fit."] })
 end
 
 -- A side and its opposite, swapped on a mirrored tile, and which way +x goes from the near side
@@ -1638,7 +1687,7 @@ local function ConfigureAuras(f)
     -- look as computed, so a new aura rule or look setting can't be missed here
     local sig = Signature(st.debuffs, st.buffs, st.dispels, st.auraSize, st.buffSize, st.debuffSize, st.width, st.height, st.powerHeight, st.portrait, st.ringSize, (DispelGrid(f)), f.ringKind, AuraGrid(st),
         ns.AuraGroups.Sig(K.Font(PF.FontKey(f), "auras")), st.castbar, st.castHeight, OnPlate(f), IsEditing(), st.auraSort, st.auraReverse, st.auraMineFirst,
-        st.buffAmount, st.debuffAmount, PF.TileAmountDefault(), st.auraOuter, f:GetWidth(),
+        st.buffAmount, st.debuffAmount, PF.TileAmountDefault(), st.auraOuter, f:GetWidth(), st.buffPerRow, st.debuffPerRow,
         ns.AuraGroups.Sig(lanes), ns.AuraGroups.Sig(LaneLook(10, false, false, f)))
     if f.auraSignature == sig then return end
     f.auraSignature = sig
@@ -1703,6 +1752,8 @@ local function ConfigureAuras(f)
     PF.PlaceStackedAuras(f)
     -- the groups were just given their filters: reach applies on top (enemy tiles: never)
     if not hostile then ns.AuraPolicy.Done(f, f.fuiUnit) end
+    -- Buffs / Debuffs per Row: the slider's top follows size and width
+    if IsEditing() then ns.RefreshLiveMax() end
 end
 
 -- The dispel highlight pulses like the threat glow, but much faster: it asks for action.
@@ -4003,7 +4054,9 @@ local function BuildSettings()
         { name = L["Debuff Size"], kind = LEM.SettingType.Slider, default = D.auraSize, minValue = 8, maxValue = 48, valueStep = 1,
           get = function() return ns.AuraSize(S(), true, D.auraSize) end, set = setS("debuffSize") },
         PF.AmountSetting(getS, setS, false),
+        PF.PerRowSetting(function() return (S()) end, function() return _G.FlareUI_Party1 end, setS, false),
         PF.AmountSetting(getS, setS, true),
+        PF.PerRowSetting(function() return (S()) end, function() return _G.FlareUI_Party1 end, setS, true),
         { name = L["Only My Buffs"], kind = LEM.SettingType.Checkbox, default = true,
           get = function() return getS("onlyMyBuffs")() ~= false end, set = setS("onlyMyBuffs"),
           desc = L["Only the buffs you cast (your heals over time, your blessings). Off: everyone's buffs."] },

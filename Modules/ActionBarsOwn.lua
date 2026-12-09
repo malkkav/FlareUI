@@ -30,6 +30,7 @@ OB.MIN_PAD = 2          -- Blizzard's smallest Icon Padding (ActionBarMixin minB
 OB.PAD_FLOOR = -10      -- FlareUI's bars go down to -10: at 0 the frames still leave a gap (Malkkav 12-07)
 OB.BUTTON_SCALE = 111   -- Button Scale's default, in % (ActionBars.lua BUTTON_SCALE)
 OB.STATES = 40          -- bar 1's pages (the game's vehicle / override / temporary bars sit in the 30s on Forever)
+OB.PAGED_STATES = 15    -- bars 2-8's pages: every page Paging can pick (the last bar, 8, is page 15)
 OB.CAP_LEVEL = 501      -- the gryphons over the keybind text (as ActionBars.RaiseEndCaps did for Blizzard's)
 -- (Malkkav 12-07) bars that overlap stack in order, bar 1 on top: each bar its own frame level, 20 apart
 -- (LibActionButton's highlight sits 10 over its button), all under the keybind text (500)
@@ -50,11 +51,7 @@ OB.BARS = {
 OB.BY_KEY = {}
 for _, def in ipairs(OB.BARS) do OB.BY_KEY[def.key] = def end
 
--- other action bar addons own the bars: FlareUI's stay away
--- (DruidActionBarPager pages the bar 1 buttons it can see, ours, while keys use Blizzard's page: two pages at once.
--- ClassicUIForever takes Blizzard's buttons into its own bar. Both keep Blizzard's bars, as before: 12-07 review)
-OB.OTHER_ADDONS = { "Bartender4", "Dominos", "ElvUI", "EllesmereUIActionBars", "DaylightUI_ActionBars", "ConsolePort_Bar",
-    "DruidActionBarPager", "ClassicUIForever" }
+-- other action bar addons own the bars: FlareUI's stay away (the list and their switches: Compat.lua, part "actionbars")
 -- LibActionButton calls these as globals; Forever defines them only with its deprecation fallbacks on
 -- (Blizzard_DeprecatedActionBar): without them, Blizzard's bars stay
 OB.LAB_GLOBALS = { "HasAction", "IsUsableAction", "GetActionTexture", "IsActionInRange", "GetActionCount", "IsCurrentAction" }
@@ -67,12 +64,11 @@ OB.holders, OB.buttons, OB.byTwin = {}, {}, {}
 local function GetDb()
     return ns.db and ns.db.profile and ns.db.profile.actionbars
 end
+OB.GetDb = GetDb
 
+-- the addon whose bars are in use (its title), or nil
 function OB.OtherAddon()
-    if not (C_AddOns and C_AddOns.IsAddOnLoaded) then return nil end
-    for _, name in ipairs(OB.OTHER_ADDONS) do
-        if C_AddOns.IsAddOnLoaded(name) then return name end
-    end
+    return ns.Compat and ns.Compat.Owner("actionbars") or nil
 end
 
 -- FlareUI's bars for this session: decided once, when they are built (a reload switches)
@@ -349,6 +345,7 @@ end
 
 -- Blizzard's own button of the same place: its binding command and page are read off it
 local function BlizzardButton(def, i) return _G[def.prefix .. i] end
+OB.BlizzardButton = BlizzardButton
 
 -- A button's frame, as Blizzard's (Mainline ActionButtonOverrides.lua UpdateButtonArt): with the bar's Bar Frame Art the
 -- thin frame (46 x 45), without it the thick frame at 51 x 51. Side by side the thick frames touch and make the border
@@ -417,6 +414,9 @@ local function MakeBar(def)
         button:SetAttribute("checkfocuscast", true)
         button:SetAttribute("checkmouseovercast", true)
         button:SetAttribute("buttonlock", OB.Locked())
+        -- (Deathcomz 12-08) with the game's Cast on Key Press, a mouse press used food before a drag could start:
+        -- LibActionButton holds the press back for a pickup only with this, as Bartender4 sets it
+        button:SetAttribute("unlockedpreventdrag", true)
         if twin then OB.byTwin[twin] = button end
         -- the loss of control swipe, as on Blizzard's buttons (LibActionButton leaves it off outside Retail)
         if C_ActionBar and C_ActionBar.GetActionLossOfControlCooldownInfo then
@@ -424,18 +424,15 @@ local function MakeBar(def)
         end
         OB.SetupQuickKeybind(button)
         if button.SpellCastAnimFrame then button.SpellCastAnimFrame:HookScript("OnHide", OB.CastAnimDone) end
-        if def.main then
-            -- every page written at once (SetState would update the button once per page)
-            for state = 1, OB.STATES do
-                local slotID = (state - 1) * 12 + i
-                button:SetStateFromHandlerInsecure(state, "action", slotID)
-                button:SetAttribute("labtype-" .. state, "action")
-                button:SetAttribute("labaction-" .. state, slotID)
-            end
-            button:SetState(0, "action", i)
-        else
-            button:SetState(0, "action", (page - 1) * 12 + i)
+        -- every page written at once (SetState would update the button once per page): bar 1 every page the game can
+        -- give it, bars 2-8 every page Paging can pick (ActionBarsPaging.lua)
+        for state = 1, def.main and OB.STATES or OB.PAGED_STATES do
+            local slotID = (state - 1) * 12 + i
+            button:SetStateFromHandlerInsecure(state, "action", slotID)
+            button:SetAttribute("labtype-" .. state, "action")
+            button:SetAttribute("labaction-" .. state, slotID)
         end
+        button:SetState(0, "action", ((def.main and 1 or page) - 1) * 12 + i)
         buttons[i] = button
     end
     OB.holders[def.key], OB.buttons[def.key] = holder, buttons
@@ -449,14 +446,17 @@ end
 -- left, the next column to the right), stride = ceil(icons / rows), Icon Padding between. Icon Size scales the
 -- grid (Blizzard scales each button's container the same).
 --------------------------------------------------
+-- Icon Padding's lowest: Blizzard's 2 with the bar's art (the frame needs the room), else FlareUI's -10
+function OB.PadFloor(art) return art and OB.MIN_PAD or OB.PAD_FLOOR end
 function OB.GridSize(s)
     local icons = math.max(1, math.min(12, tonumber(s.icons) or 12))
     local rows = math.max(1, math.min(4, tonumber(s.rows) or 1))
     local stride = math.ceil(icons / rows)
     local lines = math.ceil(icons / stride)
     local pad = math.max(OB.PAD_FLOOR, tonumber(s.padding) or OB.MIN_PAD)
-    -- the bar's art is drawn for Blizzard's 2 px gap: with it shown, that gap (Malkkav 12-07)
-    if s.hideArt == false then pad = OB.MIN_PAD end
+    -- with the bar's art, Blizzard's range: 2 px at the least (the frame needs the room), wider gaps lose the dividers
+    -- (MainActionBarMixin:UpdateDividers; Malkkav 12-08, was always 2 px)
+    if s.hideArt == false then pad = math.max(OB.MIN_PAD, pad) end
     local long = stride * OB.SIZE + (stride - 1) * pad
     local short = lines * OB.SIZE + (lines - 1) * pad
     if s.horizontal ~= false then return long, short, stride, pad, icons end
@@ -590,7 +590,9 @@ function OB.MainArt(holder, s, scale)
     holder.borderArt:SetShown(showArt)
     -- dividers: one before each shown button after the first
     for _, d in ipairs(holder.dividers) do d:Hide() end
-    local wantDividers = showArt and (tonumber(s.rows) or 1) <= 1   -- (the art keeps the 2 px gap: OB.GridSize)
+    -- Blizzard's rule: one row at its 2 px gap only (a wider Icon Padding keeps the frame, drops the dividers)
+    local _, _, _, pad = OB.GridSize(s)
+    local wantDividers = showArt and (tonumber(s.rows) or 1) <= 1 and pad <= OB.MIN_PAD
     if wantDividers then
         local template = (s.horizontal ~= false) and "HorizontalDividerTemplate" or "VerticalDividerTemplate"
         local n = 0
@@ -670,146 +672,6 @@ end
 function OB.UpdateVisibilityAll()
     for _, def in ipairs(OB.BARS) do OB.UpdateVisibility(def) end
     if OB.Small then OB.Small.UpdateVisibilityAll() end
-end
-
---------------------------------------------------
--- 7. BAR 1'S PAGE (secure): one state driver in the game's order (override, vehicle, possess, temporary
--- shapeshift, a page picked by hand, then forms and stances), with Keep Page 1 and the druid form clauses
--- (OB.MainPageClauses, 7b) before the page picked by hand. The page goes to FlareUI's buttons (their state)
--- and onto Blizzard's hidden bar 1 ("actionpage", read by its click: SecureActionButtonMixin:CalculateAction).
---------------------------------------------------
-OB.PAGE_SNIPPET = [[
-    -- a page number, or the name of a game bar (each its own name: a state driver only fires on a change, so
-    -- Battle to Defensive Stance, both bonus bars, must not share one)
-    local page = tonumber(newstate)
-    if not page then
-        if HasVehicleActionBar() then page = GetVehicleBarIndex()
-        elseif HasOverrideActionBar() then page = GetOverrideBarIndex()
-        elseif HasTempShapeshiftActionBar() then page = GetTempShapeshiftBarIndex()
-        elseif HasBonusActionBar() and GetActionBarPage() == 1 then page = GetBonusBarIndex()
-        else page = GetActionBarPage() end
-    end
-    page = tonumber(page) or 1
-    if page < 1 then page = 1 end
-    self:SetAttribute("flare-page", page)
-    control:ChildUpdate("state", page)
-    for i = 1, 12 do
-        local twin = self:GetFrameRef("twin" .. i)
-        if twin then twin:SetAttribute("actionpage", page) end
-    end
-]]
-
-function OB.PageDriver()
-    local clauses = OB.MainPageClauses()
-    if clauses ~= "" then clauses = clauses .. "; " end
-    return "[overridebar] override; [vehicleui] vehicle; [possessbar] possess; [shapeshift] shapeshift; [bonusbar:5] bonus5; "
-        .. clauses
-        .. "[bar:2] 2; [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6; "
-        .. "[bonusbar:1] bonus1; [bonusbar:2] bonus2; [bonusbar:3] bonus3; [bonusbar:4] bonus4; 1"
-end
-
--- the page bar 1 shows now (the spellbook's glow: ActionBars.lua HoldingPageOne), or nil
-function OB.MainShownPage()
-    local holder = OB.holders.bar1
-    return holder and tonumber(holder.grid:GetAttribute("flare-page"))
-end
-
-function OB.ApplyPaging()
-    local holder = OB.holders.bar1
-    if not holder then return end
-    if InCombatLockdown() then OB.pending = true return end
-    local grid = holder.grid
-    if not grid.flarePager then
-        grid.flarePager = true
-        local def = OB.BY_KEY.bar1
-        for i = 1, 12 do
-            local twin = BlizzardButton(def, i)
-            if twin then grid:SetFrameRef("twin" .. i, twin) end
-        end
-        grid:SetAttribute("_onstate-page", OB.PAGE_SNIPPET)
-    end
-    local driver = OB.PageDriver()
-    -- emptied first, so the page is written even when the state didn't change
-    grid:SetAttribute("state-page", nil)
-    RegisterStateDriver(grid, "page", driver)
-    OB.pageDriver = driver
-end
-
---------------------------------------------------
--- 7b. BAR 1 IN A FORM OR STANCE: the game's page (druids: FlareUI's, by the form), unless Keep Page 1 holds page 1. The
--- panel's Keep Page 1 dropdown, moved to bar 1's Edit Mode (Malkkav 12-07); same saved switches. Bars 2-8 keep their page
--- (pages per bar for forms were built and dropped the same day: one player asked for them, ever).
---------------------------------------------------
--- per class: each form or stance and its condition (druids: built from the form's place, OB.FormCondition)
-OB.PAGE_FORMS = {
-    DRUID = { { key = "prowl" }, { key = "cat" }, { key = "bear" } },
-    WARRIOR = { { key = "battle", cond = "[bonusbar:1]" }, { key = "defensive", cond = "[bonusbar:2]" }, { key = "berserker", cond = "[bonusbar:3]" } },
-    ROGUE = { { key = "stealth", cond = "[stealth]" } },
-}
--- the page each turns bar 1 to when nothing holds it: druids' are FlareUI's (ActionBars.lua DruidFormClauses), the
--- others the game's own (no clause)
-OB.MAIN_DEFAULT_PAGE = { prowl = 8, cat = 7, bear = 9 }
--- each with the bonus bar the game gives it, held too
-OB.MAIN_BONUS = { prowl = "[actionbar:1,bonusbar:2]", cat = "[actionbar:1,bonusbar:1]", bear = "[actionbar:1,bonusbar:3]",
-    stealth = "[actionbar:1,bonusbar:1]" }
--- Keep Page 1's three switches, in the dropdown's order
-OB.KEEP_PAGE = { { "keepStealthPage", L["In Stealth"] }, { "noStancePaging", L["In Stances"] }, { "keepFormPage", L["On Shapeshift"] } }
-
-function OB.PlayerClass()
-    local _, class = UnitClass("player")
-    return class
-end
-
--- a druid form's place on the stance bar (by its spell: ActionBars.DRUID_FORMS), or nil. By the form, not the bonus
--- bar: after a powershift Forever reports the form but not its bonus bar (ActionBars.lua DruidFormClauses)
-function OB.DruidFormIndex(form)
-    local forms = ns.ActionBars and ns.ActionBars.DRUID_FORMS
-    if not (forms and GetNumShapeshiftForms and GetShapeshiftFormInfo) then return nil end
-    for i = 1, GetNumShapeshiftForms() or 0 do
-        local _, _, _, spellID = GetShapeshiftFormInfo(i)
-        if (not canaccessvalue or canaccessvalue(spellID)) and forms[spellID] == form then return i end
-    end
-end
-
-function OB.FormCondition(entry)
-    if entry.cond then return entry.cond end
-    local index = OB.DruidFormIndex(entry.key == "prowl" and "cat" or entry.key)
-    if not index then return nil end
-    if entry.key == "prowl" then return ("[form:%d,stealth]"):format(index) end
-    if entry.key == "cat" then return ("[form:%d,nostealth]"):format(index) end
-    return ("[form:%d]"):format(index)
-end
-
--- bar 1's page for one form or stance from Keep Page 1: 1 when held, else 0 (its usual page)
-function OB.MainPage(entry)
-    local db = GetDb() or {}
-    local key = entry.key
-    if key == "stealth" then return db.keepStealthPage and 1 or 0 end
-    if key == "battle" or key == "defensive" or key == "berserker" then return db.noStancePaging and 1 or 0 end
-    -- Prowl with In Stealth alone keeps Cat Form's page; with On Shapeshift too, page 1
-    if key == "prowl" then
-        if db.keepStealthPage then return db.keepFormPage and 1 or 7 end
-        return 0
-    end
-    if key == "cat" or key == "bear" then return db.keepFormPage and 1 or 0 end
-    return 0
-end
-
--- bar 1's form and stance clauses for OB.PageDriver, "" when none
-function OB.MainPageClauses()
-    local forms = OB.PAGE_FORMS[OB.PlayerClass() or ""]
-    if not forms then return "" end
-    local out = {}
-    for _, entry in ipairs(forms) do
-        local page = OB.MainPage(entry)
-        if page < 1 then page = OB.MAIN_DEFAULT_PAGE[entry.key] or 0 end
-        if page >= 1 then
-            local cond = OB.FormCondition(entry)
-            if cond then out[#out + 1] = cond:gsub("^%[", "[actionbar:1,") .. " " .. page end
-            if OB.MAIN_BONUS[entry.key] then out[#out + 1] = OB.MAIN_BONUS[entry.key] .. " " .. page end
-        end
-    end
-    return table.concat(out, "; ")
 end
 
 --------------------------------------------------
@@ -1057,6 +919,16 @@ function OB.RegisterGlowingBars()
     end
 end
 
+-- ManaRise (wolvegrimm 12-08) fills Blizzard's, Bartender4's, Dominos', ElvUI's and EllesmereUI's buttons; other bar
+-- addons register through its public ManaRise_RegisterBarAddon (README "For addon authors"). Ours: the shared
+-- LibActionButton, only buttons named like ours. It follows the library's callbacks, so paging is picked up.
+function OB.RegisterManaRise()
+    local register = _G.ManaRise_RegisterBarAddon
+    if OB.manaRise or type(register) ~= "function" then return end
+    OB.manaRise = true
+    pcall(register, { name = "FlareUI", lib = "LibActionButton-1.0", prefix = "FlareUI_ActionBar" })
+end
+
 -- a new spell flies to its slot on Blizzard's bar 1 or 2 (IconIntroAnimation.lua), now hidden: to ours instead
 function OB.HookIconIntro()
     local tracker = _G.IconIntroTracker
@@ -1211,12 +1083,14 @@ function OB.BarSettings(def)
           formatter = function(value) return value end,
           get = function() return GetSetting(def, "size", 100) end,
           set = function(_, value) SetSetting(def, "size", value) end },
-        { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ICON_PADDING", L["Icon Padding"]), kind = T.Slider, default = OB.MIN_PAD,
-          minValue = OB.PAD_FLOOR, maxValue = 10, valueStep = 1,
-          -- (with the bar's art the gap is Blizzard's 2: nothing to set)
-          hidden = function() return GetSetting(def, "hideArt", not def.main) == false end,
+        -- with the bar's art, Blizzard's 2 to 10, else down to -10: minValue is looked up each time the slider is drawn
+        setmetatable({ name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ICON_PADDING", L["Icon Padding"]), kind = T.Slider,
+          default = OB.MIN_PAD, maxValue = 10, valueStep = 1,
           get = function() return GetSetting(def, "padding", OB.MIN_PAD) end,
           set = function(_, value) SetSetting(def, "padding", value) end },
+          { __index = function(_, key)
+              if key == "minValue" then return OB.PadFloor(GetSetting(def, "hideArt", not def.main) == false) end
+          end }),
         -- (12-07, Malkkav) each bar's own, once the panel's one slider: a bar without its own reads the profile's
         -- (named as Blizzard's Icon rows beside it; the panel's slider is Button Scale)
         { name = L["Icon Scale"], kind = T.Slider, default = OB.BUTTON_SCALE, minValue = 70, maxValue = 150, valueStep = 0.5,
@@ -1226,41 +1100,23 @@ function OB.BarSettings(def)
           get = function() return OB.ButtonScale(def) end,
           set = function(_, value) SetSetting(def, "buttonScale", math.floor(value * 2 + 0.5) / 2) end },
     }
-    -- (Malkkav 12-07) bar 1: the panel's Keep Page 1, ticked like it (any of the three; none = the usual pages). Shown to
-    -- every class, as the panel's row was; the switches are the profile's
-    if def.main then
-        rows[#rows + 1] = { name = L["Keep Page 1"], kind = T.Dropdown, multiple = true, flarePage = true,
-          values = function()
-              local values = {}
-              for i, k in ipairs(OB.KEEP_PAGE) do values[#values + 1] = { text = k[2], value = i } end
-              return values
-          end,
-          get = function()
-              local db, on = GetDb() or {}, {}
-              for i, k in ipairs(OB.KEEP_PAGE) do if db[k[1]] then on[#on + 1] = i end end
-              return on
-          end,
-          set = function(_, value, fromReset)
-              local db = GetDb()
-              if not db then return end
-              for i, k in ipairs(OB.KEEP_PAGE) do
-                  if fromReset then db[k[1]] = false elseif i == value then db[k[1]] = not db[k[1]] end
-              end
-              OB.ApplyPaging()
-          end }
+    -- (Malkkav 12-08) Paging, on every bar: a page for each held key, target, stance and form (ActionBarsPaging.lua;
+    -- it took over bar 1's Keep Page 1)
+    if OB.PagingRows then
+        for _, row in ipairs(OB.PagingRows(def)) do rows[#rows + 1] = row end
     end
     rows[#rows + 1] = { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ALWAYS_SHOW_BUTTONS", L["Always Show Buttons"]), kind = T.Checkbox, default = true,
         get = function() return GetSetting(def, "alwaysShow", true) ~= false end,
         set = function(_, value) SetSetting(def, "alwaysShow", value and true or false) end }
     -- Bar Frame Art (Malkkav 12-08, was Hide Bar Art, saved inverted as hideArt): the frame round the bar and its dividers,
-    -- the buttons in Blizzard's bronze frames at 100% with its 2 px gap, so Icon Scale, Icon Padding and Skin Action Bars'
+    -- the buttons in Blizzard's bronze frames at 100%, so Icon Scale and Skin Action Bars'
     -- border sit out. Bar 1 starts with it, the others without
     rows[#rows + 1] = { name = L["Bar Frame Art"], kind = T.Checkbox, default = def.main and true or false,
         get = function() return GetSetting(def, "hideArt", not def.main) == false end,
         set = function(_, value)
             SetSetting(def, "hideArt", not value)
             local holder = OB.holders[def.key]
-            if holder then LEM:RefreshFrameSettings(holder) end   -- (Icon Padding and Icon Scale show or hide)
+            if holder then LEM:RefreshFrameSettings(holder) end   -- (Icon Scale shows or hides, Icon Padding's lowest changes)
         end }
     if def.main then
         rows[#rows + 1] = { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_HIDE_BAR_SCROLLING", L["Hide Bar Scrolling"]), kind = T.Checkbox, default = false,
@@ -1268,10 +1124,10 @@ function OB.BarSettings(def)
             set = function(_, value) SetSetting(def, "hideScroll", value and true or false) end }
     end
     -- (Malkkav 12-07) in sections, one open at a time, as the unit frames' dialogs (no scroll bar): Size (the grid),
-    -- Look (the art and the empty buttons), Behaviour (when it shows, its pages); Visibility.lua adds Fading after
+    -- Look (the art and the empty buttons), Paging (its pages); Visibility.lua adds Fading after
     if not ns.EditSections then return rows end
     local Section, settings = ns.EditSections()
-    for _, part in ipairs({ "Size", "Look", "Behaviour" }) do
+    for _, part in ipairs({ "Size", "Look", "Paging" }) do
         local list = {}
         for _, row in ipairs(rows) do
             if OB.RowPart(row) == part then list[#list + 1] = row end
@@ -1281,10 +1137,10 @@ function OB.BarSettings(def)
     return settings
 end
 
--- a bar row's section: switches in Look, bar 1's Keep Page 1 in Behaviour, the rest (the grid) in Size
+-- a bar row's section: switches in Look, the page picks in Paging, the rest (the grid) in Size
 function OB.RowPart(row)
     if row.kind == LEM.SettingType.Checkbox then return "Look" end
-    if row.flarePage then return "Behaviour" end
+    if row.flarePage then return "Paging" end
     return "Size"
 end
 
@@ -1475,6 +1331,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         if arg1 == "lockActionBars" then OB.UpdateLock() end
     elseif event == "ADDON_LOADED" then
         if arg1 == "GlowingBars" then OB.RegisterGlowingBars() end
+        if arg1 == "ManaRise" and OB.built then OB.RegisterManaRise() end
     elseif event == "PLAYER_ENTERING_WORLD" or event == "UPDATE_FACTION" or event == "NEUTRAL_FACTION_SELECT_RESULT" then
         if OB.built then OB.LayoutCaps() end
     end
@@ -1507,6 +1364,7 @@ function OB.Build()
     OB.HookButtonGlow()
     OB.HookIconIntro()
     OB.RegisterGlowingBars()
+    OB.RegisterManaRise()
     OB.AddEditMode()
     if OB.Small then OB.Small.Build() end
     if Settings and Settings.SetOnValueChangedCallback then

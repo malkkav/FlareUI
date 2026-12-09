@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: FlareUI
-## Version: 7.3.1
+## Version: 7.3.2
 ## Author: Malkkav
 ## X-Curse-Project-ID: 1718307
 ## X-Wago-ID: O67bb0N3
@@ -50,6 +50,7 @@ Locales\zhCN.lua
 Locales\zhTW.lua
 
 Core.lua
+Compat.lua
 Shared.lua
 Import.lua
 Dialog.lua
@@ -63,6 +64,7 @@ Modules\Chat.lua
 Modules\DamageMeter.lua
 Modules\ActionBars.lua
 Modules\ActionBarsOwn.lua
+Modules\ActionBarsPaging.lua
 Modules\ActionBarsSmall.lua
 Modules\ProcGlow.lua
 Modules\XPBar.lua
@@ -91,6 +93,7 @@ Modules\MinimapVehicle.lua
 Modules\MinimapDurability.lua
 Modules\TweaksCVars.lua
 Modules\Tweaks.lua
+Modules\CharacterEnchants.lua
 Modules\Nameplates.lua
 Modules\NameplateExtras.lua
 Modules\JunkDelete.lua

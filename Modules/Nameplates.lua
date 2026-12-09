@@ -145,11 +145,6 @@ local C = {
     },
     MELEE_FORMS = { [1] = true, [5] = true, [8] = true },   -- Cat, Bear, Dire Bear (form IDs)
     RANGE_NAMES = {},         -- spell ID -> name, filled as NP.UpdateRange asks
-    -- folder names of other nameplate addons: the module stands down while one is loaded (the
-    -- runtime check in Claim catches the rest)
-    OTHER_ADDONS = { "Plater", "Kui_Nameplates", "TidyPlates_ThreatPlates", "TidyPlates", "NeatPlates",
-                     "BetterBlizzPlates", "EllesmereUINameplates", "nPlates", "DaylightUI_Nameplates",
-                     "Platynator", "MFNameplates" },
     -- Blizzard's nameplate CVars the Visibility tab shows (the game saves them itself)
     CVARS = { "nameplateShowAll", "nameplateShowEnemies", "nameplateShowEnemyMinions", "nameplateShowEnemyMinus",
               "nameplateShowFriendlyPlayers", "nameplateShowFriendlyNpcs" },
@@ -4038,8 +4033,18 @@ end
 -- "health". Each game plate we hold gets an invisible bar under that name, laid over our health bar,
 -- so its marker lands on ours with all of its own settings. One per game plate (DoesItDie remembers
 -- the bar it found per plate), hidden when we let the plate go or show no bar on it.
+-- (Does It Die Advanced searches the same way but leaves no global: found by name. Without the bar it drew only
+-- its kill icon on our plates, and walked every plate's frames again every 5 seconds.)
+function NP.DieWanted()
+    if _G.DoesItDie then return true end
+    if NP.dieAdvanced == nil then
+        local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+        NP.dieAdvanced = loaded and loaded("DoesItDieAdvanced") and true or false
+    end
+    return NP.dieAdvanced
+end
 function NP.DieProxy(plate, p)
-    if not (plate and _G.DoesItDie) then return end
+    if not (plate and NP.DieWanted()) then return end
     local proxy = plate.FlareUI_DieHealth
     if not p then
         if proxy then proxy:Hide() end
@@ -4065,6 +4070,25 @@ function NP.DieProxy(plate, p)
     proxy:SetFrameLevel(health:GetFrameLevel())
     proxy:SetReverseFill(health:GetReverseFill() and true or false)
     proxy:Show()
+end
+
+-- DOESITDIE PLUS: its public way for nameplate addons to hand it their health bar (ElvUI, DaylightUI and HydraUI
+-- use it), so it asks us first and never searches our plates. Nothing while the plate shows no bar.
+function NP.PlusBar(plate)
+    if NP.standDown then return nil end
+    local p = byPlate[plate]
+    local health = p and p.unit and p.health
+    if not health or p.hiddenPlate or p.unitHidden or p.nameOnly or not health:IsVisible() then return nil end
+    return health, "FlareUI nameplate health"
+end
+function NP.RegisterWithPlus()
+    local api = _G.UsefulPlatesAndTooltips_API
+    local frames = type(api) == "table" and api.Frames
+    if NP.plusRegistered or type(frames) ~= "table" or type(frames.RegisterPlateBarSource) ~= "function" then return end
+    if pcall(frames.RegisterPlateBarSource, "FlareUI", NP.PlusBar) then NP.plusRegistered = true end
+end
+if EventUtil and EventUtil.ContinueOnAddOnLoaded then
+    EventUtil.ContinueOnAddOnLoaded("UsefulPlatesAndTooltips", function() pcall(NP.RegisterWithPlus) end)
 end
 
 function NP.Claim(unit)
@@ -4314,16 +4338,11 @@ function NP.StandDown()
     NP.RestoreZoom()
 end
 
--- Another nameplate addon by folder name (the runtime check in Claim catches others)
+-- Another nameplate addon in charge (its title; Compat.lua, part "nameplates"), or true for one the runtime check in
+-- Claim caught
 function NP.OtherAddon()
-    for _, name in ipairs(C.OTHER_ADDONS) do
-        if C_AddOns.IsAddOnLoaded(name) then return name end
-    end
-    if C_AddOns.IsAddOnLoaded("ElvUI") then
-        local E = _G.ElvUI and _G.ElvUI[1]
-        if type(E) == "table" and type(E.private) == "table" and type(E.private.nameplates) == "table"
-            and E.private.nameplates.enable then return "ElvUI" end
-    end
+    local owner = ns.Compat and ns.Compat.Owner("nameplates")
+    if owner then return owner end
     if NP.otherAddon then return true end
 end
 

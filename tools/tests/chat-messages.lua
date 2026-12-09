@@ -164,6 +164,7 @@ local ns = {
     CharDB = function() return character end,
     IsGamepadUI = function() return pad end,
 }
+setfenv(assert(loadfile("Compat.lua")), env)("FlareUI", ns)
 setfenv(assert(loadfile("Modules/Chat.lua")), env)("FlareUI", ns)
 local chat = ns.Chat
 assert(ns.modules.Chat == chat and chat:ShouldLoad())

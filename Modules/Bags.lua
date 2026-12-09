@@ -30,10 +30,7 @@ local DEFAULT_COLUMNS = 10          -- Blizzard's combined backpack
 local BAG_BUTTON_SIZE = 26
 local BAG_BUTTON_GAP  = 0           -- vertical offset between bag buttons: the rims touch
 -- Bag addons FlareUI's bag code stands down for (Bags:ShouldLoad): their own layout and cleanup are
--- left alone
-local OTHER_BAG_ADDONS = { "LiteBag", "Bagnon", "Bagnonium", "Baganator", "ArkInventory", "AdiBags", "BetterBags",
-                           "EnhanceQoLBags", "EllesmereUIBags", "Inventorian", "Combuctor", "cargBags_Nivaya",
-                           "BagSmith", "Sorted", "BaudBag", "OneBag3", "Bagshui", "DJBags" }
+-- left alone. The list and their switches: Compat.lua, part "bags"; Bagnon goes by its own windows (below)
 
 local overlays = {}                 -- item button -> its overlay
 local bagButtons = {}
@@ -75,19 +72,14 @@ end
 function Bags:GetOtherBagAddon()
     if self.otherAddon == nil then
         local found, unsure = false, false
-        for _, name in ipairs(OTHER_BAG_ADDONS) do
-            if C_AddOns.IsAddOnLoaded(name) then
-                local draws = true
-                if name == "Bagnon" or name == "Bagnonium" then
-                    draws = Bags.BagnonDraws("inventory")
-                    if draws == nil then draws, unsure = true, true end
-                end
-                if draws then
-                    found = C_AddOns.GetAddOnMetadata(name, "Title") or name
-                    break
-                end
+        for _, name in ipairs({ "Bagnon", "Bagnonium" }) do
+            if not found and C_AddOns.IsAddOnLoaded(name) then
+                local draws = Bags.BagnonDraws("inventory")
+                if draws == nil then draws, unsure = true, true end
+                if draws then found = C_AddOns.GetAddOnMetadata(name, "Title") or name end
             end
         end
+        found = found or (ns.Compat and ns.Compat.Owner("bags")) or false
         if unsure then return found or nil end   -- not kept: asked again once Bagnon knows
         self.otherAddon = found
     end

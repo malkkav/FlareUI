@@ -1103,7 +1103,84 @@ do
         "from a minute: m:ss")
 end
 -- (EarnyC 12-07) Max Debuffs goes up to 16 (was 12)
-assert(UF.AuraAmount({ debuffAmount = 16 }, true, "target") == 16 and UF.AuraAmount({ debuffAmount = 40 }, true, "target") == 16)
+-- (the pet keeps 16; player, target and focus allow three full rows, below)
+assert(UF.AuraAmount({ debuffAmount = 16 }, true, "pet") == 16 and UF.AuraAmount({ debuffAmount = 40 }, true, "pet") == 16)
+-- (Malkkav 12-08) an unset Max Debuffs is its own default, not Max Buffs' number
+assert(UF.AuraAmount({ buffAmount = 10 }, true, "pet") == UF.AuraAmountDefault("pet") and UF.AuraAmount({ buffAmount = 10 }, false, "pet") == 10)
+-- (Malkkav 12-08) Buffs per Row / Debuffs per Row on every unit frame with auras; Max Buffs / Max
+-- Debuffs on player, target and focus go up to three full rows
+do
+    local function Row(frame, name)
+        for _, setting in ipairs(settings[frame]) do if setting.name == name then return setting end end
+    end
+    local function Line(corner)
+        local v = target.Auras[corner].container.lineSize
+        return type(v) == "table" and v[1] or v
+    end
+    local saved = { targetDb.buffs, targetDb.debuffs, targetDb.width, targetDb.buffSize, targetDb.buffAmount }
+    targetDb.buffs, targetDb.debuffs, targetDb.buffSize, targetDb.buffAmount = "TOP", "BOTTOMRIGHT", 20, 6
+    UF:Refresh()
+    local before = Line("TOP")
+    local perRow = assert(Row(target, "Buffs per Row"), "Buffs per Row in the Auras section")
+    assert(Row(target, "Debuffs per Row") and Row(player, "Buffs per Row") and Row(player, "Debuffs per Row"))
+    -- the top: as many 20 px icons (2 px apart) as fit on the whole width less the insets
+    local fit = math.floor((target:GetWidth() - 8 + 2) / 22)
+    ns.ApplyLiveMax(perRow)   -- (as the dialog does when it builds the row)
+    assert(UF.AuraRowFit("target", false) == fit and perRow.maxValue == fit and perRow.get() == fit, "top = fit: " .. fit)
+    -- unset is the default: the line is what it was, and the top saves nothing
+    perRow.set(nil, fit)
+    assert(targetDb.buffPerRow == nil and Line("TOP") == before, "the top keeps today's look")
+    -- a set number narrows the row to that many icons
+    perRow.set(nil, 3)
+    assert(targetDb.buffPerRow == 3 and Line("TOP") == 3 * 22 - 2, "three to a row: " .. tostring(Line("TOP")))
+    -- (Malkkav 12-08) Buffs per Row leaves the debuffs alone while Debuffs per Row is unset
+    assert(UF.AuraPerRow(targetDb, true, 8) == 8 and Line("BOTTOMRIGHT") > 3 * 22, "debuffs keep their row")
+    -- the top follows Buff Size and Width (read when the dialog builds the row)
+    targetDb.buffSize = 30
+    ns.ApplyLiveMax(perRow)
+    assert(perRow.maxValue == math.floor((target:GetWidth() - 8 + 2) / 32), "a bigger icon, fewer fit")
+    targetDb.buffSize, targetDb.width = 20, target:GetWidth() + 110
+    UF:Refresh()
+    ns.ApplyLiveMax(perRow)
+    assert(perRow.maxValue == fit + 5, "a wider frame, more fit: " .. perRow.maxValue)
+    -- a corner shares its edge: up to the frame's middle
+    targetDb.buffs, targetDb.debuffs, targetDb.width = "TOPLEFT", "TOPRIGHT", saved[3]
+    UF:Refresh()
+    assert(UF.AuraRowFit("target", false) == math.floor((math.floor(target:GetWidth() / 2) - 8 + 2) / 22))
+    -- the reset clears it
+    perRow.set(nil, perRow.default, true)
+    assert(targetDb.buffPerRow == nil)
+    -- Max Buffs: three full rows on target (and player, focus), 16 on the pet
+    targetDb.buffs, targetDb.debuffs = "TOP", "BOTTOMRIGHT"
+    local maxBuffs = Row(target, "Max Buffs")
+    ns.ApplyLiveMax(maxBuffs)
+    assert(maxBuffs.maxValue == math.max(16, 3 * fit) and UF.AuraAmountMax("pet", false) == 16, "three rows: " .. maxBuffs.maxValue)
+    assert(UF.AuraAmount({ buffAmount = 3 * fit }, false, "target") == 3 * fit)
+    -- three rows of the per-row number, never below 16
+    targetDb.buffPerRow = 4
+    assert(UF.AuraAmountMax("target", false) == 16)
+    targetDb.buffPerRow = nil
+    -- an open dialog's row whose slider shows an old top is built again; the one being dragged is not
+    do
+        local function Widget(setting, shown, dragging)
+            local w = { setting = setting, built = 0 }
+            w.Slider = { Slider = { GetMinMaxValues = function() return 1, shown end, IsDraggingThumb = function() return dragging end } }
+            function w:Setup() self.built = self.built + 1 end
+            return w
+        end
+        local stale, held, current = Widget(perRow, 99), Widget(maxBuffs, 1, true), Widget(Row(target, "Debuffs per Row"), -1)
+        ns.ApplyLiveMax(current.setting)
+        current.Slider.Slider.GetMinMaxValues = function() return 1, current.setting.maxValue end
+        local dialog = { Settings = { widgets = { stale, held, current } }, IsShown = function() return true end }
+        local savedInternal = editMode.internal
+        editMode.internal = { dialog = dialog }
+        ns.RefreshLiveMax()
+        editMode.internal = savedInternal
+        assert(stale.built == 1 and held.built == 0 and current.built == 0, "only the stale row is rebuilt")
+    end
+    targetDb.buffs, targetDb.debuffs, targetDb.width, targetDb.buffSize, targetDb.buffAmount = saved[1], saved[2], saved[3], saved[4], saved[5]
+    UF:Refresh()
+end
 -- a unit frames refresh (fonts, palette, Copy to All Frames) reaches the flag carriers too: their fonts
 -- are the "flag" frame fonts, laid out by their own Refresh
 do

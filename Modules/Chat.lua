@@ -114,17 +114,11 @@ local ICON_SOCIAL   = "Interface\\AddOns\\FlareUI\\Media\\Icons\\ChatSocial.tga"
 --------------------------------------------------
 
 -- Chat addons that replace Blizzard's chat windows: while one is loaded FlareUI's chat steps back
--- (ShouldLoad), and every check below reads as off. Known once at login.
-local OTHER_CHAT_ADDONS = { "Chattynator" }
+-- (ShouldLoad), and every check below reads as off. Known once at login. The list: Compat.lua, part "chat"
+-- (Chattynator; ElvUI while its chat is on)
 function Chat:GetOtherChatAddon()
     if self.otherAddon == nil then
-        self.otherAddon = false
-        for _, name in ipairs(OTHER_CHAT_ADDONS) do
-            if C_AddOns.IsAddOnLoaded(name) then
-                self.otherAddon = C_AddOns.GetAddOnMetadata(name, "Title") or name
-                break
-            end
-        end
+        self.otherAddon = ns.Compat and ns.Compat.Owner("chat") or false
     end
     return self.otherAddon or nil
 end

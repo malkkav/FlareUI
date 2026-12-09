@@ -1457,5 +1457,3 @@ L["How spells get onto your bars and cast from them:\n* Stop Auto-Add Spells: ne
 L["The text on your buttons:\n* Keybind: the key in short form, like SM4 for Shift + Mouse Button 4\n* Macro Name: a macro's name\n* Spell Rank: the rank of a spell below your best rank"] = "De tekst op je knoppen:\n* Sneltoets: de toets in korte vorm, zoals SM4 voor Shift + Muisknop 4\n* Macronaam: de naam van een macro\n* Spreukrang: de rang van een spreuk onder je beste rang"
 L["Group, Tanks First"] = "Groep, tanks eerst"
 L["Equipped Item Border"] = "Rand uitgerust voorwerp"
-L["Pin Your Bar"] = "Je balk vastzetten"
-L["Keeps your own bar at the top or bottom of the meter while you're too far down the list to see it."] = "Houdt je eigen balk boven- of onderaan de meter zolang je te ver omlaag in de lijst staat om hem te zien."

@@ -275,8 +275,15 @@ do
     local rowAt = {}
     for i, row in ipairs(holder.settings) do rowAt[row.name] = i end
     assert(rowAt["Filter Debuffs"] == rowAt["Filter Buffs"] + 1, "Filter Debuffs sits right below Filter Buffs")
-    option(holder, "Filter Debuffs").set("Modern", "300")
-    assert(db.sizes.small.hideDebuffs == "300" and option(holder, "Filter Debuffs").get("Modern") == "300")
+    -- (Malkkav 12-08) its choices and Only Dispellable Debuffs share one menu (Core.lua ns.ChoiceWithToggles)
+    local picks, ticks = {}, {}
+    local menu = setmetatable({}, { __index = function() return function() end end })
+    function menu:CreateRadio(text, _, pick) picks[text] = pick end
+    function menu:CreateCheckbox(text, _, pick) ticks[text] = pick end
+    option(holder, "Filter Debuffs").generator(nil, menu)
+    assert(picks["Longer Than 5 Minutes"] and ticks["Only Dispellable Debuffs"], "choices, then the switch")
+    picks["Longer Than 5 Minutes"]()
+    assert(db.sizes.small.hideDebuffs == "300" and option(holder, "Filter Debuffs").get("Modern"):find("^Longer Than 5 Minutes"))
     db.sizes.small.hideDebuffs = nil
     size.set("Modern", "all")
     ui.editing = false

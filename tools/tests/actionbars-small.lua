@@ -118,6 +118,7 @@ function Widget:SetVertexColor(...) self.color = { ... } end
 function Widget:GetBlendMode() return self.blend or "BLEND" end
 function Widget:GetTexCoord() return unpack(self.texCoord or { 0, 1, 0, 1 }) end
 function Widget:SetFrameRef(key, frame) self.refs = self.refs or {}; self.refs[key] = frame end
+function env.UnregisterStateDriver(frame, key) if frame.drivers then frame.drivers[key] = nil end end
 function env.RegisterStateDriver(frame, key, value)
     frame.drivers = frame.drivers or {}
     frame.drivers[key] = value
@@ -251,6 +252,7 @@ totemBar.FlareUI_Hidden = true
 db.totemScale = 150
 
 ui:load("Modules/ActionBarsOwn.lua", ns)
+ui:load("Modules/ActionBarsPaging.lua", ns)
 ui:load("Modules/ActionBarsSmall.lua", ns)
 local OB = ns.OwnBars
 local SB = OB.Small

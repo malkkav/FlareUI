@@ -1464,5 +1464,3 @@ L["How spells get onto your bars and cast from them:\n* Stop Auto-Add Spells: ne
 L["The text on your buttons:\n* Keybind: the key in short form, like SM4 for Shift + Mouse Button 4\n* Macro Name: a macro's name\n* Spell Rank: the rank of a spell below your best rank"] = "O texto nos seus botões:\n* Atalho: a tecla abreviada, como SM4 para Shift + Botão 4 do mouse\n* Nome da Macro: o nome de uma macro\n* Grau do Feitiço: o grau de um feitiço abaixo do seu melhor grau"
 L["Group, Tanks First"] = "Grupo, tanques primeiro"
 L["Equipped Item Border"] = "Borda do Item Equipado"
-L["Pin Your Bar"] = "Fixar Sua Barra"
-L["Keeps your own bar at the top or bottom of the meter while you're too far down the list to see it."] = "Mantém sua própria barra no topo ou no fim do medidor enquanto você está baixo demais na lista para vê-la."

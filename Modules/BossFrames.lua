@@ -519,7 +519,9 @@ local function BuildSettings()
         { name = L["Debuff Size"], kind = LEM.SettingType.Slider, default = D.auraSize, minValue = 8, maxValue = 48, valueStep = 1,
           get = function() return ns.AuraSize(GetDb(), true, D.auraSize) end, set = set("debuffSize") },
         PF.AmountSetting(get, set, false),
+        PF.PerRowSetting(function() return view end, function() return tiles[1] end, set, false),
         PF.AmountSetting(get, set, true),
+        PF.PerRowSetting(function() return view end, function() return tiles[1] end, set, true),
         { name = L["Only My Debuffs"], kind = LEM.SettingType.Checkbox, default = D.onlyMyDebuffs ~= false,
           get = function() return get("onlyMyDebuffs")() ~= false end, set = set("onlyMyDebuffs") },
     }, get, set))

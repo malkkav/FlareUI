@@ -77,4 +77,18 @@ for i = 1, NP.C.POOL do
     assert(T.parts(p) and p.FlareUIHealthBar == T.parts(p).health, 'plate ' .. i .. ' of the pool')
 end
 assert(T.stats.given == given)
-print('PASS: Plus health export, hidden/empty/forbidden plates, ownership, failed claim and 80-object normal pool reuse')
+-- (12-08) its public bar source: registered once, our live bar for a plate we hold, nothing for any other
+local sources = {}
+E.UsefulPlatesAndTooltips_API = { Frames = { RegisterPlateBarSource = function(owner, fn) sources[#sources + 1] = { owner, fn } end } }
+NP.RegisterWithPlus(); NP.RegisterWithPlus()
+assert(#sources == 1 and sources[1][1] == 'FlareUI', 'registered once')
+local src = sources[1][2]
+T.release('nameplate101')
+local b = T.plate('nameplate1'); T.claim('nameplate1')
+local bp = T.parts(b)
+local bar, path = src(b)
+assert(bar == bp.health and path == 'FlareUI nameplate health')
+bp.health:Hide(); assert(src(b) == nil, 'no bar shown: nothing'); bp.health:Show()
+assert(src({}) == nil, 'not our plate')
+T.release('nameplate1'); assert(src(b) == nil, 'let go: nothing')
+print('PASS: Plus health export and its bar source, hidden/empty/forbidden plates, ownership, failed claim and 80-object normal pool reuse')

@@ -131,6 +131,31 @@ function internal.PairCheckboxes(settings)
 	table.sort(list, function(a, b) return (a.layoutIndex or 0) < (b.layoutIndex or 0) end)
 	for _, widget in ipairs(list) do
 		if widget.setting and widget.setting.kind == lib.SettingType.Checkbox then Unpair(widget) end
+		if widget.SetHalf then
+			widget.ignoreInLayout = nil
+			widget:SetHalf(false)
+		end
+	end
+	-- FlareUI (12-08): sliders marked half (setting.half: Buff Size | Debuff Size, Width | Height) pair the
+	-- same way, two that follow one another; an odd one out keeps its full row
+	local firstSlider
+	for _, widget in ipairs(list) do
+		if widget:IsShown() then
+			if widget.SetHalf and widget.setting and widget.setting.half then
+				if firstSlider and firstSlider ~= widget then
+					firstSlider:SetHalf(true)
+					widget:SetHalf(true)
+					widget.ignoreInLayout = true
+					widget:ClearAllPoints()
+					widget:SetPoint('TOPLEFT', firstSlider, 'TOPLEFT', internal.SLIDER_HALF.width + 8, 0)
+					firstSlider = nil
+				else
+					firstSlider = widget
+				end
+			else
+				firstSlider = nil
+			end
+		end
 	end
 	local first
 	for _, widget in ipairs(list) do
