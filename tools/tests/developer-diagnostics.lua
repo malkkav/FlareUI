@@ -151,6 +151,33 @@ assert(joined:find("LAST_ACTIVE_CHAT_EDIT_BOX is tainted (by FlareUI)", 1, true)
     and joined:find("bindingSetStack[1]", 1, true))
 ns.TaintWatch.Command()
 ns.TaintWatch.Command("clear")
+-- (12-09) the Gamepad UI: a quiet watch runs by itself. The bar's page or focused window first tainted by
+-- FlareUI goes into the error log once, as do actions blocked for FlareUI; nothing in chat
+do
+    local logged, said = {}, #messages
+    ns.LogError = function(where, text) logged[#logged + 1] = where .. ": " .. text end
+    ns.TaintWatch.StartQuiet()
+    assert(not ns.TaintWatch.quietFrame, "not with keyboard and mouse")
+    ns.IsGamepadUI = function() return true end
+    env.GamepadMainActionBarFrame = { PageUnit = { activeBar = 1 } }
+    env.GamepadMode = { FrameControlsManager = { focusedFrame = 1 } }
+    local blame = "OtherAddon"
+    env.issecurevariable = function(t, key) return key ~= "activeBar", key == "activeBar" and blame or nil end
+    ns.TaintWatch.StartQuiet()
+    local quietTicker = ui.timers[#ui.timers]
+    quietTicker.callback()
+    assert(#logged == 0, "another addon's taint isn't FlareUI's to log")
+    blame = "FlareUI"
+    ui:emit("PLAYER_REGEN_DISABLED")
+    assert(#logged == 1 and logged[1] == "taint: PageUnit.activeBar turned tainted (fight start)")
+    quietTicker.callback()
+    assert(#logged == 1, "once")
+    ui:emit("ADDON_ACTION_FORBIDDEN", "OtherAddon", "X")
+    ui:emit("ADDON_ACTION_FORBIDDEN", "FlareUI", "SetPreferredGamepadInteractTarget()")
+    assert(#logged == 2 and logged[2] == "taint: forbidden: SetPreferredGamepadInteractTarget()")
+    assert(#messages == said, "quiet")
+    ns.IsGamepadUI = function() return false end
+end
 
 local function chat(index, text, group)
     local window = env.CreateFrame("ScrollingMessageFrame", "ChatFrame" .. index)

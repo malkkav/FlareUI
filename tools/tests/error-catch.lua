@@ -76,4 +76,51 @@ ui.time = 103
 raise("Interface/AddOns/FlareUI/Core.lua:11: " .. string.rep("x", 2000))
 assert(#logged[4].text <= ns.ErrorCatch.MAX_TEXT + 3)
 
+-- 8. with the game's error window there, its handler is never wrapped (a wrapper ran it as FlareUI's, which
+-- taints the Gamepad UI's focus): the errors are read after the window has them
+do
+    local ui2 = dofile("tools/tests/fixtures/settings-ui.lua").new()
+    local env2 = ui2.env
+    env2.canaccessvalue = function() return true end
+    local blizz = function() end
+    local current = blizz
+    env2.geterrorhandler = function() return current end
+    env2.seterrorhandler = function(h) current = h end
+    local window = { shown = {} }
+    function window:DisplayMessageInternal(message, kind, where) self.shown[#self.shown + 1] = message end
+    env2.ScriptErrorsFrame = window
+    local ns2 = { L = ns.L }
+    env2.SlashCmdList = {}
+    ui2:load("LoadCheck.lua", ns2)
+    assert(current == blizz, "the game's handler stays its own")
+    local got = {}
+    ns2.db = {}
+    ns2.LogError = function(_, text) got[#got + 1] = text end
+    window:DisplayMessageInternal("Interface/AddOns/FlareUI/Core.lua:5: bad", 1, "[Interface/AddOns/FlareUI/Core.lua]:5: in main chunk")
+    assert(#got == 1 and got[1]:find("^Core.lua:5: bad"), "read from the window")
+    window:DisplayMessageInternal("Interface/AddOns/FlareUI/Core.lua:6: a warning", 2, nil)
+    assert(#got == 1, "warnings (no stack) aren't logged")
+    -- a bug addon's handler, set later, is wrapped
+    current = function() end
+    ui2:emit("ADDON_LOADED", "!SomeBugAddon")
+    assert(ns2.ErrorCatch.wrapped[current], "a bug addon's handler is wrapped")
+end
+
+-- 9. the game's handler wrapped before its window loaded: unwrapped once the window can be hooked
+do
+    local ui3 = dofile("tools/tests/fixtures/settings-ui.lua").new()
+    local env3 = ui3.env
+    local blizz = function() end
+    local current = blizz
+    env3.geterrorhandler = function() return current end
+    env3.seterrorhandler = function(h) current = h end
+    env3.SlashCmdList = {}
+    local ns3 = { L = ns.L }
+    ui3:load("LoadCheck.lua", ns3)
+    assert(current ~= blizz and ns3.ErrorCatch.wrapped[current], "no window yet: wrapped")
+    env3.ScriptErrorsFrame = { DisplayMessageInternal = function() end }
+    ui3:emit("ADDON_LOADED", "Blizzard_ScriptErrorsFrame")
+    assert(current == blizz, "back to the game's own handler")
+end
+
 print("PASS: every FlareUI Lua error goes into the log and on to the game's handler")

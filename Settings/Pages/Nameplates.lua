@@ -25,10 +25,12 @@ end
 --     everything the type's settings draw, and Test in Game
 -- The hovered row adds its own state.
 local PIN = { hover = nil, scale = 1.5, kind = "enemyNpc" }
--- friendly before enemy, players before NPCs; Minion NPC above Minor NPC
+-- friendly before enemy, players before NPCs, then the minions and Minor (Malkkav 12-09: Friendly and Enemy
+-- Minions split; "minion" stays Enemy Minions' saved key)
 local KINDS = { { "friendlyPlayer", L["Friendly Player"] }, { "enemyPlayer", L["Enemy Player"] }, { "friendlyNpc", L["Friendly NPC"] },
-                { "enemyNpc", L["Enemy NPC"] }, { "minion", L["Minion NPC"] },
-                { "minor", L["Minor NPC"] } }
+                { "enemyNpc", L["Enemy NPC"] }, { "friendlyMinion", L["Friendly Minions"] }, { "minion", L["Enemy Minions"] },
+                { "minor", L["Minor"] } }
+local FRIENDLY_KINDS = { friendlyPlayer = true, friendlyNpc = true, friendlyMinion = true }
 local PRESETS = { { "full", L["Full"] }, { "compact", L["Simple"] }, { "tiny", L["Minimal"] }, { "name", L["Name Only"] },
                   { "custom", L["Custom"] } }
 local function Named(list, key) for _, e in ipairs(list) do if e[1] == key then return e[2] end end return key end
@@ -367,7 +369,7 @@ function Strip.Show(host, _, tabKey)
     if not host.name then Strip.Build(host, np) end
     PIN.strip = host
     local shared = SHARED_TABS[tabKey] and true or false
-    local friendly = PIN.kind == "friendlyPlayer" or PIN.kind == "friendlyNpc"
+    local friendly = FRIENDLY_KINDS[PIN.kind] or false
     host.name:SetText(shared and L["All Nameplates"] or Named(KINDS, PIN.kind))
     if shared then
         host.line:SetText(L["These tabs change every plate type."])
@@ -454,7 +456,7 @@ S:Module{ key = "np", group = "combat", order = 5,   -- (first in Combat)
         end,
         hover = function(key) ns.NameplatesPinned.Hover(key) end,
         -- shown while no setting is under the mouse
-        idle = { L["How It Works"], L["* Pick the plate type to change in Plate Types: enemy or friendly players, enemy or friendly NPCs, Minion NPC (pets, totems and guardians) or Minor NPC (minor mobs).\n* The first four tabs change that type. Pick its Preset at their top; change any setting and it becomes Custom.\n* Live Preview shows everything the plate can show. Test in Game puts it on the plates around you."] },
+        idle = { L["How It Works"], L["* Pick the plate type to change in Plate Types: enemy or friendly players, enemy or friendly NPCs, Friendly or Enemy Minions (pets, totems and guardians) or Minor (minor mobs).\n* The first four tabs change that type. Pick its Preset at their top; change any setting and it becomes Custom.\n* Live Preview shows everything the plate can show. Test in Game puts it on the plates around you."] },
     } }
 
 -- the default preset's value of a per-type setting (what Reset brings back)
@@ -533,33 +535,39 @@ local function Borders()
     return list
 end
 Row{ key = "np.border", kind = "choice", path = "border", choices = Borders, tab = "style", section = "np.frameSection" }
--- Level: Off, a box or a disc on the left or right of the bar, or in front of the name. One choice
--- for two saved settings (level, levelSide), both per unit type
-local function LevelGet()
-    local np = NP()
-    local db = np and np.TypeDB(PIN.kind) or {}
-    local mode = db.level or "box"
-    if mode ~= "box" and mode ~= "disc" then return mode end
-    return mode .. (db.levelSide == "right" and "Right" or "Left")
+-- Level (Malkkav 12-09): Off · Box · Disc · Follow Name, then under a line its side, Left or Right (a radio
+-- pair every choice keeps, as Threat Text's). Two saved settings, both per unit type: level, levelSide.
+-- Follow Name on the Right puts the level after the name.
+local LEVEL_SPEC = { exclusive = { "off", "box", "disc", "name" }, tokens = {}, empty = "off",
+    keep = { left = true, right = true }, rivals = { left = "right", right = "left" } }
+local function LevelValue(mode, side)
+    if mode == "ring" then mode = "disc" end   -- (an old "ring" pick reads as Disc)
+    return (mode or "box") .. "," .. (side == "right" and "right" or "left")
 end
-local function LevelSet(v)
+local function LevelDB()
     local np = NP()
-    if not np then return end
-    local mode, side = v:match("^(%l+)(%u%l+)$")
-    if mode then
+    return np and np.TypeDB(PIN.kind) or {}
+end
+Row{ key = "np.level", kind = "dropdown", toggles = LEVEL_SPEC, tab = "style", section = "np.frameSection",
+    choices = { "off", "box", "disc", "name", { divider = true }, "left", "right" },
+    get = function() local db = LevelDB() return LevelValue(db.level, db.levelSide) end,
+    set = function(value)
+        local np = NP()
+        if not np then return end
+        local mode, kept = ns.Conditions.SplitKeep(value, LEVEL_SPEC)
+        local side
+        for _, token in ipairs(kept) do side = token end
         np.TypeSet(PIN.kind, "level", mode)
-        np.TypeSet(PIN.kind, "levelSide", side:lower())
-    else
-        np.TypeSet(PIN.kind, "level", v)
-    end
-end
-Row{ key = "np.level", kind = "choice", choices = { "off", "boxLeft", "boxRight", "discLeft", "discRight", "name" },
-    tab = "style", section = "np.frameSection", get = LevelGet, set = LevelSet,
-    resetValue = function()
-        local mode, side = TypeDefault("level") or "box", TypeDefault("levelSide")
-        if mode ~= "box" and mode ~= "disc" then return mode end
-        return mode .. (side == "right" and "Right" or "Left")
-    end }
+        if side then np.TypeSet(PIN.kind, "levelSide", side) end
+    end,
+    resetValue = function() return LevelValue(TypeDefault("level"), TypeDefault("levelSide")) end }
+-- Class Icon (players' types only; Off · Left · Right): a round class icon beside the bar, past the level
+-- when both sit on the same side
+Row{ key = "np.classIcon", kind = "choice", choices = { "off", "left", "right" }, tab = "style", section = "np.frameSection",
+    get = function() local v = LevelDB().classIcon return (v == "left" or v == "right") and v or "off" end,
+    set = function(v) local np = NP() if np then np.TypeSet(PIN.kind, "classIcon", v) end end,
+    resetValue = function() return TypeDefault("classIcon") or "off" end,
+    hidden = function() return not (PIN.kind == "enemyPlayer" or PIN.kind == "friendlyPlayer") end }
 -- LOOK: Bar Effects, Colour By (how the bar is coloured) and every colour the plates paint
 -- Bar Effects: the unit frames' three, ticked together (each its own saved switch)
 local EFFECTS = { { "animations", "smoothBars" }, { "glow", "edgeGlow" }, { "trail", "damageTrail" } }
@@ -879,9 +887,11 @@ Row{ key = "np.mouseoverHighlight", kind = "dropdown", tab = "targeting", sectio
     resetValue = function() return "border,bar" end }
 
 -- EXTRAS: what sits on top of the plate - icons, bar effects, threat and the special colours
--- Elite & Rare on the NPC types; Faction Icon in its place on Friendly and Enemy Player
+-- Elite & Rare on Friendly and Enemy NPC; Faction Icon in its place on Friendly and Enemy Player. (Malkkav 12-09)
+-- minions and Minor are never elite or rare: no row there (Friendly Minions is left with no Icons section)
 local function OnPlayerType() return PIN.kind == "enemyPlayer" or PIN.kind == "friendlyPlayer" end
-Row{ key = "np.rarityIcon", path = "rarityIcon", tab = "extras", section = "np.marks", half = true, hidden = OnPlayerType }
+local function NeverRare() return PIN.kind ~= "enemyNpc" and PIN.kind ~= "friendlyNpc" end
+Row{ key = "np.rarityIcon", path = "rarityIcon", tab = "extras", section = "np.marks", half = true, hidden = NeverRare }
 -- Faction Icon: Off · All Players · Only Flagged for PvP; saved as true / false, or "pvp"
 local function FactionChoice(v) return v == "pvp" and "pvp" or (v and "all") or "off" end
 Row{ key = "np.factionIcon", kind = "choice", choices = { "off", "all", "pvp" }, tab = "extras", section = "np.marks",
@@ -906,7 +916,7 @@ end
 do
     local get, set = TypeSwitch("nameplates.comboPoints", "combo")
     -- friendly plates never carry combo points: both rows hidden on the friendly types
-    local function Friendly() return PIN.kind == "friendlyPlayer" or PIN.kind == "friendlyNpc" end
+    local function Friendly() return FRIENDLY_KINDS[PIN.kind] or false end
     Row{ key = "np.comboPoints", tab = "extras", section = "np.marks", half = true, apply = Refresh,
         get = get, set = set, resetValue = function() return false end, hidden = Friendly }
     -- Combo Point Scale (per type, 100%: the size the plate's Width gives): right
@@ -923,16 +933,27 @@ end
 -- own. (#128) players never carry quest objectives: the row hides on the two player types
 -- the icon is one of a radio pair: Exclamation Mark or Objective Icon (the type's questStyle: a
 -- sword to kill, a bag to loot); Progress under a line
-local function PlayerType() return PIN.kind == "enemyPlayer" or PIN.kind == "friendlyPlayer" end
+-- (Malkkav 12-09) nor do pets, totems and guardians of players: hidden on both minion types too
+local function PlayerType() return PIN.kind == "enemyPlayer" or PIN.kind == "friendlyPlayer"
+    or PIN.kind == "minion" or PIN.kind == "friendlyMinion" end
 local QUEST_SPEC = { exclusive = { "none" }, tokens = { "mark", "objective", "progress" },
     rivals = { mark = "objective", objective = "mark" }, empty = "none" }
 do
     local iconGet, iconSet = TypeSwitch("nameplates.questMarks", "questIcon")
     Row{ key = "np.questMarks", kind = "dropdown", tab = "extras", section = "np.marks", apply = Refresh, hidden = PlayerType,
-        toggles = QUEST_SPEC, choices = { "none", { divider = true }, "mark", "objective", { divider = true }, "progress" },
+        -- (Malkkav 12-09) friendly NPCs are never kill or loot targets: no Objective Icon there (its sword and
+        -- bag are all it draws; a saved one reads and draws as the Exclamation Mark)
+        toggles = QUEST_SPEC, choices = function()
+            if PIN.kind == "friendlyNpc" then
+                -- (labels go by position in the copy: given here, as one is left out)
+                local names = S:Text("np.questMarks", "choices") or {}
+                return { { "none", names[1] }, { divider = true }, { "mark", names[2] }, { divider = true }, { "progress", names[4] } }
+            end
+            return { "none", { divider = true }, "mark", "objective", { divider = true }, "progress" }
+        end,
         get = function()
             local list = {}
-            if iconGet() then list[#list + 1] = TV("questStyle") == "objective" and "objective" or "mark" end
+            if iconGet() then list[#list + 1] = TV("questStyle") == "objective" and PIN.kind ~= "friendlyNpc" and "objective" or "mark" end
             local v = TV("questProgress")
             if v == nil then v = iconGet() end
             if v then list[#list + 1] = "progress" end

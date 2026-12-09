@@ -274,8 +274,9 @@ function PGT.Sync()
     PGT.SyncStart()
 end
 
--- Out of combat the first D-pad press starts from the current target's frame, as Blizzard's does;
--- in combat it starts from the frame selected last
+-- Out of combat the first D-pad press starts from the current target's frame, as Blizzard's does.
+-- A fight starting forgets that pick (the combat state driver in Setup), so the first press in a fight
+-- takes the top-left frame; after that it moves from the frame selected last (Malkkav 12-09)
 function PGT.SyncStart()
     local w = PGT.watcher
     if not w or InCombatLockdown() then return end
@@ -319,6 +320,8 @@ function PGT.Setup()
     w:SetAttribute("_onshow", PGT.SHOW_SNIPPET .. [[ if BOUND then self:CallMethod("FlareBound", true) end ]])
     w:SetAttribute("_onhide", [[ self:CallMethod("FlareBound", false) ]] .. PGT.HIDE_SNIPPET)
     PGT.watcher = w
+    w:SetAttribute("_onstate-flarecombat", [[ if newstate == "1" then SEL = nil end ]])
+    RegisterStateDriver(w, "flarecombat", "[combat] 1; 0")
 
     -- the D-pad clicks this while bound; parked off screen, a binding click needs no visible button
     local nav = CreateFrame("Button", PGT.NAV_NAME, UIParent, "SecureActionButtonTemplate")

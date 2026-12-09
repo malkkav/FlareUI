@@ -75,7 +75,26 @@ assert(db.ownSwitches and db.questMarks and not db.comboPoints and not db.enemyI
 assert(db.nameOnlyFontV1 and db.nameOnlyFont ~= db.nameFont and db.nameOnlyFont.size == 17 and db.nameOnlyFont.face == "Expressway",
     "Name Only starts with the Names font it used")
 assert(db.targetArrows == "npe" and db.types.enemy == nil and db.types.friendly == nil and db.types.minion.preset == "full")
-assert(db.combatPlates == "friendlyPlayer,friendlyNpc,enemyPlayer,enemyNpc,minor,minion", "Minion joins every list Minor is on")
+assert(db.combatPlates == "friendlyPlayer,friendlyNpc,enemyPlayer,enemyNpc,minor,minion,friendlyMinion",
+    "Minion joins every list Minor is on, then Friendly Minions every list Minion is on")
+-- (Malkkav 12-09) Friendly Minions split from Minion: the Minion setup copied once, so friendly pets look the same
+-- this profile had no Minion setup of its own: Friendly Minions starts on its defaults, Name Only
+assert(db.friendlyMinionSplitV1 and plates.PresetOf("friendlyMinion") == "name" and plates.PresetOf("minion") == "full")
+do
+    -- a profile with its own Minion setup: copied once, Full kept, its lists joined
+    local old = { types = { minion = { custom = { width = 90 }, preset = "custom" }, minor = {} }, fightingPlates = "minion", outsidePlates = "enemyNpc" }
+    plates.SplitFriendlyMinions(old)
+    local copy = old.types.friendlyMinion
+    assert(copy and copy ~= old.types.minion and copy.preset == "custom" and copy.custom.width == 90 and copy.custom ~= old.types.minion.custom)
+    assert(old.fightingPlates == "minion,friendlyMinion" and old.outsidePlates == "enemyNpc")
+    copy.custom.width = 1
+    plates.SplitFriendlyMinions(old)
+    assert(copy.custom.width == 1, "once per profile")
+    local bare = { types = { minion = { width = 80 } } }
+    plates.SplitFriendlyMinions(bare)
+    assert(bare.types.friendlyMinion.preset == "full", "on Minion's own Full, not Name Only")
+    assert(plates.Kind ~= nil and plates.C.FRIENDLY.friendlyMinion)
+end
 assert(db.auraSwipe == false and db.auraTimer == "none" and db.auraTimerColor)
 assert(plates.TypeDB("enemyNpc").width == 165 and plates.TypeDB("enemyPlayer").width == 165)
 assert(plates.TypeDB("friendlyPlayer").plate == "name" and plates.TypeDB("friendlyNpc").nameOnlySize == 130)
@@ -113,13 +132,16 @@ units.vendor = { attack = false, friend = true }
 units.ally = { attack = false, friend = true, player = true }
 units.opponent = { attack = true, friend = false, player = true }
 units.pet = { attack = false, friend = true, minion = true }
+units.enemyPet = { attack = true, friend = false, minion = true }
 units.trivial = { attack = true, friend = false, classification = "minus" }
 units.peaceful = { attack = false, friend = false }
 units.mailbox = { object = true }
 units.progress = { widget = true }
 units.player = units.ally
 assert(plates.Kind("vendor") == "friendlyNpc" and plates.Kind("ally") == "friendlyPlayer")
-assert(plates.Kind("opponent") == "enemyPlayer" and plates.Kind("pet") == "minion" and plates.Kind("trivial") == "minor")
+assert(plates.Kind("opponent") == "enemyPlayer" and plates.Kind("trivial") == "minor")
+-- (Malkkav 12-09) minions by side: a friendly pet is Friendly Minions, an enemy one Enemy Minions ("minion")
+assert(plates.Kind("pet") == "friendlyMinion" and plates.Kind("enemyPet") == "minion")
 assert(not plates.WantsPlate("mailbox") and not plates.WantsPlate("progress") and not plates.WantsPlate("player"))
 local want, kind, unknown = plates.WantsPlate("unknown")
 assert(not want and not kind and unknown)
@@ -162,6 +184,37 @@ do
     assert(p.ccIcon:GetPoint(1) == "RIGHT" and p.defIcon:GetPoint(1) == "LEFT", "swapped in the preview")
     plates.TypeSet("enemyNpc", "ccSwap", false)
     plates.DrawSample(f, { target = true, cast = true, kick = true, important = true, targeted = true, threat = true, execute = true, quest = true })
+end
+-- (Malkkav 12-09) no quest mark or elite dragon on types that never have them, preview and Test in Game alike
+do
+    local pf = plates.CreateSample(env.UIParent, "friendlyPlayer")
+    for _, kind in ipairs({ "friendlyPlayer", "enemyPlayer", "friendlyMinion", "minion" }) do
+        pf.kind = kind
+        plates.DrawSample(pf, { quest = true })
+        local pp = pf.plates[1]
+        assert(not pp.quest:IsShown() and not pp.questText:IsShown(), kind .. ": no quest mark")
+        assert(select(1, plates.QuestParts(pp)) == false, kind)
+    end
+    for _, kind in ipairs({ "minion", "friendlyMinion", "minor" }) do
+        plates.TypeSet(kind, "rarityIcon", true)
+        pf.kind = kind
+        plates.DrawSample(pf, { quest = true })
+        assert(not pf.plates[1].elite:IsShown(), kind .. ": no elite dragon")
+        plates.TypeSet(kind, "rarityIcon", nil)
+    end
+    assert(plates.QuestParts(p) == true, "the enemy NPC keeps its quest mark")
+end
+-- (Malkkav 12-09) Name Only Mode: the preview shows no auras, crowd control, defensives or Aggro Flash
+do
+    assert(p.debuffIcon:IsShown() and p.ccIcon:IsShown(), "the full plate shows them")
+    plates.TypeSet("enemyNpc", "plate", "name")
+    plates.DrawSample(f, { threat = true, quest = true })
+    assert(p.nameOnly and not p.debuffIcon and not p.buffIcon and not p.ccIcon and not p.defIcon)
+    for _, icon in ipairs(p.sampleIcons) do assert(not icon:IsShown(), "no sample icon left on show") end
+    assert(not p.flashAnim:IsPlaying(), "no Aggro Flash")
+    plates.TypeSet("enemyNpc", "plate", "bar")
+    plates.DrawSample(f, { target = true, cast = true, kick = true, important = true, targeted = true, threat = true, execute = true, quest = true })
+    assert(p.debuffIcon:IsShown() and p.ccIcon:IsShown(), "back with the whole plate")
 end
 -- (11-25) Target Highlight: the bar only gets brighter, and its colour is fixed
 do
@@ -1676,6 +1729,47 @@ do
     live.threatBoxShown = false
     Side("box", "left", "right")
 end
+-- (Malkkav 12-09) Class Icon: players only, beside the bar on its side, past the level box when that sits on
+-- the same side (never moving it); the threat box goes past it
+do
+    plates.TypeSet("enemyNpc", "level", "box")
+    plates.TypeSet("enemyNpc", "levelSide", "left")
+    plates.Layout(live)
+    local level = live.levelAnchor
+    assert(level and live.classAnchor == nil, "an NPC plate: no class icon")
+    local db = { kind = "enemyPlayer", classIcon = "left" }
+    plates.LayoutClassIcon(live, db, 20)
+    local point, rel, relPoint = live.classIcon:GetPoint(1)
+    assert(live.classAnchor == live.classIcon and rel == level and point == "RIGHT" and relPoint == "LEFT", "past the level box, on its left")
+    assert(live.classIcon:GetWidth() == 23, "a little taller than the plate")
+    assert(live.levelAnchor == level and (level:GetPoint(1)) == "RIGHT", "the level box stays where it was")
+    plates.PlaceSides(live)
+    assert(live.leftOf == live.classIcon and live.rightOf == live.box, "the side's marks go past the icon")
+    live.threatSide = "left"
+    live.threatBoxShown = true
+    plates.PlaceSides(live)
+    assert(live.leftOf == live.threatBox, "the threat box stays the outermost")
+    live.threatBoxShown = false
+    db.classIcon = "right"
+    plates.LayoutClassIcon(live, db, 20)
+    point, rel, relPoint = live.classIcon:GetPoint(1)
+    assert(rel == live.box and point == "LEFT" and relPoint == "RIGHT", "the level across: beside the bar")
+    plates.PlaceSides(live)
+    assert(live.rightOf == live.classIcon and live.questSide == "left", "the quest mark moves across, as for a level there")
+    -- the class art once known; none for a missing class
+    local atlas, info = env.GetClassAtlas, env.C_Texture.GetAtlasInfo
+    env.GetClassAtlas = function(class) return "classicon-" .. class:lower() end
+    env.C_Texture.GetAtlasInfo = function() return { file = 1 } end
+    plates.PaintClassIcon(live, "MAGE")
+    assert(live.classIcon:IsShown() and live.classRing:IsShown())
+    plates.PaintClassIcon(live, nil)
+    assert(not live.classIcon:IsShown() and not live.classRing:IsShown())
+    env.GetClassAtlas, env.C_Texture.GetAtlasInfo = atlas, info
+    plates.LayoutClassIcon(live, { kind = "enemyNpc", classIcon = "left" }, 20)
+    assert(live.classAnchor == nil and not live.classIcon:IsShown(), "never on an NPC type")
+    plates.Layout(live)
+    assert(live.classAnchor == nil, "off unless picked")
+end
 
 -- (11-23) the cast bar's own look: FlareUI Dark and FlareUI Thin by default, None for no border
 assert(plates.CastTexture({}) == "FlareUI Dark" and plates.CastTexture({ castTexture = "Custom" }) == "Custom")
@@ -2085,6 +2179,11 @@ local above = { SetFormattedText = function(self, format, ...) self.text = forma
 local named = { aboveName = above, aboveKind = "fullname", unit = token, name = live.name, levelFollow = true }
 plates.UpdateNameAbove(named)
 assert(above.text:find("44", 1, true), "the level comes with the name: " .. tostring(above.text))
+-- (Malkkav 12-09) Follow Name on the Right: after the name
+named.levelAfter = true
+plates.UpdateNameAbove(named)
+assert(above.text:find("44|r$"), "the level after the name: " .. tostring(above.text))
+named.levelAfter = nil
 named.levelFollow = false
 plates.UpdateNameAbove(named)
 assert(not above.text:find("44", 1, true))

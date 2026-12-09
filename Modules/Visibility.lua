@@ -386,7 +386,10 @@ function Visibility.SetBarMouse(key, frame, on)
     end
     frame = on and off[key] or frame
     off[key] = not on and frame or nil
-    for _, button in ipairs(Visibility.ClickButtons(key, frame) or {}) do pcall(button.EnableMouse, button, on) end
+    for _, button in ipairs(Visibility.ClickButtons(key, frame) or {}) do
+        -- (FlareUI's own action buttons: their empty slots keep taking no clicks once back, ActionBarsOwn.lua #298)
+        if button.flareSetFaded then button:flareSetFaded(not on) else pcall(button.EnableMouse, button, on) end
+    end
 end
 -- every bar not kept in the table gets its mouse back
 function Visibility.RestoreBarMouse(kept)

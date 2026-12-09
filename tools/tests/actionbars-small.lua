@@ -98,6 +98,7 @@ local overrides, cleared = {}, 0
 env.ClearOverrideBindings = function() overrides = {}; cleared = cleared + 1 end
 env.SetOverrideBindingClick = function(_, _, key, name, mouse) overrides[key] = name .. ":" .. mouse end
 env.GetScreenWidth, env.GetScreenHeight = function() return 1920 end, function() return 1080 end
+env.GetCursorInfo = function() return nil end
 local lockSetting = true
 env.Settings = { GetValue = function(key) if key == "lockActionBars" then return lockSetting end end, SetOnValueChangedCallback = noop }
 env.C_ActionBar = { GetActionLossOfControlCooldownInfo = function(slot) return slot == 5 and { startTime = 10 } or nil end }
@@ -118,6 +119,10 @@ function Widget:SetVertexColor(...) self.color = { ... } end
 function Widget:GetBlendMode() return self.blend or "BLEND" end
 function Widget:GetTexCoord() return unpack(self.texCoord or { 0, 1, 0, 1 }) end
 function Widget:SetFrameRef(key, frame) self.refs = self.refs or {}; self.refs[key] = frame end
+-- (#298) the action buttons' empty-slot mouse runs secure snippets: tested in actionbars-own.lua, quiet here
+function Widget:GetFrameRef(key) return self.refs and self.refs[key] end
+function Widget:Execute() end
+function Widget:RunAttribute() end
 function env.UnregisterStateDriver(frame, key) if frame.drivers then frame.drivers[key] = nil end end
 function env.RegisterStateDriver(frame, key, value)
     frame.drivers = frame.drivers or {}

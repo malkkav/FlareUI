@@ -285,7 +285,9 @@ function ns.EscMenu.Add(menu)
     end
     local button = menu:AddButton(L["FlareUI"], function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
-        HideUIPanel(menu)
+        -- (the Gamepad UI in a fight: closing the menu from here goes through its controller focus, which
+        -- refuses addon code then and prints "Interface action failed". The settings open over it: 12-09)
+        if not (InCombatLockdown() and ns.IsGamepadUI()) then HideUIPanel(menu) end
         if ns.SettingsPanel then ns.SettingsPanel:Open() end
     end)
     if button and after and after.layoutIndex then

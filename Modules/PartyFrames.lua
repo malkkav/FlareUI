@@ -3628,6 +3628,8 @@ local function CreatePet(index)
     p:HookScript("OnShow", function(self) UpdatePet(self) end)
     LEM:AddSelectionArea(p)
     pets[index] = p
+    -- LB + D-pad group targeting reaches the pets too, while Party Pets shows them (12-09)
+    if ns.PadGroupTargeting then ns.PadGroupTargeting.Add(p) end
     return p
 end
 

@@ -624,6 +624,21 @@ crossbarCallback(nil, "left", true)
 assert(binds[rm.triggerOwner].PADLSTICK[2] == "PadL3")
 crossbarCallback(nil, "left", false)
 assert(not binds[rm.triggerOwner].PADLSTICK)
+-- (12-09) a trigger press that changes nothing writes nothing: each write re-works every controller binding
+do
+    local clear, clears = env.ClearOverrideBindings, 0
+    env.ClearOverrideBindings = function(owner) if owner == rm.triggerOwner then clears = clears + 1 end return clear(owner) end
+    crossbarCallback(nil, "right", true)
+    crossbarCallback(nil, "right", false)
+    assert(clears == 0, "RT has no radial on L3: no write")
+    crossbarCallback(nil, "left", true)
+    assert(clears == 1 and binds[rm.triggerOwner].PADLSTICK[2] == "PadL3")
+    crossbarCallback(nil, "left", true)
+    assert(clears == 1, "still bound: no write")
+    crossbarCallback(nil, "left", false)
+    assert(clears == 2 and not binds[rm.triggerOwner].PADLSTICK)
+    env.ClearOverrideBindings = clear
+end
 rm:SetPadReleaseOn(false)
 rm:SetPadRepeatOn(true)
 assert(not header:GetAttribute("flare-padrelease") and header:GetAttribute("flare-padrepeat"))
@@ -713,6 +728,20 @@ do
     refuse = false
     rm:PLAYER_REGEN_ENABLED()
     assert(stickValue == "0" and global.padStickKeysRestore == nil)
+    env.C_CVar.SetCVar = set
+end
+-- (12-09) a player who keeps it on: written once this session, not on every open (each write runs the game's
+-- CVar callbacks from addon code)
+do
+    local set, writes = env.C_CVar.SetCVar, 0
+    env.C_CVar.SetCVar = function(...) writes = writes + 1 return set(...) end
+    stickValue = "1"
+    header.OnSecurePadOpen(header, "r1")
+    header.OnSecureClose(header)
+    header.OnSecurePadOpen(header, "r1")
+    header.OnSecureClose(header)
+    assert(stickValue == "1" and writes == 0, "already set this session: no write")
+    stickValue = "0"
     env.C_CVar.SetCVar = set
 end
 -- what is lit is what a release uses: the secure layer gets the lit button, out of a fight

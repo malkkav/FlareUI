@@ -350,6 +350,18 @@ do
     ui:emit("LOOT_READY", true)
     assert(frame:GetAlpha() == 1, "full bags: the player's")
     ui:emit("LOOT_CLOSED")
+    -- (12-09) the Gamepad UI: the window the controller focuses is faded by animation, never written
+    do
+        local isGamepad, fades = ns.IsGamepadUI, {}
+        ns.IsGamepadUI = function() return true end
+        ns.FadeBlizzard = function(region, alpha) fades[#fades + 1] = { region, alpha } end
+        ui.time, freeSlots = 314, 5
+        ui:emit("LOOT_READY", true)
+        assert(frame:GetAlpha() == 1 and fades[1][1] == frame and fades[1][2] == 0, "faded by animation")
+        ui:emit("LOOT_CLOSED")
+        assert(frame:GetAlpha() == 1 and fades[#fades][2] == nil, "the animation stops: its own alpha shows")
+        ns.IsGamepadUI, ns.FadeBlizzard = isGamepad, nil
+    end
     env.LootFrame, ui.time, freeSlots = nil, nil, 5
     ui:flushTimers()
 end

@@ -30,6 +30,8 @@ function env.GetBindingKey(action, index, context)
 end
 
 local refs, wrapped = {}, nil
+local drivers = {}
+function env.RegisterStateDriver(frame, name, rule) drivers[name] = { frame = frame, rule = rule } end
 function env.SecureHandlerSetFrameRef(frame, name, target)
     assert(not ui.combat, "frame refs cannot change in combat")
     refs[frame] = refs[frame] or {}
@@ -130,6 +132,24 @@ ui:emit("PLAYER_TARGET_CHANGED")
 hold()
 pick("PadLeft", c)
 release()
+-- (Malkkav 12-09) a fight starting forgets the pick: the first press in it takes the top-left frame
+do
+    local driver = assert(drivers.flarecombat)
+    assert(driver.frame == pgt.watcher and driver.rule == "[combat] 1; 0")
+    local onstate = pgt.watcher:GetAttribute("_onstate-flarecombat")
+    secure.newstate = "1"
+    runSecure(onstate, pgt.watcher)
+    hold()
+    pick("PadRight", a)
+    pick("PadDown", c)
+    release()
+    secure.newstate = "0"
+    runSecure(onstate, pgt.watcher)
+    hold()
+    pick("PadRight", d)
+    release()
+    secure.newstate = nil
+end
 
 -- Key updates and new secure frame references are deferred during lockdown.
 ui.combat, state.GamepadSwapFriendlyTargetActions = true, true

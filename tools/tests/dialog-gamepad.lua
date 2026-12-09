@@ -241,6 +241,61 @@ ui:emit("SPELL_ACTIVATION_OVERLAY_SHOW", 12536)
 assert(#vibration == count + 2 and vibration[#vibration][1] == "Low", "the game's proc art rumbles")
 ui:emit("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 12536)
 assert(#vibration == count + 2, "one proc lighting both rumbles once")
+-- (12-09) a controller addon loaded: it rumbles itself, and one addon's stop cuts the other's pulse short
+do
+    controller = "EasyController"
+    ui:emit("READY_CHECK", "party1")
+    assert(#vibration == count + 2, "no rumble while a controller addon is loaded")
+    controller = nil
+    local newTicker, delay = env.C_Timer.NewTicker, nil
+    env.C_Timer.NewTicker = function(d, callback) delay = d return newTicker(d, callback) end
+    ui:emit("READY_CHECK", "party1")
+    env.C_Timer.NewTicker = newTicker
+    assert(delay == 0.25, "a pulse is sent again every quarter second")
+    count = #vibration
+    -- (12-09) Loss of Control and Whispers, each its own choice, off by default
+    local tweaks = ns.db.profile.tweaks
+    ui:emit("LOSS_OF_CONTROL_ADDED", "player", 1)
+    ui:emit("CHAT_MSG_WHISPER", "hi")
+    assert(#vibration == count, "both off by default")
+    tweaks.rumbleControl, tweaks.rumbleWhispers = true, true
+    ui:emit("LOSS_OF_CONTROL_ADDED", "player", 1)
+    assert(#vibration == count + 1 and vibration[#vibration][1] == "Low", "stunned: a strong rumble")
+    ui.time = 200
+    ui:emit("CHAT_MSG_WHISPER", "hi")
+    assert(#vibration == count + 2 and vibration[#vibration][1] == "High", "a whisper: a light one")
+    ui:emit("CHAT_MSG_BN_WHISPER", "hi again")
+    assert(#vibration == count + 2, "a second whisper right after doesn't rumble again")
+    ui.time = 203
+    ui:emit("CHAT_MSG_BN_WHISPER", "later")
+    assert(#vibration == count + 3, "a Battle.net whisper later does")
+    local pulse = ui.timers[#ui.timers]
+    while not pulse.cancelled do pulse.callback(pulse) end
+    assert(vibration[#vibration] == "stop", "the pulse ends")
+    tweaks.rumbleControl, tweaks.rumbleWhispers = nil, nil
+    count = #vibration
+end
+-- (12-09) ns.FadeBlizzard: a looping Alpha animation on FlareUI's own frame, aimed at Blizzard's window,
+-- whose own alpha is never written
+do
+    local W = getmetatable(env.UIParent).__index
+    if type(W) ~= "table" then W = getmetatable(env.UIParent) end
+    W.SetLooping = W.SetLooping or function(self, mode) self.looping = mode end
+    W.SetTarget = W.SetTarget or function(self, target) self.target = target end
+    W.Restart = W.Restart or function(self) self.restarts = (self.restarts or 0) + 1; self.playing = true end
+    local window = env.CreateFrame("Frame", "SomeBlizzardWindow")
+    window:SetAlpha(1)
+    ns.FadeBlizzard(window, 0.4)
+    local fade = ns.blizzardFades[window]
+    assert(fade.group:IsPlaying() and fade.group.looping == "REPEAT" and fade.anim.target == window)
+    assert(fade.anim:GetParent() ~= window and window:GetAlpha() == 1, "the window itself untouched")
+    ns.FadeBlizzard(window, 0.4)
+    assert(not fade.group.restarts, "the same alpha: nothing to redo")
+    ns.FadeBlizzard(window, 0.7)
+    assert(fade.group.restarts == 1 and fade.alpha == 0.7)
+    ns.FadeBlizzard(window, nil)
+    assert(not fade.group:IsPlaying(), "stopped: the window's own alpha shows")
+end
 -- (12-07) Clearcasting sends no alert in Forever: a watched spell turning free rumbles, once per proc
 do
     local costs, names = { Frostbolt = 30, Fireball = 65 }, { [116] = "Frostbolt", [133] = "Fireball" }

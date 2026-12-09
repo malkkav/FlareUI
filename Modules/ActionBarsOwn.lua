@@ -370,6 +370,86 @@ function OB.UpdateButtonArt(self)
     if ns.ActionBars and ns.ActionBars.TintButtonFrame then ns.ActionBars.TintButtonFrame(self) end
 end
 
+-- EMPTY SLOTS TAKE NO CLICKS (#298): Blizzard hides an empty slot (ActionBarMixin:UpdateShownButtons), so a click
+-- goes through to the world; LibActionButton only sets it see-through, and it caught every click. An empty slot's
+-- mouse is off unless Blizzard would show it: Always Show Buttons or Edit Mode (flare-grid), Quick Keybind Mode
+-- (flare-bind) or a spell or item being dragged (flare-drag); a faded bar (Visibility.lua) takes none (flare-faded), nor a
+-- Fake Cooldown Manager bar while it is click-through (ActionBars.lua, flare-through). Nothing else may call EnableMouse
+-- on these buttons: it undoes the rule until the next refresh (the 12-09 "works sometimes": the FCM refresh did).
+-- Run in the secure code on every page change (LibActionButton's OnStateChanged), so it holds in a fight. The drag
+-- in a fight comes from Blizzard's own bar 1 (parked, still told by the game): its showgrid attribute's drag bit,
+-- watched from secure code, the way Dominos does it (bars/actionBar/buttons.lua, BSD).
+OB.MOUSE_SNIPPET = [[
+    local want = self:GetAttribute("flare-grid") or self:GetAttribute("flare-bind") or self:GetAttribute("flare-drag")
+    if not want then
+        local kind = self:GetAttribute("type")
+        if kind == "action" then want = HasAction(self:GetAttribute("action")) else want = kind ~= nil and kind ~= "empty" end
+    end
+    if self:GetAttribute("flare-faded") or self:GetAttribute("flare-through") then want = false end
+    self:EnableMouse(want and true or false)
+]]
+function OB.MouseControl()
+    if OB.mouseControl then return OB.mouseControl end
+    local control = CreateFrame("Frame", nil, nil, "SecureHandlerAttributeTemplate")
+    control:Execute([[ Buttons = newtable() ]])
+    control:SetAttribute("SetDrag", [[
+        local on = ...
+        for button in pairs(Buttons) do
+            button:SetAttribute("flare-drag", on or nil)
+            button:RunAttribute("flare-mouse")
+        end
+    ]])
+    control:SetAttribute("Refresh", [[ for button in pairs(Buttons) do button:RunAttribute("flare-mouse") end ]])
+    local blizz = _G.ActionButton1
+    if blizz and control.WrapScript then
+        control:WrapScript(blizz, "OnAttributeChanged", [[
+            if name ~= "showgrid" then return end
+            control:RunAttribute("SetDrag", (tonumber(value) or 0) % 4 >= 2)
+        ]])
+    end
+    OB.mouseControl = control
+    return control
+end
+function OB.AddMouseButton(button)
+    local control = OB.MouseControl()
+    button:SetAttribute("flare-mouse", OB.MOUSE_SNIPPET)
+    button:SetAttribute("OnStateChanged", [[ self:RunAttribute("flare-mouse") ]])
+    button.flareSetFaded = OB.SetFaded
+    button.flareSetClickThrough = OB.SetClickThrough
+    control:SetFrameRef("flare-add", button)
+    control:Execute([[ Buttons[self:GetFrameRef("flare-add")] = true ]])
+end
+-- every button's mouse again (out of a fight; in one it waits for its end)
+function OB.RefreshMouse()
+    if not OB.mouseControl then return end
+    if InCombatLockdown() then OB.mousePending = true return end
+    OB.mousePending = nil
+    OB.mouseControl:Execute([[ self:RunAttribute("Refresh") ]])
+end
+-- the drag out of a fight, should Blizzard's bar 1 not say it
+function OB.SetDrag(on)
+    if not OB.mouseControl or InCombatLockdown() then return end
+    OB.mouseControl:Execute(on and [[ self:RunAttribute("SetDrag", true) ]] or [[ self:RunAttribute("SetDrag", false) ]])
+end
+-- Visibility.lua's faded bar: no clicks at all; back to the empty-slot rule after
+function OB.SetFaded(button, faded)
+    if InCombatLockdown() then return end
+    button:SetAttribute("flare-faded", faded and true or nil)
+    OB.RefreshButton(button)
+end
+-- the Fake Cooldown Manager's click-through (ActionBars.lua): no clicks while on; the empty-slot rule when off
+function OB.SetClickThrough(button, on)
+    if InCombatLockdown() then return end
+    button:SetAttribute("flare-through", on and true or nil)
+    OB.RefreshButton(button)
+end
+-- one button's mouse again (out of a fight)
+function OB.RefreshButton(button)
+    if not OB.mouseControl or InCombatLockdown() then return end
+    OB.mouseControl:SetFrameRef("flare-one", button)
+    OB.mouseControl:Execute([[ self:GetFrameRef("flare-one"):RunAttribute("flare-mouse") ]])
+end
+
 local function MakeBar(def)
     local bar = _G[def.blizz]
     -- its page: the one Blizzard's bar has (MultiActionBars.xml), else the table's
@@ -432,6 +512,7 @@ local function MakeBar(def)
             button:SetAttribute("labtype-" .. state, "action")
             button:SetAttribute("labaction-" .. state, slotID)
         end
+        OB.AddMouseButton(button)
         button:SetState(0, "action", ((def.main and 1 or page) - 1) * 12 + i)
         buttons[i] = button
     end
@@ -545,7 +626,9 @@ local function Layout(def, layoutName)
             config.showGrid, config.flyoutDirection = grid, flyout
             button:UpdateConfig(config)
         end
+        button:SetAttribute("flare-grid", grid or nil)
     end
+    OB.RefreshMouse()
     OB.MainArt(holder, s, scale)
     OB.UpdateVisibility(def)
 end
@@ -812,6 +895,7 @@ function OB.HookQuickKeybind()
                 if show then tex:SetAlpha(0.5) end
                 if secure then
                     button:SetAttribute("flare-quickbind", show and true or nil)
+                    button:SetAttribute("flare-bind", show and true or nil)   -- (empty slots take a click to bind)
                     -- the mouse wheel binds too (QuickKeybindButtonOnMouseWheel)
                     button:EnableMouseWheel(show and true or false)
                     button:SetScript("OnMouseWheel", show and function(_, delta)
@@ -820,6 +904,7 @@ function OB.HookQuickKeybind()
                 end
             end
         end
+        if secure then OB.RefreshMouse() end
     end)
 end
 
@@ -1252,12 +1337,31 @@ local function OnCapMoved(frame, layoutName, point, x, y)
     s.w, s.h = frame:GetSize()
 end
 
+-- Leaves Edit Mode and opens Quick Keybind Mode, as the Settings button in Edit Mode does (Registry.lua):
+-- unsaved Blizzard changes first, since Edit Mode's own question isn't opened from FlareUI's code.
+function OB.QuickKeybindFromEditMode()
+    local manager = _G.EditModeManagerFrame
+    if manager and manager:IsShown() then
+        if manager.HasActiveChanges and manager:HasActiveChanges() then
+            if UIErrorsFrame then UIErrorsFrame:AddMessage(L["Save or revert your Edit Mode changes first."], 1, 0.1, 0.1) end
+            return
+        end
+        HideUIPanel(manager)
+    end
+    if ns.OpenQuickKeybind then ns.OpenQuickKeybind() end
+end
+
 function OB.AddEditMode()
     for _, def in ipairs(OB.BARS) do
         local holder = OB.holders[def.key]
         LEM:AddFrame(holder, OnBarMoved, { point = "BOTTOM", x = 0, y = 2 + (def.n - 1) * 48 }, def.label)
         if LEM.SetFramePinnable then LEM:SetFramePinnable(holder, true) end
         LEM:AddFrameSettings(holder, OB.BarSettings(def))
+        -- (santzzu 12-09) Blizzard's bar dialogs carry Quick Keybind Mode; ours dropped it with the 7.3 bars
+        if LEM.AddFrameSettingsButtons then
+            LEM:AddFrameSettingsButtons(holder, { { text = _G.QUICK_KEYBIND_MODE or "Quick Keybind Mode",
+                click = OB.QuickKeybindFromEditMode } })
+        end
     end
     for _, c in ipairs(OB.CAPS) do
         local frame = OB.caps[c.key]
@@ -1325,8 +1429,15 @@ events:SetScript("OnEvent", function(_, event, arg1)
         end
         if OB.lockPending then OB.UpdateLock() end
         if OB.flyoutPending then OB.UpdateFlyoutKeys() end
+        -- (a drop in a fight went unheard out here: the drag is whatever the cursor holds now)
+        if OB.mouseControl then OB.SetDrag(GetCursorInfo() ~= nil) end
+        if OB.mousePending then OB.RefreshMouse() end
+    elseif event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
+        OB.SetDrag(event == "ACTIONBAR_SHOWGRID")
     elseif OB.FLYOUT_EVENTS[event] then
         if OB.built then OB.QueueFlyoutKeys() end
+        -- (a slot filled or emptied: its mouse follows)
+        if event == "ACTIONBAR_SLOT_CHANGED" and OB.built then OB.RefreshMouse() end
     elseif event == "CVAR_UPDATE" then
         if arg1 == "lockActionBars" then OB.UpdateLock() end
     elseif event == "ADDON_LOADED" then
@@ -1373,6 +1484,8 @@ function OB.Build()
     for event in pairs(OB.FLYOUT_EVENTS) do events:RegisterEvent(event) end
     events:RegisterEvent("CVAR_UPDATE")
     events:RegisterEvent("ADDON_LOADED")
+    events:RegisterEvent("ACTIONBAR_SHOWGRID")
+    events:RegisterEvent("ACTIONBAR_HIDEGRID")
     OB.QueueFlyoutKeys()
 
     -- a bar switched on or off in the game's options (Action Bars), or a vehicle / override bar

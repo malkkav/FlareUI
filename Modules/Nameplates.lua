@@ -191,14 +191,20 @@ local function SharedSettings(preview)
     return cache and cache.shared or DB()
 end
 
--- PLATE TYPES: enemyPlayer, enemyNpc, friendlyPlayer, friendlyNpc, minion (pets, totems and guardians,
--- either side) and minor (minor mobs).
+-- PLATE TYPES: enemyPlayer, enemyNpc, friendlyPlayer, friendlyNpc, minion (Enemy Minions: enemies' pets,
+-- totems and guardians), friendlyMinion (Friendly Minions, split off 12-09: NP.SplitFriendlyMinions) and
+-- minor (minor mobs).
 -- Each type keeps its own value of these settings (nameplates.types[kind]); every other setting is
 -- shared. A type's view reads its own value first, then the shared one.
 -- (open PvP is big on Forever, so players and NPCs are split on both sides; Minion starts with Minor's
 -- defaults and setup: NP.SplitMinions)
-C.KINDS = { "enemyPlayer", "enemyNpc", "friendlyPlayer", "friendlyNpc", "minion", "minor" }
-C.FRIENDLY = { friendlyPlayer = true, friendlyNpc = true }
+C.KINDS = { "enemyPlayer", "enemyNpc", "friendlyPlayer", "friendlyNpc", "minion", "friendlyMinion", "minor" }
+C.FRIENDLY = { friendlyPlayer = true, friendlyNpc = true, friendlyMinion = true }
+-- (Malkkav 12-09) types that never carry a quest objective (players; pets, totems and guardians of players)
+-- or an elite or rare dragon (players; minions; Minor is the "minus" class by definition): no quest marks and no
+-- dragon on them, in the Live Preview and Test in Game too
+C.NO_QUEST = { enemyPlayer = true, friendlyPlayer = true, minion = true, friendlyMinion = true }
+C.NO_RARITY = { enemyPlayer = true, friendlyPlayer = true, minion = true, friendlyMinion = true, minor = true }
 C.TYPE_KEYS = {
     plate = true, width = true, height = true, level = true, levelSide = true, barText = true, hideTextAtFull = true,
     healthColor = true, castbar = true, castHeight = true, debuffs = true, debuffSize = true, debuffMax = true,
@@ -209,7 +215,7 @@ C.TYPE_KEYS = {
     -- (every row on the Plate, Extras, Cast Bar and Auras tabs is the type's own;
     -- Targeting, Visibility and Fonts stay shared. Role stays shared: it is yours, not the plate's;
     -- so do the colours, picked in their own window)
-    rarityIcon = true, factionIcon = true, combo = true, comboScale = true, questIcon = true, questProgress = true, questStyle = true,
+    rarityIcon = true, factionIcon = true, classIcon = true, combo = true, comboScale = true, questIcon = true, questProgress = true, questStyle = true,
     threat = true, threatGlow = true, aggroFlash = true, threatScale = true, threatPercent = true, threatSafe = true, threatKeepHeld = true,
     threatSide = true, execute = true, colorBoss = true, colorElite = true, colorCaster = true, colorTrivial = true, mobTypesWhere = true,
     groupColor = true, raidColor = true,
@@ -248,6 +254,8 @@ C.OLD_PRESETS = setmetatable({
 }, { __index = C.PRESETS })
 C.PRESET_ORDER = { "full", "compact", "tiny", "name", "custom" }
 C.DEFAULT_PRESET = { enemyPlayer = "full", enemyNpc = "full", friendlyPlayer = "name", friendlyNpc = "name", minion = "full", minor = "full",
+    -- (Malkkav 12-09) Friendly Minions: Enemy Minions' defaults, in Name Only Mode as Friendly NPC
+    friendlyMinion = "name",
     -- (not a type of its own: Name Only While Unattackable lays an enemy NPC you can't attack out
     -- with the Name Only preset, NP.Peaceful)
     peaceful = "name" }
@@ -258,7 +266,7 @@ C.OLD_ENEMY_BASE = {
     width = 150, height = 15, level = "box", levelSide = "left", healthColor = "class",
     barText = { health = { left = { firstname = 1 }, middle = {}, right = { percent = 1 } } },
     hideTextAtFull = true, texture = "FlareUI Dark", border = "FlareUI Frames",
-    smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, factionIcon = false, questProgress = false,
+    smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, factionIcon = false, classIcon = "off", questProgress = false,
     execute = "auto", raidColor = false,
     castbar = true, castHeight = 12, castIcon = false, castTarget = false,
     kickReady = true, castKickMark = true, castTargetedFlash = true,
@@ -272,7 +280,7 @@ C.OLD_TYPE_BASE = {
     minor = {
         width = 100, height = 13, level = "off", levelSide = "left",   -- (Colour By: Core's default)
         hideTextAtFull = false, texture = "FlareUI Dark", border = "FlareUI Frames",
-        smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, factionIcon = false, questProgress = false,
+        smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, factionIcon = false, classIcon = "off", questProgress = false,
         execute = "auto", raidColor = false, combo = false,
         castbar = false, castHeight = 10, castIcon = false, castTarget = false,
         kickReady = true, castKickMark = true, castTargetedFlash = true,
@@ -282,6 +290,7 @@ C.OLD_TYPE_BASE = {
     },
 }
 C.OLD_TYPE_BASE.minion = C.OLD_TYPE_BASE.minor   -- (Minion starts as Minor)
+C.OLD_TYPE_BASE.friendlyMinion = C.OLD_TYPE_BASE.minion
 -- The defaults for new players: every type with a cast bar, purgeable buffs over your
 -- debuffs (buffs on top), timers in the middle, aggro flash, crowd control and defensives (round, in the
 -- middle); quest icons on enemy NPCs and Minor, the elite / rare dragon on enemy NPCs, titles on friendly
@@ -291,7 +300,7 @@ C.ENEMY_BASE = {
     width = 150, height = 15, level = "box", levelSide = "left", healthColor = "class",
     barText = { health = { left = { firstname = 1 }, middle = {}, right = { percent = 1 } } },
     hideTextAtFull = true, texture = "FlareUI Dark", border = "FlareUI Frames",
-    smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, factionIcon = false, questProgress = false,
+    smoothBars = true, edgeGlow = true, damageTrail = true, rarityIcon = false, factionIcon = false, classIcon = "off", questProgress = false,
     execute = "auto", raidColor = false, aggroFlash = true, showTitles = false,
     castbar = true, castHeight = 12, castIcon = false, castTarget = false,
     kickReady = true, castKickMark = true, castTargetedFlash = true, castImportant = true,
@@ -313,6 +322,7 @@ C.TYPE_BASE = {
     }, { __index = C.ENEMY_BASE }),
 }
 C.TYPE_BASE.minion = C.TYPE_BASE.minor
+C.TYPE_BASE.friendlyMinion = C.TYPE_BASE.minion   -- (the same defaults; its preset is Name Only)
 -- which tables a profile reads: the old ones for an account that used FlareUI before the new-player defaults (nameplates.legacyBase)
 function NP.Bases()
     local db = DB()
@@ -859,6 +869,13 @@ function NP.Build(parent, sample)
     p.threatBoxBorder:SetFrameLevel(box:GetFrameLevel() + 5)
     p.threatBox:Hide()
     p.levelArt = overlay:CreateTexture(nil, "ARTWORK")
+    -- Class Icon (players): the class art under the round aura icons' mask and rim (NP.LayoutClassIcon)
+    p.classIcon = overlay:CreateTexture(nil, "ARTWORK", nil, 1)
+    p.classMask = overlay:CreateMaskTexture()
+    p.classIcon:AddMaskTexture(p.classMask)
+    p.classRing = overlay:CreateTexture(nil, "OVERLAY", nil, 1)
+    p.classIcon:Hide()
+    p.classRing:Hide()
     p.level = NewText(overlay)
     p.level:SetJustifyH("CENTER")
     p.elite = overlay:CreateTexture(nil, "OVERLAY", nil, 2)
@@ -1030,6 +1047,8 @@ function NP.LayoutLevel(p, db, boxH)
     if mode == "ring" then mode = "disc" end
     p.levelSide = db.levelSide == "right" and "right" or "left"
     p.levelFollow = mode == "name"
+    -- (Follow Name on the Right: the level after the name instead of in front, Malkkav 12-09)
+    p.levelAfter = p.levelFollow and p.levelSide == "right"
     p.levelShown = mode == "box" or mode == "disc"
     for _, r in ipairs({ p.levelArt, p.levelFrame, p.level }) do r:ClearAllPoints() r:Hide() end
     p.levelAnchor = nil
@@ -1081,6 +1100,55 @@ function NP.LayoutLevel(p, db, boxH)
     p.levelAnchor = holder
 end
 
+-- Class Icon (per type, players only; Off · Left · Right, Malkkav 12-09): a round class icon, the round aura
+-- icons' look, beside the bar on its side; past the level box or disc when that sits on the same side (never
+-- moving it). The threat box goes further out still. Not on Name Only plates.
+C.CLASS_RING = "talents-node-circle-gray"   -- (Auras.lua's round rim and mask)
+C.CLASS_MASK = "talents-node-circle-mask"
+C.CLASS_SCALE = 1.15   -- a little taller than the plate, as the disc
+function NP.LayoutClassIcon(p, db, boxH)
+    local pick = db.classIcon
+    local side = NP.PlayerKind(db.kind) and (pick == "left" or pick == "right") and pick or nil
+    p.classSide, p.classAnchor = side, nil
+    p.classIcon:ClearAllPoints()
+    p.classMask:ClearAllPoints()
+    p.classRing:ClearAllPoints()
+    p.classIcon:Hide()
+    p.classRing:Hide()
+    if not side then return end
+    local size = math_floor(boxH * C.CLASS_SCALE + 0.5)
+    local right = side == "right"
+    local inner = (p.levelAnchor and p.levelSide == side) and p.levelAnchor or p.box
+    p.classIcon:SetSize(size, size)
+    p.classIcon:SetPoint(right and "LEFT" or "RIGHT", inner, right and "RIGHT" or "LEFT", right and 2 or -2, 0)
+    local ignore = TextureKitConstants and TextureKitConstants.IgnoreAtlasSize
+    p.classMask:SetAtlas(C.CLASS_MASK, ignore)
+    p.classMask:SetAllPoints(p.classIcon)
+    p.classRing:SetAtlas(C.CLASS_RING, ignore)
+    p.classRing:SetAllPoints(p.classIcon)
+    local c = ns.BORDER_COLOR
+    p.classRing:SetVertexColor(c.r, c.g, c.b)
+    p.classAnchor = p.classIcon
+    if p.unit and not p.sample then NP.UpdateClassIcon(p) end
+end
+-- the unit's class art (shown once known; the place is kept either way so the sides don't jump)
+function NP.PaintClassIcon(p, class)
+    local atlas = class and canaccessvalue(class) and GetClassAtlas and GetClassAtlas(class)
+    if p.classAnchor and atlas and C_Texture.GetAtlasInfo(atlas) then
+        p.classIcon:SetAtlas(atlas)
+        p.classIcon:Show()
+        p.classRing:Show()
+    else
+        p.classIcon:Hide()
+        p.classRing:Hide()
+    end
+end
+function NP.UpdateClassIcon(p)
+    if not (p.classAnchor and p.unit) then return NP.PaintClassIcon(p, nil) end
+    local _, class = UnitClass(p.unit)
+    NP.PaintClassIcon(p, class)
+end
+
 -- THREAT PERCENTAGE'S PLACE: never over the name. A box in the level box's look,
 -- shown while there is threat. Its own box always, never in the
 -- level's place. On the side the player picks (threatSide, Right by default), always
@@ -1098,7 +1166,8 @@ function NP.LayoutThreat(p, db)
     p.threatBoxOn = db.threatPercent and db.threatPercent ~= "off" and not p.nameOnly and not p.hiddenPlate or false
     p.threatSide = db.threatSide == "left" and "left" or "right"
     -- (outside the level box or disc when it sits on the same side; Follow Name has none)
-    local inner = (p.levelAnchor and p.levelSide == p.threatSide) and p.levelAnchor or p.box
+    local inner = (p.classAnchor and p.classSide == p.threatSide and p.classAnchor)
+        or (p.levelAnchor and p.levelSide == p.threatSide and p.levelAnchor) or p.box
     if p.threatBoxOn then
         local boxH = p.boxH or db.height
         ApplyFontTo(fs, db.levelFont)
@@ -1204,8 +1273,10 @@ function NP.PlaceSides(p, iconOn, textOn)
     -- (the threat box is the outermost on its side, past a level there: NP.LayoutThreat)
     local threatShown = p.threatBoxShown
     local leftOf = (threatShown and p.threatSide == "left" and p.threatBox)
+        or (p.classAnchor and p.classSide == "left" and p.classAnchor)
         or (p.levelAnchor and p.levelSide ~= "right" and p.levelAnchor) or p.box
     p.rightOf = (threatShown and p.threatSide == "right" and p.threatBox)
+        or (p.classAnchor and p.classSide == "right" and p.classAnchor)
         or (p.levelAnchor and p.levelSide == "right" and p.levelAnchor) or p.box
     p.leftOf = leftOf
     if p.questie then pcall(NP.FixQuestie, p) end
@@ -1216,7 +1287,7 @@ function NP.PlaceSides(p, iconOn, textOn)
     p.quest:ClearAllPoints()
     p.questText:ClearAllPoints()
     p.raid:ClearAllPoints()
-    local questRight = not (p.levelAnchor and p.levelSide == "right")
+    local questRight = not ((p.levelAnchor and p.levelSide == "right") or (p.classAnchor and p.classSide == "right"))
     p.questSide = questRight and "right" or "left"
     local outer = { left = leftOf, right = p.rightOf }
     -- (placed even while hidden: whatever shows them later finds them in place)
@@ -1847,6 +1918,7 @@ function NP.Layout(p)
 
     -- Level: a box or a disc beside the bar (Level Side), or in front of the name (Follow Name)
     NP.LayoutLevel(p, db, h + 2 * pad)
+    NP.LayoutClassIcon(p, db, h + 2 * pad)
 
     -- Rare/Elite Icon: on the plate's top right corner, mostly inside it
     p.elite:ClearAllPoints()
@@ -2041,8 +2113,11 @@ function NP.Layout(p)
         p.levelArt:Hide()
         p.level:Hide()
         p.levelShown, p.levelAnchor = false, nil
-        -- Show Level (per type, off): the level in front of the name, as Level: Follow Name
+        p.classAnchor = nil
+        NP.PaintClassIcon(p, nil)
+        -- Show Level (per type, off): the level in front of the name, as Level: Follow Name (never after it)
         p.levelFollow = db.nameOnlyLevel and true or false
+        p.levelAfter = false
         p.nameSlot = p.nameSlot or "middle"
         -- Show Name (per type): a player's full name (true), first (false) or last ("lastname")
         p.nameFull = db.nameOnlyFull == "lastname" and "lastname" or db.nameOnlyFull ~= false
@@ -2435,7 +2510,7 @@ function NP.UpdateColor(p)
         p.threatKey = threatKey
         ApplyVisual(p, "ApplyScale")
         -- Aggro Flash: it turned on you (damage / healer) or away from you (tank)
-        if db.aggroFlash and before and (threatKey == "aggro" or threatKey == "lost") then p.flashAnim:Stop() p.flashAnim:Play() end
+        if db.aggroFlash and not p.nameOnly and before and (threatKey == "aggro" or threatKey == "lost") then p.flashAnim:Stop() p.flashAnim:Play() end
     end
     -- (one table per plate, filled again: PaintBorder tells it apart from the target colour by identity)
     if r then
@@ -2607,8 +2682,7 @@ function NP.UpdateNameAbove(p)
     if p.unit and UnitExists(p.unit) then
         -- Level: Follow Name goes in front of this name too
         local name = (NP.RPText and NP.RPText(p)) or ns.UnitDisplayName(p.unit, nil, BT.FullOf(p.aboveKind), NP.RP and NP.RP.active)
-        local prefix = p.levelFollow and NP.LevelPrefix(p.unit)
-        if prefix then fs:SetFormattedText("%s%s", prefix, name) else fs:SetText(name) end
+        NP.SetNameWithLevel(fs, p, p.unit, name)
     else
         fs:SetText(p.sampleName or "")
     end
@@ -2631,8 +2705,7 @@ function NP.UpdateBarName(p)
     if p.nameSlot then
         -- Total RP 3 on: its plate data decides (NP.RPText); none for this plate: the game name
         local name = (NP.RPText and NP.RPText(p)) or ns.UnitDisplayName(unit, nil, p.nameFull or false, NP.RP and NP.RP.active)
-        local prefix = p.levelFollow and NP.LevelPrefix(unit)
-        if prefix then p.name:SetFormattedText("%s%s", prefix, name) else p.name:SetText(name) end
+        NP.SetNameWithLevel(p.name, p, unit, name)
         -- a new name moves where its text ends: the quest mark beside it follows
         if p.nameOnly and (p.quest:IsShown() or p.questText:IsShown()) then NP.PlaceNameOnlyQuest(p) end
     end
@@ -2841,7 +2914,7 @@ function NP.UpdateLevel(p)
     local db, unit = PDB(p), p.unit
     -- player plates: Faction Icon in the dragon's place (players are never elite or rare)
     local playerKind = NP.PlayerKind(p.kind)
-    local showRarity = not p.nameOnly and not playerKind and db.rarityIcon ~= false
+    local showRarity = not p.nameOnly and not C.NO_RARITY[p.kind] and db.rarityIcon ~= false
     local classification
     if showRarity or (p.levelShown and not p.levelFollow) then classification = Readable(UnitClassification(unit)) end
     -- elite gold, rare silver
@@ -2853,6 +2926,7 @@ function NP.UpdateLevel(p)
     if playerKind and not p.nameOnly and NP.FactionShown(db.factionIcon, unit) then
         NP.PaintFaction(p.elite, Readable(UnitFactionGroup(unit)))
     elseif atlas and C_Texture.GetAtlasInfo(atlas) then p.elite:SetAtlas(atlas) p.elite:Show() else p.elite:Hide() end
+    NP.UpdateClassIcon(p)
     if p.levelFollow then NP.UpdateName(p) return end
     if not p.levelShown then return end
     local level = ns.UnitShownLevel(unit)
@@ -3341,7 +3415,8 @@ end
 C.OBJECTIVE_ART = { monster = "Crosshair_Attack_96", item = "Crosshair_lootall_96" }
 function NP.SetQuestArt(p, kind)
     local tdb = PDB(p)
-    local atlas = tdb.questStyle == "objective" and C.OBJECTIVE_ART[kind] or nil
+    -- (no Objective Icon on Friendly NPC: never a kill or loot target, Malkkav 12-09)
+    local atlas = tdb.questStyle == "objective" and p.kind ~= "friendlyNpc" and C.OBJECTIVE_ART[kind] or nil
     if p.questArt == (atlas or "mark") then return false end
     p.questArt = atlas or "mark"
     local h = p.questSize or 12
@@ -3405,11 +3480,13 @@ function NP.QuestParts(p, preview)
     local master = (shared and shared.questMarks) and true or false
     if NP.QuestieHasIcons() then return false, false end
     if p then
+        if C.NO_QUEST[p.kind] then return false, false end
         return TypeQuest(PDB(p), master)
     end
     local anyIcon, anyProgress = false, false
     for _, kind in ipairs(C.KINDS) do
-        local i, pr = TypeQuest(NP.TypeDB(kind, true, preview), master)
+        local i, pr = false, false
+        if not C.NO_QUEST[kind] then i, pr = TypeQuest(NP.TypeDB(kind, true, preview), master) end
         anyIcon, anyProgress = anyIcon or i, anyProgress or pr
     end
     return anyIcon, anyProgress
@@ -3533,13 +3610,24 @@ function NP.UpdateQuest(p)
 end
 
 -- Follow Name: the level, coloured, and a space, to go in front of the name (nil when unreadable)
-function NP.LevelPrefix(unit)
+function NP.LevelTag(unit)
     local level = ns.UnitShownLevel(unit)
     if not canaccessvalue(level) or type(level) ~= "number" then return nil end
     local classification = Readable(UnitClassification(unit))
-    if level < 0 or classification == "worldboss" then return ns.HIGH_LEVEL_SKULL .. " " end
+    if level < 0 or classification == "worldboss" then return ns.HIGH_LEVEL_SKULL end
     local c = ns.UnitLevelColor(unit, level) or { r = 1, g = 0.82, b = 0 }
-    return ("|cff%02x%02x%02x%d|r "):format(c.r * 255 + 0.5, c.g * 255 + 0.5, c.b * 255 + 0.5, level)
+    return ("|cff%02x%02x%02x%d|r"):format(c.r * 255 + 0.5, c.g * 255 + 0.5, c.b * 255 + 0.5, level)
+end
+function NP.LevelPrefix(unit)
+    local tag = NP.LevelTag(unit)
+    return tag and tag .. " " or nil
+end
+-- a name with Follow Name's level: in front, or after it on the Right (p.levelAfter)
+function NP.SetNameWithLevel(fs, p, unit, name)
+    local tag = p.levelFollow and NP.LevelTag(unit)
+    if not tag then fs:SetText(name)
+    elseif p.levelAfter then fs:SetFormattedText("%s %s", name, tag)
+    else fs:SetFormattedText("%s %s", tag, name) end
 end
 
 -- Non-Target Opacity: with a target, other plates dim; your target and casting units stay full
@@ -3946,14 +4034,14 @@ function NP.Kind(unit)
     local friend = Readable(UnitIsFriend("player", unit))
     if canAttack == nil and friend == nil then return nil end
     local player = Readable(UnitIsPlayer(unit))
-    -- (pets, totems and guardians are Minion on either side: the game's own check, as Blizzard's
+    -- (pets, totems and guardians: Friendly or Enemy Minions by side, the game's own check, as Blizzard's
     -- plates use; a mob under Mind Control stays what it is)
     local minion
     if not player then
         if UnitIsMinion then minion = Readable(UnitIsMinion(unit)) else minion = Readable(UnitPlayerControlled(unit)) end
     end
     if not canAttack and friend ~= false then
-        if minion then return "minion" end
+        if minion then return "friendlyMinion" end
         return player and "friendlyPlayer" or "friendlyNpc"
     end
     if player then return "enemyPlayer" end
@@ -4656,6 +4744,9 @@ function NP.SampleAuras(p, db)
     -- arrows; as many as fit the row (debuffs and buffs share it, one alone fills it)
     local icons = p.sampleIcons
     for _, t in ipairs(icons) do t:Hide() end
+    p.debuffIcon, p.buffIcon, p.ccIcon, p.defIcon = nil, nil, nil, nil
+    -- (Malkkav 12-09) Name Only plates show no auras, crowd control or defensives: the preview neither
+    if p.nameOnly then return end
     local n = 0
     local function Icon(path, size, isDebuff, dispelType, point, rel, relPoint, x, y, big)
         n = n + 1
@@ -4833,7 +4924,9 @@ function NP.DrawSample(f, kind)
     -- the execute tint below its threshold
     p.execTint:SetAlpha((p.execAt and share < p.execAt) and 1 or 0)
     local color = GetQuestDifficultyColor and GetQuestDifficultyColor(12) or { r = 1, g = 0.82, b = 0 }
-    if p.levelFollow then
+    if p.levelFollow and p.levelAfter then
+        p.name:SetFormattedText("%s |cff%02x%02x%02x12|r", L["Forest Spider"], color.r * 255 + 0.5, color.g * 255 + 0.5, color.b * 255 + 0.5)
+    elseif p.levelFollow then
         p.name:SetFormattedText("|cff%02x%02x%02x12|r %s", color.r * 255 + 0.5, color.g * 255 + 0.5, color.b * 255 + 0.5, L["Forest Spider"])
     else
         p.name:SetText(L["Forest Spider"])
@@ -4878,9 +4971,11 @@ function NP.DrawSample(f, kind)
     if NP.PlayerKind(p.kind) then
         -- (Faction Icon: your own faction's crest on the sample)
         NP.PaintFaction(p.elite, db.factionIcon and not p.nameOnly and UnitFactionGroup("player") or nil)
+        -- (Class Icon: your own class on the sample)
+        NP.PaintClassIcon(p, (select(2, UnitClass("player"))))
     else
         if C_Texture.GetAtlasInfo(C.ELITE_GOLD) then p.elite:SetAtlas(C.ELITE_GOLD) end
-        p.elite:SetShown(db.rarityIcon ~= false and not p.nameOnly)
+        p.elite:SetShown(db.rarityIcon ~= false and not p.nameOnly and not C.NO_RARITY[p.kind])
     end
     if p.textOn then
         local src = { cur = math_floor(share * 1840), max = 1840, percent = share * 100, lost = math_floor((1 - share) * 1840) }
@@ -4891,7 +4986,8 @@ function NP.DrawSample(f, kind)
     p.targetShown, p.softShown = nil, nil
     p.scaleNow = nil
     p.threatRGB = threatKey and { r, g, b } or nil
-    if threatKey and db.aggroFlash then
+    -- (no Aggro Flash on a Name Only plate, as on the live ones)
+    if threatKey and db.aggroFlash and not p.nameOnly then
         if not p.flashAnim:IsPlaying() then p.flashAnim:Play() end
     else
         p.flashAnim:Stop()
@@ -5112,7 +5208,7 @@ function NP.TestIcons(p, tdb, n)
     end
     if NP.PlayerKind(p.kind) then
         if tdb.factionIcon then NP.PaintFaction(p.elite, (n or 1) % 2 == 0 and "Horde" or "Alliance") end
-    elseif tdb.rarityIcon ~= false then
+    elseif tdb.rarityIcon ~= false and not C.NO_RARITY[p.kind] then
         local atlas = (n or 1) % 2 == 0 and C.ELITE_SILVER or C.ELITE_GOLD
         if C_Texture.GetAtlasInfo(atlas) then p.elite:SetAtlas(atlas) end
         p.elite:Show()
@@ -5384,6 +5480,25 @@ function NP.SplitMinions(db)
         end
     end
 end
+-- Friendly Minions split from Minion (Malkkav 12-09; Minion is Enemy Minions now): a profile that has its own
+-- Minion setup gets it copied to Friendly Minions once, so a friendly pet looks as it did; Friendly Minions
+-- joins every Show Whole Plate list Minion is on. With no Minion setup it starts on its own defaults.
+function NP.SplitFriendlyMinions(db)
+    if not db or db.friendlyMinionSplitV1 then return end
+    db.friendlyMinionSplitV1 = true
+    local t = rawget(db, "types")
+    if type(t) == "table" and type(t.minion) == "table" and t.friendlyMinion == nil then
+        t.friendlyMinion = Copy(t.minion)
+        -- (on no preset of its own, Minion was on Full: keep that, not Friendly Minions' Name Only)
+        if t.friendlyMinion.preset == nil then t.friendlyMinion.preset = C.DEFAULT_PRESET.minion end
+    end
+    for _, key in ipairs(C.WHOLE_LISTS) do
+        local v = rawget(db, key)
+        if type(v) == "string" and ("," .. v .. ","):find(",minion,", 1, true) and not ("," .. v .. ","):find(",friendlyMinion,", 1, true) then
+            db[key] = v .. ",friendlyMinion"
+        end
+    end
+end
 local function MigrateProfile()
     local db = DB()
     -- text slots saved by the first version kept the Left slot empty; they start over once
@@ -5422,6 +5537,7 @@ local function MigrateProfile()
         end
     end
     NP.SplitMinions(db)   -- (after typesV3, which drops the old Minion setup)
+    NP.SplitFriendlyMinions(db)   -- (after the Minion split, which makes the Minion setup)
     -- Combo Points, Quest Objective and the In Combat plates were saved with Quality of Life. Once
     -- per profile (a Quality of Life import later on never reaches the plates). In Combat only worked with
     -- Quality of Life on: with it off nothing is carried over, so no one's plates start to hide.

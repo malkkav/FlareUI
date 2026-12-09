@@ -49,6 +49,7 @@ Settings.NEW = {
     ["ab.buttonTextShow"] = "7.3",
     ["ab.font.cooldown"] = "7.3",
     ["ab.spells"] = "7.3",
+    ["np.classIcon"] = "7.3",
     ["qol.charEnchants"] = "7.3",
 }
 

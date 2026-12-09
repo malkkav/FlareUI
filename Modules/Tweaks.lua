@@ -1397,11 +1397,15 @@ function Tweaks.FadeLoot(on)
     local loot = Tweaks.loot
     for _, name in ipairs(loot.FRAMES) do
         local frame = _G[name]
+        -- (12-09) Blizzard's loot window in the Gamepad UI: the controller focuses it, so it fades by animation
+        -- and its alpha is never written (GamepadMode.lua ns.FadeBlizzard)
+        local byAnimation = name == "LootFrame" and ns.IsGamepadUI() and ns.FadeBlizzard
         if frame and on and not frame.isInEditMode then
             loot.faded[name] = true
-            frame:SetAlpha(0)
+            if byAnimation then ns.FadeBlizzard(frame, 0) else frame:SetAlpha(0) end
         elseif frame and not on and loot.faded[name] ~= nil then
-            frame:SetAlpha(1)
+            if ns.FadeBlizzard then ns.FadeBlizzard(frame, nil) end
+            if not byAnimation then frame:SetAlpha(1) end
             loot.faded[name] = nil
         end
     end

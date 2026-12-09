@@ -163,6 +163,15 @@ ns.IsGamepadUI = function() return true end
 gameMenu:InitButtons()
 -- (11-28, GitHub #224) the entry shows in the Gamepad UI's game menu too
 assert(#gameMenu.buttons == 3 and gameMenu.buttons[3]:GetText() == "FlareUI", "the entry stays in the Gamepad UI")
+-- (12-09) in a fight there it leaves the menu to the game (closing it from addon code is refused then)
+gameMenu:Show()
+ui.combat = true
+gameMenu.buttons[3]:Click()
+last("open")
+assert(gameMenu:IsShown(), "the menu isn't closed from addon code in a fight")
+ui.combat = false
+gameMenu.buttons[3]:Click()
+assert(not gameMenu:IsShown(), "out of a fight it closes as before")
 ns.IsGamepadUI = wasPad
 
 E.FlareUI_ToggleSettings()

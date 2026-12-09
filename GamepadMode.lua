@@ -179,27 +179,64 @@ local function Offer()
 end
 
 --------------------------------------------------
+-- FADING A BLIZZARD WINDOW IN THE GAMEPAD UI (12-09)
+-- Any property FlareUI writes on a window the controller can focus (SetAlpha, SetScale, Hide) taints its
+-- focus, and closing it later is refused ("Interface action failed"). A looping Alpha animation on
+-- FlareUI's own frame, aimed at the window, fades it without touching it (ImprovedForever's method, MIT:
+-- idea only). alpha nil stops the fade and the window's own alpha shows again.
+--------------------------------------------------
+ns.blizzardFades = setmetatable({}, { __mode = "k" })
+function ns.FadeBlizzard(region, alpha)
+    local fade = ns.blizzardFades[region]
+    if alpha == nil then
+        if fade then fade.group:Stop() fade.alpha = nil end
+        return
+    end
+    if not fade then
+        ns.blizzardFadeOwner = ns.blizzardFadeOwner or CreateFrame("Frame")
+        local group = ns.blizzardFadeOwner:CreateAnimationGroup()
+        local anim = group:CreateAnimation("Alpha")
+        anim:SetTarget(region)
+        anim:SetDuration(3600)
+        group:SetLooping("REPEAT")
+        fade = { group = group, anim = anim }
+        ns.blizzardFades[region] = fade
+    end
+    if fade.alpha == alpha and fade.group:IsPlaying() then return end
+    fade.alpha = alpha
+    fade.anim:SetFromAlpha(alpha)
+    fade.anim:SetToAlpha(alpha)
+    if fade.group:IsPlaying() then fade.group:Restart() else fade.group:Play() end
+end
+
+--------------------------------------------------
 -- 5. RUMBLE
 -- Quality of Life > Controller: the controller rumbles for alerts (the same events as Alert Sounds)
--- and briefly when a spell lights up (Blizzard's action bar proc glow). Only while the controller is
+-- and briefly when a spell lights up (Blizzard's action bar proc glow); also, each its own choice, when you
+-- lose control of your character and on whispers. Only while the controller is
 -- what you play with: the Gamepad UI, or a controller press last. A pulse is the vibration sent
--- again every tenth of a second for its length, then stopped.
+-- again every quarter second for its length, then stopped. Not while a controller addon is loaded.
 --------------------------------------------------
 local RUMBLE_ALERTS = { READY_CHECK = true, CONFIRM_SUMMON = true, RESURRECT_REQUEST = true,
                         PARTY_INVITE_REQUEST = true, LFG_PROPOSAL_SHOW = true }
 local PROC_GAP = 1          -- seconds between two proc rumbles
-local pulseTicker, lastProc = nil, 0
+local WHISPER_GAP = 2       -- seconds between two whisper rumbles (a chatty friend)
+-- A rumble fades by itself after about a second; sent again every quarter second it holds (12-09, measured by
+-- ControllerForever: idea only)
+local PULSE_STEP = 0.25
+local pulseTicker, lastProc, lastWhisper = nil, 0, 0
 
+-- (a controller addon rumbles too: one's stop would cut the other's pulse short, so FlareUI steps aside)
 local function PadInUse()
-    return ns.IsGamepadUI() or padActive == true
+    return (ns.IsGamepadUI() or padActive == true) and not ns.OtherControllerAddon()
 end
 
 local function Pulse(kind, strength, seconds)
     if not (C_GamePad and C_GamePad.SetVibration) or not PadInUse() then return end
     if pulseTicker then pulseTicker:Cancel() end
-    local left = math.max(1, math.floor(seconds * 10 + 0.5))
+    local left = math.max(1, math.floor(seconds / PULSE_STEP + 0.5))
     C_GamePad.SetVibration(kind, strength)
-    pulseTicker = C_Timer.NewTicker(0.1, function(self)
+    pulseTicker = C_Timer.NewTicker(PULSE_STEP, function(self)
         left = left - 1
         if left <= 0 then
             self:Cancel()
@@ -228,6 +265,11 @@ rumble:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
 -- button. A proc raising both rumbles once (PROC_GAP).
 rumble:RegisterEvent("SPELL_ACTIVATION_OVERLAY_SHOW")
 rumble:RegisterEvent("PLAYER_LOGIN")
+-- (12-09, EasyController's idea, MIT) your own loss of control (stun, fear, silence...) and whispers.
+-- The unit event filters to the player, so the unit token is never compared.
+pcall(rumble.RegisterUnitEvent, rumble, "LOSS_OF_CONTROL_ADDED", "player")
+pcall(rumble.RegisterEvent, rumble, "CHAT_MSG_WHISPER")
+pcall(rumble.RegisterEvent, rumble, "CHAT_MSG_BN_WHISPER")
 
 -- Clearcasting and its kin raise no proc alert in Forever: the spells they make free just cost
 -- nothing while the buff lasts. A spell's cost is never secret.
@@ -313,6 +355,17 @@ rumble:SetScript("OnEvent", function(_, event, arg1)
         return
     end
     if event == "PLAYER_LOGIN" then ns.ProcCost.Start() return end
+    if event == "LOSS_OF_CONTROL_ADDED" then
+        if db.rumbleControl then Pulse("Low", 1, 0.4) end
+        return
+    end
+    if event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER" then
+        if db.rumbleWhispers and GetTime() - lastWhisper >= WHISPER_GAP then
+            lastWhisper = GetTime()
+            Pulse("High", 0.7, 0.25)
+        end
+        return
+    end
     if not db.rumbleAlerts then return end
     -- not for the ready check you started yourself
     if event == "READY_CHECK" and canaccessvalue(arg1) and arg1 and UnitIsUnit("player", arg1) then return end

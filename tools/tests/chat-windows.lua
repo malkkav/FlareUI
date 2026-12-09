@@ -775,6 +775,25 @@ do
     assert(general.FlareUI_CopyButton:IsShown() and (hooks.FCF_DockUpdate or 0) > (updates or 0))
     ui.gamepad = true
 end
+-- (12-09) the Gamepad UI: the chat's alpha is never written (it taints the controller's focus); a looping
+-- animation fades it, and stops back on keyboard and mouse
+do
+    local fades = {}
+    ns.FadeBlizzard = function(region, alpha) fades[region] = alpha or "stopped" end
+    local own = general:GetAlpha()
+    chat:SetChatFrameAlpha(general, 0.3)
+    assert(general:GetAlpha() == own and fades[general] == 0.3 and general.FlareUI_TargetAlpha == 0.3, "faded by animation")
+    general:SetAlpha(0.9)
+    assert(general:GetAlpha() == 0.9, "Blizzard's own write isn't overruled from FlareUI there")
+    general:SetAlpha(own)
+    chat:FadeApply(0.5)
+    assert(fades[env.GeneralDockManager] == 0.5, "the tab bar fades the same way")
+    ui.gamepad = false
+    chat:SetChatFrameAlpha(general, 0.6)
+    assert(fades[general] == "stopped" and general:GetAlpha() == 0.6, "keyboard and mouse: as before")
+    ui.gamepad = true
+    ns.FadeBlizzard = nil
+end
 -- (aleksandr, 7.1) the edit box header takes the Cyrillic twin while it holds a Russian name, and
 -- goes back to the chosen font for the next header
 do

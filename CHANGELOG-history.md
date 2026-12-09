@@ -1,6 +1,51 @@
 # FlareUI changelog history
 
-Versions 7.2.9 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.2.10 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.2.10
+
+Buff Reminders now keep watch in fights and dungeons, as far as the game allows. Please test it and tell us how it goes. Plus a big batch of fixes.
+
+## Heads up
+- **Bags:** a bag window you moved now keeps its bottom edge in place and grows up, like Blizzard's bags. It stays where you put it.
+- **Bags & Looting:** **Delete Junk When Full** only deletes a grey item that sells for less than the item you loot.
+- **Raid Frames:** **Threat Glow** on raid frames and main tanks now always uses the Raid Style look, whatever your party style:
+  - The border stays lit while a member has aggro.
+  - The health bar flashes: tanks about to lose aggro, everyone else about to pull it.
+
+## New
+- **Buff Reminders:** **In Combat** (None), in When and Where, shows missing buffs during fights:
+  - **Your Buffs:** Inner Fire, armors, shields, Righteous Fury, paladin auras, aspects, Trueshot Aura, Shadowform, Moonkin Form, Soul Link and Battle Shout.
+  - **Weapon Buffs** and **Pets**.
+  - The game puts strict limits on addons in fights. In Combat has:
+    - No click to cast.
+    - No group buffs.
+    - No sounds.
+    - No timers: a buff shows only once it's gone, not while it runs out.
+  - This is the most the game allows, and it's new: please try it and report any problems or Lua errors in **#bug-reports** on Discord.
+- **Player Cast Bar:** **Show** > **Channel Ticks** (off) marks where each tick of a channelled spell lands. Separate Player Cast Bar only.
+- **Loot Roll Window:** **Grow Down** and **Grow Up**, like the Loot Window.
+
+## Changed
+- **Buff Reminders:** in dungeons, raids and battlegrounds, your own missing buffs now show too, after the other icons. They can't be clicked.
+- **Performance:** less work for Greater Blessings in big raids, for Proc Glow and Active Highlight while they're off, and for nameplates.
+
+## Fixed
+- **Chat:**
+  - Pressing Shift while you hover an item link shows the comparison.
+  - Closing a chat window during a fight no longer leaves its text over the main chat. It closes when the fight ends.
+  - **New Window**, **Pop Out** and **Dock** are greyed out during a fight when they can't work.
+- **Tooltips:** no empty space for the health bar after moving from a mob to an object.
+- **Mail:** the alt button no longer covers the postage.
+- **Quest Tracker:** with Kerzo's Quest Log open, clicking a quest shows that quest's details.
+- **Party Frames:**
+  - In Raid Style, a cast bar set Above moves the auras out of the way after you change style or profile.
+  - After you leave Edit Mode during a fight, the frames go back to their normal layer when it ends.
+  - With Total RP 3, pets and party targets show the right names.
+- **Flag Carriers:** font, colour and class colour changes show without a reload.
+- **Loot Feed:** **At the Cursor** opens at the pointer when Scale isn't 100%.
+- **Buff Reminders:** after a reload during a fight, **In Combat** works straight away.
+- **Minimap:** an error from another addon's map button no longer stops map buttons from staying above the border.
 
 # FlareUI 7.2.9
 

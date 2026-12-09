@@ -7,11 +7,11 @@ local _, ns = ...
 --------------------------------------------------
 --------------------------------------------------
 -- EVERY FLAREUI ERROR INTO THE LOG (/fui errors, Core.lua ns.LogError)
--- An error in any event handler, hook or file load goes to the game's error handler alone. That handler
--- is wrapped here, in the first file, so load errors count too: an error whose
--- text or stack names a FlareUI file is written down, then handed on unchanged (a tail call: the next
--- handler, a bug addon's or Blizzard's, sees the same error and stack). A handler another addon sets
--- later is wrapped the same way. Errors before the saved settings open wait in ns.earlyErrors.
+-- An error in any event handler, hook or file load goes to the game's error handler alone. FlareUI reads
+-- it from the game's error window (a post-hook, below), set up in the first file so load errors count
+-- too: an error whose text or stack names a FlareUI file is written down. A bug addon's handler is
+-- wrapped instead, and the error handed on unchanged (a tail call: the next handler sees the same error
+-- and stack). Errors before the saved settings open wait in ns.earlyErrors.
 --------------------------------------------------
 local Errors = { PATH = "AddOns[/\\]FlareUI[/\\]", MAX_TEXT = 900, MAX_EARLY = 20, LINES = 12 }
 ns.ErrorCatch = Errors
@@ -77,20 +77,48 @@ function Errors.Wrap(handler)
 end
 Errors.wrapped = setmetatable({}, { __mode = "k" })
 
--- the handler in place now, wrapped unless it already is ours
+-- The game's own handler is never wrapped while its error window takes the errors (12-09): a wrapper is
+-- FlareUI code, so Blizzard's handler and its window then ran as FlareUI's on every error of any addon,
+-- which taints the Gamepad UI's window focus (its action bars are blocked in a fight: GamepadXIV found it,
+-- BSD-3). FlareUI reads the errors after the window has them instead (a post-hook). A handler another
+-- addon sets (a bug addon) isn't Blizzard's and is wrapped as before.
+Errors.start = geterrorhandler and geterrorhandler()
+function Errors.HookWindow()
+    local frame = _G.ScriptErrorsFrame
+    if Errors.hooked or not (hooksecurefunc and frame and type(frame.DisplayMessageInternal) == "function") then return end
+    Errors.hooked = true
+    -- (warnings come without a stack)
+    hooksecurefunc(frame, "DisplayMessageInternal", function(_, message, _, stack)
+        if stack ~= nil then pcall(Errors.Catch, message, stack) end
+    end)
+end
+
+-- the handler in place now, wrapped unless it already is ours or the game's own (read through its window)
 function Errors.Ensure()
     if not (geterrorhandler and seterrorhandler) then return end
     local current = geterrorhandler()
-    if Errors.wrapped[current] then return end
-    seterrorhandler(Errors.Wrap(current))
+    local blizzard = Errors.hooked and Errors.start ~= nil and not _G.BugGrabber
+    -- the game's handler wrapped before its window could be hooked: back to the game's own
+    if blizzard and current == Errors.startWrap then
+        seterrorhandler(Errors.start)
+        return
+    end
+    if Errors.wrapped[current] or (blizzard and current == Errors.start) then return end
+    local wrap = Errors.Wrap(current)
+    if current == Errors.start then Errors.startWrap = wrap end
+    seterrorhandler(wrap)
 end
+pcall(Errors.HookWindow)
 pcall(Errors.Ensure)
 -- another addon's handler set later (a bug addon, as it loads): wrapped after each addon loads and at login.
 -- (Forever forbids hooking seterrorhandler: a hook stops this whole file)
 Errors.watch = CreateFrame("Frame")
 Errors.watch:RegisterEvent("ADDON_LOADED")
 Errors.watch:RegisterEvent("PLAYER_LOGIN")
-Errors.watch:SetScript("OnEvent", function() pcall(Errors.Ensure) end)
+Errors.watch:SetScript("OnEvent", function()
+    pcall(Errors.HookWindow)
+    pcall(Errors.Ensure)
+end)
 
 local LIBRARIES = {
     "CallbackHandler-1.0", "AceDB-3.0", "AceEvent-3.0", "AceTimer-3.0", "AceHook-3.0",

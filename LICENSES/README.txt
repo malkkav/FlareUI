@@ -34,6 +34,10 @@ Code
   The idea behind Bar Edge Glow in Modules/UnitFrames.lua (a line and glow at the fill's
   front); FlareUI's own code and art, no files copied
       Smooth Animated Bars by Jordan, MIT License
+  Controller fixes, ideas only, no files copied: hiding Blizzard's tracker with an animation
+  in Modules/ObjectiveTracker.lua; reading Blizzard's error window in LoadCheck.lua; the quiet
+  taint watch in TaintWatch.lua
+      ImprovedForever, MIT License; GamepadXIV, BSD 3-Clause License; EasyController, MIT License
 
 Art (Media/Bars/)
   FlareUI-Forever.tga, FlareUI-Forever-Mirrored.tga (the FlareUI Forever bar texture),

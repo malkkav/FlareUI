@@ -104,4 +104,14 @@ local x = assert(ui:find(function(w) return w.template == "UIPanelCloseButton" a
 x:Click()
 assert(not frame:IsShown(), "the X hides the window itself")
 ui.combat = false
+-- (12-09) the Action Bars page says why FlareUI's own bars are off in the Gamepad UI
+do
+    local wasPad = ns.IsGamepadUI
+    local ab = S.modules.ab
+    ns.IsGamepadUI = function() return false end
+    assert(ab.banner() == nil, "no banner with keyboard and mouse")
+    ns.IsGamepadUI = function() return true end
+    assert(ab.banner():find("Gamepad Mode", 1, true), "the Gamepad banner")
+    ns.IsGamepadUI = wasPad
+end
 print("PASS: settings panel navigation, search, widgets and reload")

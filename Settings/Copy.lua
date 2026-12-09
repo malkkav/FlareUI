@@ -7,6 +7,7 @@ ns.Copy = {
     modules = {
         ab = {
             banner = L["%s is handling your action bars, so FlareUI's own bars stay off. Turn off its action bars and reload to use FlareUI's."],
+            banner2 = L["In Gamepad Mode, the game's controller bars take the place of FlareUI's own bars. Casting Animations and Right-Click Self-Cast work only on FlareUI's bars."],
             desc = L["Blizzard's action bars in FlareUI's style."],
             editButton = L["Edit Bars in Edit Mode"],
             editNote = L["Each bar's size, buttons, rows and fading are set in Edit Mode."],
@@ -1840,6 +1841,14 @@ ns.Copy = {
             section = "np.platesBehaviour",
             tags = { "clamp", "target off screen", "screen edge" },
         },
+        ["np.classIcon"] = {
+            choices = { L["Off"], L["Left"], L["Right"] },
+            desc = L["Shows a round class icon beside a player's bar, on the side you pick."],
+            label = L["Class Icon"],
+            section = "np.frameSection",
+            tags = { "class icon", "class symbol", "class indicator", "class portrait" },
+            tip = L["On the same side as the level box or disc, the icon sits past it."],
+        },
         ["np.clickThrough"] = {
             desc = L["Plates of every type can't be clicked; clicks go to the world."],
             label = L["Click-Through"],
@@ -2024,11 +2033,11 @@ ns.Copy = {
             tags = { "interrupt", "kick", "counterspell", "pummel", "interrupt ready", "kick mark", "interrupt spark", "kick ready colour" },
         },
         ["np.level"] = {
-            choices = { L["Off"], L["Box Left"], L["Box Right"], L["Disc Left"], L["Disc Right"], L["Follow Name"] },
-            desc = L["Where the unit's level shows:\n* Box or Disc: on that side of the bar, as tall as the plate\n* Follow Name: in front of the name"],
+            choices = { L["Off"], L["Box"], L["Disc"], L["Follow Name"], L["Left"], L["Right"] },
+            desc = L["How the unit's level shows:\n* Box or Disc: beside the bar, as tall as the plate\n* Follow Name: next to the name\n* Left, Right: which side of the bar, or of the name"],
             label = L["Level"],
             section = "np.frameSection",
-            tags = { "level box", "level disc", "level circle", "level side" },
+            tags = { "level box", "level disc", "level circle", "level side", "level left", "level right", "level after name" },
         },
         ["np.minionNames"] = {
             choices = { L["None"], L["Friendly Minions"], L["Enemy Minions"], L["Critters"] },
@@ -2265,7 +2274,7 @@ ns.Copy = {
             label = L["Scale"],
             section = "np.frameSection",
             tags = { "plate scale", "plate size", "smaller plates", "minor plates", "nameplate size" },
-            tip = L["Minor NPC plates start at 80%. Your target's Scale applies on top."],
+            tip = L["Minor plates start at 80%. Your target's Scale applies on top."],
         },
         ["np.underName"] = {
             choices = { L["None"], L["Title"], L["Guild"] },
@@ -2273,7 +2282,7 @@ ns.Copy = {
             label = L["Under the Name"],
             section = "np.nameOnlySection",
             tags = { "title", "npc title", "player title", "rank", "guild", "guild name", "show titles", "show guild name" },
-            tip = L["Title starts on for NPCs, off for players and Minor NPCs."],
+            tip = L["Title starts on for NPCs, off for players and Minor plates."],
         },
         ["np.wholePlate"] = {
             choices = { L["None"], L["When You Fight"], L["When It Fights"], L["Outside Cities"] },
@@ -2476,11 +2485,11 @@ ns.Copy = {
             tags = { "guild repair", "guild bank repair" },
         },
         ["qol.rumble"] = {
-            choices = { L["None"], L["Alerts"], L["Procs"] },
-            desc = L["When your controller rumbles:\n* Alerts: ready checks, queue invites, summons, resurrections and group invites\n* Procs: a short rumble when a proc comes up, like Clearcasting or a spell lighting up on your action bars"],
+            choices = { L["None"], L["Alerts"], L["Procs"], L["Loss of Control"], L["Whispers"] },
+            desc = L["When your controller rumbles:\n* Alerts: ready checks, queue invites, summons, resurrections and group invites\n* Procs: a short rumble when a proc comes up, like Clearcasting or a spell lighting up on your action bars\n* Loss of Control: you are stunned, feared, silenced or rooted\n* Whispers: a player or Battle.net friend whispers you"],
             label = L["Rumble"],
             section = "qol.controller",
-            tags = { "rumble on alerts", "rumble on procs", "vibration", "controller" },
+            tags = { "rumble on alerts", "rumble on procs", "rumble on stun", "rumble on whisper", "loss of control", "vibration", "controller" },
             tip = L["Only while you play with the controller."],
         },
         ["qol.sellJunk"] = {

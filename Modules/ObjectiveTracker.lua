@@ -3269,9 +3269,35 @@ end
 --------------------------------------------------
 local PARKED_SCALE = 0.001
 
+-- The Gamepad UI (12-09): no property of Blizzard's tracker is written there. One set from addon code taints
+-- its controller focus, and closing it later is refused (SetPreferredGamepadInteractTarget forbidden;
+-- ImprovedForever found it, MIT: idea only). A looping alpha animation of FlareUI's own, aimed at the
+-- tracker, draws it at 0 and leaves its own alpha and scale alone. This tracker's box lies above it, so the
+-- unseen one under it gets no click there.
+function OT.FadeBlizzardTracker(tracker)
+    local group = OT.trackerFade
+    if not group then
+        OT.trackerFadeOwner = OT.trackerFadeOwner or CreateFrame("Frame")
+        group = OT.trackerFadeOwner:CreateAnimationGroup()
+        local anim = group:CreateAnimation("Alpha")
+        anim:SetTarget(tracker)
+        anim:SetFromAlpha(0)
+        anim:SetToAlpha(0)
+        anim:SetDuration(3600)
+        group:SetLooping("REPEAT")
+        OT.trackerFade = group
+    end
+    if not group:IsPlaying() then group:Play() end
+    if holder and holder:GetFrameLevel() <= tracker:GetFrameLevel() then holder:SetFrameLevel(tracker:GetFrameLevel() + 10) end
+end
+
 local function ParkBlizzardTracker()
     local tracker = _G.ObjectiveTrackerFrame
     if not tracker or InCombatLockdown() then return end
+    if ns.IsGamepadUI() then
+        OT.FadeBlizzardTracker(tracker)
+        return
+    end
     -- the widget's own SetScale: Edit Mode's override re-lays the frame
     local setScale = tracker.SetScaleBase or tracker.SetScale
     if math.abs(tracker:GetScale() - PARKED_SCALE) > 0.0001 then setScale(tracker, PARKED_SCALE) end

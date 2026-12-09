@@ -114,17 +114,17 @@ S:Row{ key = "qol.gamepadPrompt", half = true, tab = "interface", path = "tweaks
 -- greyed while FlareUI's tracker is off, since then Blizzard's shows anyway
 S:Row{ key = "qol.padTracker", half = true, tab = "interface", path = "objectivetracker.padBlizzard", reload = true,
     disabled = function() return not S:GetPath("objectivetracker.enabled") end }
--- Rumble: Rumble on Alerts and Rumble on Procs as toggles (Gamepad Mode Prompt | Force Blizzard Tracker
+-- Rumble: Alerts, Procs, Loss of Control and Whispers as toggles (Gamepad Mode Prompt | Force Blizzard Tracker
 -- stay the pair above)
-local RUMBLE = { { "alerts", "rumbleAlerts" }, { "procs", "rumbleProcs" } }
-local RUMBLE_SPEC = { exclusive = { "none" }, tokens = { "alerts", "procs" }, empty = "none" }
+local RUMBLE = { { "alerts", "rumbleAlerts" }, { "procs", "rumbleProcs" }, { "control", "rumbleControl" }, { "whispers", "rumbleWhispers" } }
+local RUMBLE_SPEC = { exclusive = { "none" }, tokens = { "alerts", "procs", "control", "whispers" }, empty = "none" }
 local function RumbleValue(read)
     local on = {}
     for _, r in ipairs(RUMBLE) do if read("tweaks." .. r[2]) then on[#on + 1] = r[1] end end
     return #on > 0 and table.concat(on, ",") or "none"
 end
 S:Row{ key = "qol.rumble", kind = "dropdown", tab = "interface", section = "qol.controller", toggles = RUMBLE_SPEC,
-    choices = { "none", { divider = true }, "alerts", "procs" },
+    choices = { "none", { divider = true }, "alerts", "procs", "control", "whispers" },
     get = function() return RumbleValue(function(path) return S:GetPath(path) end) end,
     set = function(v)
         local on = ns.Conditions.Set(v, RUMBLE_SPEC)

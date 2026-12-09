@@ -18,7 +18,15 @@ local function setup(configureClient)
         WINDOW_STYLE = { border = { 0.6, 0.5, 0.4 }, background = { 0.1, 0.1, 0.1 } },
         BORDER_COLOR = { r = 0.6, g = 0.5, b = 0.4, a = 1 },
         DOT = "·",
-        Conditions = { Set = tokenSet, Ticked = function(value, token) return tokenSet(value)[token] == true end },
+        Conditions = { Set = tokenSet, Ticked = function(value, token) return tokenSet(value)[token] == true end,
+            -- (as Core's: the kept ticks, Left / Right, apart from the rest)
+            SplitKeep = function(value, spec)
+                local rest, kept = {}, {}
+                for token in (type(value) == "string" and value or ""):gmatch("[^,]+") do
+                    if spec.keep[token] then kept[#kept + 1] = token else rest[#rest + 1] = token end
+                end
+                return #rest > 0 and table.concat(rest, ",") or spec.empty, kept
+            end },
         IsGamepadUI = function() return ui.gamepad == true end,
         ButtonSound = function() env.PlaySound("Button") end,
         WindowOpenSound = function() env.PlaySound("Open") end,

@@ -1955,7 +1955,7 @@ function Chat:KillGeneralDockManager()
         -- the Gamepad UI's tab bar is Blizzard's own tabs, which sit in this dock (at alpha 0 they would
         -- be clickable but invisible): hidden outside the Gamepad UI only. In the Gamepad UI the tabs
         -- fade with the chat (Chat:FadeApply).
-        dock:SetAlpha(ns.IsGamepadUI() and (Chat.fadeAlpha or 1) or 0)
+        if ns.IsGamepadUI() and ns.FadeBlizzard then ns.FadeBlizzard(dock, Chat.fadeAlpha or 1) else dock:SetAlpha(0) end
         dock:EnableMouse(false)
         dock:SetScript("OnUpdate", nil); dock:SetScript("OnEnter", nil); dock:SetScript("OnLeave", nil)
 
@@ -4074,7 +4074,7 @@ function Chat:StyleChatFrame(chatFrame, db)
     -- Blizzard's own alpha changes are overruled by FlareUI's target alpha
     if not chatFrame.FlareUI_AlphaHooked then
         Chat:SecureHook(chatFrame, "SetAlpha", function(frameParam, alpha)
-            if frameParam.FlareUI_IgnoreAlpha then return end
+            if frameParam.FlareUI_IgnoreAlpha or ns.IsGamepadUI() then return end
             local chatDb = GetDb()
             local target = chatDb and not Chat.Fades(chatDb) and 1 or frameParam.FlareUI_TargetAlpha
             if target and math_abs(alpha - target) > 0.001 then
@@ -4251,6 +4251,14 @@ end
 
 function Chat:SetChatFrameAlpha(chatFrame, alpha)
     if not chatFrame or chatFrame:IsForbidden() then return end
+    -- the Gamepad UI: the controller focuses the chat (LB+RB+Down), so its alpha is never written there;
+    -- an animation fades it (GamepadMode.lua ns.FadeBlizzard). The idle box and the meter tab are off there.
+    if ns.IsGamepadUI() and ns.FadeBlizzard then
+        chatFrame.FlareUI_TargetAlpha = alpha
+        ns.FadeBlizzard(chatFrame, alpha)
+        return
+    end
+    if ns.FadeBlizzard then ns.FadeBlizzard(chatFrame, nil) end
     if chatFrame.FlareUI_TargetAlpha == alpha and chatFrame:GetAlpha() == alpha then return end
     chatFrame.FlareUI_TargetAlpha = alpha
     chatFrame.FlareUI_IgnoreAlpha = true
@@ -4268,7 +4276,7 @@ function Chat:FadeApply(alpha)
     Chat.ApplyWindowFades()
     -- the Gamepad UI's tab bar is Blizzard's tabs in the dock: they fade with the chat
     local dock = _G.GeneralDockManager
-    if dock and ns.IsGamepadUI() and not dock:IsForbidden() then dock:SetAlpha(alpha) end
+    if dock and ns.IsGamepadUI() and ns.FadeBlizzard and not dock:IsForbidden() then ns.FadeBlizzard(dock, alpha) end
 end
 
 -- The pointer on a header button, or on the meter in the Meter tab

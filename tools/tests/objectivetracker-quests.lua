@@ -386,6 +386,26 @@ assert(not lineContains("50c / 100c"))
 event("PLAYER_ENTERING_WORLD")
 assert(env.ObjectiveTrackerFrame:IsShown() and env.ObjectiveTrackerFrame:GetScale() == 0.001
     and env.ObjectiveTrackerFrame:GetAlpha() == 0, "park Blizzard's tracker without hiding it")
+-- the Gamepad UI: no property of Blizzard's tracker is written (it taints its controller focus); a looping
+-- alpha animation of FlareUI's own draws it at 0, and this tracker lies above it
+do
+    Widget.SetLooping = function(self, mode) self.looping = mode end
+    Widget.SetTarget = function(self, target) self.target = target end
+    local blizz = env.ObjectiveTrackerFrame
+    blizz:SetScale(1)
+    blizz:SetAlpha(1)
+    pad = true
+    event("PLAYER_REGEN_ENABLED")
+    assert(blizz:GetScale() == 1 and blizz:GetAlpha() == 1, "Blizzard's tracker keeps its own scale and alpha")
+    local fade = ot.trackerFade
+    assert(fade and fade:IsPlaying() and fade.looping == "REPEAT", "faded by a looping animation")
+    local anim = ui:find(function(w) return w.kind == "Alpha" and w.target == blizz end)
+    assert(anim, "the animation is aimed at Blizzard's tracker")
+    assert(env.FlareUI_ObjectiveTracker:GetFrameLevel() > blizz:GetFrameLevel(), "this tracker lies above it")
+    pad = false
+    event("PLAYER_REGEN_ENABLED")
+    assert(blizz:GetScale() == 0.001 and blizz:GetAlpha() == 0, "keyboard mode parks it as before")
+end
 instance = "party"
 event("ZONE_CHANGED_NEW_AREA")
 assert(char.objectiveTracker.minimized and not scroll:IsShown())

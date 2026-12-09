@@ -137,6 +137,68 @@ local function Stop()
     Say("stopped. /fui taint report lists what was noted.")
 end
 
+--------------------------------------------------
+-- ALWAYS ON IN THE GAMEPAD UI, QUIET (12-09)
+-- The two values whose taint ends in the blocked controller ("Interface action failed", B and the
+-- interact icon dead until a /reload): the bar's active page and the focused window. Checked every two
+-- seconds and after a fight starts or ends. The first time FlareUI is blamed for one, it goes into the error
+-- log (/fui errors) once, with no message in chat; so do actions the game blocks or forbids FlareUI.
+-- (EasyController keeps the same watch, MIT: idea only.)
+--------------------------------------------------
+TW.QUIET_INTERVAL = 2
+TW.QUIET = {
+    { "PageUnit.activeBar", function()
+        local bar = _G.GamepadMainActionBarFrame
+        return bar and bar.PageUnit, "activeBar"
+    end },
+    { "FrameControlsManager.focusedFrame", function()
+        return GamepadMode and GamepadMode.FrameControlsManager, "focusedFrame"
+    end },
+}
+TW.quietSeen = {}
+
+function TW.QuietCheck(trigger)
+    for _, watched in ipairs(TW.QUIET) do
+        local name = watched[1]
+        local t, key = watched[2]()
+        if type(t) == "table" and not TW.quietSeen[name] then
+            local ok, secure, blamed = pcall(issecurevariable, t, key)
+            if ok and not secure and blamed == "FlareUI" then
+                TW.quietSeen[name] = true
+                if ns.LogError then
+                    ns.LogError("taint", ("%s turned tainted%s"):format(name, trigger and (" (" .. trigger .. ")") or ""))
+                end
+            end
+        end
+    end
+end
+
+function TW.StartQuiet()
+    if TW.quietFrame or not ns.IsGamepadUI() then return end
+    local f = CreateFrame("Frame")
+    TW.quietFrame = f
+    for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
+        pcall(f.RegisterEvent, f, event)
+    end
+    f:SetScript("OnEvent", function(_, event, addon, func)
+        if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
+            if addon == "FlareUI" and ns.LogError then
+                ns.LogError("taint", ("%s: %s"):format(event == "ADDON_ACTION_BLOCKED" and "blocked" or "forbidden", tostring(func or "?")))
+            end
+            return
+        end
+        TW.QuietCheck(event == "PLAYER_REGEN_DISABLED" and "fight start" or "fight end")
+    end)
+    TW.quietTicker = C_Timer.NewTicker(TW.QUIET_INTERVAL, function() TW.QuietCheck(nil) end)
+end
+
+TW.loginFrame = CreateFrame("Frame")
+TW.loginFrame:RegisterEvent("PLAYER_LOGIN")
+TW.loginFrame:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    TW.StartQuiet()
+end)
+
 function TW.Command(arg)
     arg = (arg or ""):match("^%s*(.-)%s*$"):lower()
     if arg == "report" then

@@ -129,8 +129,22 @@ assert(barText:Get() == "left=percent,max;middle=;right=" and barText.slotPlace(
 barText:Set(barText.slotToggle("left", "percent"))
 assert(barText:Get() == "left=max;middle=;right=" and barText.slotPlace("left", "max") == nil)
 
-set("level", "discRight")
-assert(row("level"):Get() == "discRight" and NP.TypeDB("enemyNpc").levelSide == "right")
+-- (Malkkav 12-09) Level: Off · Box · Disc · Follow Name, then Left / Right under a line (two saved settings)
+assert(row("level").toggles and row("level"):Get() == "box,left")
+set("level", "disc,left")
+assert(row("level"):Get() == "disc,left" and NP.TypeDB("enemyNpc").level == "disc")
+set("level", "disc,right")
+assert(row("level"):Get() == "disc,right" and NP.TypeDB("enemyNpc").levelSide == "right", "the side flips, the style stays")
+set("level", "name,right")
+assert(row("level"):Get() == "name,right" and NP.TypeDB("enemyNpc").level == "name", "Follow Name keeps the side: after the name")
+set("level", "off,right")
+assert(row("level"):Get() == "off,right" and NP.TypeDB("enemyNpc").levelSide == "right", "Off remembers the side")
+set("level", "disc,right")
+NP.TypeSet("enemyNpc", "level", "ring")
+assert(row("level"):Get() == "disc,right", "an old Ring pick reads as Disc")
+NP.TypeSet("enemyNpc", "level", "disc")
+-- Class Icon: players' types only
+assert(row("classIcon"):IsHidden(), "an NPC type has no class")
 set("nameAbove", "right:fullname")
 assert(row("nameAbove"):Get() == "right:fullname")
 -- (11-26) Name Only greys nothing: the plate can show in combat or on the target
@@ -154,7 +168,7 @@ assert(npdb.outsidePlates == "none" and row("wholePlate"):Get() == "it")
 assert(not S.rows["np.combatPlates"], "Show Plates in Combat left the Visibility tab")
 assert(side.reset:IsEnabled() and side.undo:IsEnabled() and NP.PresetOf("enemyNpc") == "custom")
 side.reset:Click()
-assert(row("level"):Get() == "boxLeft" and not side.reset:IsEnabled())
+assert(row("level"):Get() == "box,left" and not side.reset:IsEnabled())
 
 -- (Malkkav 11-29, Ballsy) the tabs' strip: the type being edited, with its Preset and Copy From
 local strip = assert(ui:find(function(w) return w.presetDrop ~= nil end))
@@ -170,10 +184,10 @@ assert(NP.PresetOf("enemyNpc") == "full" and not side.undo:IsEnabled())
 
 -- Copy From: the other units only; the copy applies at once and Undo Changes takes it back
 local copies = strip.copyDrop:OpenMenu().entries
-assert(#copies == 5)
+assert(#copies == 6, "the six other types")
 for _, entry in ipairs(copies) do assert(entry.text ~= "Enemy NPC") end
 NP.TypeSet("minor", "width", 170)
-for _, entry in ipairs(strip.copyDrop:OpenMenu().entries) do if entry.text == "Minor NPC" then entry.pick() end end
+for _, entry in ipairs(strip.copyDrop:OpenMenu().entries) do if entry.text == "Minor" then entry.pick() end end
 assert(NP.TypeDB("enemyNpc").width == 170 and NP.PresetOf("enemyNpc") == "custom" and side.undo:IsEnabled())
 side.undo:Click()
 assert(NP.PresetOf("enemyNpc") == "full" and NP.TypeDB("enemyNpc").width ~= 170)
@@ -301,6 +315,16 @@ do
     pick:Set("fullname")
 end
 assert(row("underName"):Get() == "none", "players start without titles")
+-- (Malkkav 12-09) Class Icon: Off · Left · Right, on player types
+do
+    local icon = row("classIcon")
+    assert(not icon:IsHidden() and icon:Get() == "off", "a player type, off to start")
+    icon:Set("right")
+    assert(icon:Get() == "right" and NP.TypeDB("enemyPlayer").classIcon == "right")
+    icon:Set("off")
+    assert(icon:Get() == "off" and NP.TypeDB("enemyPlayer").classIcon == "off")
+    NP.TypeStore("enemyPlayer").preset, NP.TypeStore("enemyPlayer").custom = nil, nil
+end
 -- (rokugin 12-01) Faction Icon: Off · All Players · Only Flagged for PvP, saved as true / false / "pvp"
 do
     local faction = row("factionIcon")
@@ -441,11 +465,34 @@ end
 -- (Malkkav 12-02) Plate Types: Friendly Player, Enemy Player, Friendly NPC, Enemy NPC, (12-07) Minion, Minor NPC; no combo points on friends
 do
     local order = {}
-    for i, kind in ipairs({ "friendlyPlayer", "enemyPlayer", "friendlyNpc", "enemyNpc", "minion", "minor" }) do
+    for i, kind in ipairs({ "friendlyPlayer", "enemyPlayer", "friendlyNpc", "enemyNpc", "friendlyMinion", "minion", "minor" }) do
         side.unitGroup.cells[i]:Click()
         assert(side.sample.kind == kind, kind)
-        local friendly = kind == "friendlyPlayer" or kind == "friendlyNpc"
+        local friendly = kind == "friendlyPlayer" or kind == "friendlyNpc" or kind == "friendlyMinion"
         assert(row("comboPoints"):IsHidden() == friendly and (not friendly or row("comboScale"):IsHidden()), kind)
+        -- (Malkkav 12-09) Elite & Rare only on the NPC types; quest marks never on players or minions
+        local npc = kind == "friendlyNpc" or kind == "enemyNpc"
+        assert(row("rarityIcon"):IsHidden() == not npc, kind .. " Elite & Rare")
+        local noQuest = kind == "friendlyPlayer" or kind == "enemyPlayer" or kind == "friendlyMinion" or kind == "minion"
+        assert(row("questMarks"):IsHidden() == noQuest, kind .. " Quest Marks")
+        if kind == "friendlyNpc" then
+            local labels = {}
+            for _, c in ipairs(row("questMarks"):Choices()) do if c.value then labels[#labels + 1] = c.value .. "=" .. c.text end end
+            assert(table.concat(labels, ",") == "none=None,mark=Exclamation Mark,progress=Progress", table.concat(labels, ","))
+            NP.TypeSet("friendlyNpc", "questStyle", "objective")
+            assert(not row("questMarks"):Get():find("objective"), "a saved one reads as the mark")
+            NP.TypeSet("friendlyNpc", "questStyle", nil)
+        elseif kind == "enemyNpc" then
+            local n = 0
+            for _, c in ipairs(row("questMarks"):Choices()) do if c.value == "objective" then n = n + 1 end end
+            assert(n == 1, "Enemy NPC keeps Objective Icon")
+        end
+        if kind == "friendlyMinion" then
+            for _, key in ipairs({ "factionIcon", "classIcon" }) do assert(row(key):IsHidden(), key) end
+            local marks = false
+            for _, sec in ipairs(S.modules.np:Sections("extras")) do marks = marks or sec.key == "np.marks" end
+            assert(not marks, "Friendly Minions: no Icons section")
+        end
     end
     side.unitGroup.cells[4]:Click()
 end

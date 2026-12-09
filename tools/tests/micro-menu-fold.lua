@@ -48,7 +48,16 @@ end
 local char, spell, talent, game = buttons.CharacterMicroButton, buttons.SpellbookMicroButton, buttons.TalentMicroButton, buttons.MainMenuMicroButton
 talent:Hide()
 local layouts = 0
-function box:Layout() layouts = layouts + 1 end
+-- as Blizzard's: the box packs to the buttons that show (50 wide each), and the menu goes to a corner
+function box:Layout()
+    layouts = layouts + 1
+    local shown = 0
+    for _, b in pairs(buttons) do if b:IsShown() then shown = shown + 1 end end
+    box:SetSize(50 * shown, 30)
+    menu:ClearAllPoints()
+    menu:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 0, 0)
+end
+box:Layout()
 
 -- off: no arrow, the menu untouched
 AB.ApplyMicroFold(false)
@@ -64,10 +73,17 @@ assert(arrow:GetFrameLevel() >= 510, "above FlareUI's own bars (BorlandC 12-08)"
 local before = layouts
 arrow:GetScript("OnClick")(arrow)
 assert(character.microMenuFolded == true and menu:IsShown() and game:IsShown(), "the Game Menu button stays")
-assert(not char:IsShown() and not spell:IsShown() and layouts > before, "the rest fold; the box packs again")
--- the arrow sits outside the box (its near edge on the box's far one), beside the button
+assert(not char:IsShown() and not spell:IsShown() and layouts > before, "the rest fold; the box lays out again")
+-- (bron7 12-09) the box keeps its open size, as Blizzard's bag bar does, and the menu sits at the Game Menu
+-- button's end, so the button doesn't move
+assert(box:GetWidth() == 150, "box keeps its open width: " .. box:GetWidth())
+local mp, mrel, mrp = menu:GetPoint(1)
+assert(mp == "RIGHT" and mrel == box and mrp == "RIGHT", "Default order: the menu at the box's right end")
+box:Layout()   -- Blizzard lays the box out again while folded: still held
+assert(box:GetWidth() == 150 and menu:GetPoint(1) == "RIGHT", "held through Blizzard's layouts")
+-- the arrow sits beside the Game Menu button, outside it
 local point, rel, relPoint = arrow:GetPoint(1)
-assert(rel == box and point ~= relPoint, "outside the box, beside the folded button: " .. tostring(point) .. " " .. tostring(relPoint))
+assert(rel == game and point ~= relPoint, "beside the folded button: " .. tostring(point) .. " " .. tostring(relPoint))
 -- (Malkkav 12-08) the side follows Edit Mode's Order, as the bag arrow follows Direction, never the screen side.
 -- Default: the Game Menu button ends the row on the right, so the arrow sits on the box's left
 assert(point == "RIGHT" and relPoint == "LEFT", "Default order: arrow on the left")
@@ -75,7 +91,11 @@ menu.layoutFramesGoingRight, menu.layoutFramesGoingUp = false, true   -- Reverse
 AB.PlaceMicroArrow()
 point, rel, relPoint = arrow:GetPoint(1)
 assert(point == "LEFT" and relPoint == "RIGHT", "Reverse order: arrow on the right, wherever the menu sits")
+AB.HoldMicroBox()
+assert(menu:GetPoint(1) == "LEFT", "Reverse order: the menu at the box's left end")
 menu.isHorizontal = false   -- Vertical, Reverse: the Game Menu button on top, the arrow below the box
+AB.HoldMicroBox()
+assert(box:GetWidth() == 30 and box:GetHeight() == 150 and menu:GetPoint(1) == "TOP", "Vertical: the long side turns")
 AB.PlaceMicroArrow()
 point, rel, relPoint = arrow:GetPoint(1)
 assert(point == "TOP" and relPoint == "BOTTOM", "Vertical Reverse: below")
@@ -91,6 +111,9 @@ assert(not spell:IsShown(), "a folded button stays folded on Show")
 -- a second click opens it; a button Blizzard hid stays hidden
 arrow:GetScript("OnClick")(arrow)
 assert(character.microMenuFolded == nil and char:IsShown() and spell:IsShown() and not talent:IsShown())
+assert(box:GetWidth() == 150 and menu:GetPoint(1) == "BOTTOMLEFT", "open: Blizzard's layout again")
+point, rel = arrow:GetPoint(1)
+assert(rel == box, "open: the arrow beside the box")
 
 -- switching the option off while folded gives the buttons back
 arrow:GetScript("OnClick")(arrow)

@@ -72,6 +72,8 @@ function LEM:AddFrame(frame, onMoved, default, name) self.frames[#self.frames + 
 function LEM:AddFrameSettings(frame, rows) self.settings[frame] = rows end
 LEM.pinnable = {}
 function LEM:SetFramePinnable(frame, on) self.pinnable[frame] = on end
+LEM.buttons = {}
+function LEM:AddFrameSettingsButtons(frame, list) self.buttons[frame] = list end
 function LEM:RegisterCallback(event, fn) self.cbs[event] = fn end
 -- LibButtonGlow double (ConsolePort ships it; LibActionButton would glow our buttons with it)
 local LBG = {}
@@ -86,9 +88,11 @@ function env.LibStub(name, silent)
 end
 -- the deprecated action globals LibActionButton calls (Forever has them only with loadDeprecationFallbacks on)
 local flyoutSlot = {}
+local filled = {}   -- (slots holding an action: the secure HasAction double)
 for _, name in ipairs({ "HasAction", "IsUsableAction", "GetActionTexture", "IsActionInRange", "GetActionCount", "IsCurrentAction" }) do
     env[name] = noop
 end
+env.HasAction = function(slot) return filled[slot] == true end
 env.GetActionInfo = function(slot) if flyoutSlot[slot] then return "flyout", 1 end end
 local bindings = { ACTIONBUTTON4 = { "4" }, ACTIONBUTTON7 = { "7", "SHIFT-7" }, ACTIONBUTTON9 = { "MOUSEWHEELUP" } }
 env.GetBindingKey = function(command) return unpack(bindings[command] or {}) end
@@ -98,6 +102,7 @@ local overrides, cleared = {}, 0
 env.ClearOverrideBindings = function() overrides = {}; cleared = cleared + 1 end
 env.SetOverrideBindingClick = function(_, _, key, name, mouse) overrides[key] = name .. ":" .. mouse end
 env.GetScreenWidth, env.GetScreenHeight = function() return 1920 end, function() return 1080 end
+env.GetCursorInfo = function() return nil end
 local lockSetting = true
 env.Settings = { GetValue = function(key) if key == "lockActionBars" then return lockSetting end end, SetOnValueChangedCallback = noop }
 env.C_ActionBar = { GetActionLossOfControlCooldownInfo = function(slot) return slot == 5 and { startTime = 10 } or nil end }
@@ -120,6 +125,34 @@ function Widget:SetVertexColor(...) self.color = { ... } end
 function Widget:GetBlendMode() return self.blend or "BLEND" end
 function Widget:GetTexCoord() return unpack(self.texCoord or { 0, 1, 0, 1 }) end
 function Widget:SetFrameRef(key, frame) self.refs = self.refs or {}; self.refs[key] = frame end
+-- a small restricted environment: snippets run as Lua with self, control, newtable and HasAction; each handler
+-- keeps its own globals (Buttons), as the game's
+local function RunSnippet(frame, body, control, ...)
+    frame.snippetEnv = frame.snippetEnv or setmetatable({}, { __index = {
+        pairs = pairs, tonumber = tonumber, newtable = function() return {} end,
+        HasAction = function(slot) return env.HasAction(slot) end } })
+    local fenv = frame.snippetEnv
+    fenv.self, fenv.control = frame, control or frame
+    local chunk = assert(loadstring(body))
+    setfenv(chunk, fenv)
+    return chunk(...)
+end
+function Widget:GetFrameRef(key) return self.refs and self.refs[key] end
+function Widget:Execute(body) return RunSnippet(self, body) end
+function Widget:RunAttribute(key, ...) return RunSnippet(self, assert(self:GetAttribute(key), key), nil, ...) end
+function Widget:Run(body, ...) return RunSnippet(self, body, nil, ...) end
+function Widget:WrapScript(frame, script, body)
+    frame.wraps = frame.wraps or {}
+    frame.wraps[script] = body
+    if script ~= "OnAttributeChanged" then return end
+    local set = frame.SetAttribute
+    local control = self
+    frame.SetAttribute = function(f, name, value)
+        set(f, name, value)
+        f.snippetEnv = f.snippetEnv or nil
+        RunSnippet(f, "local name, value = ... " .. body, control, name, value)   -- (the body sees name, value)
+    end
+end
 function env.UnregisterStateDriver(frame, key) if frame.drivers then frame.drivers[key] = nil end end
 function env.RegisterStateDriver(frame, key, value)
     frame.drivers = frame.drivers or {}
@@ -275,6 +308,25 @@ for n = 1, 8 do
 end
 assert(not OB.Cap("capLeft"):IsShown() and OB.Cap("capRight").Texture:GetTexture() == OB.CAP_ART)
 assert(#LEM.frames == 10 and LEM.frames[1].name == "Action Bar 1" and LEM.frames[9].name == "Left Gryphon")
+-- (santzzu 12-09) every bar's dialog has Blizzard's Quick Keybind Mode button: it leaves Edit Mode, then opens it
+do
+    local kb = LEM.buttons[OB.Holder("bar4")]
+    assert(kb and kb[1].text == "Quick Keybind Mode" and kb[1].click == OB.QuickKeybindFromEditMode, "Quick Keybind Mode button")
+    local manager = env.EditModeManagerFrame or env.CreateFrame("Frame", "EditModeManagerFrame")
+    local changes, opened, hidden = true, 0, 0
+    manager.HasActiveChanges = function() return changes end
+    local oldOpen, oldHide = ns.OpenQuickKeybind, env.HideUIPanel
+    ns.OpenQuickKeybind = function() opened = opened + 1 end
+    env.HideUIPanel = function(f) hidden = hidden + 1; f:Hide() end
+    manager:Show()
+    kb[1].click()
+    assert(opened == 0 and hidden == 0 and manager:IsShown(), "unsaved Edit Mode changes: stays")
+    changes = false
+    kb[1].click()
+    assert(opened == 1 and hidden == 1 and not manager:IsShown(), "leaves Edit Mode, opens Quick Keybind Mode")
+    ns.OpenQuickKeybind, env.HideUIPanel = oldOpen, oldHide
+    manager.HasActiveChanges = nil
+end
 -- buttons: bar 1 has a state per page; bar 4 reads its page off Blizzard's bar
 local b1 = OB.Buttons("bar1")
 assert(b1[5].states[3][2] == 29 and b1[5]:GetAttribute("labaction-40") == 473 and b1[5].states[0][2] == 5)
@@ -888,4 +940,76 @@ env.IconIntroTracker:PushSpellToActionBar()
 assert(intro:GetPoint(1) == "CENTER" and select(2, intro:GetPoint(1)) == b1[3] and intro:GetFrameLevel() == b1[3]:GetFrameLevel() + 1)
 assert(free:GetPoint(1) == nil, "a finished intro is left alone")
 
+-- (#298) an empty slot takes no click, as Blizzard's hidden one; it does when Blizzard would show it
+do
+    local b = b1[3]
+    assert(b:GetAttribute("flare-grid") == true, "Always Show Buttons (on by default) is the grid")
+    local function Page() b:Run(b:GetAttribute("OnStateChanged")) end   -- (LibActionButton's page change)
+    b:SetAttribute("flare-grid", nil)
+    b:SetAttribute("type", "action"); b:SetAttribute("action", 3)
+    filled[3] = nil
+    Page()
+    assert(not b:IsMouseEnabled(), "empty: clicks go through")
+    filled[3] = true
+    Page()
+    assert(b:IsMouseEnabled(), "an action: it takes clicks")
+    filled[3] = nil
+    Page()
+    -- a drag, told by Blizzard's bar 1 even in a fight: every empty slot takes the drop
+    ui.combat = true
+    env.ActionButton1:SetAttribute("showgrid", 2)
+    assert(b:IsMouseEnabled(), "dragging: the empty slot takes the drop")
+    env.ActionButton1:SetAttribute("showgrid", 1)   -- (Blizzard's CVar bit alone is no drag)
+    assert(not b:IsMouseEnabled())
+    -- the page changes in a fight: the snippet still runs
+    filled[3] = true
+    Page()
+    assert(b:IsMouseEnabled())
+    filled[3] = nil
+    Page()
+    OB.RefreshMouse()
+    assert(OB.mousePending, "a refresh in a fight waits")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(not OB.mousePending and not b:IsMouseEnabled())
+    -- out of a fight the game's drag events do it too
+    ui:emit("ACTIONBAR_SHOWGRID")
+    assert(b:IsMouseEnabled())
+    ui:emit("ACTIONBAR_HIDEGRID")
+    assert(not b:IsMouseEnabled())
+    -- a pickup out of a fight, the drop in one (unheard out of the secure code): cleared when it ends
+    ui:emit("ACTIONBAR_SHOWGRID")
+    ui.combat = true
+    ui:emit("ACTIONBAR_HIDEGRID")
+    assert(b:IsMouseEnabled(), "the drop in a fight is not heard here")
+    ui.combat = false
+    env.GetCursorInfo = function() return nil end
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(not b:IsMouseEnabled(), "the fight's end clears a drag the cursor no longer holds")
+    -- Quick Keybind Mode and Always Show Buttons: empty slots take clicks
+    b:SetAttribute("flare-bind", true); OB.RefreshMouse()
+    assert(b:IsMouseEnabled(), "Quick Keybind Mode binds empty slots")
+    b:SetAttribute("flare-bind", nil); OB.RefreshMouse()
+    assert(not b:IsMouseEnabled())
+    -- a faded bar (Visibility.lua) takes none, then the rule again
+    filled[3] = true
+    b:flareSetFaded(true)
+    assert(not b:IsMouseEnabled(), "faded: no clicks")
+    b:flareSetFaded(false)
+    assert(b:IsMouseEnabled(), "back with its action")
+    filled[3] = nil
+    -- (12-09) the Fake Cooldown Manager's refresh turned every slot's mouse back on: it goes through the rule now
+    b:flareSetClickThrough(false)
+    assert(not b:IsMouseEnabled(), "not click-through: the empty slot still takes none")
+    filled[3] = true
+    b:flareSetClickThrough(true)
+    assert(not b:IsMouseEnabled(), "click-through: no clicks, action or not")
+    b:flareSetClickThrough(false)
+    assert(b:IsMouseEnabled(), "back with its action")
+    filled[3] = nil
+    b:flareSetClickThrough(false)
+    -- the layout puts Always Show Buttons back
+    OB.LayoutAll()
+    assert(b:GetAttribute("flare-grid") == true and b:IsMouseEnabled())
+end
 print("PASS: own action bars: switch, grid, build, per-layout copy, Edit Mode rows, paging, visibility, presses, gryphons, lock, flyout keys, quick keybind, glows, intros")

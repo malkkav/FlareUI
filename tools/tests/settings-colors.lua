@@ -149,4 +149,29 @@ open("cdm")
 assert(colorRow("bar").label:GetText() == "Bar" and #window.palette:OpenMenu().entries == 2)
 window.apply:Click()
 
+-- the Gamepad UI: a row opens FlareUI's own list, never Blizzard's colour picker (it taints the controller's focus)
+do
+    local wasPad, wasNav = ns.IsGamepadUI, ns.PadNav
+    local listed
+    ns.IsGamepadUI = function() return true end
+    ns.PadNav = { OpenList = function(owner, entries) listed = { owner = owner, entries = entries } end }
+    E.RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
+    E.LOCALIZED_CLASS_NAMES_MALE = { MAGE = "Mage" }
+    picker:Hide()
+    picker.info = nil
+    open("ab")
+    range = colorRow("range")
+    range:Click()
+    assert(not picker:IsShown() and picker.info == nil, "Blizzard's picker stays closed")
+    assert(listed and listed.owner == range and listed.entries[1].checked(), "the list, the palette's own picked")
+    local mage = listed.entries[3]
+    assert(mage.text == "Mage")
+    mage.pick()
+    assert(ab.custom.range[1] == 0.25 and ab.custom.range[4] == 0.75 and mage.checked(), "a class colour, the strength kept")
+    listed.entries[1].pick()
+    assert(ab.custom.range == nil, "the palette's own again")
+    window.apply:Click()
+    ns.IsGamepadUI, ns.PadNav = wasPad, wasNav
+end
+
 print("PASS: color palettes, opacity, cancel, discard, apply and live samples")

@@ -1906,8 +1906,11 @@ local function SetStickKeys(on)
     local value = C_CVar.GetCVar(STICK_KEYS_CVAR)
     if value == nil then return end
     if on then
-        -- (set even when it reads 1: a saved value isn't applied until it is set)
+        -- (set even when it reads 1: a saved value isn't applied until it is set. Once set this session it
+        -- is, and every write runs the game's CVar callbacks from addon code, the gamepad ones too: 12-09)
+        if value == "1" and RM.stickKeysSet then return end
         pcall(C_CVar.SetCVar, STICK_KEYS_CVAR, "1")
+        RM.stickKeysSet = C_CVar.GetCVar(STICK_KEYS_CVAR) == "1" or nil
         -- remembered only if it took: the game can refuse it in a fight without an error
         if value ~= "1" and global.padStickKeysRestore == nil and C_CVar.GetCVar(STICK_KEYS_CVAR) == "1" then
             global.padStickKeysRestore = value
@@ -3995,9 +3998,12 @@ function RM.UpdateTriggerSticks()
         owner:RegisterEvent("PLAYER_REGEN_DISABLED")
         owner:RegisterEvent("PLAYER_REGEN_ENABLED")
     end
-    ClearOverrideBindings(owner)
     local sticks = RM.triggerSticks
-    if not (sticks and next(sticks)) then return end
+    if not (sticks and next(sticks)) then
+        if RM.triggerSig ~= "" then ClearOverrideBindings(owner) end
+        RM.triggerSig = ""
+        return
+    end
     if not RM.crossbarWatched and GamepadMode and GamepadMode.RegisterCrossBarModifierStateChanged then
         RM.crossbarWatched = true
         GamepadMode.RegisterCrossBarModifierStateChanged(function(_, side, down)
@@ -4008,10 +4014,19 @@ function RM.UpdateTriggerSticks()
     end
     local held = RM.triggerHeld
     local side = (held.left and held.right and "LTRT") or (held.left and "LT") or (held.right and "RT") or nil
+    -- only a change is written: each binding write makes the game work out every controller binding again
+    -- (a hitch on each trigger press; ControllerForever found it, idea only)
+    local want = {}
     for stick, sides in pairs(sticks) do
-        if RM.inFight or RM.padRadialOpen or (side and sides[side]) then
-            SetOverrideBindingClick(owner, true, ns.PadStickKey(stick), PAD_NAME, "Pad" .. stick)
-        end
+        if RM.inFight or RM.padRadialOpen or (side and sides[side]) then want[#want + 1] = stick end
+    end
+    table.sort(want)
+    local sig = table.concat(want, ",")
+    if sig == RM.triggerSig then return end
+    RM.triggerSig = sig
+    ClearOverrideBindings(owner)
+    for _, stick in ipairs(want) do
+        SetOverrideBindingClick(owner, true, ns.PadStickKey(stick), PAD_NAME, "Pad" .. stick)
     end
 end
 

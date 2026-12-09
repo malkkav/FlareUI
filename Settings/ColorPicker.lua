@@ -642,7 +642,44 @@ local function TryClose()
     if Dirty() then ns.ShowDialog("FLAREUI_COLORS_UNSAVED") else window:Hide() end
 end
 
+-- The Gamepad UI: Blizzard's colour picker reports to the controller's focus manager as it shows, and opened
+-- from here that taints the manager (a forbidden SetPreferredGamepadInteractTarget later). A row there opens
+-- FlareUI's own list (PadNav) of ready colours instead, as FlareEditMode's swatches do: the palette's own,
+-- then the class colours by the game's class names. A colour with a strength keeps it.
+CP.PAD_CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "DEATHKNIGHT", "SHAMAN", "MAGE",
+    "WARLOCK", "MONK", "DRUID", "DEMONHUNTER", "EVOKER" }
+function CP.PadEntries(row)
+    local kind = KINDS[kindNow]
+    local start = kind.color(row.key)
+    local entries = {
+        { text = _G.DEFAULT or L["Default"], checked = function() return kind.store()[row.key] == nil end,
+          pick = function() SetColor(row.key, nil) end },
+        { divider = true },
+    }
+    local names = _G.LOCALIZED_CLASS_NAMES_MALE or {}
+    for _, class in ipairs(CP.PAD_CLASSES) do
+        local c = _G.RAID_CLASS_COLORS and _G.RAID_CLASS_COLORS[class]
+        if c and names[class] then
+            entries[#entries + 1] = {
+                text = names[class],
+                checked = function()
+                    local cur = kind.store()[row.key]
+                    return cur ~= nil and math.abs(cur[1] - c.r) < 0.005 and math.abs(cur[2] - c.g) < 0.005
+                        and math.abs(cur[3] - c.b) < 0.005
+                end,
+                pick = function() SetColor(row.key, { c.r, c.g, c.b, kind.alpha and (start[4] or 1) or nil }) end,
+                font = function(fs) fs:SetFontObject("GameFontHighlight") fs:SetTextColor(c.r, c.g, c.b) end,
+            }
+        end
+    end
+    return entries
+end
+
 local function PickColor(row)
+    if ns.IsGamepadUI() and ns.PadNav and ns.PadNav.OpenList then
+        ns.PadNav.OpenList(row, CP.PadEntries(row))
+        return
+    end
     local kind = KINDS[kindNow]
     local start = kind.color(row.key)
     local before = kind.store()[row.key]

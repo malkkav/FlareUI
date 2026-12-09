@@ -1,3 +1,38 @@
+# FlareUI 7.3.3
+
+Nameplate class icons, a Friendly Minions plate type, and steadier controller play.
+
+## New
+- **Nameplates:** **Class Icon** (Off). Shows a round class icon beside a player's plate, on the **Left** or **Right**.
+- **Nameplates:** a new plate type, **Friendly Minions**, for friendly pets, totems and guardians. It starts with your current minion settings.
+- **Quality of Life > Controller:** **Rumble** has two new choices, both off:
+  - **Loss of Control**: when you are stunned, feared, silenced or rooted.
+  - **Whispers**: when a player or Battle.net friend whispers you.
+
+## Changed
+- **Nameplates:** **Level** is now one dropdown. Pick **Box**, **Disc** or **Follow Name**, then **Left** or **Right**. Follow Name with Right puts the level after the name. Your setting carries over.
+- **Nameplates:** Minion NPC is now called **Enemy Minions**, and Minor NPC is now **Minor**. Your settings stay the same.
+- **Nameplates, Icons section:**
+  - **Elite & Rare** shows only on NPC plates.
+  - **Quest Marks** no longer shows on minions.
+  - Friendly NPCs show quest marks as **Exclamation Mark** or **Progress**.
+- **Controller, LB + D-pad group targeting:**
+  - Party pets are included.
+  - The first press in a fight starts at the top-left frame.
+- **Controller:** **Pick Your Colours** opens a list of class colours instead of Blizzard's colour picker.
+- **Controller:** rumble stays off while another controller addon is loaded, so the two don't cut each other off.
+- **Action Bars page:** in Gamepad Mode it says that the game's controller bars replace FlareUI's.
+
+## Fixed
+- **Action Bars:** empty slots on FlareUI's bars no longer catch clicks (#298).
+- **Collapsible Micro Menu:** folding no longer moves the Game Menu button.
+- **Edit Mode:** FlareUI's action bar windows have the **Quick Keybind Mode** button again.
+- **Nameplates:** the Live Preview in Name Only Mode no longer shows sample auras. Name Only plates no longer play **Aggro Flash**.
+- **Controller:** fewer "Interface action failed" errors and stuck buttons. FlareUI no longer changes Blizzard's quest tracker, chat windows or loot window in a way that blocks the controller.
+- **Controller:** the FlareUI button in the Escape menu now works during a fight.
+- **Controller:** less stutter when you press LT or RT with a radial menu on a stick.
+- **French:** new phrases translated, by Brainc3ll (#299).
+
 # FlareUI 7.3.2
 
 Paging for FlareUI's own action bars, smaller Edit Mode windows, and fixes from your reports.
@@ -138,48 +173,3 @@ This update is mostly things I said I wouldn't do, or said couldn't be done. Rai
 - **Chat:** with the input box **Inside**, the scroll-to-bottom arrow no longer hides under the box.
 - **Nameplates:** combo points no longer stay low under the plate after a cast ended while the plate was off screen.
 - **Windows:** a window you scaled with Ctrl+scroll (Professions, spellbook) no longer slides onto its neighbour when it opens.
-
-# FlareUI 7.2.10
-
-Buff Reminders now keep watch in fights and dungeons, as far as the game allows. Please test it and tell us how it goes. Plus a big batch of fixes.
-
-## Heads up
-- **Bags:** a bag window you moved now keeps its bottom edge in place and grows up, like Blizzard's bags. It stays where you put it.
-- **Bags & Looting:** **Delete Junk When Full** only deletes a grey item that sells for less than the item you loot.
-- **Raid Frames:** **Threat Glow** on raid frames and main tanks now always uses the Raid Style look, whatever your party style:
-  - The border stays lit while a member has aggro.
-  - The health bar flashes: tanks about to lose aggro, everyone else about to pull it.
-
-## New
-- **Buff Reminders:** **In Combat** (None), in When and Where, shows missing buffs during fights:
-  - **Your Buffs:** Inner Fire, armors, shields, Righteous Fury, paladin auras, aspects, Trueshot Aura, Shadowform, Moonkin Form, Soul Link and Battle Shout.
-  - **Weapon Buffs** and **Pets**.
-  - The game puts strict limits on addons in fights. In Combat has:
-    - No click to cast.
-    - No group buffs.
-    - No sounds.
-    - No timers: a buff shows only once it's gone, not while it runs out.
-  - This is the most the game allows, and it's new: please try it and report any problems or Lua errors in **#bug-reports** on Discord.
-- **Player Cast Bar:** **Show** > **Channel Ticks** (off) marks where each tick of a channelled spell lands. Separate Player Cast Bar only.
-- **Loot Roll Window:** **Grow Down** and **Grow Up**, like the Loot Window.
-
-## Changed
-- **Buff Reminders:** in dungeons, raids and battlegrounds, your own missing buffs now show too, after the other icons. They can't be clicked.
-- **Performance:** less work for Greater Blessings in big raids, for Proc Glow and Active Highlight while they're off, and for nameplates.
-
-## Fixed
-- **Chat:**
-  - Pressing Shift while you hover an item link shows the comparison.
-  - Closing a chat window during a fight no longer leaves its text over the main chat. It closes when the fight ends.
-  - **New Window**, **Pop Out** and **Dock** are greyed out during a fight when they can't work.
-- **Tooltips:** no empty space for the health bar after moving from a mob to an object.
-- **Mail:** the alt button no longer covers the postage.
-- **Quest Tracker:** with Kerzo's Quest Log open, clicking a quest shows that quest's details.
-- **Party Frames:**
-  - In Raid Style, a cast bar set Above moves the auras out of the way after you change style or profile.
-  - After you leave Edit Mode during a fight, the frames go back to their normal layer when it ends.
-  - With Total RP 3, pets and party targets show the right names.
-- **Flag Carriers:** font, colour and class colour changes show without a reload.
-- **Loot Feed:** **At the Cursor** opens at the pointer when Scale isn't 100%.
-- **Buff Reminders:** after a reload during a fight, **In Combat** works straight away.
-- **Minimap:** an error from another addon's map button no longer stops map buttons from staying above the border.

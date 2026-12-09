@@ -25,6 +25,8 @@ S:Module{
     banner = function()
         local other = ns.OwnBars and ns.OwnBars.OtherAddon and ns.OwnBars.OtherAddon()
         if other then return S:ModuleText("ab", "banner"):format(other) end
+        -- (12-09) the Gamepad UI keeps Blizzard's controller bars (ActionBarsOwn.lua OB.Wanted)
+        if ns.IsGamepadUI() then return S:ModuleText("ab", "banner2") end
     end,
 }
 

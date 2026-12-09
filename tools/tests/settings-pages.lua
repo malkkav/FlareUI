@@ -414,6 +414,8 @@ do
     assert(setting("chat.formatPlayer") == false and setting("chat.formatNPC") == true and setting("chat.showLevel") == true)
     set("qol.rumble", "procs")
     assert(setting("tweaks.rumbleAlerts") == false and setting("tweaks.rumbleProcs") == true)
+    set("qol.rumble", "control,whispers")
+    assert(setting("tweaks.rumbleProcs") == false and setting("tweaks.rumbleControl") == true and setting("tweaks.rumbleWhispers") == true)
     set("bl.lootWindow", "up")
     assert(setting("tweaks.lootWindow") == true and setting("tweaks.lootWindowGrowth") == "up")
     set("bl.lootWindow", "off")
