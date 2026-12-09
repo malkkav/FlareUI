@@ -1,6 +1,39 @@
 # FlareUI changelog history
 
-Versions 7.2.10 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.2.11 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.2.11
+
+This update is mostly things I said I wouldn't do, or said couldn't be done. Raid groups in lines? "We won't be adding that." Centred party frames? "Not possible." Hiding friendly players in cities? Turned down. It turns out you can be very persuasive. On top of that: centred buffs, and a batch of fixes.
+
+## Heads up
+- **Restart the game fully** after updating. There's a new bar texture.
+- **Raid Frames:** **Frame Gap** and **Group Gap** now default to **10** (was 18) on every raid size. The **Frame Gap** on main tanks does too. This only changes them if you never set them yourself.
+- **Main Tank Frames:** the default position is a little lower. Frames you've moved stay where you put them.
+- **Unit Frames:** the new **FlareUI Shield** texture is the **Absorb Texture** default everywhere.
+  - If you used **FlareUI Striped** as an Absorb Texture, it switches to Shield once.
+  - FlareUI Striped is still there to pick.
+
+## New
+- **Raid Frames:** **Groups per Line** (8) in Edit Mode starts a new line of groups after that many. Set it to 4 for two lines of four in a 40-player raid.
+  - Each raid size keeps its own value.
+  - The lowest setting is 1 for 10 players, 3 for 25 and 4 for 40.
+  - It needs **Group Order** set to Group.
+- **Party Frames:** **Growth** in Horizontal gains **Centre**. The members present close up around the middle of the party frame, in fights too.
+- **Buffs & Debuffs:** **Growth** gains **Centre**.
+- **Nameplates:** **Hide Friendly Players in Cities** (off), in Visibility, hides friendly player plates in cities and inns. Friendly NPC and pet plates stay as you set them.
+- **Buff Reminders:** a group buff's tooltip lists who is missing it, with anyone out of range in grey. Open world only.
+- **Info Bar:** the Guild and Friends tooltips show a zone in green when it matches yours.
+
+## Changed
+- **Unit Frames:** shields over a full health bar are easier to see.
+- **Meters:** when your own bar is pinned at the bottom, it has a solid background and lines up with the row under it.
+- **Translations:** French phrases for 7.2.9 and 7.2.10. By Brainc3ll.
+
+## Fixed
+- **Chat:** with the input box **Inside**, the scroll-to-bottom arrow no longer hides under the box.
+- **Nameplates:** combo points no longer stay low under the plate after a cast ended while the plate was off screen.
+- **Windows:** a window you scaled with Ctrl+scroll (Professions, spellbook) no longer slides onto its neighbour when it opens.
 
 # FlareUI 7.2.10
 

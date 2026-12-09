@@ -47,10 +47,15 @@ local GROUPS = { "top", "combat", "map", "interface", "bottom" }
 Settings.NEW = {
     ["ab.buttonEffects"] = "7.3",
     ["ab.buttonTextShow"] = "7.3",
+    ["ab.cooldownFlash"] = "7.3",
     ["ab.font.cooldown"] = "7.3",
     ["ab.spells"] = "7.3",
     ["np.classIcon"] = "7.3",
+    ["np.font.auras"] = "7.3",
     ["qol.charEnchants"] = "7.3",
+    ["qol.moveLootToasts"] = "7.3",
+    ["qol.moveObjectives"] = "7.3",
+    ["qol.plateLevel"] = "7.3",
 }
 
 --------------------------------------------------
