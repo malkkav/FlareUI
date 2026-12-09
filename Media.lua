@@ -78,7 +78,7 @@ for mediaType, entries in pairs(ASSETS) do
 end
 
 -- Friz Quadrata TT (Crisp): Blizzard's Russian copy of Friz Quadrata, which draws
--- sharper; players asked for it as a pick of its own.
+-- sharper, as a pick of its own.
 -- It lacks a few symbols (the middle dot "·" shows as a box): the Font row's tip says so.
 do
     local CRISP = "Fonts\\FRIZQT___CYR.TTF"

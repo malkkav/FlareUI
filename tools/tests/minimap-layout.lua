@@ -258,12 +258,12 @@ end
 local square = setup("square")
 local ui, minimap, map, db, cluster = square.ui, square.minimap, square.map, square.db, square.cluster
 local env, bar, surface = ui.env, square.bar, square.surface
--- the Info Bar's values are white, as Blizzard's money and bag numbers (11-23)
+-- the Info Bar's values are white, as Blizzard's money and bag numbers
 for fs in pairs(minimap.infoTexts) do
     local r, g, b = fs:GetTextColor()
     assert(r == 1 and g == 1 and b == 1, "Info Bar text is white")
 end
--- no "how to move" line in the icons' tooltips (11-23): the hint is gone
+-- no "how to move" line in the icons' tooltips: the hint is gone
 assert(minimap.Moves.AddHint == nil and minimap.Moves.hinted == nil)
 assert(minimap.IsSquare() and map:GetWidth() == 243 and minimap.Frame:GetWidth() == 248)
 assert(map:GetHeight() == map:GetWidth() and map.mask == minimap.SquareMask())
@@ -271,7 +271,7 @@ assert(map.questRing == 0 and map.taskRing == 0 and map.archRing == 0 and env.Ge
 assert(not env.GetCVarBool("rotateMinimap") and not env.MinimapCompassTexture:IsShown())
 assert(cluster:GetScale() == 1.25 and cluster:GetWidth() == 260)
 assert(square.libButton:GetParent() == minimap.ButtonHolder and square.pin:GetFrameStrata() == "BACKGROUND")
--- (Passage 12-04) HidingBar finds only the map's own children: while it collects, buttons stay on the map
+-- HidingBar finds only the map's own children: while it collects, buttons stay on the map
 do
     local lib = square.libButton
     local function Lift() lib:SetParent(map); minimap.LiftMapButtons() return lib:GetParent() end
@@ -297,7 +297,7 @@ do
 end
 assert(square.fitEditMode() == minimap.Frame and minimap.SquareBorder().edge == 16)
 assert(env.ObjectiveTrackerFrame:GetScale() == (248 - 3) * 1.25 / 288)
--- (11-29) Scale: FlareUI's own slider in 5% steps, per Edit Mode layout; Blizzard's Size until it moves
+-- Scale: FlareUI's own slider in 5% steps, per Edit Mode layout; Blizzard's Size until it moves
 do
     local scaleRow
     for _, row in ipairs(square.editRows) do if row.name == "Scale" then scaleRow = row end end
@@ -312,7 +312,7 @@ do
     minimap:UpdateLayout()
     assert(cluster:GetScale() == 1.25)
 end
--- (Malibu Ken 12-01) Map Size: the map grows inside its border; the border keeps its edge and the scale stays
+-- Map Size: the map grows inside its border; the border keeps its edge and the scale stays
 do
     local sizeRow
     for _, row in ipairs(square.editRows) do if row.name == "Map Size" then sizeRow = row end end
@@ -344,7 +344,7 @@ assert(bar:GetAlpha() == 0 and cluster.MinimapContainer.PlayerCoords:GetAlpha() 
 cluster.mouseOver = true
 cluster:RunScript("OnEnter")
 assert(bar:GetAlpha() == 1 and bar.Plates[1]:IsShown() and not bar.Plates[2]:IsShown())
--- (deroostr 11-27) Addon Buttons Only on Mouseover: the buttons on the edge see-through until you point at
+-- Addon Buttons Only on Mouseover: the buttons on the edge see-through until you point at
 -- the map, and back for good when it's off
 do
     db.buttonsHover = true
@@ -400,7 +400,7 @@ do
     lines, title = {}, nil
     bar.Hovers[2]:RunScript("OnEnter")
     assert(table.concat(lines, ";") == "Cy1=Loch Modan;Cy3=Loch Modan")
-    -- (12-07) a zone matching yours shows green, the others grey
+    -- a zone matching yours shows green, the others grey
     local zoneColours = {}
     tip.AddDoubleLine = function(_, left, right, _, _, _, zr, zg) zoneColours[#zoneColours + 1] = right .. ":" .. zr .. "," .. zg end
     env.GetRealZoneText = function() return "Westfall" end
@@ -479,7 +479,7 @@ assert(bar:GetAlpha() == 0)
 db.squareHeader = "art"
 minimap:Refresh()
 assert(minimap.Frame:GetWidth() == 244 and map:GetWidth() == 236 and map.mask:find("WHITE8X8", 1, true))
--- (11-25) the title bar: the terrain starts under it, and the frame grows as much at its bottom only
+-- the title bar: the terrain starts under it, and the frame grows as much at its bottom only
 do
     local function centre(region) local _, _, _, _, y = region:GetPoint(1) return y end
     local top, bottom = centre(minimap.Frame) + minimap.Frame:GetHeight() / 2, centre(minimap.Frame) - minimap.Frame:GetHeight() / 2
@@ -494,7 +494,7 @@ minimap:Refresh()
 assert(minimap.SquareBorder().edge == 8 and minimap.Frame:GetWidth() == 250 and map:GetWidth() == 243)
 assert(minimap.TitleRoom() == 0, "only the Header border has a title bar")
 assert(minimap.BorderAbove.Flare:IsShown() and minimap.BorderAbove.Flare:GetBackdrop().edgeSize == 8)
--- Border: None (11-29): Thin's layout, no edge, square corners, no bronze
+-- Border: None: Thin's layout, no edge, square corners, no bronze
 do
     local thinMask = minimap.SquareMask()
     db.squareBorder = "none"
@@ -517,7 +517,7 @@ minimap:SetIconsFaded(true)
 assert(map.iconScale == 0)
 minimap:SetIconsFaded(false)
 assert(map.iconScale == 1)
--- (11-24) Edit Mode's Icon Size comes back, and a layout applied while faded draws nothing
+-- Edit Mode's Icon Size comes back, and a layout applied while faded draws nothing
 env.Enum.EditModeMinimapSetting.IconScale = 9
 minimap:SetIconsFaded(true)
 cluster:SetIconScale(1.5)
@@ -526,7 +526,7 @@ minimap:SetIconsFaded(false)
 assert(map.iconScale == 1.25)
 env.Enum.EditModeMinimapSetting.IconScale = nil
 
--- (11-24) it takes clicks, never the hover: the pointer's focus stays the map's
+-- it takes clicks, never the hover: the pointer's focus stays the map's
 assert(surface.clickEnabled == true and surface.motionEnabled == false, "clicks without hover")
 assert(surface.wheelEnabled and #surface.passThrough == 2)
 surface:RunScript("OnMouseWheel", 1)
@@ -723,7 +723,7 @@ round.db.durability, round.db.finderEye = false, false
 round.ns.MinimapDurability.Update()
 round.ns.MinimapEye.Update()
 assert(renv.DurabilityFrame:GetAlpha() == 1 and nativeEye:GetAlpha() == 1)
--- (11-26, SupS) a Shared Media border on the square map: laid out as Thick, at 16 px
+-- a Shared Media border on the square map: laid out as Thick, at 16 px
 do
     local MMx = round.ns.Minimap
     local spec = MMx.CustomBorderSpec("Pixel Edge")
@@ -733,7 +733,7 @@ do
     assert(MMx.CustomBorderSpec("thin") == nil and MMx.CustomBorderSpec("Not There") == nil)
     assert(MMx.CustomBorderSpec("Pixel Edge") == spec, "made once")
 end
--- (11-30, Br41n) a lifted button's child frames go with it, by as much as the button moved: an icon on a
+-- a lifted button's child frames go with it, by as much as the button moved: an icon on a
 -- child stayed under the border or the drawer, and a backdrop meant to sit under the icon keeps sitting under it
 do
     local MMx = round.ns.Minimap

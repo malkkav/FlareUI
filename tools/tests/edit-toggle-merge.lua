@@ -1,4 +1,4 @@
--- (Malkkav 11-27) Edit Mode's merged Show dropdown lists Centred Spell Name last, wherever it shows: it
+-- Edit Mode's merged Show dropdown lists Centred Spell Name last, wherever it shows: it
 -- moves the text, the other choices add parts.
 local ui, ns = dofile("tools/tests/fixtures/core.lua")()
 local T = { Dropdown = 1, Checkbox = 2 }

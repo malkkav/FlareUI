@@ -29,28 +29,32 @@ S:Row{ key = "qol.autoTurnInQuests", half = true, tab = "gameplay", path = "twea
 -- the lone banker / vendor / trainer option, and room for loot when the bags are full
 S:Row{ key = "qol.skipGossip", half = true, tab = "gameplay", path = "tweaks.skipGossip" }
 S:Row{ key = "qol.trainAll", half = true, tab = "gameplay", path = "tweaks.trainAll", apply = Refresh }
--- Map & Mail (back from Interface), above Convenience
+-- Map & Mail, above Convenience
 S:Row{ key = "qol.way", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.way", reload = true, disabled = WayTaken }
 S:Row{ key = "qol.mapFade", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mapFade", apply = Refresh }
 S:Row{ key = "qol.mailBook", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mailBook", apply = Refresh }
 S:Row{ key = "qol.zoneLevels", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.zoneLevels" }
--- the flight list (PR #154, parchinskiy)
+-- the flight list (by parchinskiy)
 S:Row{ key = "qol.flightDestinations", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.flightDestinations",
     apply = function() if ns.FlightDestinations then ns.FlightDestinations:Refresh() end end }
 -- Open Flight Map at Once last, beside the flight list
 S:Row{ key = "qol.taxiMap", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.taxiMap" }
--- Convenience, in pairs: casting and alert sounds, fishing, then accepting for you. Nameplate
+-- Convenience, in pairs: casting and alert sounds, fishing, the movers, then accepting for you. Nameplate
 -- Combo Points stays last: it shows alone, only with the Nameplates module off
 S:Row{ key = "qol.keyDown", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.keyDown", apply = Refresh }
 S:Row{ key = "qol.alerts", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.alertSounds" }
 S:Row{ key = "qol.fishCast", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.fishCast", apply = Refresh }
 S:Row{ key = "qol.fishSound", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.fishSound", apply = Refresh }
+-- the Edit Mode movers for Blizzard's loot rolls, toasts and battleground objectives
+-- (Movers.lua), on by default as before; each can be turned off
+S:Row{ key = "qol.moveLootToasts", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.moveLootToasts", reload = true }
+S:Row{ key = "qol.moveObjectives", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.moveObjectives", reload = true }
+-- accepting for you at the bottom, under the movers
 S:Row{ key = "qol.acceptRes", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.acceptRes" }
 S:Row{ key = "qol.acceptSummon", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.acceptSummon" }
--- each worn item's enchant beside its slot on the character sheet (CharacterEnchants.lua; Malkkav 12-08: a
--- Quality of Life helper, not General). A toggle dropdown (Malkkav 12-08): Off alone, then Show Enchants and Show
--- Missing ticked together or apart; saved as "off" or the ticked tokens ("show,missing"). It sorts first in the
--- section, over the switch pairs
+-- each worn item's enchant beside its slot on the character sheet (CharacterEnchants.lua). A toggle
+-- dropdown: Off alone, then Show Enchants and Show Missing ticked together or apart; saved as "off" or the
+-- ticked tokens ("show,missing"). It sorts first in the section, over the switch pairs
 local ENCHANT_SPEC = { exclusive = { "off" }, tokens = { "show", "missing" }, empty = "off" }
 S:Row{ key = "qol.charEnchants", kind = "dropdown", tab = "gameplay", section = "qol.other",
     toggles = ENCHANT_SPEC, choices = { "off", { divider = true }, "show", "missing" },
@@ -66,6 +70,16 @@ S:Row{ key = "qol.charEnchants", kind = "dropdown", tab = "gameplay", section = 
 -- for those who keep the module off. Gone while it's on: it has its own (np.comboPoints).
 S:Row{ key = "qol.plateCombo", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.plateCombo",
     apply = function() if ns.Nameplates and ns.Nameplates.ApplyCombo then ns.Nameplates.ApplyCombo() end end,
+    hidden = function() return S:GetPath("nameplates.enabled") and true or false end,
+    disabled = function() return ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon() and true or false end }
+-- beside it, with the same rule: Blizzard's level box hidden, the level before the name
+-- (NameplateExtras.lua 3c). On applies at once; off brings the box back, the bar's width at Blizzard's next
+-- layout of a plate, so switching off asks for a reload
+S:Row{ key = "qol.plateLevel", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.plateLevel",
+    apply = function(on)
+        if ns.Nameplates and ns.Nameplates.ApplyLevelBox then ns.Nameplates.ApplyLevelBox() end
+        S:TrackReload("qol.plateLevel", not on, false)
+    end,
     hidden = function() return S:GetPath("nameplates.enabled") and true or false end,
     disabled = function() return ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon() and true or false end }
 -- EXTRAS (tab key "interface"): Hide Clutter, then Camera and Controller
@@ -130,5 +144,6 @@ S:Row{ key = "qol.rumble", kind = "dropdown", tab = "interface", section = "qol.
         local on = ns.Conditions.Set(v, RUMBLE_SPEC)
         for _, r in ipairs(RUMBLE) do S:SetPath("tweaks." .. r[2], on[r[1]] and true or false) end
     end,
+    apply = function() if ns.ProcCost then ns.ProcCost.Refresh() end end,
     resetValue = function() return RumbleValue(function(path) return S:DefaultPath(path) end) end }
 

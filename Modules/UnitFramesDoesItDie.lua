@@ -6,7 +6,7 @@ local _, ns = ...
 -- frames it draws on: a mark for the damage the player's DoTs still have to deal, and a skull when that is
 -- enough to kill. Numbers come from its public API; its marker and skull settings are followed, and a frame
 -- it was pointed at by hand under its Advanced options is left to it.
--- Health can be secret, so Lua never compares it: status bars do (the method is DoesItDie's own, MIT).
+-- Health can be secret, so Lua never compares it: status bars do.
 --------------------------------------------------
 local LEM = LibStub("FlareEditMode")
 
@@ -26,6 +26,10 @@ local KILL_ON_PORTRAIT = 0.6            -- of the portrait's width
 local KILL_ON_BAR = 1.4                 -- of the health bar's height
 
 local records = {}
+-- The last damage and DoT count asked of DoesItDie, per unit. Its numbers change only between its own
+-- refreshes, and it calls back on every change (and on a new mob), so a health tick reuses them: only the
+-- bars' maxima follow the health. Any other update asks again.
+DIE.lastDamage, DIE.lastCount = {}, {}
 
 -- The mark lies over the whole health bar with the same maximum, so it shares its scale. Above the bars and
 -- their heal overlays, under the border and text.
@@ -107,19 +111,20 @@ end
 -- Like DoesItDie's custom-frame resolver, accept a frame/region path, not merely nonblank text.
 -- A stale path falls back to our bars without rewriting the user's setting; a late-created frame
 -- takes over on the next refresh. Foreign frame fields can throw, so resolve under pcall.
+local function ResolveBar(path)
+    local value = _G
+    for key in strtrim(path):gmatch("[^%.]+") do
+        if not canaccessvalue(value) or type(value) ~= "table" then return end
+        value = value[key]
+    end
+    if canaccessvalue(value) and type(value) == "table" and value ~= _G
+        and type(value.GetObjectType) == "function" and type(value.GetWidth) == "function" then
+        return value
+    end
+end
 local function HasCustomBar(path)
     if type(path) ~= "string" then return false end
-    local ok, bar = pcall(function()
-        local value = _G
-        for key in strtrim(path):gmatch("[^%.]+") do
-            if not canaccessvalue(value) or type(value) ~= "table" then return end
-            value = value[key]
-        end
-        if canaccessvalue(value) and type(value) == "table" and value ~= _G
-            and type(value.GetObjectType) == "function" and type(value.GetWidth) == "function" then
-            return value
-        end
-    end)
+    local ok, bar = pcall(ResolveBar, path)
     return ok and bar ~= nil
 end
 
@@ -137,9 +142,11 @@ local function Source()
     end
 end
 
-local function Update(unit)
+local function Update(unit, healthOnly)
     local info = UNITS[unit]
     if not info then return end
+    local known = healthOnly and DIE.lastCount[unit] ~= nil
+    if not known then DIE.lastCount[unit] = nil end
     local rec = records[unit]
     local api, db, plus = Source()
     if not api then return HideRecord(rec) end
@@ -155,7 +162,13 @@ local function Update(unit)
 
     local exists, dead = UnitExists(unit), UnitIsDead(unit)
     if not canaccessvalue(exists) or not exists or (canaccessvalue(dead) and dead) then return HideRecord(rec) end
-    local damage, count = api.GetRemainingDamage(unit)
+    local damage, count
+    if known then
+        damage, count = DIE.lastDamage[unit], DIE.lastCount[unit]
+    else
+        damage, count = api.GetRemainingDamage(unit)
+        DIE.lastDamage[unit], DIE.lastCount[unit] = damage, count or 0
+    end
     if not count or count == 0 then return HideRecord(rec) end
 
     if not rec then
@@ -212,7 +225,9 @@ loader:SetScript("OnEvent", function(self, event, arg)
         DIE:Refresh()
     elseif event == "PLAYER_ENTERING_WORLD" then
         DIE:Refresh()
+    elseif event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
+        Update(arg, true)
     else
-        Update(EVENT_UNITS[event] or arg)
+        Update(EVENT_UNITS[event])
     end
 end)

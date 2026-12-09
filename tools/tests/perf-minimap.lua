@@ -1,6 +1,6 @@
 -- Run from the repository root: luajit tools/tests/perf-minimap.lua
 -- The sundial guard (KeepSunPlaced): the whole of Minimap.lua loaded with client doubles and started with
--- Minimap:Init (#185). The guard lives on the map (asleep when it hides), checks on a timer four times a second
+-- Minimap:Init. The guard lives on the map (asleep when it hides), checks on a timer four times a second
 -- instead of an OnUpdate, repairs only when the badge moved, repairs on show, and each outside move is
 -- repaired once.
 local Fixture = dofile("tools/tests/fixtures/settings-ui.lua")
@@ -208,7 +208,7 @@ for _, style in ipairs({ "square", "round" }) do
     local sun, guard = cluster.DielFrame, assert(minimap.sunGuard, "a guard for the sundial")
     assert(guard:GetParent() == map, "the guard follows the map's visibility")
     assert(sun:GetParent() == cluster.MinimapContainer and sun:GetNumPoints() == 1, "placed at Init")
-    -- (11-29) a timer four times a second while the map shows, no OnUpdate on every frame
+    -- a timer four times a second while the map shows, no OnUpdate on every frame
     local function guardTickers()
         local list = {}
         for _, t in ipairs(case.tickers) do if t.fn == guard.Check then list[#list + 1] = t end end
@@ -248,3 +248,64 @@ for _, style in ipairs({ "square", "round" }) do
     assert(repairs == 5 and sun:GetScale() ~= 3, style .. ": hooked once")
 end
 print("PASS: minimap guard is parented to map visibility, on a timer while shown, repairs on show and hooks once")
+
+-- Addon Buttons Only on Mouseover: a hover tick gathers the edge buttons once (the check and the fade
+-- walk the same list), and the fade is the same as before
+do
+    local case = setup("square")
+    local env, cluster, minimap = case.ui.env, case.cluster, case.minimap
+    local db = case.ns.db.profile.minimap
+    db.buttonsHover = true
+    case.ui.time = 1000   -- (well past the scan's quiet time)
+    local lib = env.LibStub("LibDBIcon-1.0")
+    local libButton = lib:GetMinimapButton("RegisteredAddon")
+    local lists = 0
+    local getList = lib.GetButtonList
+    lib.GetButtonList = function(...) lists = lists + 1; return getList(...) end
+    cluster.mouseOver = true
+    minimap.OnMapEnter()
+    local hover
+    for _, t in ipairs(case.tickers) do if t.every == 0.2 and not t.cancelled then hover = t end end
+    assert(hover, "pointing at the map starts the hover tick")
+    assert(libButton:GetAlpha() == 1, "over the map: the edge buttons show")
+    -- off the map, on an edge button: one gathering for the tick
+    cluster.mouseOver = false
+    libButton.mouseOver = true
+    libButton:Show()
+    lists = 0
+    hover.fn()
+    assert(lists == 1, "one gathering per tick, not one for the check and one for the fade")
+    assert(libButton:GetAlpha() == 1 and not hover.cancelled, "on an edge button: still shown, still ticking")
+    -- away from both: faded, and the tick stops
+    libButton.mouseOver = false
+    lists = 0
+    hover.fn()
+    assert(lists == 1 and libButton:GetAlpha() == 0 and hover.cancelled, "away: faded and asleep")
+    -- the option off: the faded buttons come back
+    db.buttonsHover, db.infoBarHover = false, false
+    cluster.mouseOver = true
+    hover.fn()
+    assert(libButton:GetAlpha() == 1, "off: the buttons are back")
+end
+print("PASS: minimap hover tick gathers the edge buttons once per tick and fades as before")
+
+-- the lift passes: a map pin's name is matched once, then remembered (a name never changes)
+do
+    local case = setup("square")
+    local env, map, minimap = case.ui.env, case.map, case.minimap
+    -- no drawer list yet: no answer is kept
+    local pin = env.CreateFrame("Button", "QuestieFrame12", map)
+    assert(not minimap.IsPinByName(pin) and minimap.pinByName[pin] == nil, "no list: nothing remembered")
+    case.ns.MinimapBag = { PIN_NAMES = { "^Questie", "Pin%d*$" } }
+    local names = 0
+    local getName = pin.GetName
+    pin.GetName = function(self) names = names + 1; return getName(self) end
+    assert(minimap.IsPinByName(pin) and names == 1)
+    minimap.LiftMapButtons()
+    minimap.LiftMapButtons()
+    assert(names == 1 and minimap.IsPinByName(pin), "matched once across passes")
+    local button = env.CreateFrame("Button", "SomeAddonButton", map)
+    assert(not minimap.IsPinByName(button) and minimap.pinByName[button] == false, "a button is remembered as one")
+    assert(not minimap.IsPinByName(nil) and not minimap.IsPinByName(env.CreateFrame("Button", nil, map)), "no name: no pin")
+end
+print("PASS: minimap pin names are matched once per frame")

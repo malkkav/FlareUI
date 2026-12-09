@@ -105,7 +105,7 @@ for _, condition in ipairs({ "shift", "money", "combat", "cursor" }) do
     ui[condition] = nil
 end
 assert(#pickups == 0, "skip modified clicks, non-items, combat and occupied cursors")
--- (11-24) a click that takes nothing deletes nothing: locked, a spell on the cursor, the master looter's item
+-- a click that takes nothing deletes nothing: locked, a spell on the cursor, the master looter's item
 locked = true
 click()
 locked, ui.targeting = false, true
@@ -158,7 +158,7 @@ pickups[3], deletions[2] = nil, nil
 items[4].isBound = nil
 click()
 assert(pickups[3] == 4 and deletions[2] == 14)
--- (Akumies 12-07) only a grey worth less than the loot: the boots (2 x 6) stay for loot worth 12, or not loaded yet
+-- only a grey worth less than the loot: the boots (2 x 6) stay for loot worth 12, or not loaded yet
 items[1] = { itemID = 11, quality = 0, stackCount = 2, hyperlink = "Old Boot" }
 ui.lootPrice = 12
 click()

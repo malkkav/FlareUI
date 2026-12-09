@@ -8,6 +8,7 @@ local ns = {
 local editMode = { IsInEditMode = function() return false end, SettingType = { Dropdown = 1, Checkbox = 2 } }
 env.LibStub = function(name) return name == "FlareEditMode" and editMode or {} end
 env.GetLocale = function() return "enUS" end
+env.UnitClass = function() return "Mage", "MAGE" end
 env.CopyTable = function(t)
     local copy = {}
     for key, value in pairs(t) do copy[key] = value end
@@ -32,6 +33,8 @@ local sorts = ns.AuraOrder.With({ { name = "Existing" } },
     function(key) return function() return settings[key] end end,
     function(key) return function(value) settings[key] = value end end, "applied")
 assert(sorts[2].get() == "applied" and sorts[4].hidden())
+-- Sort By's first choice is Blizzard's order, named Blizzard (not "Default", the meta line's word)
+assert(sorts[2].values[1].value == "default" and sorts[2].values[1].text == "Blizzard")
 sorts[2].set("time")
 sorts[3].set(true)
 sorts[4].set(false)
@@ -78,9 +81,32 @@ settings.dispellableOnly = true
 local party = aura.TileLanes(settings, { place = "party", dispelPlace = "TOP" })
 assert(aura.PlacePolicy(party) == "processDispellable")
 assert(party[3].kind == "dispels" and party[3].candidates.processedAuraType == 2)
--- (DanielOKT 12-02) Only My Buffs = Blizzard's raid rules + PLAYER, as its own raid frames (7.2 had PLAYER alone)
+-- a priest's Weakened Soul joins the dispellable debuffs (Blizzard's rule drops it): your own debuffs on the friend
+do
+    local wasClass = env.UnitClass
+    env.UnitClass = function() return "Priest", "PRIEST" end
+    local priest = aura.TileLanes(settings, { place = "party", dispelPlace = "TOP" })
+    local ws
+    for _, lane in ipairs(priest) do if lane.key == "weakenedSoul" then ws = lane end end
+    assert(ws and ws.filter == "HARMFUL|PLAYER" and ws.place == settings.debuffs)
+    assert(ws.policy == "none" and ws.joinPrevious, "plain rules, on the debuffs' line")
+    local first, rest = aura.SplitPlace({ priest[1], ws })
+    assert(#first == 1 and rest[1] == ws, "a container of its own beside Blizzard's rule")
+    settings.dispellableOnly = false
+    for _, lane in ipairs(aura.TileLanes(settings, { place = "party" })) do
+        assert(lane.key ~= "weakenedSoul", "every debuff shows already: no extra row")
+    end
+    settings.dispellableOnly = true
+    for _, lane in ipairs(aura.TileLanes(settings, { place = "party", editing = true })) do
+        assert(lane.key ~= "weakenedSoul", "not in Edit Mode")
+    end
+    env.UnitClass = function() return "Mage", "MAGE" end
+    for _, lane in ipairs(aura.TileLanes(settings, { place = "party" })) do assert(lane.key ~= "weakenedSoul", "priests only") end
+    env.UnitClass = wasClass
+end
+-- Only My Buffs = Blizzard's raid rules + PLAYER, as its own raid frames (7.2 had PLAYER alone)
 assert(party[4].filter == "HELPFUL|PLAYER" and party[4].policy == "process" and party[4].candidates.processedAuraType == 1)
--- (Edvard, Malkkav 12-03) Filter Debuffs: Filter Buffs' rule on the debuff rows of every frame that has
+-- Filter Debuffs: Filter Buffs' rule on the debuff rows of every frame that has
 -- Filter Buffs; the dispel icons keep theirs; off and Edit Mode leave the debuffs alone
 do
     settings.hideDebuffs = "600"
@@ -193,9 +219,42 @@ assert(pooledButton.size == 24, "Later pooled buttons should receive the latest 
 groups.Finish(container, store)
 assert(existing.enabled and not container.groups[keys.purge].enabled and container.groups[keys.purge].count == 0)
 
+do   -- keepLooks: a lane keeps a group per look (nameplates changing kind of unit), the oldest restyled past the limit
+    local kept, container = { keepLooks = 2 }, newContainer()
+    local restyles = 0
+    local function styled(size)
+        return function(button) restyles = restyles + 1 button.size = size end
+    end
+    local function add(lookName, size)
+        groups.Begin(kept)
+        local key = assert(groups.Add(container, kept, "debuffs", lookName, "HARMFUL", { initializeFrame = styled(size) }))
+        groups.Finish(container, kept)
+        return key
+    end
+    local enemyKey = add("enemy", 20)
+    local enemyButton = {}
+    container.groups[enemyKey].options.initializeFrame(enemyButton)
+    local friendKey = add("friend", 14)
+    assert(friendKey ~= enemyKey and not (container.groups[enemyKey].enabled ~= false) and (container.groups[friendKey].enabled ~= false))
+    restyles = 0
+    assert(add("enemy", 20) == enemyKey and (container.groups[enemyKey].enabled ~= false) and not (container.groups[friendKey].enabled ~= false))
+    assert(restyles == 0 and enemyButton.size == 20, "A look the lane has kept switches groups without restyling")
+    -- a third look: the group used longest ago (friend) takes it
+    assert(add("minor", 10) == friendKey and (container.groups[friendKey].enabled ~= false))
+    assert(add("enemy", 20) == enemyKey and restyles == 0)
+    -- unset: one group per lane, restyled in place (unit frames, tiles)
+    local single = {}
+    groups.Begin(single)
+    local one = assert(groups.Add(container, single, "buffs", "a", "HELPFUL", { initializeFrame = styled(1) }))
+    container.groups[one].options.initializeFrame({})
+    restyles = 0
+    groups.Begin(single)
+    assert(groups.Add(container, single, "buffs", "b", "HELPFUL", { initializeFrame = styled(2) }) == one and restyles == 1)
+end
+
 ns.db.profile.auras = { hidden = { [99] = "target" } }
 assert(hidden.For("target")[99] and not hidden.For("target")[11] and hidden.ShownFor("target") == nil)
-do   -- (11-24) the dispel type icons follow the unit's side, with or without side filters
+do   -- the dispel type icons follow the unit's side, with or without side filters
     local sides, assist, exists = {}, env.UnitCanAssist, env.UnitExists
     env.UnitExists = function() return true end
     ns.AuraLook = { DispelSide = function(_, side) sides[#sides + 1] = side end }

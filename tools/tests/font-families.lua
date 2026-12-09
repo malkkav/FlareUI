@@ -1,5 +1,5 @@
 -- Run from the repository root with a Lua 5.1/LuaJIT runtime:
---   luajit tools/tests/font-families.lua
+-- luajit tools/tests/font-families.lua
 --
 -- The WoW client is not available here. Each case loads the whole of Core.lua on client doubles:
 -- the client's language, and CreateFontFamily (left out for the fallback case).
@@ -139,7 +139,7 @@ do
     check(times, 2, "and left alone again")
 end
 
--- A family's text draws with its members' shadow: each shadow is a family of its own (11-23)
+-- A family's text draws with its members' shadow: each shadow is a family of its own
 local made = {}
 local function newFont()
     local font = { SetShadowColor = function(self, r, g, b, a) self.color = a end, SetShadowOffset = function(self, x, y) self.x, self.y = x, y end }

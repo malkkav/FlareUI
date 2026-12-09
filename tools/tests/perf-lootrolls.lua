@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/perf-lootrolls.lua
--- A roll card's timer: the whole of LootRolls.lua loaded with client doubles (#185), driven by START_LOOT_ROLL,
+-- A roll card's timer: the whole of LootRolls.lua loaded with client doubles, driven by START_LOOT_ROLL,
 -- the card's OnUpdate and CANCEL_LOOT_ROLL. The bar moves every frame; the seconds and the colour are set only
 -- when they change; a repainted card starts its caches again; a card whose roll left stops ticking.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()

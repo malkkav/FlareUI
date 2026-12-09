@@ -63,7 +63,7 @@ S:Row{ key = "au.mineFirst", path = "auras.mineFirst", apply = Refresh, disabled
 -- saved apart, in auras.hidden and auras.shown)
 local HA = ns.HiddenAuras
 
--- (zbee's Boosted Rest) a debuff the game won't let addons filter on you or a friend (see the
+-- (Boosted Rest) a debuff the game won't let addons filter on you or a friend (see the
 -- Restrictions note): not marked never-secret, and harmful (by the spell, or as it sits on you now:
 -- passive effects such as Boosted Rest don't call themselves harmful)
 local function BlockedOnYou(id)
@@ -126,7 +126,7 @@ ns.Dialogs["FLAREUI_HIDE_AURA_ID"] = {
     OnAccept = function(_, text)
         local id = tonumber(strtrim(text or ""))
         if not (id and C_Spell.GetSpellName(id)) then
-            print("|cffff9900FlareUI:|r " .. L["No spell has that ID."])
+            ns.Print(L["No spell has that ID."])
             return
         end
         HA.Add(id)
@@ -196,7 +196,7 @@ for i = 1, 60 do
             onClick = function() local id = Id() if id then HA.Remove(id, List()) end end } } }
 end
 
--- FONTS (back from Edit Mode): Buffs and Debuffs each in a section
+-- FONTS: Buffs and Debuffs each in a section
 for _, kind in ipairs({ "buffs", "debuffs" }) do
     local function Font(key)
         return {

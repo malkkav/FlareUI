@@ -134,6 +134,23 @@ open("rb")
 assert(colorRow("swingMain").label:GetText() == "Main-Hand Swing")
 open("xp")
 assert(colorRow("quest").label:GetText() == "Quest XP")
+-- the rows are reused: opening again (or another kind) makes no new ones, and only this kind's show
+do
+    local made = 0
+    local create = E.CreateFrame
+    E.CreateFrame = function(...) made = made + 1 return create(...) end
+    window:Hide()
+    open("xp")
+    open("ab")
+    open("xp")
+    E.CreateFrame = create
+    assert(made == 0, "reopening Pick Your Colours makes no new rows")
+    local shown = 0
+    for _, row in ipairs(window.rowPool) do if row:IsShown() then shown = shown + 1 end end
+    local listed = 0
+    for _, row in ipairs(window.rows) do if row.key then listed = listed + 1 end end
+    assert(shown == listed and colorRow("quest").label:GetText() == "Quest XP", "only the open kind's rows show")
+end
 open("np")
 local offtank = colorRow("offtank")
 assert(offtank.label:GetText() == "Another Tank Has It")

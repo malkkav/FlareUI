@@ -136,7 +136,7 @@ Quests("focusedFirst", "focusedFirst")
 S:Row{ key = "qt.untracked", path = "objectivetracker.showUntracked", apply = Refresh, section = "qt.quests", half = true, tab = "behaviour" }
 Quests("hideFinished", "hideFinished", true)   -- Show Completed Objectives
 Quests("collapseCompleted", "collapseCompleted")
--- (Archy) a newly accepted quest gives the focus back
+-- a newly accepted quest gives the focus back
 Quests("keepFocus", "keepFocus")
 -- Minimize: one switch sets every instance type
 local INSTANCES = { "dungeon", "raid", "pvp", "arena" }
@@ -175,7 +175,7 @@ S:Row{
 local trackerKey = S:BindingAccessors("FLAREUI_TRACKER")
 S:Row{ key = "qt.minimizeKey", kind = "keybind", get = trackerKey.get, set = trackerKey.set, section = "qt.minimizeIn", tab = "behaviour" }
 
--- FONTS (back from Edit Mode)
+-- FONTS
 S:FontRows{ module = "qt", tab = "fonts", section = "qt.fonts", apply = Refresh, fonts = {
     { key = "header", path = "objectivetracker.headerFont" },
     { key = "titles", path = "objectivetracker.titleFont" },

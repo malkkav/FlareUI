@@ -87,6 +87,15 @@ ns.db.profile.minimap = { enabled = true, vehicleExit = true, finderEye = false 
 ns.db.profile.chat = { opacity = 0.35 }
 
 ui:load("EditModeOverlays.lua", ns)
+-- the dialogs' Reset Settings asks first, through FlareUI's dialog
+do
+    local ran = false
+    edit.ConfirmReset("FlareUI Player Frame", function() ran = true end)
+    local asked = ui.dialogs[#ui.dialogs]
+    assert(asked.key == "FLAREUI_RESET_FRAME" and asked.message == "FlareUI Player Frame" and not ran)
+    ns.Dialogs.FLAREUI_RESET_FRAME.OnAccept(asked.data)
+    assert(ran, "yes resets")
+end
 ui:emit("PLAYER_LOGIN")
 ui:flushTimers()
 assert(edit.resetSettingsText == "Reset Settings" and saved[1] == 1 and saved[2] == 1)
@@ -142,7 +151,7 @@ assert(not sample:IsShown() and not sample:IsMouseEnabled())
 tooltip:Show()
 local _, _, _, opacity = sample.backdrop:GetBackdropColor()
 assert(sample:IsShown() and opacity == 0.35 and sample:GetFrameLevel() == 9)
--- (ipulse 12-08) overlays showing: Blizzard names the box, so our title hides; the eye shut brings it back
+-- overlays showing: Blizzard names the box, so our title hides; the eye shut brings it back
 assert(not sample.title:IsShown(), "no second title under Blizzard's")
 eye:Click()
 assert(ns.db.profile.editModeOverlaysHidden and sample.title:IsShown(), "overlays hidden: our title shows")

@@ -66,6 +66,27 @@ local function Adjustable(obj)
     return false
 end
 
+-- A toggle dropdown (row.toggles) holds no single value to step through, and its menu can't open from
+-- addon code in the Gamepad UI. Grabbed, left / right move a mark across its choices and A ticks or
+-- unticks the marked one, by the row's own rule (ns.Conditions.Toggle, as the menu's ticks).
+local mark = { at = 1 }
+local function ToggleRow(obj)
+    local parent = obj and IsDropdown(obj) and not obj.padCycle and obj:GetParent()
+    local row = parent and parent.row
+    return row and row.toggles and row.Choices and row or nil
+end
+-- the marked choice of that row (the first, on a row just reached), and how many there are
+local function Marked(row)
+    local list = {}
+    for _, c in ipairs(row:Choices() or {}) do
+        if not c.divider then list[#list + 1] = c end
+    end
+    if #list == 0 then return nil, 0 end
+    if mark.key ~= row.key then mark.key, mark.at = row.key, 1 end
+    mark.at = math.max(1, math.min(#list, mark.at))
+    return list[mark.at], #list
+end
+
 local function Usable(obj)
     if obj.padSkip or not obj:IsVisible() then return false end
     local w, h = obj:GetSize()
@@ -137,6 +158,17 @@ end
 local function UpdateHints()
     if not hints then return end
     local K = ns.KeyText
+    -- a grabbed toggle dropdown: its marked choice, gold, ticked or not, and A ticks it
+    local toggleRow = grabbed and ToggleRow(grabbed)
+    if toggleRow then
+        local choice = Marked(toggleRow)
+        if choice then
+            local ticked = ns.Conditions.Ticked(toggleRow:Get(), choice.value, toggleRow.toggles)
+            hints.text:SetText("< |cffffd100" .. choice.text .. "|r: " .. (ticked and L["On"] or L["Off"]) .. " >     "
+                .. K(KEY.A) .. " " .. L["Tick"] .. "     " .. K(KEY.B) .. " " .. L["Done"])
+            return
+        end
+    end
     local parts = {
         K(KEY.LB) .. " " .. K(KEY.RB) .. " " .. L["Tabs"],
         K(KEY.LT) .. " " .. K(KEY.RT) .. " " .. L["Pages"],
@@ -218,8 +250,15 @@ local function Revalidate()
             end
         end
     end
+    -- a ticked toggle dropdown redraws its row: the same row's new control stays grabbed
+    local wasGrabbed = grabbed and focusKey
     focus = nil
     SetFocus(found or FirstControl(list))
+    if wasGrabbed and found and RowKey(found) == wasGrabbed and ToggleRow(found) then
+        grabbed = found
+        PlaceRing()
+        UpdateHints()
+    end
 end
 
 --------------------------------------------------
@@ -258,7 +297,13 @@ local function Move(key)
 end
 
 local function CycleRow(row, delta)
-    -- toggles have no single value to step through: the menu opens instead
+    -- toggles have no single value to step through: the mark moves across them (Marked)
+    if row.toggles and not row.slots then
+        local _, count = Marked(row)
+        if count > 0 then mark.at = ((mark.at - 1 + delta) % count) + 1 end
+        UpdateHints()
+        return
+    end
     if row.toggles or row.slots then return end
     local choices = {}
     for _, c in ipairs(row:Choices() or {}) do
@@ -289,7 +334,15 @@ end
 local function Activate()
     local obj = focus
     if not obj then return end
-    if grabbed then
+    local toggleRow = grabbed == obj and ToggleRow(obj)
+    if toggleRow then
+        -- ticks or unticks the marked choice and stays grabbed (B lets go)
+        local choice = Marked(toggleRow)
+        if choice then
+            toggleRow:Set(ns.Conditions.Toggle(toggleRow:Get(), choice.value, toggleRow.toggles))
+            ns.ButtonSound()
+        end
+    elseif grabbed then
         grabbed = nil
     elseif obj.padActivate then
         obj.padActivate()

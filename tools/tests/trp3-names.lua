@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/trp3-names.lua
--- (11-29, Darbii) Total RP 3: FlareUI's frames show a player's roleplay name through its public Player API
+-- Total RP 3: FlareUI's frames show a player's roleplay name through its public Player API
 -- (Core.lua ns.RP, ns.UnitDisplayName), and redraw when TRP3 sends new data.
 local ui, ns = dofile("tools/tests/fixtures/core.lua")({ unitframes = { fullNames = true } })
 local env = ui.env

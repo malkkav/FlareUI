@@ -102,7 +102,7 @@ assert(not left:IsMouseEnabled())
 frame:SetAlpha(1)
 assert(left:IsMouseEnabled())
 
--- (11-29, unie) Show Pet XP: the pet's XP in the second section, reputation back with no pet out
+-- Show Pet XP: the pet's XP in the second section, reputation back with no pet out
 do
     local petOut = true
     env.GetPetExperience = function() return 250, 1000 end
@@ -149,7 +149,7 @@ assert(not frame:IsShown())
 ui.editing = true
 edit.callbacks.enter()
 assert(frame:IsShown() and left:GetValue() == 0.6 and right:GetValue() == 0.4)
--- (11-24) a fight in Edit Mode shows the live bar, and the sample again after it
+-- a fight in Edit Mode shows the live bar, and the sample again after it
 ui:emit("PLAYER_REGEN_DISABLED")
 assert(not frame:IsShown())
 ui:emit("PLAYER_REGEN_ENABLED")
@@ -161,7 +161,7 @@ assert(point == "BOTTOM" and x == 18 and y == 24)
 local sample = bar.CreateSample(env.UIParent)
 local width = bar.DrawSample(sample)
 assert(width == 248 and not sample.Left:IsMouseEnabled())
--- (bron7 11-30) Edit Mode snapping: flush on or under the action bars (in their own scale), or on the screen's edges
+-- Edit Mode snapping: flush on or under the action bars (in their own scale), or on the screen's edges
 do
     local xpf = env.CreateFrame("Frame", nil, env.UIParent)
     xpf.left, xpf.width, xpf.height = 300, 560, 14

@@ -1,4 +1,4 @@
--- Active Highlight refresh cost (#185: the whole ActionBars module, driven by its events and hooks).
+-- Active Highlight refresh cost (: the whole ActionBars module, driven by its events and hooks).
 -- A burst of action bar events makes one pass next frame plus one later safety pass; each pass reads
 -- the active form once for every button, and an unreadable form leaves every button dark.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
@@ -111,7 +111,7 @@ event("UPDATE_SHAPESHIFT_FORM")
 timers[8].fn()
 assert(scans == 14 and formReads == 7 and not lit(1) and not lit(2))
 
--- (12-01 audit AB-5) Blizzard's SetChecked on action buttons (every button, on each cast) only queues the
+-- Blizzard's SetChecked on action buttons (every button, on each cast) only queues the
 -- shared pass: no work per button, one form read for all next frame.
 form, formReads, scans = 1, 0, 0
 local before = #timers

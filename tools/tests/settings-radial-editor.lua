@@ -50,7 +50,7 @@ E.C_SpellBook = {
     end,
     HasPetSpells = function() return 1 end,
 }
-ns.IsPlayerSpell = function(id) return id == 11611 or id == 818 or id == 1278068 end   -- (Tanning: a Forever profession spell, 11-23)
+ns.IsPlayerSpell = function(id) return id == 11611 or id == 818 or id == 1278068 end
 E.Constants = { MacroConsts = { MAX_ACCOUNT_MACROS = 120, MAX_CHARACTER_MACROS = 18 } }
 E.GetNumMacros = function() return 1, 1 end
 E.GetMacroInfo = function(index)
@@ -201,7 +201,7 @@ local function catalogCount(kind)
     return count
 end
 -- the category links stay clear of the Catalog title, smaller when the font is wide, also after a hover
--- (11-23: the button put its own font back and "Panels" ran into the title)
+-- (the button put its own font back and "Panels" ran into the title)
 do
     local links, title = host.categoryLinks, host.catalogTitle
     local perChar   -- the font's width per character, in parts of its size
@@ -236,7 +236,7 @@ category("party")
 assert(catalogCount("partycast") == 1 and list:CellFor(1).Text:GetText():find("Heal", 1, true))
 category("professions")
 assert(catalogCount("spell") == 3 and list:CellFor(1).Text:GetText() == "Professions", "Alchemy, Basic Campfire and Tanning")
--- (NumberThree 11-30) My Professions comes first, the button that fills itself on each character
+-- My Professions comes first, the button that fills itself on each character
 assert(catalogCount("myprofessions") == 1)
 category("items")
 assert(catalogCount("item") == 1 and list:CellFor(1).Text:GetText():find("(1)", 1, true), "bag items deduplicate and the quest item slot shows the count")
@@ -296,7 +296,7 @@ ns.SettingsPanel:Select("rm")
 assert(store.radials[4].name == "Secondary" and not host.undoButton:IsEnabled(),
     "leaving keeps edits and reopening takes a new undo snapshot")
 
--- a spell with several ranks is one entry with an arrow; its drawer holds every rank (11-24)
+-- a spell with several ranks is one entry with an arrow; its drawer holds every rank
 do
     local C, book = E.C_Spell, E.C_SpellBook
     local old = { C.GetSpellName, C.GetSpellSubtext, C.IsSpellHelpful, book.GetSpellBookSkillLineInfo, book.GetSpellBookItemInfo }

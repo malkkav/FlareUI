@@ -445,24 +445,12 @@ local function Panel(frame)
         rock:SetHorizTile(true)
         rock:SetVertTile(true)
         -- the settings window's ground, "Rock, natural" (Settings/Panel.lua LOOK_BG): the rock as it is,
-        -- the wash and glow kept hidden; the shade toward the bottom stays. For the bronze look: the wash
-        -- at 0.62 and the glow shown.
-        local wash = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
-        wash:SetAllPoints(rock)
-        wash:SetColorTexture(0.05, 0.038, 0.026, 0)
-        wash:Hide()
-        local glow = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
-        glow:SetPoint("TOPLEFT", rock)
-        glow:SetPoint("TOPRIGHT", rock)
-        glow:SetHeight(2 * HEADER)
-        glow:SetColorTexture(1, 1, 1)
-        glow:SetGradient("VERTICAL", CreateColor(0.55, 0.41, 0.22, 0), CreateColor(0.55, 0.41, 0.22, 0.20))
-        glow:Hide()
+        -- with a shade toward the bottom
         local shade = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
         shade:SetAllPoints(rock)
         shade:SetColorTexture(1, 1, 1)
         shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.45), CreateColor(0, 0, 0, 0))
-        frame.skin = { rock, wash, glow, shade }
+        frame.skin = { rock, shade }
     end
     -- (always full strength, no Background Opacity: see-through reads badly)
 end
@@ -662,7 +650,7 @@ local function Release(card)
     end
 end
 
--- (siiloquin) Shift (Blizzard's Compare Items key) over the rest of the card shows the item with
+-- Shift (Blizzard's Compare Items key) over the rest of the card shows the item with
 -- the comparison, as over its icon; let go, everyone's rolls again. Blizzard adds the comparison only
 -- as a tooltip is made, so a Shift pressed or let go while pointing makes it again (MODIFIER_STATE_CHANGED,
 -- listened to only while pointing at a card).
@@ -1403,7 +1391,7 @@ local function ScaleSetting()
 end
 
 --------------------------------------------------
--- 7b. FADE IN COMBAT (Edit Mode's Fading, off; Aethamus). Not a Visibility element: those say when
+-- 7b. FADE IN COMBAT (Edit Mode's Fading, off). Not a Visibility element: those say when
 -- a frame shows, and this window shows only while something is rolled. Pointing at it brings it back, and
 -- so do the last seconds (URGENT) of a roll you have not chosen on; after the fight it is back at once.
 --------------------------------------------------
@@ -1579,6 +1567,16 @@ function LR:Init()
     hooksecurefunc("ConfirmLootRoll", function(rollID)
         local s = sessions[Safe(rollID) or false]
         if s then s.confirmed = true end
+    end)
+    -- a roll made elsewhere (another addon's auto-roll, a macro) counts as the player's choice, as a click
+    -- here does: without it the card kept its buttons open and the roll closed as a pass
+    hooksecurefunc("RollOnLoot", function(rollID, rollType)
+        local s = sessions[Safe(rollID) or false]
+        rollType = Safe(rollType)
+        if not (s and s.status == "rolling" and not s.sample and type(rollType) == "number") then return end
+        if s.pending == rollType or s.choice then return end
+        s.pending, s.asked, s.confirmed = rollType, nil, nil
+        Refresh()
     end)
 
     holder = CreateFrame("Frame", "FlareUI_LootRolls", UIParent)

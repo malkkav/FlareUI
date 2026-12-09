@@ -1,6 +1,6 @@
 -- Run from the repository root: luajit tools/tests/edit-dialog-pair-twice.lua
 -- Edit Mode's switches in two columns: a switch listed twice is never paired with itself
--- (Tride, 11-28: "Cannot anchor to a region dependent on it" in PairCheckboxes).
+-- ("Cannot anchor to a region dependent on it" in PairCheckboxes) .
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local env = ui.env
 env.Mixin = function(object, mixin)

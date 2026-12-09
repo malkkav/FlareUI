@@ -77,7 +77,7 @@ for i = 1, NP.C.POOL do
     assert(T.parts(p) and p.FlareUIHealthBar == T.parts(p).health, 'plate ' .. i .. ' of the pool')
 end
 assert(T.stats.given == given)
--- (12-08) its public bar source: registered once, our live bar for a plate we hold, nothing for any other
+-- its public bar source: registered once, our live bar for a plate we hold, nothing for any other
 local sources = {}
 E.UsefulPlatesAndTooltips_API = { Frames = { RegisterPlateBarSource = function(owner, fn) sources[#sources + 1] = { owner, fn } end } }
 NP.RegisterWithPlus(); NP.RegisterWithPlus()

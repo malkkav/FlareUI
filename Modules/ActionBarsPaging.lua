@@ -4,11 +4,11 @@ local OB = ns.OwnBars   -- (ActionBarsOwn.lua, loaded just before)
 if not OB then return end
 
 --------------------------------------------------
--- PAGING ON FLAREUI'S OWN BARS (Malkkav 12-08; Development/Research/Paging Research 12-08.md)
+-- PAGING ON FLAREUI'S OWN BARS
 -- Every bar shows another page of buttons while a key combo is held, by the target, or in a stance or form. Each bar
 -- picks a page per state in its Edit Mode dialog (Paging section). Bar 1 also keeps the game's own paging: vehicles,
 -- the page keys (Shift+1-6) and, unless picked otherwise, the game's stance and form pages.
--- How it works (Dominos' model, ideas from Bartender4, EllesmereUI and DaylightUI; Dominos BSD, the rest ideas only):
+-- How it works:
 -- * a secure state driver per bar, built from macro conditions in this order: (bar 1: vehicle, override, possess,
 --   temporary shapeshift) held keys, stances and forms (bar 1: only on its page 1), (bar 1: the page keys and the game's
 --   bonus bars) target, then the bar's own page
@@ -273,13 +273,6 @@ local function FormClauses(def, out)
     end
 end
 
--- bar 1's form and stance clauses, "" when none
-function OB.MainPageClauses()
-    local out = {}
-    FormClauses(OB.BY_KEY.bar1, out)
-    return table.concat(out, "; ")
-end
-
 -- a bar's driver; nil for bars 2-8 with nothing picked (they keep their own page, no driver)
 function OB.PageDriver(def)
     def = def or OB.BY_KEY.bar1
@@ -319,7 +312,6 @@ function OB.ApplyBarPaging(def)
         grid:SetAttribute("_onstate-page", def.main and OB.PAGE_SNIPPET or OB.BAR_PAGE_SNIPPET)
     end
     local driver = OB.PageDriver(def)
-    holder.pageDriver = driver
     -- emptied first, so the page is written even when the state didn't change
     grid:SetAttribute("state-page", nil)
     if driver then
@@ -329,7 +321,6 @@ function OB.ApplyBarPaging(def)
         UnregisterStateDriver(grid, "page")
         grid:SetAttribute("state-page", tostring(def.page))
     end
-    if def.main then OB.pageDriver = driver end
 end
 
 function OB.ApplyPaging()
@@ -476,9 +467,9 @@ function OB.ImportPagers()
                         local picks = OB.Picks(barKey, true)
                         for state, page in pairs(states) do picks[state] = page end
                     end
-                    print("|cffCC9957FlareUI:|r " .. L["Your %s pages are now on FlareUI's action bars, in each bar's Paging section in Edit Mode. FlareUI's bars do the paging now, so you can turn %s off."]:format(importer.addon, importer.addon))
+                    ns.Print(L["Your %s pages are now on FlareUI's action bars, in each bar's Paging section in Edit Mode. FlareUI's bars do the paging now, so you can turn %s off."]:format(importer.addon, importer.addon))
                     if (skipped or 0) > 0 then
-                        print("|cffCC9957FlareUI:|r " .. L["Rules not copied (FlareUI's Paging has no such condition): %d."]:format(skipped))
+                        ns.Print(L["Rules not copied (FlareUI's Paging has no such condition): %d."]:format(skipped))
                     end
                 end
             end
@@ -523,7 +514,7 @@ function OB.PageChoices(def)
     return values
 end
 
--- (Malkkav 12-08, second pass) three rows, each one menu as Bar Text's: a submenu per key combo, target, or stance and
+-- three rows, each one menu as Bar Text's: a submenu per key combo, target, or stance and
 -- form, each holding the page list. The box sums up what's picked. Twenty rows were far too long.
 function OB.PageName(def, page)
     for _, v in ipairs(OB.PageChoices(def)) do
@@ -612,8 +603,12 @@ end
 
 function OB.PagingRows(def)
     local keys, targets, forms = OB.PagingGroups()
-    return { OB.PagingRow(def, L["Held Keys"], keys), OB.PagingRow(def, L["Target"], targets),
-             OB.PagingRow(def, L["Stances and Forms"], forms, true) }
+    local rows = { OB.PagingRow(def, L["Held Keys"], keys), OB.PagingRow(def, L["Target"], targets),
+                   OB.PagingRow(def, L["Stances and Forms"], forms, true) }
+    -- their hover text, from the copy doc (ActionBarsOwn.lua OB.Desc)
+    local copyKeys = { "ab.bar.pageKeys", "ab.bar.pageTarget", "ab.bar.pageForms" }
+    for i, row in ipairs(rows) do row.desc = OB.Desc and OB.Desc(copyKeys[i]) or nil end
+    return rows
 end
 -- (the section's title reaches ns.L as a variable: ns.EditSections)
 OB.PAGING_TITLE = L["Paging"]

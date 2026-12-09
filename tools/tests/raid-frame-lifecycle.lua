@@ -49,7 +49,7 @@ ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(rf.initialized and E.CompactRaidFrameContainer.FlareUI_Hidden and not E.CompactRaidFrameContainer:IsShown())
 
--- (11-24) they hear nothing more, whenever Blizzard registers them again; nobody else's frames are touched
+-- they hear nothing more, whenever Blizzard registers them again; nobody else's frames are touched
 assert(not nativeGroup:IsEventRegistered("UNIT_AURA") and not nativeMember:IsEventRegistered("UNIT_AURA"))
 assert(not nativeTarget.onUpdateFrame:GetScript("OnUpdate"))
 E.CompactUnitFrame_UpdateUnitEvents(nativeMember)
@@ -80,7 +80,7 @@ local group1, group2 = E.FlareUI_RaidGroup1, E.FlareUI_RaidGroup2
 assert(#group1 == 5 and #E.FlareUI_RaidGroup8 == 5 and #E.FlareUI_RaidTanksHeader == 4, "maximum raid and tank tiles are precreated")
 assert(db.barSpacing and db.spacing == 10 + ns.UnitFrames.Kit.INSET * 2, "old frame gaps are migrated once")
 assert(holder:GetAttribute("visibility"):find("%[group:raid%]"))
--- (11-27) every setting is per raid size: the tests below set up the raid they play in (no group: up to 10)
+-- every setting is per raid size: the tests below set up the raid they play in (no group: up to 10)
 option(holder, "Raid Size").set("Modern", "small")
 group1[1]:SetAttribute("unit", "raid1")
 group1[1]:Show()
@@ -90,7 +90,7 @@ assert(group1[1].Name:GetText() == "Ari" and group2[1].Health:GetValue() == 80)
 assert(E.ClickCastFrames[group1[1]] and group1[1]:GetAttribute("*type2") == "togglemenu")
 assert(select(5, group1:GetPoint()) > select(5, group2:GetPoint()), "occupied groups stack in order")
 assert(group1.Label:GetText() == "Group 1" and group1.Label:IsShown())
--- (11-24) one column of five: a reload in a raid makes no tile more
+-- one column of five: a reload in a raid makes no tile more
 assert(group1:GetAttribute("unitsPerColumn") == 5 and group1:GetAttribute("maxColumns") == 1)
 -- somebody else behind the same unit, inside one burst of roster changes: drawn again
 unit.raid3 = { name = "Pell", class = "MAGE", level = 60, health = 70, power = 10 }
@@ -127,10 +127,19 @@ option(tanks, "Target Frame Width").set("Modern", 135)
 assert(tank.TankTarget:GetWidth() == 135)
 option(tanks, "Target Frame Width").set("Modern", 0)
 assert(tank.TankTarget:GetWidth() == db.mainTanks.w)
+-- Left of the Frame, as Party Targets: the target's right edge on the tank's left, at the tank's height
+local tankPlaces = option(tanks, "Tank Targets").values
+assert(tankPlaces[1].value == "OFF" and tankPlaces[#tankPlaces].value == "LEFT" and tankPlaces[#tankPlaces].text == "Left of the Frame")
+option(tanks, "Tank Targets").set("Modern", "LEFT")
+do
+    local point, rel, relPoint, x = tank.TankTarget:GetPoint()
+    assert(point == "TOPRIGHT" and rel == tank and relPoint == "TOPLEFT" and x < 0, "Left of the Frame: beside the tank, on its left")
+    assert(tank.TankTarget:GetHeight() == db.mainTanks.h and tank.TankTarget.unitWatched)
+end
 option(tanks, "Tank Targets").set("Modern", "OFF")
 assert(not tank.TankTarget.unitWatched and not tank.TankTarget:IsShown())
 
--- (e_Kul 12-08) Group, Tanks First: the groups stay, each group's header puts its tanks on top
+-- Group, Tanks First: the groups stay, each group's header puts its tanks on top
 option(holder, "Group Order").set("Modern", "GROUPTANK")
 assert(group1:IsShown() and not (E.FlareUI_RaidAll and E.FlareUI_RaidAll:IsShown()), "Tanks First keeps the groups")
 assert(group1:GetAttribute("groupBy") == "ASSIGNEDROLE" and group1:GetAttribute("groupingOrder") == "TANK")
@@ -138,12 +147,13 @@ option(holder, "Group Order").set("Modern", "GROUP")
 assert(group1:GetAttribute("groupBy") == nil and group1:GetAttribute("groupingOrder") == nil, "Group: index order again")
 option(holder, "Group Order").set("Modern", "ROLE")
 assert(E.FlareUI_RaidAll:GetAttribute("groupBy") == "ASSIGNEDROLE" and not group1:IsShown())
--- (perf 11-30) the hidden header's tiles let go of their unit; they take it back when it shows
+-- the hidden header's tiles let go of their unit; they take it back when it shows
 assert(group1[1].fuiUnit == nil and group1[1]:GetAttribute("unit") == "raid1", "a hidden header's tile drops its unit")
 option(holder, "Group Order").set("Modern", "CLASS")
 assert(E.FlareUI_RaidAll:GetAttribute("groupBy") == "CLASS" and option(holder, "Group Numbers").hidden())
 option(holder, "Orientation").set("Modern", "COLUMNS")
 assert(option(holder, "Growth").values()[2].text == "Right")
+assert(option(holder, "Growth").values()[1].text == "Centre", "Centre, never Middle (as the party's Growth)")
 option(holder, "Growth").set("Modern", "UP")
 assert(E.FlareUI_RaidAll:GetAttribute("columnAnchorPoint") == "RIGHT")
 option(holder, "Group Order").set("Modern", "GROUP")
@@ -171,6 +181,10 @@ assert(holder.sampleLabels[2]:IsShown() and not holder.sampleLabels[3]:IsShown()
 option(tanks, "Tank Targets").set("Modern", "BOTTOM")
 local sampleTarget = ui:find(function(frame) return frame:GetParent() == tanks and frame.SampleTarget and frame:IsVisible() end)
 assert(sampleTarget and sampleTarget.SampleTarget:IsShown() and sampleTarget.SampleTarget.Name:GetText() == "Target")
+option(tanks, "Tank Targets").set("Modern", "LEFT")
+assert(select(1, sampleTarget.SampleTarget:GetPoint()) == "TOPRIGHT" and select(3, sampleTarget.SampleTarget:GetPoint()) == "TOPLEFT",
+    "the Edit Mode sample target sits left of its tank too")
+option(tanks, "Tank Targets").set("Modern", "BOTTOM")
 ui.editing = false
 edit.callbacks.exit()
 assert(partyFrame:GetFrameStrata() == "LOW")
@@ -195,7 +209,7 @@ ui:emit("PLAYER_REGEN_ENABLED")
 assert(group1[1]:GetWidth() == 115)
 assert(db.spacing == 10 + ns.UnitFrames.Kit.INSET * 2, "later refreshes do not repeat migration")
 
--- (Malkkav 11-27) Width, Height and Power Height per raid size: a size takes its own copy once changed
+-- Width, Height and Power Height per raid size: a size takes its own copy once changed
 -- (Raid Size picks which one the Size section sets); the others keep the shared values; in a raid the
 -- group's size picks them
 do
@@ -206,7 +220,7 @@ do
     edit.callbacks.enter()
     edit.refreshed = nil
     option(holder, "Raid Size").set("Modern", "large")
-    assert(edit.refreshed == holder, "(e_kul) picking a Raid Size redraws the dialog, so the sliders show that size's values")
+    assert(edit.refreshed == holder, "picking a Raid Size redraws the dialog, so the sliders show that size's values")
     assert(option(holder, "Width").get() == shared, "a size never changed shows the shared Width")
     option(holder, "Width").set("Modern", 70)
     assert(db.sizes.large.width == 70 and db.width == shared, "its own copy; the shared value stays")
@@ -218,7 +232,7 @@ do
     assert(RF.SizeTier() == "medium" and RF.SizeValue("width") == shared, "medium: never changed, the shared Width")
     E.GetNumGroupMembers = function() return 8 end
     assert(RF.SizeTier() == "small" and RF.SizeValue("width") == 115)
-    -- (e_kul, Malkkav 11-27) every setting, not only the size: Orientation for raids up to 40 alone
+    -- every setting, not only the size: Orientation for raids up to 40 alone
     local orientation = db.orientation
     option(holder, "Raid Size").set("Modern", "large")
     option(holder, "Orientation").set("Modern", orientation == "ROWS" and "COLUMNS" or "ROWS")
@@ -236,7 +250,7 @@ do
     db.sizes.large.orientation = nil
 end
 
--- (scrpt 12-01) All Sizes, first and the default: a change reaches every raid size. Before, Buffs and Debuffs
+-- All Sizes, first and the default: a change reaches every raid size. Before, Buffs and Debuffs
 -- set Off on the default (Up to 25) still showed in a 40-player raid. A warning line sits above Raid Size.
 do
     local RF = ns.RaidFrames
@@ -244,8 +258,8 @@ do
     assert(size.default == "all" and size.values[1].value == "all" and size.values[1].text == "All Sizes")
     local warn
     for i, row in ipairs(holder.settings) do
-        if row.name and row.name:find("Each raid size keeps its own settings.", 1, true) then warn = i end
-        if row == size then assert(warn and warn < i, "the warning line comes right above Raid Size") end
+        if row.name and row.name:find("Pick a Raid Size to give it its own settings.", 1, true) then warn = i end
+        if row == size then assert(warn and warn < i, "the note line comes right above Raid Size") end
     end
     -- a size that kept its own Debuffs: All Sizes replaces it
     db.sizes = db.sizes or {}
@@ -271,11 +285,11 @@ do
     option(holder, "Buffs").set("Modern", "INSIDE_TOP")
     assert(db.sizes.small.buffs == "INSIDE_TOP" and db.buffs == "OFF")
     db.sizes.small.buffs = nil
-    -- (Malkkav 12-03) Filter Debuffs, right below Filter Buffs, saved per size as Filter Buffs
+    -- Filter Debuffs, right below Filter Buffs, saved per size as Filter Buffs
     local rowAt = {}
     for i, row in ipairs(holder.settings) do rowAt[row.name] = i end
     assert(rowAt["Filter Debuffs"] == rowAt["Filter Buffs"] + 1, "Filter Debuffs sits right below Filter Buffs")
-    -- (Malkkav 12-08) its choices and Only Dispellable Debuffs share one menu (Core.lua ns.ChoiceWithToggles)
+    -- its choices and Only Dispellable Debuffs share one menu (Core.lua ns.ChoiceWithToggles)
     local picks, ticks = {}, {}
     local menu = setmetatable({}, { __index = function() return function() end end })
     function menu:CreateRadio(text, _, pick) picks[text] = pick end
@@ -291,7 +305,7 @@ do
     E.GetNumGroupMembers = function() return 8 end
 end
 
--- (12-01 audit GF-4) a change made in Edit Mode while a fight paused its previews still goes to the picked Raid
+-- a change made in Edit Mode while a fight paused its previews still goes to the picked Raid
 -- Size (All Sizes), not to the live raid's size
 do
     local previewing = ns.EditPreviewing
@@ -307,7 +321,7 @@ do
     E.GetNumGroupMembers = function() return 8 end
 end
 
--- (11-30, shuhala, JANGIREY) Health / Power Text read back what was picked, for every Raid Size: BarText.lua
+-- Health / Power Text read back what was picked, for every Raid Size: BarText.lua
 -- reads its table raw, and the per-size view gave it nothing (7.1.3 to 7.1.9)
 do
     local RF, BT = ns.RaidFrames, ns.BarText
@@ -325,7 +339,7 @@ do
     db.barText, db.sizes = was, wasSizes
 end
 
--- (audit 11-30) a write on the settings view lands in the saved settings, not on the view
+-- a write on the settings view lands in the saved settings, not on the view
 do
     local view = rf.PreviewCtx.Settings()
     local was = rawget(db, "auditProbe")
@@ -334,7 +348,7 @@ do
     db.auditProbe = was
 end
 
--- (DireStraits / fraxz, Malkkav 12-07) Groups per Line: a new line of groups after that many, beside them in Rows,
+-- Groups per Line: a new line of groups after that many, beside them in Rows,
 -- below them in Columns; one line (8) is the old layout
 do
     local RF = ns.RaidFrames
@@ -357,7 +371,7 @@ do
     assert(y1 == y2 and x2 > x1, "Rows, 1 per line: the second group beside the first ")
     local w, h = holder:GetSize()
     assert(w > oneLineW and h < oneLineH, "the frame: wider, one group tall")
-    -- (Malkkav 12-07) as many lines as the raid size has groups: a 10-player raid makes two, not eight
+    -- as many lines as the raid size has groups: a 10-player raid makes two, not eight
     assert(RF.MaxGroups() == 2 and w > 1.9 * oneLineW and w < 2.5 * oneLineW, "two lines wide: " .. w .. " vs " .. oneLineW)
     option(holder, "Orientation").set("Modern", "COLUMNS")
     x1, y1 = at(group1)
@@ -371,7 +385,7 @@ do
     assert(not option(holder, "Groups per Line").hidden(), "Group, Tanks First keeps Groups per Line")
     db.sort = "GROUP"
     assert(not option(holder, "Groups per Line").hidden())
-    -- (Malkkav 12-07) at most two lines on screen: the slider starts at half the size's groups (10: 1, 25: 3, 40: 4)
+    -- at most two lines on screen: the slider starts at half the size's groups (10: 1, 25: 3, 40: 4)
     assert(option(holder, "Groups per Line").minValue == 1, "10 players: down to 1")
     local bigWas = db.sizes.large.groupsPerLine
     db.sizes.large.groupsPerLine = 1   -- (a 1 saved before the limit)

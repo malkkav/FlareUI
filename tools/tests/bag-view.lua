@@ -1,5 +1,5 @@
 -- Run from the repository root:  luajit tools/tests/bag-view.lua
--- Bag View (Bags.lua, 11-20): one dropdown for All Items, Category Filters, Category Rows and Category
+-- Bag View (Bags.lua): one dropdown for All Items, Category Filters, Category Rows and Category
 -- Rows + Sets. The older Category Filters dropdown (Off / Drawer / Buttons, or the switch's true) is
 -- carried over once: any filter becomes Category Filters; Off leaves All Items.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()

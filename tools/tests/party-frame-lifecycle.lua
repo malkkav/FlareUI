@@ -45,13 +45,26 @@ ui:emit("PLAYER_REGEN_DISABLED")
 assert(not auraButton.mouseMotion)
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(auraButton.mouseMotion)
--- (Malkkav 11-27) the Tooltips module off: the icons show their tooltips, as on Blizzard's frames, in a fight too
+-- the Tooltips module off: the icons show their tooltips, as on Blizzard's frames, in a fight too
 tooltipSettings.enabled = false
 ui:emit("PLAYER_REGEN_DISABLED")
 assert(auraButton.mouseMotion, "Tooltips off: Blizzard's way, always")
 ui:emit("PLAYER_REGEN_ENABLED")
 tooltipSettings.enabled = true
-pf.ApplyAuraMouse()
+pf.ApplyAuraMouse(true)
+-- (GitHub #302) Always: the answer never changes, so a fight's start leaves every aura button alone
+do
+    tooltipSettings.visibility.groupAuras = "always"
+    pf.ApplyAuraMouse(true)
+    local calls, set = 0, auraButton.SetMouseMotionEnabled
+    auraButton.SetMouseMotionEnabled = function(self, on) calls = calls + 1 return set(self, on) end
+    ui:emit("PLAYER_REGEN_DISABLED")
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(calls == 0 and auraButton.mouseMotion, "Always: no button touched as a fight starts or ends")
+    auraButton.SetMouseMotionEnabled = set
+    tooltipSettings.visibility.groupAuras = "combat"
+    pf.ApplyAuraMouse(true)
+end
 local highlight = a.AuraHighlight.container
 local highlightKey, highlightSlot = next(highlight.auraSlots)
 assert(highlightSlot.filter == "HARMFUL|RAID" and highlightSlot.enabled)
@@ -67,7 +80,7 @@ assert(not buffLane.groups[buffKey].candidates.maxDuration)
 unit.party1.far = false
 a:RunScript("OnEvent", "UNIT_IN_RANGE_UPDATE", "party1")
 assert(buffLane.groups[buffKey].candidates.maxDuration == 30)
--- (11-24) Always Show: its row needs plain rules, so it has a container of its own, on past the buffs
+-- Always Show: its row needs plain rules, so it has a container of its own, on past the buffs
 do
     local oldAuras = ns.db.profile.auras
     ns.db.profile.auras = ns.db.profile.auras or {}
@@ -100,7 +113,7 @@ do
     assert(not extra:IsShown() and not always.enabled)
     ns.db.profile.auras = oldAuras
 end
--- (11-25) a member under Mind Control: no dispel type icons until they are back
+-- a member under Mind Control: no dispel type icons until they are back
 do
     local look = ns.AuraLook
     local seen
@@ -113,7 +126,7 @@ do
     assert(seen == false)
     ns.AuraLook = look
 end
--- (11-25) a side on its own takes the tile's whole width; both sides used, half each
+-- a side on its own takes the tile's whole width; both sides used, half each
 do
     local function Line(pos)
         local v = a.AuraPos[pos].container.lineSize
@@ -139,7 +152,7 @@ do
     party.classic.width, party.classic.buffAmount = (width or 200) + 120, 9
     pf:Refresh()
     assert(Max("ABOVE_WIDE") == 9 and Line("ABOVE_WIDE") > narrow, "a wider tile, a longer line")
-    -- (Malkkav 12-08) Buffs per Row: unset or at the top keeps the line; a set number narrows it
+    -- Buffs per Row: unset or at the top keeps the line; a set number narrows it
     do
         local st = party.classic
         local wide = Line("ABOVE_WIDE")
@@ -232,7 +245,7 @@ ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(a:GetWidth() == party.raid.width and holder:GetWidth() > a:GetWidth())
 assert(a.Power:IsShown() and not b.Power:IsShown(), "Raid Style's mana-only excludes warriors")
--- Raid Style (11-23, Malkkav): all three text places, as Classic, with no name in them
+-- Raid Style: all three text places, as Classic, with no name in them
 local slotTexts = a.btTexts.health
 for _, slot in ipairs({ "left", "middle", "right" }) do assert((slotTexts[slot]:GetText() or "") == "", slot .. ": empty to start, nothing left of Classic's") end
 local function refreshHealth()
@@ -286,7 +299,7 @@ libEdit.callbacks.layout("Other")
 local point, _, _, x, y = holder:GetPoint()
 assert(point == "CENTER" and x == 21 and y == -30)
 
--- Show Target Markers (11-23): off to start; on, the raid marker over the target tile's right border
+-- Show Target Markers: off to start; on, the raid marker over the target tile's right border
 local token = targetTile.fuiUnit
 unit[token].mark = 8
 ui:emit("RAID_TARGET_UPDATE")
@@ -311,6 +324,23 @@ assert(not targetTile.RaidIcon:IsShown())
 unit[token].mark = 1
 targetTile:RunScript("OnEvent", "UNIT_TARGET", "party1")
 assert(targetTile.RaidIcon:IsShown() and targetTile.RaidIcon.raidMark == 1, "a new target's")
+do   -- Left of the Frame: both beside the frame on its left, target on top, the marker on the outer (left) border
+    party.targetPlace, party.petPlace = "LEFT", "LEFT"
+    pf:Refresh()
+    local tp, _, tRel, tx = targetTile:GetPoint()
+    assert(tp == "TOPRIGHT" and tRel == "TOPLEFT" and tx < 0, "the target left of the frame, on top")
+    local pp, _, pRel, px = pet:GetPoint()
+    assert(pp == "BOTTOMRIGHT" and pRel == "BOTTOMLEFT" and px < 0, "the pet left of the frame, under the target")
+    assert(select(3, targetTile.RaidIcon:GetPoint()) == "LEFT", "the marker on the side away from the frame")
+    -- the target alone there: centred on the frame
+    party.petPlace = "BOTTOM"
+    pf:Refresh()
+    tp, _, tRel = targetTile:GetPoint()
+    assert(tp == "RIGHT" and tRel == "LEFT")
+    party.targetPlace, party.petPlace = nil, nil
+    pf:Refresh()
+    assert(select(3, targetTile.RaidIcon:GetPoint()) == "RIGHT", "back on the right")
+end
 
 ui.editing = true
 libEdit.callbacks.enter()
@@ -369,7 +399,7 @@ do
     party.classic.showLevel = shown
 end
 
--- (11-25) Forever Style's name box: Show Name picks which name, as in Raid Style
+-- Forever Style's name box: Show Name picks which name, as in Raid Style
 do
     local tile = { index = 1, btTexts = { health = {}, power = {} } }
     local full = ns.BarText.FullOf
@@ -379,7 +409,7 @@ do
     assert(found == 1, "one Show Name row")
 end
 
--- (11-25) a secret PvP flag (battlegrounds): the crest is drawn and the flag sets its alpha, unread
+-- a secret PvP flag (battlegrounds): the crest is drawn and the flag sets its alpha, unread
 do
     local icon, member = a.PvPIcon, unit[a.fuiUnit]
     local alpha
@@ -431,7 +461,7 @@ do
     env.UnitClassification = classify
 end
 
--- (11-29, Dutra + Malkkav) raid-style tiles: aggro held is a steady border; the health bar flashes when a
+-- raid-style tiles: aggro held is a steady border; the health bar flashes when a
 -- tank is about to LOSE aggro (2) and anyone else is about to GET it (1)
 do
     local style, threat = party.style, env.UnitThreatSituation
@@ -487,7 +517,7 @@ do
     party.style, env.UnitThreatSituation = style, threat
     pf:Refresh()
 end
--- (perf 11-30) a new unit re-points only the containers in use; a hidden one takes it when shown
+-- a new unit re-points only the containers in use; a hidden one takes it when shown
 do
     local shownC, hiddenC
     for _, entry in pairs(a.AuraPos) do
@@ -499,7 +529,7 @@ do
     assert(shownC.unit[1] == "party4" and hiddenC.unit == before, "hidden containers are left alone")
     pf.Tile.SetUnit(a, old)
 end
--- (Knödel 11-30) classic tiles: the name stops short of numbers in the middle, as on the unit frames
+-- classic tiles: the name stops short of numbers in the middle, as on the unit frames
 do
     local style, text = party.style, party.classic.barText
     party.style = "classic"
@@ -515,7 +545,7 @@ do
     party.style, party.classic.barText = style, text
     pf:Refresh()
 end
--- Two-Line Text (#262) on the party tiles (Classic style): the name above the numbers, then one line
+-- Two-Line Text on the party tiles (Classic style): the name above the numbers, then one line
 -- again; Raid Style keeps its name on top of the tile
 do
     local function Y(fs) for k = 1, #(fs.points or {}) do local y = select(5, fs:GetPoint(k)); if y and y ~= 0 then return y end end return 0 end
@@ -527,7 +557,7 @@ do
     party.classic.twoLineText = nil
     pf:Refresh()
     assert(Y(a.Name) == 0 and Y(a.HealthText) == 0, "party: one line again")
-    -- (#284) the name and its numbers sharing the Centre: both centred on two lines; on one line the
+    -- the name and its numbers sharing the Centre: both centred on two lines; on one line the
     -- numbers move to a free side
     local savedText = party.classic.barText
     party.classic.barText = { health = { left = {}, middle = { fullname = 1, percent = 2 }, right = {} } }
@@ -543,7 +573,7 @@ do
     party.style = wasStyle
     pf:Refresh()
 end
--- (12-07) Growth Centre in a row: the members there close up, centred on the party frame, in a fight too
+-- Growth Centre in a row: the members there close up, centred on the party frame, in a fight too
 do
     local was = { party.orientation, party.grow, party.showPlayer }
     -- the secure handler, as plain Lua: an attribute change runs _onattributechanged
@@ -607,5 +637,26 @@ do
     party.orientation, party.grow, party.showPlayer = was[1], was[2], was[3]
     pf:Refresh()
     Widget.SetAttribute = setAttribute
+end
+
+-- Dispel Icons in Raid Style: "Centre of the Health Bar" (Centre, never Middle); Classic: on the portrait
+do
+    local row
+    for _, entry in ipairs(holder.settings) do if entry.name == "Dispel Icons" then row = entry end end
+    assert(row and row.generator, "Dispel Icons has its menu")
+    local function choices()
+        local seen = {}
+        local menu = setmetatable({}, { __index = function() return function() end end })
+        function menu:CreateRadio(text) seen[text] = true; return {} end
+        row.generator(nil, menu, { set = function() end })
+        return seen
+    end
+    local style = party.style
+    party.style = "raid"
+    local seen = choices()
+    assert(seen["Centre of the Health Bar"] and not seen["Middle of the Health Bar"])
+    party.style = "classic"
+    assert(choices()["On the Portrait"])
+    party.style = style
 end
 print("PASS: party frames live health, role/order, secure registration, pets, targets, Edit Mode and Centre growth")

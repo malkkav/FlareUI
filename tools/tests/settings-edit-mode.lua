@@ -43,6 +43,7 @@ S:Module{ key = "sample", group = "combat", editFrames = { function() return fra
     return { { system = 1, name = "Action Bar" }, { system = 2, index = 1, name = "Secondary Bar" } }
 end }
 ns.Copy.rows["sample.fade"] = { label = "Fade Speed", desc = "Rate at which the frame fades.", tip = "The slider is adjustable." }
+ns.Copy.rows["sample.iconScale"] = { label = "Icon Scale", desc = "Grows the buttons.", tags = { "button size" } }
 S:Row{ key = "sample.edit", kind = "frame", frame = function() return frame end }
 ns.db.global = {}
 local rows = S.modules.sample:EditModeRows()
@@ -67,7 +68,7 @@ edit.callbacks.exit()
 assert(#opened == 0)
 ui:flushTimers()
 assert(opened[1] == "sample" and panelShown, "leaving Edit Mode reopens the originating page")
--- (11-24) with Edit Mode changes not saved yet it says so and closes nothing
+-- with Edit Mode changes not saved yet it says so and closes nothing
 local unsaved, notices = true, {}
 manager.HasActiveChanges = function() return unsaved end
 local errorsFrame = E.UIErrorsFrame
@@ -117,5 +118,66 @@ ns.Dialogs[conflict.key].OnAccept(conflict.data)
 assert(not set.A and not set.B and set.C == "TARGET" and saved == 1 and refreshes == 1)
 binding.set("")
 assert(binding.get() == "" and saved == 2, "clearing a binding removes the selected key and saves it")
+
+-- rows folded away in a closed dialog section are still found; the result opens their section
+do
+    local openedSection
+    local folded = { name = "Icon Scale", hidden = function() return true end, inSection = "Look", ownHidden = nil,
+        openSection = function() openedSection = "Look" end }
+    local notHere = { name = "Hidden Rule", hidden = function() return true end, inSection = "Look", ownHidden = true }
+    local ownText = { name = "Fade Speed", desc = "This frame's own text.", inSection = "Fading" }
+    local getSettings = edit.GetFrameSettings
+    function edit:GetFrameSettings() return { folded, notHere, ownText } end
+    S.modules.sample.editRows = nil
+    local list = S.modules.sample:EditModeRows()
+    assert(not list[1]:IsHidden(), "a closed section does not hide a row from search")
+    assert(list[2]:IsHidden(), "the row's own rule still hides it")
+    assert(list[3]:Description() == "This frame's own text.", "the dialog's own text comes before a copy entry found by label")
+    local found = S:Search("button size")
+    assert(#found >= 1 and found[1] == list[1], "the copy entry's search words reach the Edit Mode row")
+    edit.GetFrameSettings = getSettings
+    S.modules.sample.editRows = nil
+    assert(openedSection == nil)
+end
+
+-- the shared Fading rows on a module with no copy entry of its own: the action bars' Visibility and Fade
+-- Group entries give them their tip and search words; a module's own entry still wins
+do
+    ns.Copy.rows["ab.bar.show"] = { label = "Visibility", desc = "When it shows.", tip = "Tick Out of Combat.", tags = { "hide in combat" } }
+    ns.Copy.rows["ab.bar.group"] = { label = "Fade Group", desc = "Frames fade together." }
+    local getSettings = edit.GetFrameSettings
+    function edit:GetFrameSettings() return { { name = "Visibility" }, { name = "Fade Group" }, { name = "Show Speed" } } end
+    S.modules.sample.editRows = nil
+    local list = S.modules.sample:EditModeRows()
+    assert(list[1].copyKey == "ab.bar.show" and list[1]:Tip() == "Tick Out of Combat." and list[1]:Description() == "When it shows.")
+    assert(list[2].copyKey == "ab.bar.group" and list[3].copyKey == nil)
+    local found = S:Search("hide in combat")
+    assert(#found >= 1 and found[1] == list[1], "the shared search words reach every frame's Visibility")
+    -- (the label map is made once per module: a fresh module reads the new entry)
+    S:Module{ key = "sample2", group = "combat", editFrames = { function() return frame end } }
+    ns.Copy.rows["sample2.show"] = { label = "Visibility", desc = "Sample two's own." }
+    assert(S.modules.sample2:EditModeRows()[1].copyKey == "sample2.show", "a module's own entry wins")
+    edit.GetFrameSettings = getSettings
+    S.modules.sample.editRows, S.modules.sample2.editRows = nil, nil
+    ns.Copy.rows["ab.bar.show"], ns.Copy.rows["ab.bar.group"], ns.Copy.rows["sample2.show"] = nil, nil, nil
+end
+
+-- the unit frames' real copy: "class icon" finds Portrait, and the aura timer's size words find
+-- Aura Timer and the Fonts tab's Aura Timers (players couldn't find either)
+do
+    assert(ns.Copy.rows["uf.*.portrait"] and ns.Copy.rows["uf.auraTimer"].tip:find("Fonts tab", 1, true))
+    local getSettings = edit.GetFrameSettings
+    function edit:GetFrameSettings() return { { name = "Portrait" } } end
+    S:Module{ key = "uf", group = "combat", editFrames = { function() return frame end } }
+    local list = S.modules.uf:EditModeRows()
+    assert(list[1].copyKey == "uf.*.portrait" and list[1]:Description():find("Class Icon", 1, true))
+    local found = S:Search("class icon")
+    local hit = false
+    for _, r in ipairs(found) do if r == list[1] then hit = true end end
+    assert(hit, "class icon finds each frame's Portrait")
+    local tags = table.concat(ns.Copy.rows["uf.font.auras"].tags, ",") .. "," .. table.concat(ns.Copy.rows["uf.auraTimer"].tags, ",")
+    assert(tags:find("timer size", 1, true) and table.concat(ns.Copy.rows["uf.font.auraCount"].tags, ","):find("stack size", 1, true))
+    edit.GetFrameSettings = getSettings
+end
 
 print("PASS: settings Edit Mode search, return links and binding conflicts")

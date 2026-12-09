@@ -13,7 +13,9 @@ end
 S:Module{ key = "mm", group = "map", order = 10, enabled = "minimap.enabled",
     -- Map (Look, Info Bar, Tweaks, Minimap Icons), Addon Buttons, Fonts
     tabs = { { key = "settings" }, { key = "buttons" }, { key = "fonts" } },
-    -- the minimap's fade settings sit in Blizzard's minimap dialog
+    -- the minimap's fade settings sit in Blizzard's minimap dialog; the header's Edit button opens
+    -- plain Edit Mode
+    editMode = function() return nil end,
     editSystems = function()
         return Enum.EditModeSystem and { { system = Enum.EditModeSystem.Minimap, name = _G.MINIMAP_LABEL or "Minimap" } } or {}
     end }
@@ -38,7 +40,7 @@ S:Row{ key = "mm.style", kind = "styles", choices = { "square", "round" }, hideL
 -- Border: the square map's frame. Header is the metal frame with its title bar (minimap.squareHeader
 -- "art"); the others frame the map with no title bar (squareHeader "headerless"), in the heavy bronze
 -- or a FlareUI border (minimap.squareBorder). Live; the addon buttons move onto the new edge too.
--- (SupS) then a line and every Shared Media border: laid out as Thick, they may not line up
+-- then a line and every Shared Media border: laid out as Thick, they may not line up
 S:Row{ key = "mm.squareBorder", kind = "choice", section = "mm.styleSection",
     choices = function()
         local list = { "none", "bronze", "header", "thin", "thick" }   -- (None first: no frame, the map alone)
@@ -160,7 +162,11 @@ S:Row{ key = "mm.icons", kind = "dropdown", toggles = ICON_SPEC,
         if ns.MinimapVehicle and ns.MinimapVehicle.Update then ns.MinimapVehicle.Update() end
         if ns.MinimapDurability and ns.MinimapDurability.Update then ns.MinimapDurability.Update() end
     end,
-    resetValue = function() return "sundial" end }
+    resetValue = function()
+        local on = {}
+        for _, key in ipairs(ICONS) do if S:DefaultPath("minimap." .. key) then on[#on + 1] = key end end
+        return #on > 0 and table.concat(on, ",") or "none"
+    end }
 -- the icons on the map's edge (sundial, Group Finder, Vehicle Exit, Durability) slide along it and
 -- resize with Shift and Ctrl held, always on (Minimap.lua MM.Moves): how, and a button that puts
 -- every one back
@@ -169,7 +175,7 @@ S:Row{ key = "mm.resetButtonMoves", kind = "button", center = true, section = "m
 -- the drawer opens on the pointer instead of a click (live)
 S:Row{ key = "mm.bagHover", path = "minimap.bagHover", tab = "buttons", half = true,
     disabled = DrawerOff }
--- (deroostr) the addon buttons on the map's edge only while you point at the map (Minimap.lua
+-- the addon buttons on the map's edge only while you point at the map (Minimap.lua
 -- MM.ButtonsHover), Open Drawer on Mouseover's partner. Not greyed with the drawer Off: then every button
 -- is on the edge.
 S:Row{ key = "mm.buttonsHover", path = "minimap.buttonsHover", tab = "buttons", half = true, apply = Refresh }
@@ -209,7 +215,7 @@ S:Row{ key = "mm.nodeScanNote", kind = "text",
 S:Row{ key = "mm.hudNote", kind = "text",
     hidden = function() return not (ns.Minimap and ns.Minimap.LoadedHUDs and #ns.Minimap.LoadedHUDs() > 0) end }
 
--- FONTS (back from Edit Mode)
+-- FONTS
 S:FontRows{ module = "mm", tab = "fonts", section = "mm.fonts",
     apply = function() if ns.Minimap and ns.Minimap.ApplyFonts then ns.Minimap:ApplyFonts() end end, fonts = {
     { key = "zone", path = "minimap.zoneFont" },

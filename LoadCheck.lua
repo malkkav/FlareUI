@@ -13,6 +13,14 @@ local _, ns = ...
 -- wrapped instead, and the error handed on unchanged (a tail call: the next handler sees the same error
 -- and stack). Errors before the saved settings open wait in ns.earlyErrors.
 --------------------------------------------------
+-- Every FlareUI line in the chat: one prefix in one colour; an error's text in red. Here, first in the
+-- TOC, so every file can use it, even when others didn't load.
+function ns.Print(text, isError)
+    text = tostring(text or "")
+    if isError then text = "|cffff4040" .. text .. "|r" end
+    print("|cff00ccffFlareUI:|r " .. text)
+end
+
 local Errors = { PATH = "AddOns[/\\]FlareUI[/\\]", MAX_TEXT = 900, MAX_EARLY = 20, LINES = 12 }
 ns.ErrorCatch = Errors
 ns.earlyErrors = {}
@@ -77,10 +85,10 @@ function Errors.Wrap(handler)
 end
 Errors.wrapped = setmetatable({}, { __mode = "k" })
 
--- The game's own handler is never wrapped while its error window takes the errors (12-09): a wrapper is
+-- The game's own handler is never wrapped while its error window takes the errors: a wrapper is
 -- FlareUI code, so Blizzard's handler and its window then ran as FlareUI's on every error of any addon,
--- which taints the Gamepad UI's window focus (its action bars are blocked in a fight: GamepadXIV found it,
--- BSD-3). FlareUI reads the errors after the window has them instead (a post-hook). A handler another
+-- which taints the Gamepad UI's window focus (its action bars are blocked in a fight).
+-- FlareUI reads the errors after the window has them instead (a post-hook). A handler another
 -- addon sets (a bug addon) isn't Blizzard's and is wrapped as before.
 Errors.start = geterrorhandler and geterrorhandler()
 function Errors.HookWindow()
@@ -139,7 +147,7 @@ end
 local function ShowMessage()
     -- (Locales may be among the files that didn't load)
     local L = ns.L or setmetatable({}, { __index = function(_, key) return key end })
-    print("|cffff4040FlareUI:|r " .. L["FlareUI's files didn't load completely. Restart the game. If this keeps happening, reinstall FlareUI."])
+    ns.Print(L["FlareUI's files didn't load completely. Restart the game. If this keeps happening, reinstall FlareUI."], true)
 end
 
 local loader = CreateFrame("Frame")

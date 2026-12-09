@@ -37,7 +37,7 @@ end
 local ns = {
     L = setmetatable({}, { __index = function(_, key) return key end }),
     Settings = { ButtonWidthForText = function(button, default) return math.max(default, #button:GetText() * 8) end },
-    db = { profile = { tweaks = { gamepadPrompt = true, rumbleAlerts = true, rumbleProcs = true } } },
+    db = { profile = { tweaks = { enabled = true, gamepadPrompt = true, rumbleAlerts = true, rumbleProcs = true } } },
 }
 ui:load("Core.lua", ns)
 ui:load("Dialog.lua", ns)
@@ -77,7 +77,7 @@ ns.ShowDialog("EDIT", "profile", data)
 dialog:Hide()
 assert(#actions == 4, "Closing without choosing an answer does not run a callback")
 
--- (12-01 audit CO-2) a second dialog waits its turn instead of replacing the one that is up, and shows once
+-- a second dialog waits its turn instead of replacing the one that is up, and shows once
 -- that one is answered; a waiting one cancelled (a summon that ran out) is dropped with no answer
 do
     local seen = {}
@@ -125,7 +125,7 @@ ui:emit("PLAYER_REGEN_DISABLED")
 assert(dialog.Button1:IsShown())
 dialog.Button1:Click()
 assert(actions[6][1] == "reload" and ns.reloading and secure:GetAlpha() == 0)
--- (11-29) in a fight the reload waits for its end; then the client here refuses it and says so
+-- in a fight the reload waits for its end; then the client here refuses it and says so
 assert(messages[#messages]:find("when this fight ends", 1, true))
 ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
@@ -133,7 +133,7 @@ ui:flushTimers()
 assert(not ns.reloading and messages[#messages]:find("/reload", 1, true))
 assert(not secure:IsShown() and not next(bindings))
 
--- The Gamepad UI (11-23): a reload answered with A must be a secure press, the third answer is X, and a
+-- The Gamepad UI: a reload answered with A must be a secure press, the third answer is X, and a
 -- fight gives A and B back to the game
 do
     gamepad = true
@@ -195,7 +195,12 @@ assert(ns.KeyText(ns.PadBarKey("RT", "PAD1")) == "RT + A" and ns.KeyText("F1") =
 
 ui:emit("PLAYER_ENTERING_WORLD", true)
 ui:flushTimers()
-assert(messages[#messages]:find("7.0.4", 1, true))
+assert(messages[#messages]:find("7.0.4", 1, true) and messages[#messages]:find("/fui", 1, true))
+-- Gamepad Mode Prompt is a Quality of Life option: no prompt with Quality of Life off
+ns.db.profile.tweaks.enabled = false
+ui:emit("GAME_PAD_ACTIVE_CHANGED", true)
+assert(not ns.AnyDialogShown(), "no prompt with Quality of Life off")
+ns.db.profile.tweaks.enabled = true
 controller = "ConsolePort"
 ui:emit("GAME_PAD_ACTIVE_CHANGED", true)
 assert(ns.OtherControllerAddon() == "ConsolePort" and not ns.AnyDialogShown())
@@ -228,20 +233,20 @@ local pulseTicker = ui.timers[#ui.timers]
 pulseTicker.callback(pulseTicker)
 pulseTicker.callback(pulseTicker)
 assert(pulseTicker.cancelled and vibration[#vibration] == "stop")
--- (Jenny Delight 12-05) Proc Glow's own glows rumble too, through the same throttle
+-- Proc Glow's own glows rumble too, through the same throttle
 local count = #vibration
 ns.ProcRumble()
 assert(#vibration == count, "Proc Glow's call shares the one-second throttle")
 ui.time = 102
 ns.ProcRumble()
 assert(#vibration == count + 1 and vibration[#vibration][1] == "Low", "a Proc Glow glow rumbles")
--- (0.white.rabbit 12-06) the game's big proc art (Clearcasting) rumbles too, through the same throttle
+-- the game's big proc art (Clearcasting) rumbles too, through the same throttle
 ui.time = 104
 ui:emit("SPELL_ACTIVATION_OVERLAY_SHOW", 12536)
 assert(#vibration == count + 2 and vibration[#vibration][1] == "Low", "the game's proc art rumbles")
 ui:emit("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 12536)
 assert(#vibration == count + 2, "one proc lighting both rumbles once")
--- (12-09) a controller addon loaded: it rumbles itself, and one addon's stop cuts the other's pulse short
+-- a controller addon loaded: it rumbles itself, and one addon's stop cuts the other's pulse short
 do
     controller = "EasyController"
     ui:emit("READY_CHECK", "party1")
@@ -253,7 +258,7 @@ do
     env.C_Timer.NewTicker = newTicker
     assert(delay == 0.25, "a pulse is sent again every quarter second")
     count = #vibration
-    -- (12-09) Loss of Control and Whispers, each its own choice, off by default
+    -- Loss of Control and Whispers, each its own choice, off by default
     local tweaks = ns.db.profile.tweaks
     ui:emit("LOSS_OF_CONTROL_ADDED", "player", 1)
     ui:emit("CHAT_MSG_WHISPER", "hi")
@@ -274,8 +279,15 @@ do
     assert(vibration[#vibration] == "stop", "the pulse ends")
     tweaks.rumbleControl, tweaks.rumbleWhispers = nil, nil
     count = #vibration
+    -- Rumble is a Quality of Life option: nothing with Quality of Life off
+    tweaks.enabled = false
+    ui.time = 300
+    ui:emit("READY_CHECK", "party1")
+    ns.ProcRumble()
+    assert(#vibration == count, "no rumble with Quality of Life off")
+    tweaks.enabled = true
 end
--- (12-09) ns.FadeBlizzard: a looping Alpha animation on FlareUI's own frame, aimed at Blizzard's window,
+-- ns.FadeBlizzard: a looping Alpha animation on FlareUI's own frame, aimed at Blizzard's window,
 -- whose own alpha is never written
 do
     local W = getmetatable(env.UIParent).__index
@@ -296,7 +308,7 @@ do
     ns.FadeBlizzard(window, nil)
     assert(not fade.group:IsPlaying(), "stopped: the window's own alpha shows")
 end
--- (12-07) Clearcasting sends no alert in Forever: a watched spell turning free rumbles, once per proc
+-- Clearcasting sends no alert in Forever: a watched spell turning free rumbles, once per proc
 do
     local costs, names = { Frostbolt = 30, Fireball = 65 }, { [116] = "Frostbolt", [133] = "Fireball" }
     env.UnitClass = function() return "Mage", "MAGE" end
@@ -357,8 +369,19 @@ do
     assert(pc.free and rumbles == 3, "Holy Nova alone free is Searing Light")
     ns.ProcRumble = procRumble
 end
+-- Rumble on Procs off: the proc watcher has no events at all; on again: all of them come back
+do
+    local pc = ns.ProcCost
+    assert(pc.frame:IsEventRegistered("SPELL_UPDATE_USABLE") and pc.frame:IsEventRegistered("UNIT_AURA"), "on: listening")
+    ns.db.profile.tweaks.rumbleProcs = false
+    pc.Refresh()
+    for _, event in ipairs(pc.EVENTS) do assert(not pc.frame:IsEventRegistered(event), "off: no " .. event) end
+    ns.db.profile.tweaks.rumbleProcs = true
+    pc.Refresh()
+    for _, event in ipairs(pc.EVENTS) do assert(pc.frame:IsEventRegistered(event), "on again: " .. event) end
+end
 ui.time = nil
--- (howardapplebaum, 11-29) a reload asked for in a fight waits for its end: the game refuses it then
+-- a reload asked for in a fight waits for its end: the game refuses it then
 do
     local wasCombat = env.InCombatLockdown
     env.InCombatLockdown = function() return true end
@@ -372,5 +395,29 @@ do
     -- (the reload is tried at the fight's end; this test client refuses it and says so)
     assert(messages[#messages]:find("/reload", 1, true), "tried at the fight's end")
     env.InCombatLockdown = wasCombat
+end
+-- the login line in the Gamepad UI points to the game menu's FlareUI button (no keyboard for /fui)
+do
+    local padUi = dofile("tools/tests/fixtures/settings-ui.lua").new()
+    local padEnv, said = padUi.env, {}
+    padEnv.print = function(text) said[#said + 1] = text end
+    padEnv.GetLocale = function() return "enUS" end
+    padEnv.LibStub = function() return { IsInEditMode = function() return false end } end
+    padEnv.C_InputInterfaceStyle = { GetCurrentStyle = function() return 1 end }
+    padEnv.Enum = { InputDeviceInterfaceType = { Gamepad = 1 } }
+    padEnv.C_GamePad = env.C_GamePad
+    padEnv.canaccessvalue = function() return true end
+    padEnv.NUM_CHAT_WINDOWS = 1
+    local padNs = {
+        L = setmetatable({}, { __index = function(_, key) return key end }),
+        Settings = ns.Settings,
+        db = { profile = { tweaks = { enabled = true } }, global = { escMenuButton = true } },
+    }
+    padUi:load("Core.lua", padNs)
+    padUi:load("Dialog.lua", padNs)
+    padUi:load("GamepadMode.lua", padNs)
+    padUi:emit("PLAYER_ENTERING_WORLD", true)
+    padUi:flushTimers()
+    assert(said[#said]:find("Esc > FlareUI", 1, true) and not said[#said]:find("/fui", 1, true), "Gamepad UI login line")
 end
 print("PASS: dialogs, secure bindings, controller mode prompts and rumble")

@@ -138,7 +138,7 @@ function Chat:WarnOfClash()
     global.chatClashSaid = global.chatClashSaid or {}
     if global.chatClashSaid[name] then return end
     global.chatClashSaid[name] = true
-    print("|cffCC9957FlareUI:|r " .. L["%s changes the chat too, so it can look doubled or broken. Use only one of the two."]:format(title))
+    ns.Print(L["%s changes the chat too, so it can look doubled or broken. Use only one of the two."]:format(title))
 end
 
 local function GetDb()
@@ -2162,7 +2162,7 @@ end
 local TAB_MARKER_WIDTH, TAB_MARKER_HEIGHT = 2, 16
 
 -- How many windows lead the dock list and stay put: General only. The Combat Log moves freely
--- (Blizzard only docks it second on a chat reset, and players asked to move it to the end).
+-- (Blizzard only docks it second on a chat reset).
 local function FixedWindowCount()
     return 1
 end
@@ -4707,7 +4707,14 @@ local function OnChatMessage(chatFrame, text, r, g, b, typeID, _, _, event)
     end
     -- a line into a window that isn't shown (another tab) doesn't wake the chat: its tab lights up
     -- (New Messages ticked: the chat fades, as Always can't be ticked with it)
-    if db and chatFrame:IsVisible() and Chat.ShowsMessages() and not Chat.ChatLinesOnly() then Chat:ShowChatFrame(chatFrame, db) end
+    -- One wake per window per frame: a busy window (the Combat Log in a raid) takes hundreds of lines a
+    -- second, and every line after the first in the same frame would set the same hold (GetTime() doesn't
+    -- move within a frame) and wake the fader again. The first line still wakes it at once.
+    if db and chatFrame.FlareUI_LineWokeAt ~= GetTime() and chatFrame:IsVisible() and Chat.ShowsMessages()
+            and not Chat.ChatLinesOnly() then
+        chatFrame.FlareUI_LineWokeAt = GetTime()
+        Chat:ShowChatFrame(chatFrame, db)
+    end
     -- a line under the Meter tab lights its window's tab (not the Combat Log's, which never stops)
     if Chat:MeterTabActive() and chatFrame ~= _G.ChatFrame2 and chatFrame == SelectedDocked()
         and Chat.LineGlows(chatFrame, typeID, db, event) then
@@ -4970,9 +4977,13 @@ function Chat.ApplyWantedChatStyle()
     end
 end
 
--- Whisper Sound (Tweaks): a sound as a whisper comes in, the Buff Reminders' choices
-Chat.WHISPER_SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WARNING_3", whisper = "TELL_MESSAGE",
-    toast = "UI_BNET_TOAST", ping = "MAP_PING", invite = "IG_PLAYER_INVITE" }
+-- The alert sounds FlareUI plays: Whisper Sound (Chat > Notifications) and the meter's Pull Warning
+-- Sound share this one list (DamageMeter.lua reads it; Chat.lua loads first). The panel's choices:
+-- Settings/Pages/Chat.lua S.ALERT_SOUND_CHOICES.
+ns.ALERT_SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WARNING_3", whisper = "TELL_MESSAGE",
+    toast = "UI_BNET_TOAST", ping = "MAP_PING", invite = "IG_PLAYER_INVITE",
+    bosswhisper = "RAID_BOSS_EMOTE_WARNING", readycheck = "READY_CHECK" }
+Chat.WHISPER_SOUNDS = ns.ALERT_SOUNDS
 -- "whisper" is Blizzard's own sound: the game plays it, FlareUI plays nothing (else it plays twice). Off or another sound mutes the game's file, so only FlareUI's
 -- plays. The mute outlives a reload, so it is remembered (global.tellMuted) and lifted when Chat goes off.
 Chat.TELL_FILE = 567421   -- the file SOUNDKIT.TELL_MESSAGE plays
@@ -5359,10 +5370,43 @@ local function ReadHistoryLines(cf, tags, out)
     return out
 end
 
+-- Where the saved history lives: FlareUI_ChatHistory, saved per character (the TOC), so one character's
+-- lines are never loaded on another. lines = the windows' lines; account = the account table's
+-- chatHistoryKey it was saved under. Resetting FlareUI empties the account table (a new key), so a
+-- character's history from before the reset is dropped, as it was when every character's history
+-- lived in that table. Older versions kept it in the account-wide character table: this character's
+-- lines move over once (when nothing is saved here yet) and leave that table; other characters' move
+-- when they log in. They leave it only once the store came from the saved file: a game not restarted
+-- since the update doesn't save the store yet, so until then the lines are kept in both places.
+function Chat.HistoryStore()
+    local store = _G.FlareUI_ChatHistory
+    if Chat.historyOnDisk == nil then Chat.historyOnDisk = type(store) == "table" end
+    if type(store) ~= "table" then
+        store = {}
+        _G.FlareUI_ChatHistory = store
+    end
+    local global = ns.db and ns.db.global
+    if not global then return store end
+    if global.chatHistoryKey == nil then global.chatHistoryKey = time() end
+    if store.account ~= global.chatHistoryKey then
+        store.lines, store.account = nil, global.chatHistoryKey
+    end
+    -- (a throwaway table while the character isn't known: nothing moves until it is)
+    local old = ns.CharDB()
+    if old.chatHistory ~= nil then
+        if store.lines == nil then store.lines = old.chatHistory end
+        if Chat.historyOnDisk then old.chatHistory = nil end
+    end
+    return store
+end
+
 function Chat:SaveHistory()
     local db = GetDb()
     if not db or not db.saveHistory then
-        ns.CharDB().chatHistory = nil
+        if ns.db then
+            Chat.HistoryStore().lines = nil
+            ns.CharDB().chatHistory = nil
+        end
         return
     end
 
@@ -5401,7 +5445,8 @@ function Chat:SaveHistory()
                 if #messages > 0 then history[i] = messages end
             end
         end
-        ns.CharDB().chatHistory = history
+        Chat.HistoryStore().lines = history
+        if not Chat.historyOnDisk then ns.CharDB().chatHistory = history end
     end)
 
     if not success then
@@ -5413,7 +5458,7 @@ end
 -- order: the last session, then this one. (Older saves hold plain strings, coloured in the text.)
 function Chat:RestoreHistory()
     local db = GetDb()
-    local history = ns.CharDB().chatHistory
+    local history = Chat.HistoryStore().lines
     if not (db and db.saveHistory and history) then return end
     for i, msgs in pairs(history) do
         local cf = _G["ChatFrame"..i]
@@ -5692,8 +5737,34 @@ function Chat.CreateSample(parent, kind)
     return f
 end
 
+-- The chat settings with the settings row under the mouse applied (a hovered choice previews before
+-- it's picked): a copy, never the saved table. Rows saved under one chat.* key, and the Names, Icons
+-- and Channel Names dropdowns, which write several.
+Chat.SAMPLE_TOGGLES = {
+    ["ch.names"] = { player = "formatPlayer", npc = "formatNPC", level = "showLevel" },
+    ["ch.icons"] = { linkIcons = "linkIcons", raceIcons = "raceIcons", classIcons = "classIcons", allyIcon = "allyIcon" },
+}
+function Chat.SampleDb(db, spec)
+    if not (db and spec and spec.value ~= nil) then return db end
+    local field = type(spec.path) == "string" and spec.path:match("^chat%.([%w_]+)$")
+    local toggles = Chat.SAMPLE_TOGGLES[spec.key]
+    if not (field or toggles or spec.key == "ch.channelNames") then return db end
+    local copy = {}
+    for k, v in pairs(db) do copy[k] = v end
+    if field then
+        copy[field] = spec.value
+    elseif toggles then
+        local on = {}
+        for token in tostring(spec.value):gmatch("[^,]+") do on[token] = true end
+        for token, key in pairs(toggles) do copy[key] = on[token] or false end
+    else
+        copy.channelNames, copy.shortChannels = spec.value, spec.value ~= "full"
+    end
+    return copy
+end
+
 function Chat.DrawSample(f)
-    local db = GetDb()
+    local db = Chat.SampleDb(GetDb(), ns.SettingsPreview and ns.SettingsPreview.activeSpec)
     if not db then f:Hide() return 0, 0 end
     local look = Chat.sampleLook
     local width, height = Chat.SampleWindowSize()

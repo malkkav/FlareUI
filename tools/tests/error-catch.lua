@@ -13,7 +13,7 @@ env.seterrorhandler = function(h) handler = h end
 local stack = ""
 env.debugstack = function() return stack end
 
--- (Forever: hooking seterrorhandler is forbidden, and the error stopped the whole file, 12-01)
+--
 local hook = env.hooksecurefunc
 env.hooksecurefunc = function(target, ...)
     if target == "seterrorhandler" then error("hooksecurefunc(): seterrorhandler is forbidden for hooking") end

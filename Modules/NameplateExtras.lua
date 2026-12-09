@@ -4,7 +4,7 @@ local _, ns = ...
 -- NAMEPLATE EXTRAS
 -- The parts of the Nameplates module that came out of Quality of Life (nothing in
 -- Quality of Life may decide what plates show): the In Combat choice of Show Enemy Plates and Show
--- Friendly Plates, and the combo points under your target's plate.
+-- Friendly Plates, the combo points under your target's plate, and Hide Level Box on Blizzard's plates.
 --------------------------------------------------
 local NP = ns.Nameplates
 if not NP then return end
@@ -495,6 +495,137 @@ function Sab.ApplyAll()
 end
 
 --------------------------------------------------
+-- 3c. HIDE LEVEL BOX (Blizzard's plates)
+-- Quality of Life's Hide Level Box (tweaks.plateLevel, off): only with the Nameplates module off. The box beside Blizzard's plate loses its
+-- alpha (never hidden or moved: Blizzard's layout reads it, and touching more would taint the plate), the
+-- health bar stretches over its room, the crowd control icons follow the bar, and the level goes in front of
+-- the name in the box's colour ("??" for a skull). Blizzard writes the name in CompactUnitFrame_UpdateName; the
+-- hook writes it again from the same GetUnitName call, so the level is never added twice. A secret level skips
+-- the plate. Off again: the box comes back at once, the bar at Blizzard's next layout of the plate.
+--------------------------------------------------
+-- hooked / written: plate unit frames followed / carrying a level; CONTROLS: the icon lists moved by LevelControlAnchors
+NP.LEVEL = { hooked = {}, written = {}, CONTROLS = { "CrowdControlListFrame", "LossOfControlFrame" } }
+
+function NP.LevelMode()
+    if NP.ready and not NP.standDown then return nil end
+    local tw = ns.db and ns.db.profile and ns.db.profile.tweaks
+    local db = DB()
+    if not (tw and tw.enabled and tw.plateLevel) or (db and db.enabled) then return nil end
+    if NP.OtherAddon and NP.OtherAddon() then return nil end
+    return "blizzard"
+end
+
+-- the health bar back to the plate's right edge (NamePlateUnitFrameMixin:UpdateAnchors stops it short of the box)
+function NP.StretchHealth(unitFrame)
+    if not NP.LevelMode() or unitFrame:IsForbidden() then return end
+    local container, cast = unitFrame.HealthBarsContainer, unitFrame.CastBarsContainer
+    if not (container and cast) or container:IsForbidden() then return end
+    local spacing = _G.NamePlateSetupOptions and _G.NamePlateSetupOptions.castBarToHealthBarSpacing or 0
+    pcall(container.SetPoint, container, "BOTTOMRIGHT", cast, "TOPRIGHT", 0, spacing)
+end
+
+-- the crowd control and loss of control icons right after the bar, not past the invisible box
+-- (NamePlateUnitFrameMixin:UpdateControlAnchors)
+function NP.LevelControlAnchors(unitFrame, offset)
+    if not NP.LevelMode() or unitFrame:IsForbidden() then return end
+    local auras, container = unitFrame.AurasFrame, unitFrame.HealthBarsContainer
+    if not (auras and container) or auras:IsForbidden() then return end
+    local spacing = 5 + (type(offset) == "number" and offset or 0)
+    for _, key in ipairs(NP.LEVEL.CONTROLS) do
+        local list = auras[key]
+        if list and not list:IsForbidden() then
+            pcall(list.ClearAllPoints, list)
+            pcall(list.SetPoint, list, "LEFT", container, "RIGHT", spacing, 0)
+        end
+    end
+end
+
+-- the level as Blizzard's box colours it, or nil when it can't be read
+function NP.LevelPrefix(unit)
+    local level = UnitEffectiveLevel(unit)
+    if not canaccessvalue(level) or type(level) ~= "number" then return nil end
+    if level <= 0 then return "|cffff2020??|r" end
+    local color
+    local attackable = UnitCanAttack("player", unit)
+    if canaccessvalue(attackable) and attackable then color = ns.LevelDifficultyColor(unit, level)
+    else color = _G.UNIT_LEVEL_NON_ATTACKABLE end
+    if color and color.r then
+        return ("|cff%02x%02x%02x%d|r"):format(color.r * 255, color.g * 255, color.b * 255, level)
+    end
+    return tostring(level)
+end
+
+function NP.LevelNameText(frame)
+    local showFull = frame.optionTable and frame.optionTable.updateNameUsesGetUnitName and not frame.hideRealmName
+    return GetUnitName(frame.unit, showFull)
+end
+
+-- after Blizzard writes the name: the level in front of it, where the box would show one
+function NP.LevelName(frame)
+    if not frame or frame:IsForbidden() then return end
+    local unit = frame.unit
+    if not (unit and canaccessvalue(unit) and type(unit) == "string" and unit:find("^nameplate")) then return end
+    if frame.UpdateNameOverride then return end   -- (the settings preview and the commentator write their own)
+    local name = frame.name
+    if not name or name:IsForbidden() then return end
+    local box = frame.PlayerLevelDiffFrame
+    local wants = NP.LevelMode() and name:IsShown()
+    if wants and box and box.ShouldDisplay then
+        local ok, show = pcall(box.ShouldDisplay, box, unit)
+        wants = ok and canaccessvalue(show) and show and true or false
+    end
+    local prefix = wants and NP.LevelPrefix(unit)
+    if not prefix then
+        -- switched off (or no level to show): the plain name back where a level was written
+        if NP.LEVEL.written[frame] then
+            NP.LEVEL.written[frame] = nil
+            if name:IsShown() then name:SetText(NP.LevelNameText(frame)) end
+        end
+        return
+    end
+    name:SetFormattedText("%s %s", prefix, NP.LevelNameText(frame))
+    NP.LEVEL.written[frame] = true
+end
+
+function NP.ApplyLevelBoxPlate(plate)
+    local unitFrame = plate and plate.UnitFrame
+    if not unitFrame or unitFrame:IsForbidden() then return end
+    local box = unitFrame.PlayerLevelDiffFrame
+    if not box or box:IsForbidden() then return end
+    local on = NP.LevelMode() ~= nil
+    box:SetAlpha(on and 0 or 1)
+    if on and not NP.LEVEL.hooked[unitFrame] then
+        NP.LEVEL.hooked[unitFrame] = true
+        if type(unitFrame.UpdateAnchors) == "function" then hooksecurefunc(unitFrame, "UpdateAnchors", NP.StretchHealth) end
+        if type(unitFrame.UpdateControlAnchors) == "function" then
+            hooksecurefunc(unitFrame, "UpdateControlAnchors", NP.LevelControlAnchors)
+        end
+    end
+    if on then
+        NP.StretchHealth(unitFrame)
+        NP.LevelControlAnchors(unitFrame, 0)
+    end
+    NP.LevelName(unitFrame)
+end
+
+-- Switched on and off live from the options; never on this session: Blizzard's plates stay untouched
+function NP.ApplyLevelBox()
+    local L = NP.LEVEL
+    local on = NP.LevelMode() ~= nil
+    if not on and not L.events then return end
+    if not L.events then
+        L.events = CreateFrame("Frame")
+        L.events:SetScript("OnEvent", function(_, _, unit)
+            if not canaccessvalue(unit) then return end
+            NP.ApplyLevelBoxPlate(C_NamePlate.GetNamePlateForUnit(unit))
+        end)
+        hooksecurefunc("CompactUnitFrame_UpdateName", NP.LevelName)
+    end
+    if on then L.events:RegisterEvent("NAME_PLATE_UNIT_ADDED") else L.events:UnregisterAllEvents() end
+    for _, plate in ipairs(C_NamePlate.GetNamePlates()) do NP.ApplyLevelBoxPlate(plate) end
+end
+
+--------------------------------------------------
 -- 4. MODULE
 -- Always started (In Combat plates work with the Nameplates module off); it has no switch of its own.
 --------------------------------------------------
@@ -505,6 +636,7 @@ function Extras:ProfileChanged()
     NP.MigrateProfile()
     NP.ApplyCombatShow()
     NP.ApplyCombo()
+    NP.ApplyLevelBox()
 end
 
 function Extras:Init()
@@ -523,4 +655,5 @@ function Extras:Init()
     end
     NP.ApplyCombatShow()
     NP.ApplyCombo()
+    NP.ApplyLevelBox()
 end

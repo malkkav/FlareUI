@@ -1,5 +1,5 @@
 -- Run from the repository root with Lua 5.1/LuaJIT:
---   luajit tools/tests/welcome-buttons.lua
+-- luajit tools/tests/welcome-buttons.lua
 -- Loads the whole Settings/Welcome.lua with the settings UI doubles, opens the real tour (and the
 -- Gamepad UI pop-up) and reads the Back/Next/Close button text the module draws, for each pairing of
 -- the game client's language and the FlareUI language the player selected.
@@ -7,7 +7,7 @@ local setup = dofile("tools/tests/fixtures/settings-addon.lua")
 
 local MODULE_KEYS = { "uf", "np", "ab", "cdm", "rb", "au", "br", "ch", "dm", "mm", "qt", "bl", "tt", "rm", "qol" }
 
--- clientLocale: GetLocale(); selected: ns.LoadedLocale() (nil = the function is missing);
+-- clientLocale: GetLocale; selected: ns.LoadedLocale (nil = the function is missing);
 -- translations: FlareUI's phrases; globals: Blizzard's BACK/NEXT/CLOSE
 local function open(clientLocale, selected, translations, globals)
     local ui, ns = setup()

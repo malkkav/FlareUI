@@ -1,6 +1,6 @@
 -- Run from the repository root: luajit tools/tests/text-scale-fonts.lua
 -- Text Scale (Quality of Life): every game font grows by the scale, but FlareUI's own and Blizzard's combat text
--- fonts, which Blizzard draws at a set height (scaled, their letters spread apart: Pat 12-02).
+-- fonts, which Blizzard draws at a set height (scaled, their letters spread apart).
 local ui, ns = dofile("tools/tests/fixtures/core.lua")()
 local env = ui.env
 local function font(name, size)

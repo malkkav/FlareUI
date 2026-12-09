@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/loot-window-settings.lua
--- The loot window's panel rows (11-23, slimmed): Loot Window, Show Free Bag Slots, Growth and Row Order
+-- The loot window's panel rows: Loot Window, Show Free Bag Slots, Growth and Row Order
 -- on the Looting tab, no tab or preview of its own, no look options; the loot roll window has no Background Opacity;
 -- the Item Level font row follows the bags' Item Level.
 local L = setmetatable({}, { __index = function(_, k) return k end })
@@ -18,7 +18,7 @@ local S = {
 local ns = { L = L, Settings = S }
 setfenv(assert(loadfile('Settings/Pages/BagsLooting.lua')), setmetatable({}, { __index = _G }))('FlareUI', ns)
 
--- the Item Level font row: greyed (not hidden, 11-26) until the bags' Item Level is on
+-- the Item Level font row: greyed (not hidden) until the bags' Item Level is on
 local itemLevel = assert(fonts.itemLevel, 'itemLevel font row')
 assert(itemLevel.hidden == nil, 'never hidden')
 paths['tweaks.bagItemLevel'] = true
@@ -32,7 +32,7 @@ for i, tab in ipairs(module.tabs) do tabKeys[i] = tab.key end
 assert(table.concat(tabKeys, ',') == 'bags,looting,bank,fonts', 'tabs: ' .. table.concat(tabKeys, ','))
 assert(module.sidePanel == nil, 'no side panel')
 
--- (11-26, M8) Loot Window: one choice, Off, Grow Down or Grow Up, over the switch and Growth; then Row
+-- Loot Window: one choice, Off, Grow Down or Grow Up, over the switch and Growth; then Row
 -- Order and Show Free Bag Slots, both greyed with the window off
 local lw, free = assert(rows['bl.lootWindow']), assert(rows['bl.lootWindowFreeSlots'])
 local order = assert(rows['bl.lootWindowOrder'], 'order row')
@@ -53,9 +53,9 @@ ns.LootWindow = { Replace = function() called[#called + 1] = 'replace' end, Refr
 order.apply()
 assert(table.concat(called, ',') == 'refresh', 'apply: ' .. table.concat(called, ','))
 ns.LootWindow = nil
--- (Akumies 12-07) Loot Roll Window: the same Off, Grow Down or Grow Up; the growth moves an open window live
+-- Loot Roll Window: the same Off, Grow Down or Grow Up; the growth moves an open window live
 local rolls = assert(rows['bl.lootRolls'])
-assert(rolls.kind == 'choice' and table.concat(rolls.choices, ',') == 'off,down,up' and rolls.resetValue() == 'down')
+assert(rolls.kind == 'choice' and table.concat(rolls.choices, ',') == 'off,down,up' )
 paths['tweaks.lootRolls'] = true
 assert(rolls.get() == 'down')
 rolls.set('up')

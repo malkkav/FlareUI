@@ -297,7 +297,7 @@ general.mouseOver = false
 chat.lineWatcher:RunScript("OnUpdate", 0.3)
 assert(general.fading and general.fadeResets == resets + 2)
 
--- (11-23, BearAE) the tabs' secure click boxes follow the tab bar's layer: the Meter tab moves the
+-- the tabs' secure click boxes follow the tab bar's layer: the Meter tab moves the
 -- bar up, and a box left under it sent clicks to the FlareUI tab, whose switch waits out a fight
 chat.SyncTabHits()
 ui:flushTimers()
@@ -305,7 +305,7 @@ local hits = assert(bar.FlareUI_Hits and bar.FlareUI_Hits[1], "a click box over 
 local over = { LOW = "MEDIUM", MEDIUM = "HIGH" }
 assert(hits:GetFrameStrata() == over[bar:GetFrameStrata()] and hits:GetFrameLevel() == 0,
     "one layer up: a click on the chat raises its window over boxes on its own")
--- (11-23 again) a tab under its box lets the mouse through, so the box gets the click whichever is on top
+-- a tab under its box lets the mouse through, so the box gets the click whichever is on top
 assert(bar.buttons[1]:IsMouseEnabled() == false)
 do
     local secureHits = {}
@@ -411,7 +411,7 @@ trade.messageTypeList = { "RAID", "RAID_LEADER" }
 assert(chat.TabChatTarget(trade) == "SAY", "out-of-group raid tab falls back to Say")
 assert(chat.TabChatTarget(general) == nil, "mixed tabs keep the selected chat target")
 
--- (12-01 audit CH-3) Alt+Up is Blizzard's own history: FlareUI never empties it or puts text in the box (refused in
+-- Alt+Up is Blizzard's own history: FlareUI never empties it or puts text in the box (refused in
 -- chat lockdown); it saves the lines Blizzard adds (with Blizzard's own prefix) and puts them back at setup
 local eb = trade.editBox
 assert(eb.seeded and eb.seeded[1] == "/s Saved from last time", "saved lines go back into Blizzard's list")
@@ -434,9 +434,9 @@ assert(not eb.historyCleared, "Blizzard's own list is never emptied")
 env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusGained", eb)
 assert(select(5, trade.visibleLines[1]:GetPoint()) == 32)
 env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusLost", eb)
--- (Obliged 12-05) IM Inside: the idle box stays over its window, so the lines stay up over it
+-- IM Inside: the idle box stays over its window, so the lines stay up over it
 assert(select(5, trade.visibleLines[1]:GetPoint()) == 32, "IM Inside: the lines stay up after typing")
--- (GitHub #239) the box's offset comes back secret: no error, FlareUI's own inside spot is used
+-- the box's offset comes back secret: no error, FlareUI's own inside spot is used
 do
     local access, getPoint = env.canaccessvalue, eb.GetPoint
     env.canaccessvalue = function(v) return v ~= "SECRET" end
@@ -446,11 +446,11 @@ do
     env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusLost", eb)
     env.canaccessvalue, eb.GetPoint = access, getPoint
 end
--- the idle IM box: Blizzard's faint clickable box wherever it sits (GitHub #199); Inside, its window's lines
--- stay up over it, so no link is under it (Obliged 12-05: the hidden box still took the clicks)
+-- the idle IM box: Blizzard's faint clickable box wherever it sits; Inside, its window's lines
+-- stay up over it, so no link is under it (the hidden box still took the clicks)
 chat.IdleIMBox(eb, db)
 assert(eb:GetAlpha() == chat.IM_IDLE_ALPHA and eb:GetFrameStrata() == "LOW", "Inside: Blizzard's idle box, in sight")
--- (gerudoku / Malkkav 12-06) it follows the chat's fade: full while the window is up, gone at Faded Opacity
+-- it follows the chat's fade: full while the window is up, gone at Faded Opacity
 do
     local fades, vis, target = chat.Fades, ns.Visibility, trade.FlareUI_TargetAlpha
     chat.Fades = function() return true end
@@ -464,7 +464,7 @@ do
     chat.Fades, ns.Visibility, trade.FlareUI_TargetAlpha = fades, vis, target
 end
 assert(select(5, trade.visibleLines[1]:GetPoint()) == 32 and eb.FlareUI_PushedFrame == trade, "Inside: the lines over it")
--- (Akumies 12-07) the scroll-to-bottom arrow goes up with the lines, above the box: under it, it could not be clicked
+-- the scroll-to-bottom arrow goes up with the lines, above the box: under it, it could not be clicked
 assert(select(5, trade.ScrollToBottomButton:GetPoint()) == 35, "the arrow over the box")
 db.editBoxPosition = "below"
 chat.IdleIMBox(eb, db)
@@ -487,7 +487,7 @@ eb:SetAlpha(1)
 chat.IdleIMBox(eb, db)
 assert(eb:GetAlpha() == 1, "a GM whisper box is Blizzard's")
 eb.isGM = nil
--- (Malkkav 11-27) the Modern backdrop hugs its line: EDIT_BG_IN px inside Blizzard's box at top and bottom, and the
+-- the Modern backdrop hugs its line: EDIT_BG_IN px inside Blizzard's box at top and bottom, and the
 -- box moves so that edge stays EDIT_BOX_GAP (1 px) from the window; Blizzard art keeps 2 px outside
 chat:StyleEditBox(trade, db)
 local _, _, _, bgX, bgY = eb.FlareUI_Backdrop:GetPoint(1)
@@ -498,7 +498,7 @@ chat:StyleEditBox(trade, db)
 assert(select(5, eb:GetPoint(1)) == -3, "Blizzard art: as before")
 db.editBoxStyle = "modern"
 chat:StyleEditBox(trade, db)
--- (12-05) Arrow Keys for History: on, Up / Down alone recall; off puts Blizzard's Alt mode back only after FlareUI
+-- Arrow Keys for History: on, Up / Down alone recall; off puts Blizzard's Alt mode back only after FlareUI
 -- changed it (off from the start never touches it: the box above errors on any call)
 do
     local guard, modes = eb.SetAltArrowKeyMode, {}
@@ -578,6 +578,17 @@ assert(sample.Edit:GetPoint() == "BOTTOMLEFT")
 db.copyButton, db.editBoxPosition = false, "below"
 chat.DrawSample(sample)
 assert(not sample.Copy:IsShown() and sample.Edit:GetPoint() == "TOPLEFT")
+-- a hovered settings row previews before it's picked, on a copy: the saved table stays as it is
+ns.SettingsPreview = { activeSpec = { key = "ch.copyButton", path = "chat.copyButton", value = true } }
+chat.DrawSample(sample)
+assert(sample.Copy:IsShown() and db.copyButton == false, "hovered Copy Chat Button: the icon, nothing saved")
+local names = chat.SampleDb(db, { key = "ch.names", value = "npc,level" })
+assert(names ~= db and names.formatNPC == true and names.showLevel == true and names.formatPlayer == false)
+assert(chat.SampleDb(db, { key = "ch.channelNames", value = "number" }).shortChannels == true)
+assert(chat.SampleDb(db, { key = "ch.unreadGlow", value = "guild" }) == db, "no saved key to swap: the saved table")
+ns.SettingsPreview = nil
+chat.DrawSample(sample)
+assert(not sample.Copy:IsShown())
 chat.ShowCopyText("https://example.com")
 assert(env.FlareUI_CopyLink.box:GetText() == "https://example.com" and env.FlareUI_CopyLink.box:HasFocus())
 env.FlareUI_CopyLink.box:RunScript("OnEscapePressed")
@@ -635,7 +646,7 @@ assert(trade.isDocked and not trade.FlareUI_Skin:IsMouseEnabled())
 menu["Close"].action()
 assert(trade.poppedIn)
 ui:flushTimers()
--- (Akumies 12-07) in a fight with the chat protected, a close waits for the fight's end: hidden from
+-- in a fight with the chat protected, a close waits for the fight's end: hidden from
 -- addon code it would stay drawn over the main chat
 do
     trade.poppedIn = nil
@@ -702,7 +713,7 @@ ui:flushTimers()
 assert(bar.buttons[1].isUnread and bar.buttons[1].FlareUI_UnreadGlow:IsShown())
 chat:SelectMeterTab(false)
 assert(general.FontStringContainer:GetAlpha() == 1 and general.FlareUI_CopyButton:IsShown())
--- (11-23) Keep Messages Shown: the lines ignore the window's fade; off again, they follow it
+-- Keep Messages Shown: the lines ignore the window's fade; off again, they follow it
 function Widget:SetIgnoreParentAlpha(value) self.ignoreParentAlpha = value end
 db.keepMessages = true
 chat.ApplyLineFade()
@@ -727,7 +738,24 @@ chat:ShowChatFrame(popup, db)
 assert(chat.FadeHold(false, false) and wakes > 0)
 chat.ApplyWindowFades(1)
 assert(popup:GetAlpha() == 1 and math.abs(trade:GetAlpha() - 0.2) < 0.001)
--- (11-29) Edit Mode shows every window for as long as it is open: opening it holds the dock only Fade
+-- A burst of lines into a shown window (the Combat Log in a raid) wakes the chat once per frame: the
+-- first line at once, the rest of that frame's lines add nothing; the next frame's first line wakes again
+do
+    local holds = {}
+    for key, untilTime in pairs(chat.windowHolds) do holds[key] = untilTime end
+    local before = wakes
+    for i = 1, 50 do popup:AddMessage("Hit " .. i, 1, 1, 1, 1) end
+    assert(wakes == before + 1, "one wake for a frame's burst")
+    assert(chat.windowHolds[popup] == 200 + chat.HoldTime(chat.LINE_MIN_VISIBLE), "the first line holds the window")
+    ui.time = 200.02
+    for i = 1, 50 do popup:AddMessage("Hit " .. i, 1, 1, 1, 1) end
+    assert(wakes == before + 2 and chat.windowHolds[popup] == 200.02 + chat.HoldTime(chat.LINE_MIN_VISIBLE),
+        "the next frame's first line wakes it and holds it again")
+    ui.time = 200
+    for key in pairs(chat.windowHolds) do chat.windowHolds[key] = nil end
+    for key, untilTime in pairs(holds) do chat.windowHolds[key] = untilTime end
+end
+-- Edit Mode shows every window for as long as it is open: opening it holds the dock only Fade
 -- Delay seconds, and a window whose hold ran out faded away under its mover while another held the chat
 do
     local holds, holdUntil = {}, chat.holdUntil
@@ -775,7 +803,7 @@ do
     assert(general.FlareUI_CopyButton:IsShown() and (hooks.FCF_DockUpdate or 0) > (updates or 0))
     ui.gamepad = true
 end
--- (12-09) the Gamepad UI: the chat's alpha is never written (it taints the controller's focus); a looping
+-- the Gamepad UI: the chat's alpha is never written (it taints the controller's focus); a looping
 -- animation fades it, and stops back on keyboard and mouse
 do
     local fades = {}
@@ -804,8 +832,8 @@ do
     header:SetText("Say:")
     assert(header:GetFont() == chosen, "the next header goes back to the chosen font")
 end
--- (Malkkav 11-30) FlareUI owns each chat window's font size: its own tab menu, kept per character and window
--- (ns.CharDB().chatWindowFont), never through Blizzard's FCF_SetChatWindowFontSize; Blizzard's writes are undone
+-- FlareUI owns each chat window's font size: its own tab menu, kept per character and window
+-- (ns.CharDB.chatWindowFont), never through Blizzard's FCF_SetChatWindowFontSize; Blizzard's writes are undone
 do
     ui.gamepad = false   -- (no tab menu in the Gamepad UI)
     local shared = db.chatFont.size
@@ -874,7 +902,7 @@ do
     assert(not chat.TabMuted(whisper))
 end
 
--- (11-29, Kalahan6) Fade Delay 0: the pointer and a ticked condition still show the chat while they last
+-- Fade Delay 0: the pointer and a ticked condition still show the chat while they last
 do
     visibility, ui.fadeDelay = "on", 0
     chat.holdUntil = 0

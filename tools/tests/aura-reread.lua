@@ -1,7 +1,7 @@
 -- Run from the repository root: luajit tools/tests/aura-reread.lua
--- (11-29, BorlandC and wolfsoul: copies of Leader of the Pack with two feral druids) FlareUI's aura
+-- (copies of Leader of the Pack with two feral druids) FlareUI's aura
 -- containers read every aura again after the swap that leaves an icon behind: a spell gone and straight
--- back under a new aura (Core.lua AP.Watch). (11-29, Kohtas and capo: a re-read is Blizzard's full
+-- back under a new aura (Core.lua AP.Watch). (A re-read is Blizzard's full
 -- rebuild and blinks every icon, so plain removals and anything in a fight never re-read.)
 local ui, ns = dofile("tools/tests/fixtures/core.lua")()
 local env = ui.env
@@ -92,7 +92,7 @@ env.canaccessvalue = function(v) return v ~= secret and v ~= "secretunit" end
 ui:emit("UNIT_AURA", "player", secret)
 ui:emit("UNIT_AURA", "secretunit", secret)
 ui:flushTimers()
-assert(player.reads == 0 and target.reads == 0, "no re-read in a fight (Kohtas: every hit blinked the buffs)")
+assert(player.reads == 0 and target.reads == 0, "no re-read in a fight (every hit blinked the buffs)")
 env.canaccessvalue = function() return true end
 
 -- the end of a fight: one re-read of every shown container in a group; none solo

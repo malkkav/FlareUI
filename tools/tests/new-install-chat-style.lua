@@ -1,4 +1,4 @@
--- (Malkkav 11-28) a new install starts on Blizzard's Classic chat style; an old account keeps its own.
+-- a new install starts on Blizzard's Classic chat style; an old account keeps its own.
 -- Loads the real Core.lua and Import.lua and runs FlareUI's load event, as the TOC does.
 local function start(saved, cvar)
     local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()

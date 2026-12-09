@@ -158,7 +158,7 @@ bag:Layout()
 assert(stdIcon:GetParent() == otherParent, "standard LibDBIcon frame is not re-parked on sweep without collector release")
 assert(#drawerButtons("Compass") == 1, "re-parking creates no duplicate cell")
 
--- 3. HUD Hide() immunity (hiding parked frame without setting db.hide keeps drawer cell intact)
+-- 3. HUD Hide immunity (hiding parked frame without setting db.hide keeps drawer cell intact)
 compassBtn:Hide()
 bag:Layout()
 assert(#drawerButtons("Compass") == 1, "HUD Hide() on parked frame does not drop drawer cell")
@@ -190,7 +190,7 @@ assert(pulls >= 1 and lifts >= 1, "Minimap button helpers notified on restore")
 compassBtn:SetParent(env.Minimap)
 assert(compassBtn:GetParent() == env.Minimap, "SetParent(Minimap) after untick stays on Minimap")
 
--- 6. (Squints 12-05) DungeonJournal's fallback without LibDBIcon: named LibDBIcon10_*, a data object with no
+-- 6. DungeonJournal's fallback without LibDBIcon: named LibDBIcon10_*, a data object with no
 -- OnClick, the click on the frame itself. Adopted as an addon button (its own ring and click), not an LDB cell.
 local journalClicks = 0
 local journalBtn = env.CreateFrame("Button", "LibDBIcon10_ForeverDungeonJournal", env.Minimap)

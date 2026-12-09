@@ -10,25 +10,19 @@ local L = ns.L
 --------------------------------------------------
 -- 1. SLASH COMMANDS
 --------------------------------------------------
--- Lists only the commands that currently do something
+-- The About page's list (Settings:SlashCommands), with only the commands that currently do something.
+-- The developer probes (perf, errors, ...) work but aren't listed.
 local function PrintCommands()
-    local function Line(command, text) print("  |cffffff00" .. command .. "|r - " .. text) end
-    print("|cff00ccffFlareUI:|r " .. L["commands"])
-    Line("/flareui, /fui", L["Open configuration."])
-    if ns.FCMActive() then Line("/fui cm", L["Toggle Fake CM setup mode."]) end
-    Line("/fui pad", L["Switch Gamepad mode on or off."])
-    Line("/fui tour", L["Run the setup tour."])
-    Line("/fui buff", L["Open the Buff Reminders settings."])
-    Line("/fui perf", L["Measure FlareUI's performance (type it alone for the commands)."])
-    Line("/fui errors", L["Errors FlareUI caught, to copy into a bug report (\"/fui errors clear\" empties the list)."])
+    ns.Print(L["commands"])
     local qol = ns.db and ns.db.profile.tweaks
-    if qol and qol.enabled and qol.way then Line("/way", L["Place a map pin (type it alone for the formats)."]) end
-    Line("/fui profile <name>", L["Switch to another profile, as in Settings > Profiles (a macro can do it)."])
-    Line("/fui scale reset", L["Turns FlareUI's UI Scale off, back to Blizzard's own scale."])
-    Line("/rl", L["Reload UI shortcut."])
+    for _, command in ipairs(ns.Settings:SlashCommands()) do
+        local skip = (command.first == "/fui cm" and not ns.FCMActive())
+            or (command.first == "/way" and not (qol and qol.enabled and qol.way))
+        if not skip then print("  |cffffff00" .. command.commands .. "|r - " .. command.text) end
+    end
 end
 
--- (toonic) /fui profile <name>: the profile switch of Settings > Profiles, for a macro (a radial, a
+-- /fui profile <name>: the profile switch of Settings > Profiles, for a macro (a radial, a
 -- key). The name as a profile has it, any case, quotes allowed; the reload is asked for as there.
 function ns.ProfileCommand(arg)
     local db = ns.db
@@ -38,7 +32,7 @@ function ns.ProfileCommand(arg)
     local names = db:GetProfiles()
     table.sort(names)
     if want == "" then
-        print("|cff00ccffFlareUI:|r " .. L["Your profiles:"] .. " " .. table.concat(names, ", "))
+        ns.Print(L["Your profiles:"] .. " " .. table.concat(names, ", "))
         return
     end
     local found
@@ -46,11 +40,11 @@ function ns.ProfileCommand(arg)
         if name:lower() == want:lower() then found = name break end
     end
     if not found then
-        print("|cff00ccffFlareUI:|r " .. L["No profile named %s. Your profiles:"]:format(want) .. " " .. table.concat(names, ", "))
+        ns.Print(L["No profile named %s. Your profiles:"]:format(want) .. " " .. table.concat(names, ", "))
     elseif found == db:GetCurrentProfile() then
-        print("|cff00ccffFlareUI:|r " .. L["Already on profile %s."]:format(found))
+        ns.Print(L["Already on profile %s."]:format(found))
     elseif InCombatLockdown() then
-        print("|cff00ccffFlareUI:|r " .. L["Profiles can't be switched in combat."])
+        ns.Print(L["Profiles can't be switched in combat."])
     else
         db:SetProfile(found)
     end
@@ -84,18 +78,13 @@ local function AddListTag(category)
     tag:SetFrameStrata("HIGH")
     tag:Hide()
 
-    local wanted, elapsed, placedOn = false, 0, nil
+    local elapsed, placedOn = 0, nil
     local function FindRow()
         local data = list:FindCategoryElementData(category)
         return data and list.ScrollBox:FindFrame(data)
     end
-    watcher:SetScript("OnShow", function()
-        wanted = ns.Settings:AnyNew()
-        elapsed, placedOn = TAG_CHECK, nil
-        tag:Hide()
-    end)
-    watcher:SetScript("OnUpdate", function(_, delta)
-        if not wanted then return end
+    -- (the row is only looked for while a page still has a NEW tag: no per-frame script otherwise)
+    local function Follow(_, delta)
         elapsed = elapsed + delta
         if elapsed < TAG_CHECK then return end
         elapsed = 0
@@ -112,6 +101,11 @@ local function AddListTag(category)
             tag:SetPoint("LEFT", label, "LEFT", (label:GetStringWidth() + TAG_GAP) / TAG_SCALE, 0)
         end
         tag:Show()
+    end
+    watcher:SetScript("OnShow", function(self)
+        elapsed, placedOn = TAG_CHECK, nil
+        tag:Hide()
+        self:SetScript("OnUpdate", ns.Settings:AnyNew() and Follow or nil)
     end)
 end
 
@@ -119,8 +113,15 @@ local function RegisterOptionsPage()
     local panel = CreateFrame("Frame", "FlareUI_BlizzOptionsPanel", UIParent)
     panel.name = "FlareUI"
 
+    -- the 512 px banner is only read from disk once the page is first shown (Blizzard's settings call
+    -- OnRefresh on a canvas page each time they show it, after showing the frame)
     local banner = panel:CreateTexture(nil, "ARTWORK")
-    banner:SetTexture("Interface\\AddOns\\FlareUI\\Media\\Art\\Banner.png")
+    local function LoadBanner()
+        if banner:GetTexture() then return end
+        banner:SetTexture("Interface\\AddOns\\FlareUI\\Media\\Art\\Banner.png")
+    end
+    panel.OnRefresh = LoadBanner
+    panel:SetScript("OnShow", LoadBanner)
     banner:SetSize(256, 256)
     banner:SetPoint("CENTER", panel, "CENTER", 0, 60)
     banner:SetAlpha(0.9)
@@ -155,7 +156,7 @@ local function RegisterOptionsPage()
         local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         open:SetSize(220, 40)
         open:SetPoint("TOP", credit, "BOTTOM", 0, -40)
-        open:SetText(L["Open Configuration"])
+        open:SetText(L["Open Settings"])
         -- a family: GameFontNormal's file alone draws Russian as boxes on an English client
         ns.SetFontFamily(open:GetFontString(), (GameFontNormal:GetFont()), 14, "OUTLINE")
         -- Blizzard's Options closes as FlareUI's window opens: its own Close, which keeps
@@ -286,7 +287,7 @@ function ns.EscMenu.Add(menu)
     local button = menu:AddButton(L["FlareUI"], function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
         -- (the Gamepad UI in a fight: closing the menu from here goes through its controller focus, which
-        -- refuses addon code then and prints "Interface action failed". The settings open over it: 12-09)
+        -- refuses addon code then and prints "Interface action failed". The settings open over it)
         if not (InCombatLockdown() and ns.IsGamepadUI()) then HideUIPanel(menu) end
         if ns.SettingsPanel then ns.SettingsPanel:Open() end
     end)

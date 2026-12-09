@@ -211,7 +211,7 @@ local weapon, junk, empty = overlay(1), overlay(2), overlay(5)
 assert(weapon.ilvl:GetText() == "39" and weapon.ilvl:IsShown() and weapon.eye:IsShown() and weapon.boe:IsShown())
 -- Equipment Set Icon: the shield on the item in a set only
 assert(weapon.set:IsShown() and not junk.set:IsShown() and not empty.set:IsShown())
--- (11-29, ezlauth) the padlock: a little bigger and red, easier to see on dark items
+-- the padlock: a little bigger and red, easier to see on dark items
 do
     local w, h = weapon.set:GetSize()
     assert(w == 14 and h == 16, "a little bigger (its red tint needs the game)")
@@ -247,9 +247,9 @@ do
     assert(green())
 end
 assert(junk.junk:IsShown() and not junk.ilvl:IsShown() and empty.plain:IsShown())
--- (12-05) Plain Empty Slots drawn on the button, under its highlight and the bag bar's BagIndicator, not on the overlay above them
+-- Plain Empty Slots drawn on the button, under its highlight and the bag bar's BagIndicator, not on the overlay above them
 assert(empty.plain:GetParent() == items[5], "the plain slot sits on the button itself")
--- (Oath 11-30) Junk Coin greys the junk's icon, and keeps it grey after Blizzard unlocks the slot
+-- Junk Coin greys the junk's icon, and keeps it grey after Blizzard unlocks the slot
 assert(items[2].Icon.desaturated == true and not items[1].Icon.desaturated, "junk in grey, gear in colour")
 env.SetItemButtonDesaturated(items[2], false)
 assert(items[2].Icon.desaturated == true, "still grey after an unlock")
@@ -258,7 +258,7 @@ bags:Refresh()
 assert(not items[2].Icon.desaturated, "Junk Coin off: in colour again")
 db.bagJunkIcon = true
 bags:Refresh()
--- (11-24) ... and a locked slot keeps its padlock
+-- ... and a locked slot keeps its padlock
 do
     local secured, extended = env.IsAccountSecured, items[5].IsExtended
     items[5].IsExtended = function() return true end
@@ -284,7 +284,8 @@ assert(not items[1].Icon.desaturated and items[2].Icon.desaturated and overlay(2
 env.SetItemButtonDesaturated(items[2], false)
 assert(items[2].Icon.desaturated, "native unlock keeps an active category dim")
 filter("equipment"):Click("RightButton")
-assert(not items[2].Icon.desaturated and not overlay(2).filterShade:IsShown())
+assert(not overlay(2).filterShade:IsShown() and not items[3].Icon.desaturated, "a cleared filter puts the colour back")
+assert(items[2].Icon.desaturated, "a cleared filter leaves Junk Coin's grey on the junk")
 combined:SetWidth(230)
 combined:UpdateSearchBox()
 assert(not filter("equipment"))
@@ -366,7 +367,7 @@ ui:flushTimers()
 assert(#opens == 2, "a locked or unchanged item is skipped for the session")
 
 ui:emit("PLAYER_LOGIN")
--- the character window never opens or closes the bags (GitHub #200): Blizzard's openers run from
+-- the character window never opens or closes the bags: Blizzard's openers run from
 -- FlareUI leave the crafting bag window FlareUI's, and the next bank visit blocks every item use
 local openAll, closeBackpack, anyOpen = env.OpenAllBags, env.CloseBackpack, env.IsAnyBagOpen
 env.OpenAllBags = function() error("FlareUI opened the bags") end
@@ -420,7 +421,7 @@ assert(env.GameTooltip:IsShown() and env.GameTooltip.lines[1] == "Gold on This R
 assert(env.GameTooltip.lines[3] == "<Guild>=100c" and env.GameTooltip.lines[4]:find("Two", 1, true))
 gold:RunScript("OnLeave")
 assert(not env.GameTooltip:IsShown())
--- (11-24) Combine Empty Slots: a special bag's free slots are counted apart, locked slots aren't free at all
+-- Combine Empty Slots: a special bag's free slots are counted apart, locked slots aren't free at all
 do
     local container, secured = env.C_Container, env.IsAccountSecured
     local family = { [0] = 0, [1] = 4, [2] = 0 }
@@ -446,7 +447,7 @@ do
 end
 bags.otherAddon, ui.bagAddon = nil, "Bagnon"
 assert(not bags:ShouldLoad())
--- (Tride 12-07) Bagnon with its bag window turned off: no conflict, FlareUI's bags stay on; its bank window
+-- Bagnon with its bag window turned off: no conflict, FlareUI's bags stay on; its bank window
 -- still keeps FlareUI's bank layout away
 do
     local enabled = { inventory = false, bank = true }

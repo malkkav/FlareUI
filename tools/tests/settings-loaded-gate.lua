@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/settings-loaded-gate.lua
--- Blizzard's settings at login (Malkkav 11-29, "settings reset after reload or login"): FlareUI holds every
+-- Blizzard's settings at login: FlareUI holds every
 -- write of a Blizzard setting until the game has loaded its own (VARIABLES_LOADED and
 -- PLAYER_ENTERING_WORLD), the In Combat plates don't take the game's loading for the player's choice,
 -- and /fui cvarlog notes who wrote what.
@@ -33,7 +33,7 @@ do
     assert(ran and ns.SettingsReady(), "the give-up wait runs them")
 end
 
--- 2. In Combat plates: the game's own CVAR_UPDATE while it loads keeps In Combat (Deathcomz)
+-- 2. In Combat plates: the game's own CVAR_UPDATE while it loads keeps In Combat
 do
     local ui, ns = dofile("tools/tests/fixtures/party-world.lua")
     local env = ui.env

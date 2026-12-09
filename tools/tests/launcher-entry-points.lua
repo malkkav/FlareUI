@@ -79,9 +79,21 @@ assert(E.BINDING_NAME_FLAREUI_SETTINGS == "Open Settings" and E.BINDING_HEADER_F
 ui:emit("PLAYER_LOGIN")
 assert(E.SLASH_FLAREUI1 == "/flareui" and E.SLASH_FLAREUI2 == "/fui" and E.SLASH_FLARERL1 == "/rl" and E.SLASH_FLAREKB1 == "/kb")
 assert(ui.category.frame == E.FlareUI_BlizzOptionsPanel and ui.category.name == "FlareUI")
-local watcher = assert(ui:find(function(w) return w:GetParent() == E.SettingsPanel and w:GetScript("OnUpdate") end))
+-- the banner is read from disk only once the page shows (Blizzard calls OnRefresh as it shows a canvas page)
+do
+    local options = E.FlareUI_BlizzOptionsPanel
+    local banner = assert(ui:find(function(w) return w:GetParent() == options and w.SetTexture and w:GetWidth() == 256 end))
+    assert(banner:GetTexture() == nil, "no banner art loaded at login")
+    options:OnRefresh()
+    assert(banner:GetTexture() == "Interface\\AddOns\\FlareUI\\Media\\Art\\Banner.png")
+    options:RunScript("OnShow")
+    assert(banner:GetTexture() == "Interface\\AddOns\\FlareUI\\Media\\Art\\Banner.png")
+end
+local watcher = assert(ui:find(function(w) return w:GetParent() == E.SettingsPanel and w:GetScript("OnShow") end))
+assert(not watcher:GetScript("OnUpdate"), "no per-frame script before Blizzard's settings open")
 local tag = watcher:GetChildren()
 watcher:RunScript("OnShow")
+assert(watcher:GetScript("OnUpdate"), "a page with a NEW tag: the row is followed while the window is open")
 watcher:RunScript("OnUpdate", 0.1)
 assert(tag:IsShown() and select(2, tag:GetPoint()) == categoryFrame.Label)
 categoryFrame:Hide()
@@ -94,9 +106,9 @@ watcher:RunScript("OnUpdate", 0.1)
 assert(tag:IsShown() and select(2, tag:GetPoint()) == categoryFrame.Label, "the tag follows a recycled row")
 S:MarkAllNewSeen()
 watcher:RunScript("OnShow")
-watcher:RunScript("OnUpdate", 0.1)
+assert(not watcher:GetScript("OnUpdate"), "no NEW tag left: no per-frame script")
 assert(not tag:IsShown())
-local configuration = assert(ui:find(function(w) return w:IsObjectType("Button") and w:GetText() == "Open Configuration" end))
+local configuration = assert(ui:find(function(w) return w:IsObjectType("Button") and w:GetText() == "Open Settings" end))
 configuration:Click()
 last("open")
 assert(not E.SettingsPanel:IsShown())
@@ -113,7 +125,20 @@ ui.fcm = true
 command("nonsense")
 local help = table.concat(messages, "\n")
 assert(help:find("/fui cm", 1, true) and help:find("/way", 1, true), "help includes enabled optional commands")
--- (toonic 11-27) /fui profile <name>: the Profiles page's switch, any case and quotes, for a macro
+-- one list with the About page: /kb is in it, the developer probes are not
+assert(help:find("/kb or /fui kb", 1, true) and help:find("Quick Keybind Mode", 1, true), "help lists /kb")
+assert(not help:find("/fui errors", 1, true) and not help:find("/fui perf", 1, true), "no developer probes in the help")
+assert(#S:SlashCommands() >= 10, "About's command list parses")
+ui.fcm = false
+ns.db.profile.tweaks.way = false
+for i = #messages, 1, -1 do messages[i] = nil end
+command("nonsense")
+help = table.concat(messages, "\n")
+assert(not help:find("/fui cm", 1, true) and not help:find("/way", 1, true) and help:find("/rl", 1, true),
+    "commands that do nothing now are left out")
+ui.fcm = true
+ns.db.profile.tweaks.way = true
+-- /fui profile <name>: the Profiles page's switch, any case and quotes, for a macro
 do
     local current, set = "Default", nil
     local db = ns.db
@@ -161,9 +186,9 @@ assert(gameMenu.buttons[3].layoutIndex == 1.5, "without Shop the entry goes afte
 local wasPad = ns.IsGamepadUI
 ns.IsGamepadUI = function() return true end
 gameMenu:InitButtons()
--- (11-28, GitHub #224) the entry shows in the Gamepad UI's game menu too
+-- the entry shows in the Gamepad UI's game menu too
 assert(#gameMenu.buttons == 3 and gameMenu.buttons[3]:GetText() == "FlareUI", "the entry stays in the Gamepad UI")
--- (12-09) in a fight there it leaves the menu to the game (closing it from addon code is refused then)
+-- in a fight there it leaves the menu to the game (closing it from addon code is refused then)
 gameMenu:Show()
 ui.combat = true
 gameMenu.buttons[3]:Click()
@@ -201,6 +226,6 @@ pad:emit("PLAYER_LOGIN")
 assert(added and not P.SLASH_FLAREKB1 and P.SlashCmdList.OTHER and pad.loadMenu,
     "Gamepad startup preserves an existing /kb command and can wait for Blizzard's game menu")
 assert(pad:find(function(w) return w:GetText():find("minimap's addon button", 1, true) ~= nil end))
-assert(not pad:find(function(w) return w:GetText() == "Open Configuration" end))
+assert(not pad:find(function(w) return w:GetText() == "Open Settings" end))
 
 print("PASS: launcher entry points, gamepad alternatives, settings badge and command conflicts")

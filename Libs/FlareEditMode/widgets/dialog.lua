@@ -130,13 +130,17 @@ function internal.PairCheckboxes(settings)
 	end
 	table.sort(list, function(a, b) return (a.layoutIndex or 0) < (b.layoutIndex or 0) end)
 	for _, widget in ipairs(list) do
+		-- a second of a pair keeps its anchor on its old partner; when the order or the shown rows change,
+		-- that partner can be paired the other way round and anchor to it: a loop, an error. Let go of it first
+		-- (the layout places every row that isn't paired again)
+		if widget.ignoreInLayout then widget:ClearAllPoints() end
 		if widget.setting and widget.setting.kind == lib.SettingType.Checkbox then Unpair(widget) end
 		if widget.SetHalf then
 			widget.ignoreInLayout = nil
 			widget:SetHalf(false)
 		end
 	end
-	-- FlareUI (12-08): sliders marked half (setting.half: Buff Size | Debuff Size, Width | Height) pair the
+	-- FlareUI: sliders marked half (setting.half: Buff Size | Debuff Size, Width | Height) pair the
 	-- same way, two that follow one another; an odd one out keeps its full row
 	local firstSlider
 	for _, widget in ipairs(list) do
@@ -220,6 +224,8 @@ function dialogMixin:Update(selection)
 	-- the top on its own before the new list is measured
 	local offset = sameFrame and self.Scroll:GetVerticalScroll() or nil
 	self.selection = selection
+	-- FlareUI: the frame as it was before this Edit Mode session changed it (Revert Changes)
+	if self == internal.dialog then internal.Remember(selection.parent) end
 
 	self.Title:SetText(selection.system:GetSystemName())
 	self:UpdateSettings()
@@ -243,6 +249,7 @@ function dialogMixin:RefreshWidgets()
 			widget:Refresh()
 		end
 	end
+	self:UpdateRevertButton()
 
 	if self:IsShown() then
 		self:UpdateScroll()
@@ -294,36 +301,320 @@ local function isDefaultPosition(parent)
 	return point == default.point and closeEnough(x, default.x) and closeEnough(y, default.y)
 end
 
+-- FlareUI: the bar under the list (pinned there, never scrolled away): first the three that put the frame
+-- back, side by side (Revert Changes, Reset Settings, Default Position), then a line, then the frame's own
+-- buttons (FlareUI Settings, Copy Look to All Frames), full width. A language whose three names don't fit
+-- side by side gets smaller text, then the three stacked.
+local BAR_WIDTH, ROW_GAP, BUTTON_HEIGHT, TEXT_PAD = 360, 4, 28, 18
+local FONTS = {
+	{ 'GameFontNormal', 'GameFontHighlight', 'GameFontDisable' },
+	{ 'GameFontNormalSmall', 'GameFontHighlightSmall', 'GameFontDisableSmall' },
+}
+local function SetFonts(button, set)
+	if _G[set[1]] then button:SetNormalFontObject(_G[set[1]]) end
+	if _G[set[2]] then button:SetHighlightFontObject(_G[set[2]]) end
+	if _G[set[3]] then button:SetDisabledFontObject(_G[set[3]]) end
+end
+internal.SetButtonFonts, internal.BUTTON_FONTS = SetFonts, FONTS
+
+local function TextWidth(button)
+	local text = button.GetFontString and button:GetFontString()
+	if not text then return 0 end
+	return (text.GetUnboundedStringWidth and text:GetUnboundedStringWidth()) or text:GetStringWidth() or 0
+end
+
 function dialogMixin:UpdateButtons()
 	local parent = self.selection.parent
+	local bar = self.Buttons
+	local pool = internal:GetPool('button')
+
+	local row = bar.ResetRow
+	if not row then
+		row = CreateFrame('Frame', nil, bar)
+		bar.ResetRow = row
+		local line = bar:CreateTexture(nil, 'ARTWORK')
+		line:SetSize(BAR_WIDTH, 16)
+		line:SetTexture([[Interface\FriendsFrame\UI-FriendsFrame-OnlineDivider]])
+		bar.Line = line
+	end
+	row:SetSize(BAR_WIDTH, BUTTON_HEIGHT)
+
+	local revert = pool:Acquire(row)
+	revert:SetText(HUD_EDIT_MODE_REVERT_CHANGES or REVERT or 'Revert Changes')
+	revert:SetOnClickHandler(function() internal.Revert({ [parent] = true }) end)
+	bar.RevertButton = revert
+
+	local resetSettings = pool:Acquire(row)
+	resetSettings:SetText(internal.ResetSettingsText())
+	resetSettings:SetOnClickHandler(GenerateClosure(self.ResetSettings, self))
+	resetSettings:SetEnabled((self.numSettings or 0) > 0)
+
+	local resetPosition = pool:Acquire(row)
+	resetPosition:SetText(internal.ResetPositionText())
+	resetPosition:SetOnClickHandler(GenerateClosure(self.ResetPosition, self))
+	resetPosition:SetEnabled(not isDefaultPosition(parent))
+	bar.ResetPositionButton = resetPosition
+
+	local three = { revert, resetSettings, resetPosition }
+	local each = (BAR_WIDTH - 2 * ROW_GAP) / 3
+	local fits
+	for _, fonts in ipairs(FONTS) do
+		fits = true
+		for _, button in ipairs(three) do
+			SetFonts(button, fonts)
+			if TextWidth(button) + TEXT_PAD > each then fits = false end
+		end
+		if fits then break end
+	end
+	if fits then
+		-- one row: the row frame takes its place in the bar, the buttons sit in it
+		row.layoutIndex = 1
+		row.ignoreInLayout = nil
+		row:Show()
+		for i, button in ipairs(three) do
+			button.ignoreInLayout = true
+			button.layoutIndex = nil
+			button:SetSize(each, BUTTON_HEIGHT)
+			button:ClearAllPoints()
+			button:SetPoint('LEFT', row, 'LEFT', (i - 1) * (each + ROW_GAP), 0)
+			button:Show()
+		end
+	else
+		-- too long side by side: stacked, full width, in the bar itself
+		row.ignoreInLayout = true
+		row:Hide()
+		for i, button in ipairs(three) do
+			SetFonts(button, FONTS[1])
+			button:SetParent(bar)
+			button.ignoreInLayout = nil
+			button.layoutIndex = i * 0.1
+			button:SetSize(BAR_WIDTH, BUTTON_HEIGHT)
+			button:Show()
+		end
+	end
+	self:UpdateRevertButton()
+
+	-- the frame's own buttons below a line
 	local buttons, num = internal:GetFrameButtons(parent)
+	bar.Line.layoutIndex = 2
+	bar.Line:SetShown(num > 0)
+	bar.Line.ignoreInLayout = num == 0 or nil
 	if num > 0 then
 		for index, data in next, buttons do
-			local button = internal:GetPool('button'):Acquire(self.Buttons)
-			button.layoutIndex = index
+			local button = pool:Acquire(bar)
+			button.layoutIndex = 2 + index
 			button:SetText(data.text)
 			button:SetOnClickHandler(data.click)
+			button:SetSize(BAR_WIDTH, BUTTON_HEIGHT)
 			button:Show()
 			button:SetEnabled(true) -- reset from pool
 		end
 	end
+end
 
-	-- FlareUI: one pinned bar under the list: FlareUI Settings, Reset Settings, Reset
-	-- Position (Reset Settings stays in reach, never scrolled away with the list).
-	local resetSettings = internal:GetPool('button'):Acquire(self.Buttons)
-	resetSettings.layoutIndex = num + 1
-	resetSettings:SetText(internal.ResetSettingsText())
-	resetSettings:SetOnClickHandler(GenerateClosure(self.ResetSettings, self))
-	resetSettings:Show()
-	resetSettings:SetEnabled((self.numSettings or 0) > 0)
+-- FlareUI: Revert Changes is on while the frame differs from how this Edit Mode session found it
+function dialogMixin:UpdateRevertButton()
+	local button = self.Buttons and self.Buttons.RevertButton
+	local parent = self.selection and self.selection.parent
+	if button and parent then button:SetEnabled(internal.HasChanges(parent)) end
+	internal.UpdateRevertAll()
+end
 
-	local resetPosition = internal:GetPool('button'):Acquire(self.Buttons)
-	resetPosition.layoutIndex = num + 2
-	resetPosition:SetText(HUD_EDIT_MODE_RESET_POSITION)
-	resetPosition:SetOnClickHandler(GenerateClosure(self.ResetPosition, self))
-	resetPosition:Show()
-	resetPosition:SetEnabled(not isDefaultPosition(parent))
-	self.Buttons.ResetPositionButton = resetPosition
+--[[ FlareUI: Revert Changes, as on Blizzard's frames. Our frames save each change at once, so there is no
+saved layout to go back to: the first time a frame's dialog opens in an Edit Mode session, its place and the
+value of every setting are written down here. Revert puts back what differs: a setting through its own
+setter (a multi-pick dropdown one tick at a time, its setter toggles), the place through the frame's move
+callback, pinned again when it was pinned. Cleared when Edit Mode opens or closes and when the layout changes.
+--]]
+internal.reverts = internal.reverts or {}
+
+local function close(a, b) return math.abs(a - b) < 0.01 end
+
+local function Revertable(data)
+	return data.get and data.set and data.kind ~= lib.SettingType.Expander and data.kind ~= lib.SettingType.Divider
+		and data.kind ~= lib.SettingType.Button
+end
+
+local function ReadSetting(data)
+	local ok, value = pcall(data.get, lib:GetActiveLayoutName())
+	if not ok then return nil, false end
+	if type(value) == 'table' then
+		if value.GetRGBA then return CreateColor(value:GetRGBA()), true end
+		return CopyTable(value), true
+	end
+	return value, true
+end
+
+local function SameValue(data, a, b)
+	if type(a) == 'table' and type(b) == 'table' then
+		if a.GetRGBA and b.GetRGBA then
+			local r1, g1, b1, a1 = a:GetRGBA()
+			local r2, g2, b2, a2 = b:GetRGBA()
+			return close(r1, r2) and close(g1, g2) and close(b1, b2) and close(a1 or 1, a2 or 1)
+		end
+		local seen = {}
+		for _, v in next, a do seen[v] = true end
+		for _, v in next, b do
+			if not seen[v] then return false end
+			seen[v] = nil
+		end
+		return next(seen) == nil
+	end
+	if type(a) == 'number' and type(b) == 'number' then return close(a, b) end
+	return a == b
+end
+
+local function ReadPlace(parent)
+	if not parent.GetNumPoints or parent:GetNumPoints() == 0 then return nil end
+	local point, relativeTo, relativePoint, x, y = parent:GetPoint(1)
+	local place = { point = point, relativeTo = relativeTo, relativePoint = relativePoint, x = x or 0, y = y or 0 }
+	-- pinned to another pinnable frame (snapping)
+	if lib.pinnable and lib.pinnable[parent] and relativeTo and lib.pinnable[relativeTo] then place.pinTo = relativeTo end
+	-- where it sits on screen: a saved move anchors the frame anew (its nearest edge), so the anchor
+	-- alone differs after a move and back
+	local cx, cy = parent:GetCenter()
+	local scale = parent.GetEffectiveScale and parent:GetEffectiveScale() or 1
+	if cx and cy then place.cx, place.cy = cx * scale, cy * scale end
+	return place
+end
+
+local function SamePlace(a, b)
+	if not (a and b) then return true end
+	if a.pinTo ~= b.pinTo then return false end
+	if a.cx and b.cx then
+		return math.abs(a.cx - b.cx) < 0.5 and math.abs(a.cy - b.cy) < 0.5
+	end
+	return a.point == b.point and a.relativeTo == b.relativeTo and a.relativePoint == b.relativePoint
+		and close(a.x, b.x) and close(a.y, b.y)
+end
+
+function internal.Remember(parent)
+	if not (lib.isEditing and parent) or internal.reverts[parent] then return end
+	local snap = { values = {}, place = ReadPlace(parent) }
+	local settings = internal:GetFrameSettings(parent)
+	for _, data in next, settings or {} do
+		if Revertable(data) then
+			local value, ok = ReadSetting(data)
+			if ok then snap.values[data] = { value } end
+		end
+	end
+	internal.reverts[parent] = snap
+end
+
+function internal.HasChanges(parent)
+	local snap = internal.reverts[parent]
+	if not snap then return false end
+	if not SamePlace(snap.place, ReadPlace(parent)) then return true end
+	for data, saved in next, snap.values do
+		local now, ok = ReadSetting(data)
+		if ok and not SameValue(data, now, saved[1]) then return true end
+	end
+	return false
+end
+
+function internal.AnyChanges()
+	for parent in next, internal.reverts do
+		if internal.HasChanges(parent) then return true end
+	end
+	return false
+end
+
+local function RestoreSetting(data, saved)
+	local now, ok = ReadSetting(data)
+	if not ok or SameValue(data, now, saved) then return end
+	local layout = lib:GetActiveLayoutName()
+	if data.multiple and type(saved) == 'table' and type(now) == 'table' then
+		local want, have = {}, {}
+		for _, v in next, saved do want[v] = true end
+		for _, v in next, now do have[v] = true end
+		for v in next, want do if not have[v] then data.set(layout, v, false) end end
+		-- read again: ticking one can untick others (a None, a choice that excludes the rest)
+		now, ok = ReadSetting(data)
+		if not ok or type(now) ~= 'table' then return end
+		for _, v in next, now do
+			if not want[v] then data.set(layout, v, false) end
+		end
+	else
+		data.set(layout, saved, false)
+	end
+end
+
+local function RestorePlace(parent, place)
+	if not place or SamePlace(place, ReadPlace(parent)) or InCombatLockdown() then return end
+	local selection = lib.frameSelections[parent]
+	if not selection then return end
+	parent:ClearAllPoints()
+	parent:SetPoint(place.point, place.relativeTo or UIParent, place.relativePoint, place.x, place.y)
+	-- pinned to another pinnable frame before: pinned to it again
+	local to = place.relativeTo
+	local pin
+	if lib.pinnable and lib.pinnable[parent] and to and lib.pinnable[to] and to.GetName and to:GetName() then
+		pin = { to = to:GetName(), point = place.point, relativePoint = place.relativePoint, x = place.x, y = place.y }
+	end
+	internal.UpdatePosition(selection, 0, 0, nil, pin)
+end
+
+-- puts back every frame in the set (frame = true) as the session found it, with one redraw at the end
+function internal.Revert(frames)
+	if InCombatLockdown() then return end
+	internal.Batched(function()
+		for parent in next, frames do
+			local snap = internal.reverts[parent]
+			if snap then
+				-- twice: a setting can change another (a style, a merged dropdown), so the second pass puts
+				-- back what the first one moved
+				for _ = 1, 2 do
+					for data, saved in next, snap.values do
+						local ok, err = pcall(RestoreSetting, data, saved[1])
+						if not ok then geterrorhandler()(err) end
+					end
+				end
+				RestorePlace(parent, snap.place)
+			end
+		end
+	end)
+	internal.UpdateRevertAll()
+end
+
+function internal.ClearReverts()
+	wipe(internal.reverts)
+end
+
+-- Blizzard's Revert All Changes (Edit Mode's bottom bar) puts back FlareUI's frames too. Its click, not its
+-- function: Blizzard also runs RevertAllChanges when Edit Mode closes and when a layout is made, and those
+-- must keep our changes (they're saved already). Blizzard greys the button when its own frames have nothing
+-- to revert; it is lit while ours do.
+function internal.UpdateRevertAll()
+	local manager = EditModeManagerFrame
+	local button = manager and manager.RevertAllChangesButton
+	if not (button and lib.isEditing) then return end
+	if internal.AnyChanges() then
+		if not button:IsEnabled() then button:Enable() end
+	elseif button:IsEnabled() and not (manager.HasActiveChanges and manager:HasActiveChanges()) then
+		button:Disable()
+	end
+end
+
+function internal.HookRevertAll()
+	local manager = EditModeManagerFrame
+	local button = manager and manager.RevertAllChangesButton
+	if internal.revertAllHooked or not button then return end
+	internal.revertAllHooked = true
+	button:HookScript('OnClick', function()
+		local frames = {}
+		for parent in next, internal.reverts do frames[parent] = true end
+		if next(frames) then internal.Revert(frames) end
+	end)
+	if manager.SetHasActiveChanges then
+		hooksecurefunc(manager, 'SetHasActiveChanges', function() internal.UpdateRevertAll() end)
+	end
+end
+internal.HookRevertAll()
+
+-- FlareUI: "Default Position" in FlareUI's language, set by EditModeOverlays.lua (lib.resetPositionText);
+-- Blizzard's "Reset To Default Position" otherwise
+function internal.ResetPositionText()
+	return lib.resetPositionText or HUD_EDIT_MODE_RESET_POSITION
 end
 
 -- FlareUI: "Reset Settings" in FlareUI's language, set by EditModeOverlays.lua (lib.resetSettingsText);
@@ -332,17 +623,30 @@ function internal.ResetSettingsText()
 	return lib.resetSettingsText or RESET_TO_DEFAULT
 end
 
+-- FlareUI: Reset Settings asks first when lib.ConfirmReset is set (EditModeOverlays.lua): there is no
+-- undo. It gets the frame's name and the reset to run on yes; without it the reset runs at once.
+function internal.AskReset(name, reset)
+	if lib.ConfirmReset then
+		lib.ConfirmReset(name or '', reset)
+	else
+		reset()
+	end
+end
+
 function dialogMixin:ResetSettings()
-	local settings, num = internal:GetFrameSettings(self.selection.parent)
+	local parent = self.selection.parent
+	local settings, num = internal:GetFrameSettings(parent)
 	if num > 0 then
-		-- (FlareUI: the frame redraws once, after the last setter: lib:Defer)
-		internal.Batched(function()
-			for _, data in next, settings do
-				-- (FlareUI: section titles keep their open state)
-				if data.set and data.kind ~= lib.SettingType.Expander then
-					data.set(lib:GetActiveLayoutName(), data.default, true)
+		internal.AskReset(self.Title and self.Title:GetText(), function()
+			-- (FlareUI: the frame redraws once, after the last setter: lib:Defer)
+			internal.Batched(function()
+				for _, data in next, settings do
+					-- (FlareUI: section titles keep their open state)
+					if data.set and data.kind ~= lib.SettingType.Expander then
+						data.set(lib:GetActiveLayoutName(), data.default, true)
+					end
 				end
-			end
+			end)
 		end)
 	end
 end

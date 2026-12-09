@@ -1,17 +1,28 @@
 -- Run from the repository root with LuaJIT.
--- Character Sheet Enchants (Modules/CharacterEnchants.lua): the enchant beside its slot, "No Enchant" on gear
--- that takes one, nothing while Off, and the "Enchanted: " prefix stripped in any language.
+-- Character Sheet Enchants (Modules/CharacterEnchants.lua): a square beside the slot for an enchant, a red X on gear
+-- that takes one, the enchant named on hover, nothing while Off, and the "Enchanted: " prefix stripped in any language.
 local noOp = function() end
 
-local function FontString()
-    local fs = { shown = false, text = "" }
-    function fs:SetText(t) self.text = t end
-    function fs:SetTextColor(r, g, b) self.color = { r, g, b } end
-    function fs:Show() self.shown = true end
-    function fs:Hide() self.shown = false end
-    function fs:SetPoint(...) self.point = { ... } end
-    fs.SetWordWrap, fs.SetMaxLines, fs.SetWidth, fs.SetJustifyH = noOp, noOp, noOp, noOp
-    return fs
+local function Texture()
+    local t = { shown = true }
+    function t:SetTexture(v) self.texture = v end
+    function t:SetAtlas(v) self.atlas = v end
+    function t:SetDesaturated(v) self.desaturated = v end
+    function t:SetAlpha(v) self.alpha = v end
+    function t:SetShown(v) self.shown = v and true or false end
+    t.SetAllPoints, t.SetPoint, t.SetColorTexture, t.SetTexCoord = noOp, noOp, noOp, noOp
+    return t
+end
+
+local function Square()
+    local b = { shown = false, scripts = {} }
+    function b:CreateTexture() return Texture() end
+    function b:SetPoint(...) self.point = { ... } end
+    function b:Show() self.shown = true end
+    function b:Hide() self.shown = false end
+    function b:SetScript(name, fn) self.scripts[name] = fn end
+    b.SetSize, b.SetFrameLevel, b.EnableMouse = noOp, noOp, noOp
+    return b
 end
 
 local slotIDs = { Head = 1, Neck = 2, Shoulder = 3, Shirt = 4, Chest = 5, Waist = 6, Legs = 7, Feet = 8, Wrist = 9,
@@ -22,12 +33,19 @@ local hooks, onEvent = {}, nil
 local sheet = { shown = true, IsShown = function(self) return self.shown end,
     HookScript = function(_, _, fn) hooks[#hooks + 1] = fn end }
 local db = { profile = { tweaks = { charEnchants = "off" } } }
+local tip = { text = nil }
+function tip:SetOwner(owner) self.owner = owner end
+function tip:SetText(text, r, g, b) self.text, self.color = text, { r, g, b } end
+tip.Show = noOp
 
 local env = setmetatable({
     ENCHANTED_TOOLTIP_LINE = "Enchanted: %s",
     Enum = { TooltipDataLineType = { ItemEnchantmentPermanent = 15 } },
     CharacterFrame = sheet,
-    CreateFrame = function()
+    GameTooltip = tip,
+    GameTooltip_Hide = noOp,
+    CreateFrame = function(_, _, parent)
+        if parent then return Square() end
         return { RegisterEvent = noOp, RegisterUnitEvent = noOp, SetScript = function(_, _, fn) onEvent = fn end }
     end,
     GetInventoryItemLink = function(_, id) return links[id] end,
@@ -35,7 +53,7 @@ local env = setmetatable({
     C_Item = { GetItemInfoInstant = function(link) local t = itemTypes[link] or {} return nil, nil, nil, nil, nil, t[1], t[2] end },
 }, { __index = _G })
 for name, id in pairs(slotIDs) do
-    env["Character" .. name .. "Slot"] = { GetID = function() return id end, CreateFontString = function() return FontString() end }
+    env["Character" .. name .. "Slot"] = { GetID = function() return id end, GetFrameLevel = function() return 3 end }
 end
 
 env._G = env
@@ -57,43 +75,55 @@ itemTypes[links[17]] = { 4, 6 }
 links[18] = "|Hitem:104:0:0|h[Wand]|h"
 itemTypes[links[18]] = { 2, 19 }
 
+-- the square's enchant text (what hovering names) while it shows, and the square
 local function Shown(name)
-    local fs = CE.texts[env["Character" .. name .. "Slot"]]
-    return fs and fs.shown and fs.text or nil, fs
+    local b = CE.icons[env["Character" .. name .. "Slot"]]
+    return b and b.shown and b.text or nil, b
+end
+local function Hover(name)
+    local _, b = Shown(name)
+    tip.text = nil
+    b.scripts.OnEnter(b)
+    return tip.text, tip.color
 end
 
 -- Off: nothing made
 CE.Update()
-assert(next(CE.texts) == nil, "Off adds nothing to the sheet")
+assert(next(CE.icons) == nil, "Off adds nothing to the sheet")
 
--- Show Enchants: only the enchant, green, its prefix gone; beside the left column on the model's side
+-- Show Enchants: Enchanting's icon, no X; beside the left column on the model's side; hover names the enchant in green
 db.profile.tweaks.charEnchants = "show"
 CE.Update()
-local text, fs = Shown("Back")
-assert(text == "+3 Agility" and fs.color[2] == 1 and fs.point[1] == "LEFT" and fs.point[3] == "RIGHT", tostring(text))
+local text, back = Shown("Back")
+assert(text == "+3 Agility" and back.icon.texture == CE.ICON and not back.mark.shown, tostring(text))
+assert(back.point[1] == "LEFT" and back.point[3] == "RIGHT", "towards the model")
+local hoverText, hoverColor = Hover("Back")
+assert(hoverText == "+3 Agility" and hoverColor[2] == 1, "hover: the enchant, prefix gone, in green")
 assert(not Shown("Chest") and not Shown("Neck"), "no enchant: nothing in this mode")
 
--- (Malkkav 12-08) Show Missing ticked alone: only the gaps, no green enchants
+-- Show Missing ticked alone: only the gaps, no enchants
 db.profile.tweaks.charEnchants = "missing"
 CE.Update()
 assert(Shown("Chest") == "No Enchant" and not Shown("Back"), "Show Missing alone: only the gaps")
 
--- both ticked: red No Enchant on gear that takes one; never a neck, a wand or an empty slot
+-- both ticked: a greyed icon under a red X on gear that takes one; never a neck, a wand or an empty slot
 db.profile.tweaks.charEnchants = "show,missing"
 CE.Update()
 assert(Shown("Back") == "+3 Agility" and CE.Mode() == "show,missing")
-local chest, chestFs = Shown("Chest")
-assert(chest == "No Enchant" and chestFs.color[1] == 1 and chestFs.color[2] < 0.5)
+local chest, chestB = Shown("Chest")
+assert(chest == "No Enchant" and chestB.mark.shown and chestB.mark.atlas == CE.MISSING and chestB.icon.desaturated)
+local missText, missColor = Hover("Chest")
+assert(missText == "No Enchant" and missColor[1] == 1 and missColor[2] < 0.5, "hover: No Enchant in red")
 assert(Shown("SecondaryHand") == "No Enchant", "a shield takes one")
 assert(not Shown("Neck") and not Shown("Ranged") and not Shown("Feet"))
-local _, shieldFs = Shown("SecondaryHand")
-assert(shieldFs.point[1] == "BOTTOM", "weapon row: above the slot")
+local _, shield = Shown("SecondaryHand")
+assert(shield.point[1] == "BOTTOM", "weapon row: above the slot")
 
--- a new enchant changes the link: the event repaints it
+-- a new enchant changes the link: the event repaints it, and the X goes
 links[5] = "|Hitem:101:41:0|h[Vest]|h"
 lines[5] = { { type = 15, leftText = "+4 All Stats" } }
 onEvent(CE.events, "PLAYER_EQUIPMENT_CHANGED")
-assert(Shown("Chest") == "+4 All Stats")
+assert(Shown("Chest") == "+4 All Stats" and not chestB.mark.shown and not chestB.icon.desaturated)
 
 -- an enchant ID whose line isn't in yet: nothing remembered, nothing shown (it waits for the item)
 env.Item = { CreateFromItemLink = function() return { IsItemEmpty = function() return false end, ContinueOnItemLoad = noOp } end }
@@ -101,7 +131,7 @@ links[10] = "|Hitem:105:900:0|h[Gloves]|h"
 CE.Update()
 assert(not Shown("Hands") and CE.cache[links[10]] == nil)
 
--- (Malkkav 12-08) a Quality of Life row: with the module off, nothing shows
+-- a Quality of Life row: with the module off, nothing shows
 db.profile.tweaks.charEnchants = "show"
 db.profile.tweaks.enabled = false
 assert(CE.Mode() == "off", "Quality of Life off: off")
@@ -116,4 +146,4 @@ assert(not Shown("Back") and not Shown("Chest"))
 -- another language's prefix and colour codes come off
 env.ENCHANTED_TOOLTIP_LINE = "Verzaubert: %s"
 assert(CE.Bare("Verzaubert: |cff1eff00Kreuzfahrer|r") == "Kreuzfahrer")
-print("PASS: character sheet enchants: off, show, missing, weapons row, repaint, waiting items, prefix")
+print("PASS: character sheet enchants: off, show, missing, hover, weapons row, repaint, waiting items, prefix")

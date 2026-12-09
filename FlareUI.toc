@@ -18,6 +18,7 @@
 ## Category-zhCN: 界面
 ## Category-zhTW: 介面
 ## SavedVariables: FlareUI2_DB, FlareUI_DB
+## SavedVariablesPerCharacter: FlareUI_ChatHistory
 ## LoadSavedVariablesFirst: 1
 ## IconTexture: Interface\AddOns\FlareUI\Media\Art\Icon.png
 ## AddonCompartmentFunc: FlareUI_OnAddonCompartmentClick

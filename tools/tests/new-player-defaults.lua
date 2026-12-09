@@ -1,4 +1,4 @@
--- (Malkkav 11-27) The defaults changed for new players only. Import.lua's NewPlayerDefaults runs on the raw
+-- The defaults changed for new players only. Import.lua's NewPlayerDefaults runs on the raw
 -- saved settings before AceDB opens them: an account that used FlareUI gets each old value written where it
 -- has nothing saved, in every profile and every unit frame style's stored setup; a new install gets nothing.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
@@ -58,7 +58,7 @@ end
 alt.chat.formatNPC = true
 assert(ns.NewPlayerDefaults() == false and alt.chat.formatNPC == true)
 
--- (11-28) pass 3 on an account that had pass 2 already: only its own table, once
+-- pass 3 on an account that had pass 2 already: only its own table, once
 env.FlareUI2_DB = { global = { defaultsV2 = true, whatsNewSeen = "7.1.2" },
     profiles = { Default = { chat = {}, objectivetracker = { width = 300 } } } }
 assert(ns.NewPlayerDefaults() == false)
@@ -67,7 +67,7 @@ assert(env.FlareUI2_DB.global.defaultsV3 and p3.chat.formatNPC == nil, "pass 2 i
 assert(p3.objectivetracker.width == 300 and p3.objectivetracker.maxHeight == 300 and p3.objectivetracker.questGap == 9)
 assert(p3.unitframes.raid.spacing == 10 and p3.unitframes.raid.smoothBars == nil, "raid Bar Effects never changed")
 assert(p3.unitframes.resource.bars.health.barEdgeGlow == false)
--- (Malkkav 12-08) pass 4: new players start without Main Tank frames; an old account keeps them on,
+-- pass 4: new players start without Main Tank frames; an old account keeps them on,
 -- and one who turned them off keeps that
 env.FlareUI2_DB = { global = { defaultsV2 = true, defaultsV3 = true, whatsNewSeen = "7.2.9" },
     profiles = { Default = { chat = {} }, Off = { unitframes = { raid = { mainTanks = { enabled = false } } } } } }

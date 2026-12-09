@@ -138,12 +138,11 @@ local function Stop()
 end
 
 --------------------------------------------------
--- ALWAYS ON IN THE GAMEPAD UI, QUIET (12-09)
+-- ALWAYS ON IN THE GAMEPAD UI, QUIET
 -- The two values whose taint ends in the blocked controller ("Interface action failed", B and the
 -- interact icon dead until a /reload): the bar's active page and the focused window. Checked every two
 -- seconds and after a fight starts or ends. The first time FlareUI is blamed for one, it goes into the error
 -- log (/fui errors) once, with no message in chat; so do actions the game blocks or forbids FlareUI.
--- (EasyController keeps the same watch, MIT: idea only.)
 --------------------------------------------------
 TW.QUIET_INTERVAL = 2
 TW.QUIET = {
@@ -171,6 +170,11 @@ function TW.QuietCheck(trigger)
             end
         end
     end
+    -- each logged once already: nothing left for the ticker to find
+    for _, watched in ipairs(TW.QUIET) do
+        if not TW.quietSeen[watched[1]] then return end
+    end
+    if TW.quietTicker then TW.quietTicker:Cancel() TW.quietTicker = nil end
 end
 
 function TW.StartQuiet()

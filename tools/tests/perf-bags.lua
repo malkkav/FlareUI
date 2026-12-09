@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/perf-bags.lua
--- Bag slot item loads (Bags.DecorateButton): the whole of Bags.lua loaded with client doubles (#185).
+-- Bag slot item loads (Bags.DecorateButton): the whole of Bags.lua loaded with client doubles.
 -- One load request per slot generation, stale callbacks rejected, the paint uses the current settings,
 -- and a finished or abandoned request is cleared.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()

@@ -334,7 +334,7 @@ do
     if SetCVar then hooksecurefunc("SetCVar", OnSet) end
     if C_CVar and C_CVar.SetCVar then hooksecurefunc(C_CVar, "SetCVar", OnSet) end
 
-    -- the chat windows' font sizes (sheet.ghost: the size went back to 12 at every login)
+    -- the chat windows' font sizes (for chat font sizes that reset at login)
     local function HookFonts()
         for i = 1, (NUM_CHAT_WINDOWS or 10) do
             local frame = _G["ChatFrame" .. i]

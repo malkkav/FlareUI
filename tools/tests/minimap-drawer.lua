@@ -46,7 +46,7 @@ foreign:SetScript("OnClick", function() fired[#fired + 1] = "foreign" end)
 local pin = env.CreateFrame("Button", "QuestiePin12", env.Minimap)
 pin:SetSize(14, 14)
 pin:SetScript("OnClick", function() error("a pin cannot be an addon button") end)
--- (12-05) TomTom's waypoint pins are pins, not an addon (the list showed "TTMinimapButton2")
+-- TomTom's waypoint pins are pins, not an addon (the list showed "TTMinimapButton2")
 local waypoint = env.CreateFrame("Button", "TTMinimapButton2", env.Minimap)
 waypoint:SetSize(16, 16)
 waypoint:SetScript("OnClick", function() error("a TomTom waypoint cannot be an addon button") end)
@@ -124,7 +124,7 @@ button("Zephyr"):Click()
 ui:flushTimers()
 assert(not drawer:IsShown() and fired[4] == "zephyr:LeftButton")
 assert(waypoint:GetParent() == env.Minimap, "TomTom's waypoint stays a pin on the map")
--- (DireStráits 12-05) an addon's own menu docked to the icon (ItemRack's set list) keeps the drawer open too
+-- an addon's own menu docked to the icon (ItemRack's set list) keeps the drawer open too
 do
     badge:Click()
     env.ItemRackMenuFrame = env.CreateFrame("Frame", "ItemRackMenuFrame", env.UIParent)
@@ -190,7 +190,7 @@ assert(button("Later") and badge.Text:GetText() == "5")
 db.flareButton = false
 bag.FlareChanged()
 assert(not bag.FlareOn() and not bag.FlareIn())
--- (12-01, Br41n) a button faded on the map's edge isn't a blank cell in the drawer; an unticked button
+-- a button faded on the map's edge isn't a blank cell in the drawer; an unticked button
 -- keeps its addon's compartment entry out (it showed twice); a button named only by its frame takes
 -- its compartment title (one row in Addons in the Drawer, not two)
 function Widget:GetTextureFileID() return type(self.texture) == "number" and self.texture or nil end
@@ -216,7 +216,7 @@ local rows = {}
 for _, row in ipairs(bag.AddonChoices()) do rows[row[2]] = (rows[row[2]] or 0) + 1 end
 assert(rows["Wowhead Looter"] == 1 and not rows.wlMinimapButton and rows["LFG Forever"] == 1 and not rows.LFGForeverMinimapButton)
 ui:emit("GLOBAL_MOUSE_DOWN")
--- (11-23, storm0542) a frame with thousands of children (a gathering addon's pins) is not listed
+-- a frame with thousands of children (a gathering addon's pins) is not listed
 local crowded = env.CreateFrame("Frame", nil, env.UIParent)
 env.CreateFrame("Button", nil, crowded)
 assert(#bag.Children(crowded) == 1 and #bag.Children(nil) == 0)
@@ -224,3 +224,27 @@ function crowded:GetNumChildren() return 9000 end
 function crowded:GetChildren() error("stack overflow") end
 assert(#bag.Children(crowded) == 0 and #bag.ForeignButtons(crowded) == 0)
 print("PASS: minimap drawer deduplication, click routing, hover, ordering, sizing and late registrations")
+
+-- the sweeps match a named frame against the skip and pin lists once: the verdict is kept per frame
+do
+    local field = env.CreateFrame("Frame", nil, env.UIParent)
+    local function Clickable(name)
+        local b = env.CreateFrame("Button", name, field)
+        b:SetSize(20, 20)
+        b:SetScript("OnClick", function() end)
+        return b
+    end
+    local pin, own, addon = Clickable("GatherMatePin7"), Clickable("MiniMapTracking2"), Clickable("SomeAddonMinimapButton")
+    local found = bag.ForeignButtons(field)
+    assert(#found == 1 and found[1] == addon, "pins and Blizzard's buttons left out, the addon's button found")
+    assert(bag.namePasses[pin] == false and bag.namePasses[own] == false and bag.namePasses[addon] == true)
+    -- (a name the client never changes: the kept verdict answers, no list is matched again)
+    pin.name = "SomeOtherMinimapButton"
+    found = bag.ForeignButtons(field)
+    assert(#found == 1 and found[1] == addon, "the kept verdicts answer the next sweep")
+    -- a library-made icon named after the map is still an addon's
+    local lib = Clickable("MinimapButton_Lib_LibDBIcon_Thing")
+    found = bag.ForeignButtons(field)
+    assert(#found == 2 and bag.namePasses[lib] == true)
+end
+print("PASS: minimap drawer keeps each frame's name verdict")

@@ -37,6 +37,12 @@ lib.internal:CreatePool('button', function()
 end, function(_, button)
 	button:Hide()
 	button.layoutIndex = nil
+	-- FlareUI: back to the template's size, font and place (the dialog's reset row changes them)
+	button.ignoreInLayout = nil
+	button:SetSize(330, 28)
+	button:ClearAllPoints()
+	local fonts = lib.internal.BUTTON_FONTS
+	if fonts and lib.internal.SetButtonFonts then lib.internal.SetButtonFonts(button, fonts[1]) end
 end)
 
 -- FlareUI addition: a row of buttons inside the settings list, centred side by side.

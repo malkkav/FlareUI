@@ -1,4 +1,4 @@
--- (Malkkav 11-27, after .t0m03) Aura timers as Blizzard's: the buff frame keeps s, m, h; unit frames show
+-- Aura timers as Blizzard's: the buff frame keeps s, m, h; unit frames show
 -- seconds as a bare number; nameplates show bare seconds and nothing on an aura longer than a minute.
 
 local rules, curves = {}, {}
@@ -65,7 +65,7 @@ assert(plateColour.textFormatter:FormatNumber(3) == "|cffff4033" .. "3|r", "red 
 assert(plateColour.textFormatter:FormatNumber(7) == "|cffffd100" .. "7|r", "yellow under 10")
 assert(plateColour.textFormatter:FormatNumber(30) == "30", "white above")
 
--- (johnivve 11-30) a time Lua can't read, in a kind's style (the totem timer in a fight)
+-- a time Lua can't read, in a kind's style (the totem timer in a fight)
 assert(ns.FormatSecretTime(300, "unit") == "5m" and ns.FormatSecretTime(30, "unit") == "30")
 
 print("PASS: aura timer styles (buff frame, unit frames, nameplates)")

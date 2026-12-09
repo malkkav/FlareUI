@@ -5,7 +5,10 @@ local edit = { SettingType = { Dropdown = 1, Slider = 2, Checkbox = 3, Expander 
 function edit:IsInEditMode() return ui.editing == true end
 function edit:GetActiveLayoutName() return "Modern" end
 function edit:AddFrame(frame, moved) frame.moved = moved end
-function edit:AddFrameSettings(frame, rows) frame.settings = rows end
+function edit:AddFrameSettings(frame, rows)
+    if type(rows) == "function" then rows = rows(frame) end -- builders, as the library builds them
+    frame.settings = rows
+end
 function edit:RegisterCallback(event, callback) self.callbacks[event] = callback end
 function edit:AddSelectionArea() end
 function edit:Defer() return false end
@@ -91,7 +94,7 @@ env.Enum = {
     StatusBarInterpolation = { ExponentialEaseOut = 1, Immediate = 0 },
     LuaCurveType = { Step = 1 },
 }
--- (Bar Edge Glow, on for the raid frames since 11-28, reads the health through a step curve: UF.LostCurve)
+-- (UF.LostCurve)
 env.C_CurveUtil = env.C_CurveUtil or { CreateCurve = function()
     return { SetType = function() end, AddPoint = function() end }
 end }

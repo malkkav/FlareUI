@@ -48,7 +48,7 @@ env.GetDifficultyColor = function() return "challenging" end
 env.GetQuestDifficultyColor = function(level) return "level " .. level end
 eq(ns.UnitShownLevel("boss"), -1)
 eq(ns.UnitShownLevel("target"), 42)
--- (11-25) HunterClose: an enemy within about 10 yards, by the items that answer
+-- HunterClose: an enemy within about 10 yards, by the items that answer
 do
     local class, can, item, readable = env.UnitClass, env.UnitCanAttack, env.C_Item, env.canaccessvalue
     local answers, attack, asked = {}, true, 0
@@ -62,7 +62,7 @@ do
     answers[ns.CLOSE_ITEMS[3]] = true
     eq(ns.HunterClose("target"), true)
     answers[ns.CLOSE_ITEMS[3]] = false
-    -- (12-07) out of a fight the duel distance counts too; never in one
+    -- out of a fight the duel distance counts too; never in one
     local interact, combat, fight = env.CheckInteractDistance, env.InCombatLockdown, false
     env.CheckInteractDistance = function(_, index) return index == 3 end
     env.InCombatLockdown = function() return fight end
@@ -191,7 +191,7 @@ pet.ShowBase, pet.SetShownBase = pet.Show, pet.SetShown
 ns.HideFrameSecurely(pet, true)
 assert(pet:GetParent() == env.FlareUI_HiddenBarParent and not pet:IsVisible())
 pet:ShowBase()
--- (12-01 audit AB-1) Blizzard's own show is left alone: no hide from addon code after it; the hidden parent keeps
+-- Blizzard's own show is left alone: no hide from addon code after it; the hidden parent keeps
 -- the bar out of sight
 assert(pet:IsShown() and not pet:IsVisible(), "parked: Blizzard's show not undone, nothing drawn")
 pet:Show()
@@ -284,6 +284,16 @@ settings[1].set(nil, true)
 assert(settings[1].get() and not settings[2].hidden() and settings[4].hidden())
 settings[1].set(nil, false, true)
 assert(settings[1].get(), "Reset settings keeps the current section open")
+-- search reads each row's own rule, not the section gate; a result opens its section
+do
+    local texture = settings[#settings]
+    assert(texture.name == "Texture" and texture.inSection == "Look" and texture.ownHidden == true)
+    assert(settings[2].inSection == "Look" and settings[2].ownHidden == nil)
+    settings[1].set(nil, false)
+    assert(not settings[1].get() and settings[2].hidden(), "closed")
+    settings[2].openSection()
+    assert(settings[1].get() and not settings[2].hidden(), "a search result opens the row's section")
+end
 
 env.tContains = function(list, value)
     for _, found in ipairs(list) do if found == value then return true end end
@@ -300,7 +310,7 @@ eq(C.Toggle("old", "notcity", spec), "combat,notcity")
 eq(C.Toggle("always", "combat", spec), "combat")
 eq(C.Toggle("combat", "combat", spec), "never")
 eq(C.Toggle("combat,city", "always", spec), "always")
--- (12-06) kept ticks with rivals are a radio pair under the divider (Nameplates' Threat Text Left / Right)
+-- kept ticks with rivals are a radio pair under the divider (Nameplates' Threat Text Left / Right)
 do
     local side = { exclusive = { "off", "groups", "always" }, tokens = {}, empty = "off",
         keep = { left = true, right = true }, rivals = { left = "right", right = "left" } }

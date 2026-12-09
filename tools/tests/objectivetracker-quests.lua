@@ -7,7 +7,10 @@ Widget.GetRect = function(self) return self:GetLeft(), self:GetBottom(), self:Ge
 local le = { SettingType = { Slider = "slider", Dropdown = "dropdown" }, callbacks = {} }
 function le:GetActiveLayoutName() return self.layout or "Modern" end
 function le:AddFrame(holder, onMove) self.holder, self.onMove = holder, onMove end
-function le:AddFrameSettings(_, settings) self.settings = settings end
+function le:AddFrameSettings(_, settings)
+    if type(settings) == "function" then settings = settings(nil) end -- builders, as the library builds them
+    self.settings = settings
+end
 function le:RegisterCallback(event, callback) self.callbacks[event] = callback end
 env.LibStub = function(name)
     if name == "FlareEditMode" then return le end
@@ -161,7 +164,7 @@ local db = {
 }
 local ns = {
     L = setmetatable({}, { __index = function(_, key) return key end }),
-    -- (the header icons, #159: Core.lua ns.BronzeIcon)
+    -- (the header icons,: Core.lua ns.BronzeIcon)
     BronzeIcon = {
         Apply = function(icon, path) icon:SetTexture(path); icon.FlareUI_Light = icon.FlareUI_Light or icon:GetParent():CreateTexture() end,
         Paint = function(icon) icon.bronzePainted = true end,
@@ -228,7 +231,7 @@ assert(lineContains("(Complete)") and not lineContains("Ready to turn in"))
 assert(lineContains("Clean up the camp (75%)") and lineContains("Investigate the inn"))
 assert(lineContains("50c / 100c") and lineContains("2/3 Linen Cloth"))
 assert(holder.ScrollThumb:IsShown())
--- (12-01 audit QT-1) a quest with no Blizzard header opens its details popup, never the world map from addon code
+-- a quest with no Blizzard header opens its details popup, never the world map from addon code
 do
     local opened, map, popup, util = nil, env.QuestMapFrame_OpenToQuestDetails, env.QuestLogPopupDetailFrame, env.QuestUtil
     env.QuestUtil = setmetatable({ OpenQuestDetails = function(id) opened = id end }, { __index = util })
@@ -236,7 +239,7 @@ do
     env.QuestMapFrame_OpenToQuestDetails = function() error("the world map was opened from addon code") end
     click("Patrol Moonbrook", "LeftButton")
     assert(type(opened) == "number", "the quest's details popup opened")
-    -- (rin1842 12-01) a quest log addon with a public way to open quests gets the click, as from Blizzard's tracker
+    -- a quest log addon with a public way to open quests gets the click, as from Blizzard's tracker
     local asked
     env.KerzosQuestLogAPI = { OpenQuest = function(_, id) asked = id return true end }
     opened = nil
@@ -289,7 +292,7 @@ assert(lineContains("Time's up!").timerBar:GetValue() == 0)
 header.zone:Click()
 assert(not db.zoneOnly and lineContains("Deliver the Note"))
 
--- (11-25) By Zone and Level: the zones stay, with their quests by level
+-- By Zone and Level: the zones stay, with their quests by level
 header.sort:Click("LeftButton")
 assert(db.zoneFirst and db.zoneLevel and ot.Build.SortMode(db) == "zonelevel" and lineContains("Westfall"))
 header.sort:Click("LeftButton")
@@ -487,7 +490,7 @@ assert(not rewards:find("Moonbrook Banner", 1, true))
 rewardReady = true
 ui:flushTimers()
 assert(table.concat(env.GameTooltip.lines, "\n"):find("Moonbrook Banner x2", 1, true))
--- (11-24) the list scrolls under the mouse: the click must not stay with the quest that was there
+-- the list scrolls under the mouse: the click must not stay with the quest that was there
 scroll:RunScript("OnVerticalScroll", 10)
 assert(not ot.secureClick:IsShown())
 patrol:RunScript("OnEnter")
@@ -496,8 +499,8 @@ ot.secureClick:RunScript("OnLeave")
 ui:flushTimers()
 assert(not env.GameTooltip:IsShown() and not ot.secureClick:IsShown())
 patrol.mouseOver = false
--- (Kagu 12-06) a quest log addon that opens quests itself: no overlay, the line's own click reaches it;
--- the Gamepad UI keeps the overlay (#141)
+-- a quest log addon that opens quests itself: no overlay, the line's own click reaches it;
+-- the Gamepad UI keeps the overlay
 env.KerzosQuestLogAPI = { OpenQuest = function() return true end }
 ot.ShowSecureClick(patrol)
 assert(not ot.secureClick:IsShown(), "Kerzo's log gets the line's click")
@@ -587,7 +590,7 @@ ot.HideSecureClick()
 assert(not secure:IsShown())
 
 -- the Gamepad UI: FlareUI only says to open the quest log. It never turns Blizzard's page itself, even once
--- the log is open (that ran Blizzard's controller focus in FlareUI's name; 11-23)
+-- the log is open (that ran Blizzard's controller focus in FlareUI's name)
 local details
 env.QuestMapFrame_ShowQuestDetails = function(id) details = id end
 pad = true
@@ -646,7 +649,7 @@ env.GetQuestLogSpecialItemCooldown = function() return 3, 5, true end
 env.CooldownFrame_Set = function(widget, start, duration) widget:SetCooldown(start, duration) end
 env.IsQuestLogSpecialItemInRange = function() return itemRange end
 env.UnitExists = function() return true end
--- (11-25, #198) the public API: each row in view, where another addon's button goes beside it
+-- the public API: each row in view, where another addon's button goes beside it
 local api, seen = assert(env.FlareUI_QuestTrackerAPI), nil
 assert(api.version == 1 and api:IsActive())
 api:RegisterCallback("Next", function(rows) seen = rows end)

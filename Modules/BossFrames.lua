@@ -108,6 +108,7 @@ local ctx = {
     fontKey = "boss",    -- the boss frames' fonts (PartyFrames.lua PF.FontKey)
     -- the unit frames' Left / Middle / Right text slots (PartyFrames.lua PF.SlotOn)
     barText = true, TextDb = function() return GetDb() end, textUnit = "boss",
+    threatText = true,   -- Threat Text, as on the target frame (PartyFrames.lua PF.LayoutThreatText)
 }
 -- for the settings previews' sample tiles
 BF.PreviewCtx, BF.PreviewSamples = ctx, SAMPLES
@@ -387,6 +388,10 @@ local function BuildSettings()
         ns.NameAbove.Setting({ db = GetDb, changed = Refresh, hidden = onPlate }),
         -- (no Show Name: Forever Style's name box always shows the name, as Blizzard's)
         { name = L["Show Level"], kind = LEM.SettingType.Checkbox, default = D.showLevel ~= false, get = get("showLevel"), set = set("showLevel") },
+        -- Threat Text (off), as on the target and focus frames
+        { name = L["Threat Text"], kind = LEM.SettingType.Checkbox, default = false,
+          desc = L["Your threat on this unit as a percent, in threat colours. Above the portrait ring, or after the health value in Modern Style."],
+          get = function() return get("threatPercent")() == true end, set = set("threatPercent") },
         K.ValuesOnHoverSetting(get("valuesOnHover"), set("valuesOnHover")),
         -- not on Forever Style's plate (its name box)
         K.TwoLineSetting(get("twoLineText"), set("twoLineText"), onPlate),
@@ -497,7 +502,7 @@ local function BuildSettings()
         for _, p in ipairs(places) do if not p.value:find("^INSIDE") then kept[#kept + 1] = p end end
         places = kept
     end
-    local function Place(field, other)
+    local function Place(field)
         return function(_, rootDescription, data)
             for _, p in ipairs(places) do
                 rootDescription:CreateRadio(p.text,
@@ -508,9 +513,9 @@ local function BuildSettings()
         end
     end
     Section("Auras", ns.AuraOrder.With({
-        { name = L["Buffs"], kind = LEM.SettingType.Dropdown, default = D.buffs, values = places, generator = Place("buffs", "debuffs"),
-          get = get("buffs"), set = PF.StackSetter("buffs", GetDb, set("buffs")), desc = L["Every buff on the boss, such as enrages and shields."] },
-        { name = L["Debuffs"], kind = LEM.SettingType.Dropdown, default = D.debuffs, values = places, generator = Place("debuffs", "buffs"),
+        { name = L["Buffs"], kind = LEM.SettingType.Dropdown, default = D.buffs, values = places, generator = Place("buffs"),
+          get = get("buffs"), set = PF.StackSetter("buffs", GetDb, set("buffs")), desc = L["Buffs on the boss, like enrages and shields."] },
+        { name = L["Debuffs"], kind = LEM.SettingType.Dropdown, default = D.debuffs, values = places, generator = Place("debuffs"),
           get = get("debuffs"), set = PF.StackSetter("debuffs", GetDb, set("debuffs")), desc = L["Debuffs on the boss. With Only My Debuffs, just yours."] },
         K.HideBuffsSetting("OFF", function() return get("hideBuffs")() or "OFF" end, set("hideBuffs")),
         K.HideDebuffsSetting("OFF", function() return get("hideDebuffs")() or "OFF" end, set("hideDebuffs")),
@@ -636,7 +641,7 @@ function BF:Init()
     CreateStacker()
 
     LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, "FlareUI Boss Frames")
-    LEM:AddFrameSettings(holder, BuildSettings())
+    LEM:AddFrameSettings(holder, function() return BuildSettings() end)
     HideBlizzardBoss()
 
     for _, event in ipairs(GLOBAL_EVENTS) do self:RegisterEvent(event, "OnGlobalEvent") end

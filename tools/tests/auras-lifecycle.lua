@@ -31,7 +31,10 @@ env.Enum = { CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 1, Icon 
 env.AuraUtil = { SetAuraDispelTypeIcon = function(texture, kind) texture:SetAtlas("Dispel/" .. kind) end }
 local editMode = { SettingType = { Dropdown = 1, Slider = 2, Expander = 3 }, callbacks = {} }
 function editMode:AddFrame(holder, moved) holder.moved = moved end
-function editMode:AddFrameSettings(holder, settings) holder.settings = settings end
+function editMode:AddFrameSettings(holder, settings)
+    if type(settings) == "function" then settings = settings(holder) end -- builders, as the library builds them
+    holder.settings = settings
+end
 function editMode:GetActiveLayoutName() return "Modern" end
 function editMode:Defer() return false end
 function editMode:IsInEditMode() return false end
@@ -94,7 +97,7 @@ end
 local buff, debuff = auraButton(buffs), auraButton(debuffs)
 assert(buff.auraIcon == buff.FlareUI_Icon and buff.auraCooldown == buff.FlareUI_Cooldown)
 assert(buff.arrival and buff.cancelClick == "RightButtonUp" and not debuff.cancelClick)
--- (#278) an aura re-applied (gone and back within half a second) skips Arrival Animation; a new one plays it.
+-- an aura re-applied (gone and back within half a second) skips Arrival Animation; a new one plays it.
 -- Told by the player's UNIT_AURA removals, either order (the icon may show before the event reaches us)
 do
     local arrive = buff.FlareUI_Arrive
@@ -117,7 +120,7 @@ do
     arrive:Stop()
     ui.time = nil
 end
--- (#278, 7.2.6) Blizzard's container redraws after the event: the animation comes off every button when an
+-- (, 7.2.6) Blizzard's container redraws after the event: the animation comes off every button when an
 -- aura goes, and goes back once only the last removal's timer is left
 do
     local arrive = buff.FlareUI_Arrive
@@ -141,7 +144,7 @@ do
     assert(assets.Magic.asset == "RaidFrame-Icon-DebuffMagic" and assets.Curse and assets.Disease and assets.Poison)
     assert(not assets.Bleed and not assets.None, "nothing dispels a bleed")
 end
--- (11-24) a unit frame's type icons go while its unit is an enemy: Blizzard shows the icon, the frame's own mask
+-- a unit frame's type icons go while its unit is an enemy: Blizzard shows the icon, the frame's own mask
 -- cuts it. A button that holds an aura is forbidden: nothing in it may be touched when the target changes
 do
     local owner, look = env.CreateFrame("Frame", nil, env.UIParent), ns.AuraLook.ForUnit(24, true, false, "square", "both", "none", "target")
@@ -220,14 +223,14 @@ assert(debuffs.container:IsShown() and not debuffs.preview[1]:IsShown() and remi
 debuffs.moved(debuffs, "Modern", "BOTTOMLEFT", 15.3, -12.6)
 for _, callback in ipairs(editMode.callbacks.layout) do callback("Modern") end
 assert(debuffs:GetPoint() == "BOTTOMLEFT" and select(4, debuffs:GetPoint()) == 15)
--- (11-27) a saved font size of 0 (from the short-lived Auto) is never handed to the client: 11 instead
+-- a saved font size of 0 (from the short-lived Auto) is never handed to the client: 11 instead
 db.debuffs.font.size, db.debuffs.countFont.size = 0, 0
 auras:SetSettingsPreview(true)
 assert(select(2, debuffs.preview[1].FlareUI_PreviewTimer:GetFont()) == 10, "the timer: 11 less one")
 assert(select(2, debuffs.preview[1].FlareUI_Count:GetFont()) == 11, "the stacks: 11")
 db.debuffs.font.size, db.debuffs.countFont.size = 11, nil
 auras:SetSettingsPreview(false)
--- (nell3201 12-07) Growth Centre: the container fills to the right from its left edge and sits on the
+-- Growth Centre: the container fills to the right from its left edge and sits on the
 -- frame's top middle (the client sizes it to its icons); the weapon enchants start its row
 do
     local growth
@@ -244,6 +247,28 @@ do
     assert(c.corner[1] == "TOPLEFT" and c.growth[1] == env.AnchorUtil.FlowDirection.Right, "fills to the right")
     local ePoint, eRel, ePointTo, ex = buffs.enchants[1]:GetPoint()
     assert(ePoint == "TOPLEFT" and eRel == c and ePointTo == "TOPLEFT" and ex == 0, "the enchant starts the row")
+    -- in a fight the container can't be anchored to: an icon in its spot stays, a new
+    -- one waits for the fight to end
+    do
+        local getInfo = env.C_Item.GetWeaponEnchantInfo
+        env.C_Item.GetWeaponEnchantInfo = function(slot) return slot == 0 and { weapon, weapon } or {} end
+        ui.combat = true
+        local first = buffs.enchants[1]
+        local cleared = 0
+        local clear = first.ClearAllPoints
+        first.ClearAllPoints = function(self) cleared = cleared + 1 return clear(self) end
+        ui:emit("UNIT_INVENTORY_CHANGED", "player")
+        assert(cleared == 0, "the first icon, already in place, isn't touched in the fight")
+        assert(buffs.enchantsPending and select(2, buffs.enchants[2]:GetPoint()) ~= c, "the second waits")
+        ui.combat = false
+        ui:emit("PLAYER_REGEN_ENABLED")
+        local _, rel2, _, x2 = buffs.enchants[2]:GetPoint()
+        assert(not buffs.enchantsPending and rel2 == c and x2 == (db.buffs.size or 30) + (db.buffs.spacing or 6),
+            "placed after the fight: " .. tostring(x2))
+        first.ClearAllPoints = nil
+        env.C_Item.GetWeaponEnchantInfo = getInfo
+        ui:emit("UNIT_INVENTORY_CHANGED", "player")
+    end
     -- Edit Mode: 2 sample enchants + 3 samples (Max Icons 5, 3 per row): rows 3 wide, centred
     auras:SetSettingsPreview(true)
     local sPoint, sRel, sRelPoint, sx = buffs.previewEnchants[1]:GetPoint()

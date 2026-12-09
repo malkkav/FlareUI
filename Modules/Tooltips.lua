@@ -134,8 +134,17 @@ local function GetClassColor(unit)
     if not Readable(classFile) then return nil end
     local color = C_ClassColor.GetClassColor(classFile)
     if not color then return nil end
-    return { color.r, color.g, color.b }
+    -- one table per class, kept while the colour stays the same (a unit tooltip asks 2-3 times per build).
+    -- Callers only read it.
+    local cached = TIP.classColors[classFile]
+    if not (cached and cached[1] == color.r and cached[2] == color.g and cached[3] == color.b) then
+        cached = { color.r, color.g, color.b }
+        TIP.classColors[classFile] = cached
+    end
+    return cached
 end
+TIP.classColors = {}
+TIP.WHITE = { 1, 1, 1 }
 
 -- classColor / reactionColor: a settings preview's made-up unit (the real tooltip passes the unit only)
 local function GetUnitBorderColor(unit, classColor, reactionColor)
@@ -473,7 +482,7 @@ end
 -- players); Blizzard's bracketed tags give way to the one ClassTag
 local function ColorLevelLine(tip, unit)
     local className = PlayerClassName(unit)
-    local color = className and { 1, 1, 1 } or GetReactionColor(unit)
+    local color = className and TIP.WHITE or GetReactionColor(unit)
     if not color then return end
     local levelWord = _G.LEVEL
     if not levelWord then return end

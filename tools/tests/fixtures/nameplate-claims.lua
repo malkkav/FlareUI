@@ -1,4 +1,4 @@
--- The whole Modules/Nameplates.lua, started with NP:Init() on the settings UI doubles (as in
+-- The whole Modules/Nameplates.lua, started with NP:Init on the settings UI doubles (as in
 -- nameplates-states.lua), and driven through its own NAME_PLATE_UNIT_ADDED / _REMOVED events.
 -- T.plate(unit) makes a game plate the client hands out for that unit token.
 local setup = ...

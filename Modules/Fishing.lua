@@ -136,8 +136,7 @@ end
 
 -- The first quick right-click on the world arms the cast: for DOUBLE_CLICK seconds the right button is
 -- bound to the cast button, so the second click goes to it whole, press and release. A binding set
--- during the second press itself isn't always handed over by the game (Forever Fishing's way of
--- arming, written anew)
+-- during the second press itself isn't always handed over by the game.
 local function OnRightMouse(event)
     local db = GetDb()
     if event == "GLOBAL_MOUSE_DOWN" then

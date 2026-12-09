@@ -1,5 +1,5 @@
 -- Run from the repository root:  luajit tools/tests/cooldownmanager-colors.lua
--- Bar Colour (CooldownManager.lua, 11-20): FlareUI's colour window, palette FlareUI or Custom. A plain
+-- Bar Colour (CooldownManager.lua): FlareUI's colour window, palette FlareUI or Custom. A plain
 -- barColor from the first build becomes the Custom palette once.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local profile = { cooldownmanager = { movedFromAuras = true } }

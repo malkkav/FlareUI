@@ -217,6 +217,9 @@ local KINDS = {
             RB.ApplyPalette()
             return RB.colors[key] or { 1, 1, 1 }
         end,
+        -- the list's repaint: the palette worked out once for all its rows (prepare), then each row's colour
+        prepare = function() ns.ResourceBars.ApplyPalette() end,
+        prepared = function(key) return ns.ResourceBars.colors[key] or { 1, 1, 1 } end,
         -- until set, the unit frames' palette (RB.PaletteName)
         palette = function() return ns.ResourceBars.PaletteName() end,
         base = function() return ns.db.profile.unitframes.resource.customBase end,
@@ -529,9 +532,16 @@ local function Hex(c) return ("%02X%02X%02X"):format(c[1] * 255 + 0.5, c[2] * 25
 
 local function Repaint()
     local kind = KINDS[kindNow]
+    -- (runs on every colour change while the picker is dragged: a kind that works out its whole palette
+    -- to answer one colour does it once here)
+    local color = kind.color
+    if kind.prepare then
+        kind.prepare()
+        color = kind.prepared
+    end
     for _, row in ipairs(window.rows) do
         if row.key then
-            local c = kind.color(row.key)
+            local c = color(row.key)
             row.swatch:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
             -- a colour with a strength under 100% says so after its code
             if c[4] and c[4] < 1 then row.hex:SetText(("%s  %d%%"):format(Hex(c), c[4] * 100 + 0.5)) else row.hex:SetText(Hex(c)) end
@@ -703,65 +713,90 @@ local function PickColor(row)
     end
 end
 
-local function BuildList()
+-- The rows are made once and reused: each open (and each kind) fills them again
+local function NewHead(child)
     local Panel = ns.SettingsPanel
+    local head = CreateFrame("Frame", nil, child)
+    head:SetHeight(ROW_H)
+    head.text = head:CreateFontString(nil, "OVERLAY", Panel.FONT.GameFontNormalLarge or "GameFontNormalLarge")
+    head.text:SetPoint("BOTTOMLEFT", 4, 3)
+    local line = head:CreateTexture(nil, "ARTWORK")
+    line:SetPoint("BOTTOMLEFT", 0, 0)
+    line:SetPoint("BOTTOMRIGHT", 0, 0)
+    line:SetHeight(1)
+    line:SetColorTexture(0.65, 0.49, 0.27, 0.6)
+    return head
+end
+
+local function NewRow(child)
+    local Panel = ns.SettingsPanel
+    local row = CreateFrame("Button", nil, child)
+    row:SetHeight(ROW_H)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    Panel.Rounded(hl, 1, 0.82, 0.45, 0.10)
+    hl:SetAllPoints()
+    local rim = row:CreateTexture(nil, "ARTWORK", nil, 1)
+    rim:SetSize(18, 18)
+    rim:SetPoint("LEFT", 6, 0)
+    rim:SetColorTexture(0.65, 0.49, 0.27)
+    row.swatch = row:CreateTexture(nil, "ARTWORK", nil, 2)
+    row.swatch:SetPoint("TOPLEFT", rim, "TOPLEFT", 2, -2)
+    row.swatch:SetPoint("BOTTOMRIGHT", rim, "BOTTOMRIGHT", -2, 2)
+    row.label = row:CreateFontString(nil, "OVERLAY", Panel.FONT.GameFontHighlight or "GameFontHighlight")
+    row.label:SetPoint("LEFT", rim, "RIGHT", 10, 0)
+    row.hex = row:CreateFontString(nil, "OVERLAY", Panel.FONT.GameFontDisableSmall or "GameFontDisableSmall")
+    row.hex:SetPoint("RIGHT", -6, 0)
+    -- a dot beside a colour the player picked (the rest come from the palette)
+    row.own = row:CreateTexture(nil, "OVERLAY")
+    row.own:SetSize(6, 6)
+    row.own:SetPoint("RIGHT", row.hex, "LEFT", -6, 0)
+    row.own:SetColorTexture(1, 0.84, 0.50)
+    row:SetScript("OnClick", function(self, button)
+        ns.ButtonSound()
+        if button == "RightButton" then SetColor(self.key, nil) else PickColor(self) end
+    end)
+    row:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(self.name, 1, 1, 1)
+        GameTooltip:AddLine(L["Click: pick a colour. Right-click: the palette's own."], 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", GameTooltip_Hide)
+    return row
+end
+
+local function Place(frame, child, y)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
+    frame:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, -y)
+    frame:Show()
+end
+
+local function BuildList()
     local child = window.listChild
-    for _, row in ipairs(window.rows or {}) do row:Hide() end
+    window.headPool = window.headPool or {}
+    window.rowPool = window.rowPool or {}
+    for _, frame in ipairs(window.headPool) do frame:Hide() end
+    for _, frame in ipairs(window.rowPool) do frame:Hide() end
     window.rows = {}
+    local heads, items = 0, 0
     local y = 0
     for _, group in ipairs(KINDS[kindNow].rows()) do
-        local head = CreateFrame("Frame", nil, child)
-        head:SetHeight(ROW_H)
-        head:SetPoint("TOPLEFT", 0, -y)
-        head:SetPoint("TOPRIGHT", 0, -y)
-        head.text = head:CreateFontString(nil, "OVERLAY", Panel.FONT.GameFontNormalLarge or "GameFontNormalLarge")
-        head.text:SetPoint("BOTTOMLEFT", 4, 3)
+        heads = heads + 1
+        local head = window.headPool[heads] or NewHead(child)
+        window.headPool[heads] = head
         head.text:SetText(group[1])
-        local line = head:CreateTexture(nil, "ARTWORK")
-        line:SetPoint("BOTTOMLEFT", 0, 0)
-        line:SetPoint("BOTTOMRIGHT", 0, 0)
-        line:SetHeight(1)
-        line:SetColorTexture(0.65, 0.49, 0.27, 0.6)
+        Place(head, child, y)
         window.rows[#window.rows + 1] = head
         y = y + ROW_H + 4
         for _, item in ipairs(group[2]) do
-            local row = CreateFrame("Button", nil, child)
-            row:SetHeight(ROW_H)
-            row:SetPoint("TOPLEFT", 0, -y)
-            row:SetPoint("TOPRIGHT", 0, -y)
-            row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-            row.key = item[1]
-            local hl = row:CreateTexture(nil, "HIGHLIGHT")
-            Panel.Rounded(hl, 1, 0.82, 0.45, 0.10)
-            hl:SetAllPoints()
-            local rim = row:CreateTexture(nil, "ARTWORK", nil, 1)
-            rim:SetSize(18, 18)
-            rim:SetPoint("LEFT", 6, 0)
-            rim:SetColorTexture(0.65, 0.49, 0.27)
-            row.swatch = row:CreateTexture(nil, "ARTWORK", nil, 2)
-            row.swatch:SetPoint("TOPLEFT", rim, "TOPLEFT", 2, -2)
-            row.swatch:SetPoint("BOTTOMRIGHT", rim, "BOTTOMRIGHT", -2, 2)
-            row.label = row:CreateFontString(nil, "OVERLAY", Panel.FONT.GameFontHighlight or "GameFontHighlight")
-            row.label:SetPoint("LEFT", rim, "RIGHT", 10, 0)
+            items = items + 1
+            local row = window.rowPool[items] or NewRow(child)
+            window.rowPool[items] = row
+            row.key, row.name = item[1], item[2]
             row.label:SetText(item[2])
-            row.hex = row:CreateFontString(nil, "OVERLAY", Panel.FONT.GameFontDisableSmall or "GameFontDisableSmall")
-            row.hex:SetPoint("RIGHT", -6, 0)
-            -- a dot beside a colour the player picked (the rest come from the palette)
-            row.own = row:CreateTexture(nil, "OVERLAY")
-            row.own:SetSize(6, 6)
-            row.own:SetPoint("RIGHT", row.hex, "LEFT", -6, 0)
-            row.own:SetColorTexture(1, 0.84, 0.50)
-            row:SetScript("OnClick", function(self, button)
-                ns.ButtonSound()
-                if button == "RightButton" then SetColor(self.key, nil) else PickColor(self) end
-            end)
-            row:SetScript("OnEnter", function(self)
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:AddLine(item[2], 1, 1, 1)
-                GameTooltip:AddLine(L["Click: pick a colour. Right-click: the palette's own."], 0.8, 0.8, 0.8, true)
-                GameTooltip:Show()
-            end)
-            row:SetScript("OnLeave", GameTooltip_Hide)
+            Place(row, child, y)
             window.rows[#window.rows + 1] = row
             y = y + ROW_H
         end

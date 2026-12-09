@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/edit-dialog-half-sliders.lua
--- (Malkkav 12-08) Edit Mode sliders in two columns: two half sliders that follow one another share a
+-- Edit Mode sliders in two columns: two half sliders that follow one another share a
 -- row (label over the bar); an odd one out, a hidden partner or a full slider between keeps full rows.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local env = ui.env
@@ -64,6 +64,16 @@ assert(not a.flareHalf and a:GetWidth() == 363 and not a.ignoreInLayout, "alone:
 local d, e, f = Slider(4, true), Slider(5, false), Slider(6, true)
 internal.PairCheckboxes({ widgets = { d, e, f } })
 assert(not d.flareHalf and not e.flareHalf and not f.flareHalf)
+-- the order turned round: the old second must not keep its anchor on the old first, which now
+-- anchors to it (an anchor loop: "Cannot anchor to a region dependent on it")
+do
+    local p, q = Slider(7, true), Slider(8, true)
+    internal.PairCheckboxes({ widgets = { p, q } })
+    assert(select(2, q:GetPoint(1)) == p)
+    p.layoutIndex, q.layoutIndex = 8, 7
+    internal.PairCheckboxes({ widgets = { p, q } })
+    assert(select(2, p:GetPoint(1)) == q and q:GetPoint(1) == nil, "the old anchor let go")
+end
 -- released to the pool and set up again: a full row
 d.flareHalf = nil
 internal.PairCheckboxes({ widgets = { a, d } })

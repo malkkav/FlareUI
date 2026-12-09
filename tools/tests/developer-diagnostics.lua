@@ -15,7 +15,7 @@ env.Enum = { AddOnProfilerMetric = {} }
 local metrics = env.Enum.AddOnProfilerMetric
 for _, name in ipairs({
     "CountTimeOver1Ms", "CountTimeOver5Ms", "CountTimeOver10Ms", "CountTimeOver50Ms", "CountTimeOver100Ms",
-    "RecentAverageTime", "SessionAverageTime", "PeakTime", "EncounterAverageTime",
+    "CountTimeOver500Ms", "CountTimeOver1000Ms", "RecentAverageTime", "SessionAverageTime", "PeakTime", "EncounterAverageTime",
 }) do
     metrics[name] = name
 end
@@ -50,6 +50,12 @@ assert(messages[#messages]:find("isn't available", 1, true))
 enabled = true
 perf.Command("report")
 assert(messages[#messages]:find("No recordings", 1, true))
+-- the snapshot: the share the AddOns list shows (1 ms of a 9 ms game whose addons take 3: 1 / 7)
+perf.Command()
+local snapshot = table.concat(messages, "\n", #messages - 3)
+assert(snapshot:find("14.3% in the AddOns list, 33% of all addons", 1, true), snapshot)
+assert(snapshot:find("(loading screens included)", 1, true))
+assert(math.abs(perf.ListShare(1, 3, 9) - 100 / 7) < 1e-9 and perf.ListShare(0, 0, 0) == 0)
 perf.Command("start   Deadmines")
 local ticker = ui.timers[#ui.timers]
 perf.Command("start ignored")
@@ -66,11 +72,14 @@ perf.Command("stop")
 local run = ns.db.global.perfRuns[1]
 assert(ticker.cancelled and run.seconds == 5 and run.label == "Deadmines")
 assert(run.calm.addon == 1 and run.combat.addon == 3 and run.combat.fpsMin == 36 and run.group == 5)
+assert(#run.spikes == 7 and run.spikes[7] == 5, "the 500 and 1000 ms counters too")
 assert(run.spikes[1] == 5 and run.newPeak == 6 and run.modules == "On" and run.memEnd == nil)
 assert(run.encounters[1].name == "Mr. Smite")
 perf.Command("report")
 local report = env.FlareUI_PerfReport
 assert(report:IsShown() and report.box:HasFocus())
+assert(report.text:find("frames over 1/5/10/50/100/500/1000 ms: 5/5/5/5/5/5/5", 1, true))
+assert(report.text:find("highest 60-frame average", 1, true))
 assert(report.text:find("encounter Mr. Smite", 1, true) and report.text:find("1.0 MB -> in combat", 1, true))
 report.box:SetText("Edited locally")
 report.box:RunScript("OnTextChanged", true)
@@ -138,7 +147,7 @@ ns.TaintWatch.Command()
 assert(taintTicker.cancelled)
 ns.TaintWatch.Command("clear")
 assert(#notes == 0)
--- the chat's globals and the pad's bound keys are watched too: those stay tainted until a /reload (11-23)
+-- the chat's globals and the pad's bound keys are watched too: those stay tainted until a /reload
 ui.combat = false
 env.GamepadSharedUtility = { InputBindingManager = { activeBindings = { PADDUP = {} }, bindingSetStack = { {} } } }
 env.issecurevariable = function(t, key)
@@ -151,7 +160,7 @@ assert(joined:find("LAST_ACTIVE_CHAT_EDIT_BOX is tainted (by FlareUI)", 1, true)
     and joined:find("bindingSetStack[1]", 1, true))
 ns.TaintWatch.Command()
 ns.TaintWatch.Command("clear")
--- (12-09) the Gamepad UI: a quiet watch runs by itself. The bar's page or focused window first tainted by
+-- the Gamepad UI: a quiet watch runs by itself. The bar's page or focused window first tainted by
 -- FlareUI goes into the error log once, as do actions blocked for FlareUI; nothing in chat
 do
     local logged, said = {}, #messages
@@ -209,7 +218,7 @@ assert(not sayStore.on and #sayStore.notes == 3)
 say.Command("clear")
 assert(#sayStore.notes == 0)
 
--- (Darbii, 11-29) /fui barlog: Blizzard's bottom bars as Edit Mode opens and closes, kept for the report
+-- /fui barlog: Blizzard's bottom bars as Edit Mode opens and closes, kept for the report
 do
     local bar = env.CreateFrame("Frame", "MainActionBar", env.UIParent)
     bar:SetPoint("BOTTOM", env.UIParent, "BOTTOM", 0, 40)

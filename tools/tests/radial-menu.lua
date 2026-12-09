@@ -195,7 +195,7 @@ ui:flushTimers()
 assert(rm:ResolveEntry({ kind = "item", id = 500 }).name == "Healing Potion")
 assert(not rm:ResolveEntry({ kind = "item", id = 599 }))
 assert(rm:ResolveEntry({ kind = "toy", id = 501 }).attributes.toy == 501)
--- (11-30, Tride) an equipment set: Blizzard's secure /equipset by name; a set this character lacks is left out
+-- an equipment set: Blizzard's secure /equipset by name; a set this character lacks is left out
 do
     local was = env.C_EquipmentSet
     env.C_EquipmentSet = {
@@ -288,7 +288,7 @@ assert(rm:ResolveEntry({ kind = "mount", id = 1 }).attributes.spell == "Summon H
 assert(rm:ResolveEntry({ kind = "spell", id = 101 }).attributes.spell == 101, "deliberate lower rank stays pinned")
 assert(rm:ResolveEntry({ kind = "spell", id = 103 }).attributes.spell == 102, "unknown saved rank uses highest known")
 assert(not rm:ResolveEntry({ kind = "spell", id = 999 }))
--- (NumberThree 11-30) a profession trained to its next rank under another ID: found by its name
+-- a profession trained to its next rank under another ID: found by its name
 do
     local info, find = env.C_Spell.GetSpellInfo, env.C_SpellBook.FindSpellBookSlotForSpell
     spells[3908], spells[1278100] = "Tailoring", "Tailoring"
@@ -313,7 +313,7 @@ do
     assert(slice and #slice.children == 2 and slice.attributes.spell == 11611 and slice.children[2].attributes.spell == 3909)
     spells[11611], spells[3909], known[11611], known[3909] = nil, nil, nil, nil
 end
--- a party spell keeps the rank it was added at (11-24); one saved before follows the best rank
+-- a party spell keeps the rank it was added at; one saved before follows the best rank
 do
     local picked, before = { kind = "partycast", id = 101 }, { kind = "partycast", id = 101 }
     rm.MarkRank(picked, true)
@@ -331,7 +331,7 @@ local kind, id, icon = rm.MacroAction({ name = "Blink Macro" })
 assert(kind == "spell" and id == 201 and icon == 1234)
 assert(rm:ResolveEntry({ kind = "macro", name = "Blink Macro" }).attributes.macro == "Blink Macro")
 assert(rm:ResolveEntry({ kind = "macro", name = "Absent", text = "/wave" }).attributes.macrotext == "/wave")
--- (11-24) macros that share a name: the one with the saved text, by its number; kept until macros change
+-- macros that share a name: the one with the saved text, by its number; kept until macros change
 do
     local byName, info, number, spell = env.GetMacroIndexByName, env.GetMacroInfo, env.GetNumMacros, env.GetMacroSpell
     local macros = { { " ", 11, "/cast Blink" }, { "Solo", 12, "/dance" }, [121] = { " ", 13, "/cast Frostbolt" }, [122] = { "7", 14, "/wave" } }
@@ -401,7 +401,7 @@ do
     assert(rm.BestRank("Frostbolt") == 103 and not rm.ranksLate.Frostbolt)
     env.C_Spell.GetSpellSubtext, env.C_Spell.RequestLoadSpellData = subtext, load
 end
--- alone: the friendly target first, else yourself (11-24)
+-- alone: the friendly target first, else yourself
 do
     local exists = env.UnitExists
     env.UnitExists = function(unit) return unit == "player" end
@@ -418,7 +418,7 @@ do
     assert(rm.HelpUnit() == "player")
     answer = "target"
     assert(rm.HelpUnit() == "target")
-    -- a soft target alone (the condition says target, nothing is selected): yourself (11-24)
+    -- a soft target alone (the condition says target, nothing is selected): yourself
     hard = false
     assert(rm.HelpUnit() == "player")
     hard = true
@@ -493,7 +493,7 @@ do
     button.helpText = nil
     rm.ApplyButtonState(button, info)
     assert(button.Label:GetText() == "Mira")
-    -- the uses a spell's reagents leave, as on the action bars; nothing on other spells (11-24)
+    -- the uses a spell's reagents leave, as on the action bars; nothing on other spells
     assert(button.Count:IsShown() and button.Count:GetText() == "17")
     rm.ApplyButtonState(button, rm:ResolveEntry({ kind = "spell", id = 102 }))
     assert(button.Count:GetText() == "")
@@ -503,7 +503,7 @@ do
     rm.ApplyButtonState(button, info)
     assert(button.Label:GetText() == "Blink" and asked == "player", "no friendly target: the spell's own name again")
 
-    -- a world marker already placed shows the mark; an answer hidden from addons is never tested (Tride 11-28)
+    -- a world marker already placed shows the mark; an answer hidden from addons is never tested
     do
         local marker = rm:ResolveEntry({ kind = "worldmarker", marker = 1 })
         rm.ApplyButtonState(button, marker)
@@ -517,7 +517,7 @@ do
         env.IsRaidMarkerActive, env.canaccessvalue = oldActive, oldAccess
     end
 
-    -- Show Spell Rank (11-24, off): a spell below its best rank, on the icon, after the name, or both
+    -- Show Spell Rank: a spell below its best rank, on the icon, after the name, or both
     local rdb = ns.db.profile.radialmenu
     local savedLevel = rdb.spellRank
     local lowName = function() return rm.ButtonName(rm:ResolveEntry({ kind = "spell", id = 101, pinned = true, rankChecked = true })) end
@@ -624,7 +624,7 @@ crossbarCallback(nil, "left", true)
 assert(binds[rm.triggerOwner].PADLSTICK[2] == "PadL3")
 crossbarCallback(nil, "left", false)
 assert(not binds[rm.triggerOwner].PADLSTICK)
--- (12-09) a trigger press that changes nothing writes nothing: each write re-works every controller binding
+-- a trigger press that changes nothing writes nothing: each write re-works every controller binding
 do
     local clear, clears = env.ClearOverrideBindings, 0
     env.ClearOverrideBindings = function(owner) if owner == rm.triggerOwner then clears = clears + 1 end return clear(owner) end
@@ -649,7 +649,7 @@ assert(rm:IsControllerEnabled() and binds[radial].PADRSTICK)
 
 env.C_GamePad.GetDeviceMappedState = function() return { sticks = { {}, { x = 0, y = 0, len = 0 } } } end
 assert(not rm:IsPadOpen())
--- the sticks while it is open (11-23): the guard passes everything on and only watches; the blocker, up for
+-- the sticks while it is open: the guard passes everything on and only watches; the blocker, up for
 -- the camera's event alone, holds the camera still, so the left stick keeps moving the character
 local guard, block = rm.Sticks.guard, rm.Sticks.block
 assert(guard.propagate and not block.propagate, "only the blocker takes input")
@@ -730,7 +730,7 @@ do
     assert(stickValue == "0" and global.padStickKeysRestore == nil)
     env.C_CVar.SetCVar = set
 end
--- (12-09) a player who keeps it on: written once this session, not on every open (each write runs the game's
+-- a player who keeps it on: written once this session, not on every open (each write runs the game's
 -- CVar callbacks from addon code)
 do
     local set, writes = env.C_CVar.SetCVar, 0
@@ -862,7 +862,7 @@ do
     env.GamepadActionBarBindingUtil, env.PickupMacro, env.GetCursorInfo, env.GetMacroInfo = util, pickup, cursor, info
 end
 
--- (11-24, Dutra) pet commands: the ones on the pet's bar, as Blizzard's slash commands
+-- pet commands: the ones on the pet's bar, as Blizzard's slash commands
 do
     local has = true
     local bar = { "PET_ACTION_ATTACK", "PET_ACTION_MOVE_TO", "PET_MODE_PASSIVE", "PET_ACTION_MODE_DEFENSIVEASSIST", "Growl", "PET_ACTION_DISMISS" }
@@ -882,7 +882,7 @@ do
     env.GetPetActionInfo, env.PetHasActionBar, env.PET_ACTION_ATTACK, env.SLASH_PET_PASSIVE1 = info, hasBar, label, slash
 end
 
--- (11-24, Kyu-ball) a controller bar macro names its radial by a word made from its name, the same on every
+-- a controller bar macro names its radial by a word made from its name, the same on every
 -- computer; one made before, by an id another computer gave out, goes to the radial of the macro's name
 do
     local info, count, edit, delete = env.GetMacroInfo, env.GetNumMacros, env.EditMacro, env.DeleteMacro
@@ -1022,7 +1022,7 @@ assert(radial:IsShown() and radial:GetFrameStrata() == "FULLSCREEN" and radial:G
 rm:HidePreview()
 assert(not radial:IsShown() and radial:GetFrameStrata() == "DIALOG" and radial:GetScale() == 1)
 assert(#secureWrites > 0, "resolved state is sent to the secure host")
--- (11-24) what changed since the last open is written as a fight starts: once, and never after the lockdown
+-- what changed since the last open is written as a fight starts: once, and never after the lockdown
 do
     local function written() return #secureWrites end
     rm.MarkDirty()

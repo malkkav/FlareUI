@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/nameplates-aura-mouse.lua
--- (Coli 12-03, Malkkav) A plate's aura icons never show tooltips and never take the mouse, as Blizzard's
+-- A plate's aura icons never show tooltips and never take the mouse, as Blizzard's
 -- plates: pointing or clicking through a crowd reaches the plate.
 local T = assert(loadfile("tools/tests/fixtures/nameplate-claims.lua"))(function(env)
     dofile("tools/tests/fixtures/aura-containers.lua")(env)

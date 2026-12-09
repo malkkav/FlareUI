@@ -14,23 +14,23 @@ end
 
 S:Module{
     key = "ab", group = "combat", order = 10, enabled = "actionbars.enabled",
-    -- (12-07, Malkkav) the XP Bar its own tab, "xp"; Hide Bars moved to the bottom of Settings
+    -- the XP Bar has its own tab, "xp"; Hide Bars sits at the bottom of Settings
     tabs = { { key = "settings" }, { key = "xp" }, { key = "fcm" }, { key = "fonts" } },
     -- Blizzard's bars: no FlareUI frame to select, so plain Edit Mode
     editMode = function() return nil end,
     -- the XP bar is FlareUI's own frame; each bar's fade settings sit in Blizzard's bar dialogs
     editFrames = { function() return _G.FlareUI_XPBar end },
     editSystems = function() return ns.Visibility and ns.Visibility.EditSystems and ns.Visibility:EditSystems() or {} end,
-    -- (Malkkav 12-08) another action bar addon in charge: FlareUI's own bars stay off and the page says why (Compat.lua)
+    -- another action bar addon in charge: FlareUI's own bars stay off and the page says why (Compat.lua)
     banner = function()
         local other = ns.OwnBars and ns.OwnBars.OtherAddon and ns.OwnBars.OtherAddon()
         if other then return S:ModuleText("ab", "banner"):format(other) end
-        -- (12-09) the Gamepad UI keeps Blizzard's controller bars (ActionBarsOwn.lua OB.Wanted)
+        -- the Gamepad UI keeps Blizzard's controller bars (ActionBarsOwn.lua OB.Wanted)
         if ns.IsGamepadUI() then return S:ModuleText("ab", "banner2") end
     end,
 }
 
--- (Malkkav 12-08) three sections: Buttons, Behaviour, Hide Bars. Switches about one thing are one tick-list
+-- three sections: Buttons, Behaviour, Hide Bars. Switches about one thing are one tick-list
 -- dropdown (None first), so every section fills its rows: Button Text, Button Effects and Spells keep each
 -- switch's saved key and value (Toggles below). The rest sit in pairs.
 local function OwnApply() if ns.OwnBars and ns.OwnBars.ApplyButtonOptionsAll then ns.OwnBars.ApplyButtonOptionsAll() end end
@@ -81,15 +81,30 @@ Row(Toggles({ { "keybind", "hideHotkeys", true }, { "macro", "hideMacroText", tr
           Refresh()
           if ns.ActionBars and ns.ActionBars.PaintRankAll then ns.ActionBars.PaintRankAll() end
       end })
--- Casting Animations: FlareUI's own bars only (OB.ApplyButtonOptions); Flash When Ready: ActionBars.lua OnUpdateCooldown
+-- Casting Animations: FlareUI's own bars only (OB.ApplyButtonOptions)
 Row(Toggles({ { "procGlow", "procGlow" }, { "activeHighlight", "activeHighlight" }, { "equippedBorder", "equippedBorder" },
-              { "castAnimations", "castAnimations" }, { "flashReady", "flashReady" } }),
+              { "castAnimations", "castAnimations" } }),
     { key = "ab.buttonEffects", section = "ab.buttonAppearance",
       apply = function()
           Refresh()
           if ns.ProcGlow then ns.ProcGlow:Refresh() end
           OwnApply()
       end })
+-- Cooldown Flash: Off, or a flash as a cooldown of at least this many seconds ends ("0": any). Saved as the
+-- Flash When Ready switch (flashReady) and its shortest cooldown (flashMinimum): ActionBars.lua OnUpdateCooldown, FlashSpan
+S:Row{ key = "ab.cooldownFlash", kind = "choice", section = "ab.buttonAppearance",
+    choices = { "off", "0", "10", "30", "60", "120" }, apply = Refresh,
+    get = function()
+        if not S:GetPath("actionbars.flashReady") then return "off" end
+        local v = tostring(S:GetPath("actionbars.flashMinimum") or "0")
+        for _, c in ipairs({ "0", "10", "30", "60", "120" }) do if c == v then return v end end
+        return "0"
+    end,
+    set = function(v)
+        S:SetPath("actionbars.flashReady", v ~= "off")
+        if v ~= "off" then S:SetPath("actionbars.flashMinimum", v) end
+    end,
+    resetValue = function() return "off" end }
 -- every button's scale
 local SCALES = {}
 -- in half-percent steps; kept as tenths of a percent so no float drifts
@@ -97,7 +112,7 @@ for tenths = 700, 1500, 5 do
     local percent = tenths / 10
     SCALES[#SCALES + 1] = { tenths / 1000, (percent % 1 == 0 and ("%d"):format(percent) or ("%.1f"):format(percent)) .. "%" }
 end
--- (12-07) FlareUI's own bars set it per bar in Edit Mode: the slider stays for Blizzard's bars only
+-- FlareUI's own bars set it per bar in Edit Mode: the slider stays for Blizzard's bars only
 S:Row{ key = "ab.buttonScale", kind = "range", section = "ab.buttonAppearance", choices = SCALES, apply = Refresh,
     hidden = function() return ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() or false end,
     get = function()
@@ -128,7 +143,7 @@ local function KeepValue(read)
     for _, k in ipairs(KEEP_PAGE) do if read(k[2]) then on[#on + 1] = k[1] end end
     return #on > 0 and table.concat(on, ",") or "none"
 end
--- (12-07) FlareUI's own bars set bar 1's pages in its Edit Mode (Behaviour), which reads these switches until picked
+-- FlareUI's own bars set bar 1's pages in its Edit Mode (Behaviour), which reads these switches until picked
 S:Row{ key = "ab.keepPage", kind = "dropdown", section = "ab.spellBehavior", toggles = KEEP_SPEC, apply = Refresh,
     hidden = function() return ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() or false end,
     choices = { "none", { divider = true }, "stealth", "stances", "shapeshift" },
@@ -151,7 +166,7 @@ S:Row{ key = "ab.collapsibleBags", section = "ab.spellBehavior", path = "actionb
 local function XPRefresh() if ns.XPBar and ns.XPBar.Refresh then ns.XPBar:Refresh() end end
 local function XPOff() return S:GetPath("actionbars.xpbar.enabled") == false end
 local xpStartOff   -- Off at the session's start (the first change records it), for the reload footer
-S:Row{ key = "ab.xpBar", tab = "xp", kind = "choice", lead = true, choices = { "off", "single", "split", "double" }, noReset = true,
+S:Row{ key = "ab.xpBar", tab = "xp", kind = "choice", lead = true, choices = { "off", "single", "split", "double" }, noReset = true, reloadNote = true,   -- (only to or from Off; the meta line says so)
     get = function()
         if XPOff() then return "off" end
         local v = S:GetPath("actionbars.xpbar.style")
@@ -166,7 +181,7 @@ S:Row{ key = "ab.xpBar", tab = "xp", kind = "choice", lead = true, choices = { "
         S:TrackReload("ab.xpBar", v == "off", xpStartOff)
         if v ~= "off" then XPRefresh() end
     end }
--- (12-07) one column, three sections (copy doc): Look (Bar Style, XP Bar Colours, Bar Texture, Border, Separators),
+-- one column, three sections (copy doc): Look (Bar Style, XP Bar Colours, Bar Texture, Border, Separators),
 -- Content (Quest XP, Show Pet XP), Text (XP Text, Show Tooltip)
 -- Bar Texture and Border (from its Edit Mode dialog): the bar's fill and its frame
 S:Row{ key = "ab.xpTexture", tab = "xp", kind = "choice", path = "actionbars.xpbar.texture", disabled = XPOff,
@@ -214,13 +229,13 @@ S:Row{ key = "ab.xpBubbles", tab = "xp", kind = "choice", choices = { "off", "10
 S:Row{ key = "ab.xpColors", tab = "xp", kind = "button", lead = true,
     buttonText = L["Pick Your Colours"], disabled = XPOff,
     apply = function() if ns.ColorPicker then ns.ColorPicker.Open("xp") end end }
--- Show Tooltip (back as a switch, off): the XP, rested and quest details on mouseover
+-- Show Tooltip: the XP, rested and quest details on mouseover
 -- Show Pet XP, Show Tooltip. Pet XP sits in the second section: greyed on Single, which has none
 S:Row{ key = "ab.xpPet", tab = "xp", path = "actionbars.xpbar.petXP", apply = XPRefresh,
     disabled = function() return XPOff() or S:GetPath("actionbars.xpbar.style") == "single" end }
 S:Row{ key = "ab.xpTooltip", tab = "xp", path = "actionbars.xpbar.tooltip", disabled = XPOff }
 
--- Hide Blizzard elements (also removed from Edit Mode): the last section of the Settings tab (12-07)
+-- Hide Blizzard elements (also removed from Edit Mode): the last section of the Settings tab
 local function Hide(key, path)
     S:Row{ key = "ab." .. key, path = "visibility." .. path, apply = Refresh, section = "ab.hideBlizzardElements", half = true }
 end
@@ -256,7 +271,7 @@ S:Row{
     -- toggles as on the bars (ns.Conditions), Mouseover one of them: nothing ticked is Always
     key = "ab.fcmShow", kind = "dropdown", tab = "fcm", path = "fcm.show", section = "ab.fakeCooldownManager",
     -- (the same order as the bars' list: In an Instance after In a Group)
-    choices = { "always", { divider = true }, "mouseover", "combat", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }, apply = Refresh,
+    choices = { "always", { divider = true }, "mouseover", "combat", "nocombat", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }, apply = Refresh,
     toggles = { exclusive = { "always" }, tokens = ns.Conditions.MOUSE_TOKENS, legacy = ns.Conditions.BAR_LEGACY, empty = "always" },
     -- greyed with no bar picked, as Setup Mode
     disabled = function() return not ns.FCMActive() end,

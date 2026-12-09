@@ -145,16 +145,22 @@ end
 function extensionMixin:ResetSettings()
 	local settings, num = internal:GetSystemSettings(self.systemID, self.subSystemID)
 	if num > 0 then
-		-- (FlareUI: redraws held until the last setter, as the frame dialog's: lib:Defer)
-		internal.Batched(function()
-			for _, data in next, settings do
-				-- (FlareUI: section titles keep their open state)
-				if data.set and data.kind ~= lib.SettingType.Expander then
-					-- FlareUI: true = a reset, as the frame dialog's
-					data.set(lib:GetActiveLayoutName(), data.default, true)
+		local function Reset()
+			-- (FlareUI: redraws held until the last setter, as the frame dialog's: lib:Defer)
+			internal.Batched(function()
+				for _, data in next, settings do
+					-- (FlareUI: section titles keep their open state)
+					if data.set and data.kind ~= lib.SettingType.Expander then
+						-- FlareUI: true = a reset, as the frame dialog's
+						data.set(lib:GetActiveLayoutName(), data.default, true)
+					end
 				end
-			end
-		end)
+			end)
+		end
+		-- FlareUI: asks first, as the frame dialog's (dialog.lua internal.AskReset), with Blizzard's dialog's title
+		local blizzard = _G.EditModeSystemSettingsDialog
+		local name = blizzard and blizzard.Title and blizzard.Title:GetText()
+		if internal.AskReset then internal.AskReset(name, Reset) else Reset() end
 	end
 end
 

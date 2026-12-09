@@ -42,7 +42,7 @@ for _, path in ipairs({
     "tweaks.autoDelete", "tweaks.autoRepair", "tweaks.enabled",
     "tweaks.fasterCameraZoom", "tweaks.fasterLoot", "tweaks.hideErrors",
     "tweaks.hideTips", "tweaks.hideZoneText", "tweaks.maxCameraZoom", "tweaks.moveAnyFrame",
-    "tweaks.moveLootToasts", "tweaks.nameplateCombo", "tweaks.nameplateQuest",
+    "tweaks.moveLootToasts", "tweaks.moveObjectives", "tweaks.nameplateCombo", "tweaks.nameplateQuest",
     "tweaks.sellJunk", "tweaks.syncUI", "tweaks.trainAll", "tweaks.way",
     "unitframes.auraStyle", "unitframes.auraTimer", "unitframes.classColor", "unitframes.enabled",
     "unitframes.palette",
@@ -285,7 +285,7 @@ ns.OLD_DEFAULTS_V3 = {
     ["unitframes.resource.bars.mana.smoothBars"] = false, ["unitframes.resource.bars.mana.barEdgeGlow"] = false,
     ["objectivetracker.width"] = 250, ["objectivetracker.maxHeight"] = 300, ["objectivetracker.questGap"] = 9,
 }
--- (Malkkav 12-08) new players start on Malkkav's raid setup: no Main Tank frames
+-- new players start with no Main Tank frames
 ns.OLD_DEFAULTS_V4 = {
     ["unitframes.raid.mainTanks.enabled"] = true,
 }

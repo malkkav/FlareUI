@@ -305,6 +305,16 @@ function UI:load(path, ns)
         ns.Compat = false   -- (no second try while it loads)
         self:load("Compat.lua", ns)
     end
+    -- (LoadCheck.lua's chat line, for a test without it)
+    if ns and ns.Print == nil then
+        local env = self.env
+        ns.Print = function(text, isError)
+            text = tostring(text or "")
+            if isError then text = "|cffff4040" .. text .. "|r" end
+            local out = env and env.print or print
+            out("|cff00ccffFlareUI:|r " .. text)
+        end
+    end
     -- (Core.lua's menu lines, out of a fight, for a test without Core)
     if ns and ns.MenuLinesAllowed == nil then
         ns.MenuLinesAllowed = function() return not self.combat end

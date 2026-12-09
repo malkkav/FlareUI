@@ -30,7 +30,7 @@ local REACTIVE_IDS = {
 -- the classes above with one that lights by the target's health (Execute, Hammer of Wrath): only they
 -- listen to the target's health, the others' windows come with the usable events
 local TARGET_HEALTH_CLASSES = { WARRIOR = true, PALADIN = true }
--- (as DaylightUI) the short windows stay lit while only rage or mana is short, so the glow never
+-- the short windows stay lit while only rage or mana is short, so the glow never
 -- flickers with the rage bar; a state (Execute, Hammer of Wrath) still needs the power
 PG.WINDOW = { [7384] = true, [6572] = true, [14251] = true, [19306] = true, [1495] = true }
 
@@ -603,7 +603,7 @@ end
 
 --------------------------------------------------
 -- 2d. FASTER CASTS: a proc that only shortens a cast, with no alert and a buff that stacks first
--- (Hot Streak: Pyroblast instant once it is full). As DaylightUI reads it (ARR: idea only): the spell's cast
+-- (Hot Streak: Pyroblast instant once it is full). Read from the spell's cast
 -- time against a reference spell the proc leaves alone, so haste (which speeds both) never counts; the
 -- usual ratio is the highest seen. Lit under cut times that. The reference instant too = Presence of Mind,
 -- not the proc. Cast times are never secret. Checked on your auras changing.
@@ -819,14 +819,20 @@ local REACTIVE_EVENTS = {
 --------------------------------------------------
 -- 4. PUBLIC
 --------------------------------------------------
-local function Setup()
-    if events then return end
+-- every bar's buttons, by their names (Shared.lua)
+local function CollectButtons()
+    wipe(buttons)
     for _, prefix in ipairs(BAR_PREFIXES) do
         for i = 1, 12 do
             local button = _G[prefix .. i]
             if button then buttons[#buttons + 1] = button end
         end
     end
+end
+
+local function Setup()
+    if events then return end
+    CollectButtons()
     local _, class = UnitClass("player")
     playerClass = class
     for _, id in ipairs(REACTIVE_IDS[class] or {}) do
@@ -844,15 +850,7 @@ end
 
 -- FlareUI's own bars were built after the list was made (a reload in a fight): it is made again from their names
 function PG.Rescan()
-    if events then
-        wipe(buttons)
-        for _, prefix in ipairs(BAR_PREFIXES) do
-            for i = 1, 12 do
-                local button = _G[prefix .. i]
-                if button then buttons[#buttons + 1] = button end
-            end
-        end
-    end
+    if events then CollectButtons() end
     PG:Refresh()
 end
 

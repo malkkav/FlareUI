@@ -91,7 +91,7 @@ assert(not picker.name:IsEnabled(), "importing into the current profile disables
 local plateRefreshes = 0
 ns.Nameplates = { ProfileChanged = function() plateRefreshes = plateRefreshes + 1 end }
 picker.import:Click()
-assert(not picker:IsShown() and ui.dialogs[#ui.dialogs].key == "FLAREUI_RELOAD")
+assert(not picker:IsShown() and ui.dialogs[#ui.dialogs].key == "FLAREUI_RELOAD_IMPORT")
 assert(active.chat.opacity == 0.4 and active.chat.frameStyle == "modern" and active.chat.copyButton == false and active.chat.columns == nil,
     "selected roots merge with defaults and discard the invalid boolean and oversized count")
 assert(active.tweaks.fasterLoot and active.extra == nil, "unticked parts are untouched")
@@ -136,7 +136,7 @@ do
     assert(warning and warning.alert and warning.kind == "text", "the profile warning is an alert text row")
     local list = S.SectionRows(S.modules.adv.sectionByKey["adv.saves"])
     assert(list[1].key == "adv.warning" and list[2].key == "adv.holds", "the warning comes before the explanation")
-    assert(S:Text("adv.warning", "text", true):find("FLAREUI PROFILES SAVE ONLY", 1, true), "warning copy is loaded")
+    assert(S:Text("adv.warning", "text", true):find("A profile saves FlareUI's settings and frames.", 1, true), "warning copy is loaded, in sentence case")
 end
 
 print("PASS: profile dialogs, selective import, defaults and validation")

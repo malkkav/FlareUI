@@ -34,7 +34,7 @@ local old = { healthText = "valuepct" }
 assert(text(BT.Slots(old, "health", "plain").right) == "1800 / 90%")
 -- the closed box follows the same order
 assert(BT.Summary(BT.Slots(b, "health", "plain")):find("% / Max / Value", 1, true))
--- Last Name (11-24): a name of its own, as First Name and Full Name
+-- Last Name: a name of its own, as First Name and Full Name
 local n = {}
 tick(n, "value", "lastname")
 assert(BT.NameOf(BT.Slots(n, "health", "plain").right) == "lastname" and BT.FullOf("lastname") == "lastname")
@@ -65,7 +65,7 @@ NA.SetSample(above, { nameAbove = "right:firstname" }, "Onyxia", nil, -1)
 assert(above.NameAboveText.t == "SKULL Onyxia")
 NA.SetSample(above, { nameAbove = "right:firstname" }, "Onyxia", nil, -1, { highSkull = { shown = false } })
 assert(above.NameAboveText.t == "|cffff1a1a??|r Onyxia", "High Level Skull off: ??")
--- (11-24) a live name that is hidden is handed to the text unread, never tested
+-- a live name that is hidden is handed to the text unread, never tested
 do
     local secret = setmetatable({}, { __eq = function() error("compared") end })
     local exists, access, display = _G.UnitExists, _G.canaccessvalue, ns.UnitDisplayName
@@ -109,7 +109,7 @@ do
     assert(ns.UnitDisplayName("wolf", nil, "lastname") == "Wolf", "no surname: the name")
     assert(ns.UnitDisplayName("hidden", nil, "lastname") == "Secret", "a hidden surname: the name")
 end
--- (11-26, Sharkounet) on a mirrored frame the menu's Left is the screen's left: the stored Right
+-- on a mirrored frame the menu's Left is the screen's left: the stored Right
 do
     _G.LibStub = function() return { SettingType = { Dropdown = "dropdown" } } end
     local udb, mirrored = {}, true
@@ -134,7 +134,7 @@ do
     assert(not menus[1].menu.boxes["Health Max"].isOn(), "not mirrored: Left is the stored left")
     _G.LibStub = nil
 end
--- Two-Line Text (#262): both lines only on a bar tall enough for them, and only with numbers to put under
+-- Two-Line Text: both lines only on a bar tall enough for them, and only with numbers to put under
 do
     local function font(size) return { GetFont = function() return "font", size end } end
     local function bar(h) return { GetHeight = function() return h end } end
@@ -149,7 +149,7 @@ do
     local nameOnly = { left = { fullname = 1 }, middle = {}, right = {} }
     assert(BT.TwoLines(true, bar(30), name, nameOnly, texts, "left") == nil, "no numbers: one line")
 end
--- (#284) with Two-Line Text on, a name shares its slot with numbers; off, a name still stands alone
+-- with Two-Line Text on, a name shares its slot with numbers; off, a name still stands alone
 do
     local udb = { twoLineText = true, barText = { health = { left = {}, middle = {}, right = {} } } }
     BT.Toggle(udb, "health", "middle", "plain", "percent")
@@ -178,7 +178,7 @@ do
     mid = BT.Slots(udb, "health", "plain").middle
     assert(mid.fullname and not mid.percent, "off: a name stands alone again")
 end
--- (#284) on one line a shared slot's numbers move off the name: to a free slot, the other side first,
+-- on one line a shared slot's numbers move off the name: to a free slot, the other side first,
 -- else onto the other side's numbers
 do
     local s1 = { left = { fullname = 1, percent = 2 }, middle = {}, right = {} }

@@ -10,7 +10,10 @@ local edit = { SettingType = { Dropdown = 1, Slider = 2, Checkbox = 3, Expander 
 function edit:IsInEditMode() return false end
 function edit:GetActiveLayoutName() return "Modern" end
 function edit:AddFrame(frame, moved) frame.moved = moved end
-function edit:AddFrameSettings(frame, rows) frame.settings = rows end
+function edit:AddFrameSettings(frame, rows)
+    if type(rows) == "function" then rows = rows(frame) end -- builders, as the library builds them
+    frame.settings = rows
+end
 function edit:RegisterCallback(event, callback) self.callbacks[event] = callback end
 function edit:Defer() return false end
 function edit:RefreshFrameSettings() end

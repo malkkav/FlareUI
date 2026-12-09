@@ -1,4 +1,4 @@
--- (Edvard / Malkkav 12-07) FlareUI Shield became the Absorb Texture default. A saved FlareUI Striped becomes Shield
+-- FlareUI Shield became the Absorb Texture default. A saved FlareUI Striped becomes Shield
 -- once, only on Absorb Texture options; Striped picked for any other bar stays.
 local _, ns = dofile("tools/tests/fixtures/core.lua")()
 

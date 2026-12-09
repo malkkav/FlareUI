@@ -29,6 +29,8 @@ assert(not ui:find(function(w) return w.row == row("ch.opacity") and w:IsVisible
 turnOn:Click()
 assert(S:GetPath("chat.enabled") == true and S:PendingCount() == 1, "Turn On enables the module and requires a reload")
 assert(frame.footer:IsVisible() and E.FlareUI_SettingsReload:IsShown(), "reload notice includes the secure button")
+-- the page banner's Reload Now is covered by a secure button too: one click reloads, no second question
+assert(E.FlareUI_SettingsBannerReload and E.FlareUI_SettingsBannerReload:IsShown(), "the banner's Reload Now reloads at once")
 
 local opacity = widgetFor("ch.opacity")
 opacity.slider:RunScript("OnMouseDown")
@@ -57,7 +59,7 @@ ui:flushTimers()
 assert(ui:find(function(w) return w:GetText() == "No settings match." and w:IsVisible() end), "empty search results explain the state")
 P:Select("ch")
 assert(frame.search:GetText() == "", "selecting a page clears the search")
--- (11-24) tab names too long for the row (Russian): the longest are cut, the rest keep theirs
+-- tab names too long for the row (Russian): the longest are cut, the rest keep theirs
 do
     local tabs = {}
     for i = 1, 7 do tabs[i] = { key = "t" .. i, label = i == 3 and string.rep("W", 60) or ("Name " .. i) } end
@@ -85,6 +87,7 @@ ui.combat = false
 
 P:OpenWhatsNew()
 assert(frame.news:IsShown() and not frame.body:IsShown(), "What's New switches the window contents")
+assert(not E.FlareUI_SettingsBannerReload:IsShown(), "the banner's secure button leaves with the banner")
 frame.topTabs[1]:Click()
 assert(frame.body:IsShown() and not frame.news:IsShown(), "Settings restores the module page")
 P:Hide()
@@ -96,7 +99,7 @@ S.modules.ch:SetOn(false)
 P:Open("ch")
 assert(not frame.footer:IsShown() and not E.FlareUI_SettingsReload:IsShown(), "reverting the module toggle clears the reload footer")
 
--- (11-23, BearAE) the X closes the window in a fight too
+-- the X closes the window in a fight too
 P:Open("ch")
 ui:flushTimers()
 ui.combat = true
@@ -104,7 +107,7 @@ local x = assert(ui:find(function(w) return w.template == "UIPanelCloseButton" a
 x:Click()
 assert(not frame:IsShown(), "the X hides the window itself")
 ui.combat = false
--- (12-09) the Action Bars page says why FlareUI's own bars are off in the Gamepad UI
+-- the Action Bars page says why FlareUI's own bars are off in the Gamepad UI
 do
     local wasPad = ns.IsGamepadUI
     local ab = S.modules.ab
@@ -113,5 +116,17 @@ do
     ns.IsGamepadUI = function() return true end
     assert(ab.banner():find("Gamepad Mode", 1, true), "the Gamepad banner")
     ns.IsGamepadUI = wasPad
+end
+-- a module title with "%" in it (a translation) fills the off card as written
+do
+    local ch = S.modules.ch
+    local title = ch.Title
+    ch.Title = function() return "100% Chat" end
+    S:SetPath("chat.enabled", false)
+    P:Open("ch")
+    assert(ui:find(function(w) local t = w.GetText and w:GetText()
+        return type(t) == "string" and t:find("100% Chat is off", 1, true) and w:IsVisible() end), "the off card names the module")
+    ch.Title = title
+    P:Hide()
 end
 print("PASS: settings panel navigation, search, widgets and reload")

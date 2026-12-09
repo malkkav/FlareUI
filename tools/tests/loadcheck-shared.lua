@@ -15,12 +15,21 @@ local function start(withShared)
     ui:load("LoadCheck.lua", ns)
     ui:emit("PLAYER_LOGIN")
     ui:flushTimers()
-    return messages, env
+    return messages, env, ns
 end
 
 local messages, env = start(false)
 assert(messages[1] and messages[1]:find("Restart the game", 1, true), "Shared.lua missing: restart message")
 assert(env.SLASH_FLAREUI2 == "/fui")
+
+-- every FlareUI chat line: one prefix in one colour, an error's text in red
+do
+    local said, _, ns = start(true)
+    ns.Print("Hello")
+    ns.Print("Broken", true)
+    assert(said[1] == "|cff00ccffFlareUI:|r Hello", said[1])
+    assert(said[2] == "|cff00ccffFlareUI:|r |cffff4040Broken|r", said[2])
+end
 
 messages, env = start(true)
 assert(#messages == 0 and env.SLASH_FLAREUI2 == nil, "every file loaded: nothing said")

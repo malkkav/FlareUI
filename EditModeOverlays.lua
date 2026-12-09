@@ -16,6 +16,19 @@ local eyeButton
 local LEM = LibStub("FlareEditMode")
 -- the dialogs' Reset Settings button, beside FlareUI Settings and Reset Position (dialog.lua)
 LEM.resetSettingsText = L["Reset Settings"]
+LEM.resetPositionText = L["Default Position"]
+-- Reset Settings wipes every setting of the frame and FlareUI has no undo: it asks first
+ns.Dialogs = ns.Dialogs or {}
+ns.Dialogs["FLAREUI_RESET_FRAME"] = {
+    text = L["Reset every %s setting to its default? Its position stays."],
+    button1 = L["Reset"],
+    button2 = L["Cancel"],
+    OnAccept = function(data) if data and data.reset then data.reset() end end,
+    hideOnEscape = true,
+}
+function LEM.ConfirmReset(name, reset)
+    ns.ShowDialog("FLAREUI_RESET_FRAME", name, { reset = reset })
+end
 
 --------------------------------------------------
 -- 1. HIDING FLAREUI'S FRAMES IN EDIT MODE
@@ -372,7 +385,7 @@ function SyncTooltipSample()
     local box = _G.GameTooltipDefaultContainer
     if not (tooltipSample and box) then return end
     tooltipSample:SetShown(box:IsShown())
-    -- (ipulse 12-08) with the overlays showing, Blizzard's mover writes its own name on the box: ours would sit
+    -- with the overlays showing, Blizzard's mover writes its own name on the box: ours would sit
     -- under it twice. Our title only while the overlays are hidden (eye)
     tooltipSample.title:SetShown(IsHidden() and true or false)
     -- the chat window follows its Background Opacity setting live; so does the sample

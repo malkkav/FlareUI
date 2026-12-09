@@ -41,7 +41,7 @@ function Widget:GetID() return self.id end
 function Widget:SetHasItem(hasItem) self.hasItem = hasItem end
 function Widget:SetBagID(id) self.bagID = id end
 function Widget:Initialize(container, bag, slot)
-    assert(self.fallbackSlot and (bag == 5 or bag == -1))   -- (11-30: the keyring has stand-in slots too)
+    assert(self.fallbackSlot and (bag == 5 or bag == -1))   -- (the keyring has stand-in slots too)
     self.container = container
     self:SetBagID(bag)
     self:SetID(slot)
@@ -163,7 +163,7 @@ local function startSession(char, bagsClosed)
     Bags.DecorateButton, Bags.PlaceBagButtons = noop, noop
     Bags.StyleMoney, Bags.StyleFreeSlots, Bags.GoldList.Hook, Bags.Bank.Hook, Bags.Sort.Hook = noop, noop, noop, noop, noop
     Bags:Init()
-    -- (12-01 audit BG-1) Blizzard's backpack toggle carries no FlareUI hook: its old one closed the reagent window
+    -- Blizzard's backpack toggle carries no FlareUI hook: its old one closed the reagent window
     -- from addon code
     assert(env.ToggleBackpack_Combined == blizzardToggle, 'FlareUI hooked the backpack toggle again')
     env.UpdateContainerFrameAnchors()
@@ -337,6 +337,33 @@ assert(items[2]:IsShown() and not visibleHeader('Materials'), 'new contents move
 contents[2] = {itemID = 102}
 fireBagEvent('BAG_UPDATE_DELAYED')
 assert(not items[2]:IsShown(), 'material folded before leaving the custom layout')
+-- a bag update that changed no slot keeps the layout; any change, the end of a fight, a reopened
+-- backpack or an item not loaded yet lays out again
+do
+    local sorts, instant, cache = 0, env.C_Item.GetItemInfoInstant, env.C_Item.IsItemDataCachedByID
+    env.C_Item.GetItemInfoInstant = function(...) sorts = sorts + 1 return instant(...) end
+    local function laidOut(event)
+        sorts = 0
+        fireBagEvent(event)
+        return sorts > 0
+    end
+    assert(not laidOut('BAG_UPDATE_DELAYED'), 'nothing moved: no layout')
+    contents[1] = {itemID = 101, stackCount = 2}
+    assert(laidOut('BAG_UPDATE_DELAYED'), 'a stack count changed')
+    assert(not laidOut('BAG_UPDATE_DELAYED'))
+    contents[1] = {itemID = 101, stackCount = 2, hyperlink = 'item:101:1'}
+    assert(laidOut('BAG_UPDATE_DELAYED'), 'a link changed')
+    assert(laidOut('PLAYER_REGEN_ENABLED'), 'the end of a fight always lays out')
+    combined:Hide()
+    fireBagEvent('BAG_UPDATE_DELAYED')
+    combined:Show()
+    assert(laidOut('BAG_UPDATE_DELAYED'), 'first update after opening lays out')
+    env.C_Item.IsItemDataCachedByID = function() return false end
+    assert(laidOut('BAG_UPDATE_DELAYED') and laidOut('BAG_UPDATE_DELAYED'), 'an item not loaded yet always lays out')
+    env.C_Item.GetItemInfoInstant, env.C_Item.IsItemDataCachedByID = instant, cache
+    contents[1] = {itemID = 101}
+    fireBagEvent('BAG_UPDATE_DELAYED')
+end
 db.bagView = 'all'
 layout()
 assert(items[2]:IsShown() and not items[5]:IsShown(), 'native layout restores only slots owned by collapse')
@@ -395,7 +422,7 @@ do
         env.UpdateContainerFrameAnchors()
     end
     function env.OpenBag(id, force)
-        -- (11-30, jusles) never: a bag window opened from FlareUI's code makes its size and item list
+        -- never: a bag window opened from FlareUI's code makes its size and item list
         -- FlareUI's, the next bank opening reads them, and item use is blocked after it
         error('FlareUI must never OpenBag(' .. tostring(id) .. '): the next bank open can taint bankType')
         assert(windows[id] and not env.InCombatLockdown())
@@ -443,7 +470,7 @@ do
                 if b.fallbackSlot then
                     local limit = id == -1 and env.GetKeyRingSize() or bagSizes[5]
                     fallback[id] = fallback[id] or {}
-                    -- (12-06) no bagID written on the stand-ins: GetBagID reads the holder's ID
+                    -- no bagID written on the stand-ins: GetBagID reads the holder's ID
                     assert((id == 5 or id == -1) and rawget(b, "bagID") == nil and not fallback[id][slot])
                     fallback[id][slot] = true
                     local want = (id == 5 and reagentVisible or id == -1 and keyringVisible) and not windows[id]:IsShown()
@@ -488,7 +515,7 @@ do
         checkSlots(true, true)
         assert(opens[5] == 0 and opens[-1] == 0, 'an ordinary open never opens a native bag window')
     end
-    -- (11-24) the fallback slots are dressed as the others: Blizzard's parts, then FlareUI's overlay
+    -- the fallback slots are dressed as the others: Blizzard's parts, then FlareUI's overlay
     do
         local slots, decorated, qualities, removed = {}, {}, {}, {}
         for _, b in ipairs(frames) do if b.fallbackSlot and b:IsVisible() and b:GetBagID() == 5 then slots[b:GetID()] = b end end
@@ -588,7 +615,7 @@ do
     nextFrame()
     checkSlots(true, true)
 
-    -- (11-30) a keyring that grows or shrinks: its stand-in slots follow, and its native window is never
+    -- a keyring that grows or shrinks: its stand-in slots follow, and its native window is never
     -- opened to rebuild it (checkSlots holds the slots to GetKeyRingSize)
     local keyring = windows[-1]
     for _, last in ipairs({9, 1}) do
@@ -609,7 +636,7 @@ do
     env.InCombatLockdown = yes
     openBackpack()
     nextFrame()
-    checkSlots(true, true)   -- (11-30: the keyring's stand-in slots show in a fight too)
+    checkSlots(true, true)   -- (the keyring's stand-in slots show in a fight too)
     env.InCombatLockdown = no
     fireBagEvent('PLAYER_REGEN_ENABLED')
     nextFrame()
@@ -644,7 +671,7 @@ do
     nextFrame()
     checkSlots(true, true)
     openNative(5)
-    -- (11-23, suorat4an) its buttons went back to a window still kept off screen: taken again
+    -- its buttons went back to a window still kept off screen: taken again
     Bags.ReturnExtraButtons(windows[5])
     Bags:Refresh()
     nextFrame()
@@ -689,7 +716,7 @@ do
     fireBagEvent('PLAYER_REGEN_ENABLED')
     nextFrame()
     assert(rightOffset(windows[5]) == -40 and windows[5]:IsShown(), 'separate bag moved after combat')
-    -- (12-01 audit BG-1) closing the backpack with Blizzard's toggle never makes FlareUI close a bag window
+    -- closing the backpack with Blizzard's toggle never makes FlareUI close a bag window
     -- itself: a close from addon code ran Blizzard's hide as FlareUI (item use blocked after the bank)
     do
         local closes, close = 0, env.CloseBag

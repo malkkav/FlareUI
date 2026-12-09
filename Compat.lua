@@ -2,12 +2,12 @@ local _, ns = ...
 
 --------------------------------------------------
 -- COMPAT: other addons that take over a part of the game FlareUI also changes. FlareUI's part steps aside only
--- while the other addon really draws it (Malkkav 12-08; Development/Research/Step Aside Audit 12-08.md):
+-- while the other addon really draws it:
 -- * an addon that always replaces the part (Bartender4, Plater, Baganator...): loaded means in charge
 -- * a suite or a small addon whose part is a switch (ElvUI, EnhanceQoL's bags, DruidActionBarPager,
 --   ClassicUIForever): its own setting decides, read once FlareUI's module loads (PLAYER_LOGIN: every
 --   addon's saved settings are there)
--- A setting that can't be read counts as on: the part stays the other addon's, as before this file.
+-- A setting that can't be read counts as on: the part stays the other addon's.
 -- Each module's settings page names the addon (its banner), so a stepped-aside part is never silent.
 --------------------------------------------------
 local Compat = {}

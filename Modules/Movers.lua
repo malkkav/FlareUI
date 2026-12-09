@@ -433,11 +433,21 @@ end
 --------------------------------------------------
 -- 7. SETUP
 --------------------------------------------------
--- The Gamepad UI shows its own loot rolls and toasts
-function MOV:ShouldLoad()
+-- Quality of Life > Convenience: Move Loot Rolls and Toasts, Move Battleground Objectives. Off with Quality of Life off. The Gamepad UI shows its
+-- own loot rolls and toasts.
+function MOV.Wants(part)
     local db = GetDb()
-    -- (a General page option, on whether Quality of Life is on or off)
-    return db and db.moveLootToasts ~= false and not ns.IsGamepadUI() or false
+    if not db or db.enabled == false then return false end
+    -- (once: older saves kept one switch for all three, as moveLootToasts)
+    if not db.moverSplit then
+        db.moverSplit = true
+        if db.moveLootToasts == false then db.moveObjectives = false end
+    end
+    if part == "objectives" then return db.moveObjectives ~= false end
+    return db.moveLootToasts ~= false
+end
+function MOV:ShouldLoad()
+    return (MOV.Wants("lootToasts") or MOV.Wants("objectives")) and not ns.IsGamepadUI() or false
 end
 
 function MOV:Init()
@@ -446,10 +456,10 @@ function MOV:Init()
 
     -- (with the Loot Roll Window on, LootRolls.lua makes "FlareUI Loot Rolls" instead, on the same
     -- saved spot, moverLayouts[layout].loot, and scale, tweaks.lootScale)
-    local loot = _G.GroupLootContainer
+    local loot = MOV.Wants("lootToasts") and _G.GroupLootContainer
     if loot and not (ns.LootRolls and ns.LootRolls:ShouldLoad()) then
         local holder = CreateHolder("loot", "FlareUI_LootRolls", "FlareUI Loot Rolls", ROLL_W, ROLL_H)
-        CreateLootPreview(holder)
+        holder.buildPreview = CreateLootPreview
         ScaleHolder("loot", ROLL_W, ROLL_H)
         ScaleLootFrames()
         LEM:AddFrameSettings(holder, ns.EditSection("Frame", { ScaleSetting("loot", ROLL_W, ROLL_H, ScaleLootFrames) }))
@@ -459,10 +469,10 @@ function MOV:Init()
         BronzeLootFrames()
     end
 
-    local base = _G.AlertFrame
+    local base = MOV.Wants("lootToasts") and _G.AlertFrame
     if base then
         local holder = CreateHolder("toast", "FlareUI_Toasts", "FlareUI Toasts", TOAST_W, TOAST_H)
-        CreateToastPreview(holder)
+        holder.buildPreview = CreateToastPreview
         ScaleHolder("toast", TOAST_W, TOAST_H)
         HookToastScale()
         LEM:AddFrameSettings(holder, ns.EditSection("Frame", { ScaleSetting("toast", TOAST_W, TOAST_H, ScaleToasts) }))
@@ -470,11 +480,11 @@ function MOV:Init()
         hooksecurefunc(base, "UpdateAnchors", RewalkToasts)
     end
 
-    local objectives = _G.UIWidgetTopCenterContainerFrame
+    local objectives = MOV.Wants("objectives") and _G.UIWidgetTopCenterContainerFrame
     if objectives then
         local holder = CreateHolder("objectives", "FlareUI_BattlegroundObjectives",
             "FlareUI Battleground Objectives", OBJ_W, OBJ_H)
-        CreateObjectivesPreview(holder)
+        holder.buildPreview = CreateObjectivesPreview
         ScaleHolder("objectives", OBJ_W, OBJ_H)
         ScaleObjectives()
         LEM:AddFrameSettings(holder, ns.EditSection("Frame", { ScaleSetting("objectives", OBJ_W, OBJ_H, ScaleObjectives) }))
@@ -490,8 +500,16 @@ function MOV:Init()
     LEM:RegisterCallback("layout", function(layoutName)
         for key in pairs(holders) do ApplyPosition(key, layoutName) end
     end)
+    -- each sample panel is drawn the first time Edit Mode opens (its art isn't loaded before)
     LEM:RegisterCallback("enter", function()
-        for _, holder in pairs(holders) do holder.preview:Show() end
+        for _, holder in pairs(holders) do
+            if holder.buildPreview then
+                local build = holder.buildPreview
+                holder.buildPreview = nil
+                build(holder)
+            end
+            holder.preview:Show()
+        end
     end)
     LEM:RegisterCallback("exit", function()
         for _, holder in pairs(holders) do holder.preview:Hide() end

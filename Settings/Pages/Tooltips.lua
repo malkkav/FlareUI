@@ -114,7 +114,7 @@ Show("tt.showBars", "tooltips.visibility.actionBars")
 Show("tt.showAuras", "tooltips.visibility.auras")
 -- party and raid aura icons only take the mouse when this lets them (PartyFrames.lua)
 Show("tt.showGroupAuras", "tooltips.visibility.groupAuras",
-    function() if ns.PartyFrames and ns.PartyFrames.ApplyAuraMouse then ns.PartyFrames.ApplyAuraMouse() end end)
+    function() if ns.PartyFrames and ns.PartyFrames.ApplyAuraMouse then ns.PartyFrames.ApplyAuraMouse(true) end end)
 Show("tt.showOther", "tooltips.visibility.other")
 
 -- TWEAKS TAB: in pairs: units (borders, names, target and threat, guild, faction), then IDs, then items
@@ -146,13 +146,24 @@ Tweak{ key = "tt.showTarget", path = "tooltips.showTarget", apply = Refresh }
 Tweak{ key = "tt.showThreat", path = "tooltips.showThreat" }
 Tweak{ key = "tt.ids", get = ids.get, set = ids.set, apply = Refresh }
 Tweak{ key = "tt.itemLevel", path = "tooltips.itemLevel" }
-Tweak{ key = "tt.shortItemStats", path = "tooltips.shortItemStats" }
--- after Simplified Item Stats; Hold Shift for Details covers the comparison, the IDs and the item level
-Tweak{ key = "tt.compareShift", path = "tooltips.compareShift", apply = Refresh }
--- after the switches (rank 3.5), a whole row, greyed while Simplified Item Stats is off (no indent)
-S:Row{ key = "tt.healingDamage", kind = "choice", tab = "tweaks", path = "tooltips.healingDamage", rank = 3.5, needs = "tt.shortItemStats",
-    choices = { "off", "damage", "power" },
-    disabled = function() return not S:GetPath("tooltips.shortItemStats") end }
+-- Simplified Item Stats: one dropdown over the switch (shortItemStats) and Healing & Damage
+-- (healingDamage: off | damage | power, how "healing ... and damage ..." lines shorten). Off keeps
+-- healingDamage as it was; On is shortItemStats with those lines left long.
+local function ItemStatsValue(read)
+    if not read("tooltips.shortItemStats") then return "off" end
+    local mode = read("tooltips.healingDamage")
+    return (mode == "damage" or mode == "power") and mode or "on"
+end
+S:Row{ key = "tt.shortItemStats", kind = "choice", tab = "tweaks", choices = { "off", "on", "damage", "power" },
+    get = function() return ItemStatsValue(function(p) return S:GetPath(p) end) end,
+    set = function(v)
+        S:SetPath("tooltips.shortItemStats", v ~= "off")
+        if v ~= "off" then S:SetPath("tooltips.healingDamage", v == "on" and "off" or v) end
+    end,
+    resetValue = function() return ItemStatsValue(function(p) return S:DefaultPath(p) end) end }
+-- Hold Shift for Details covers the comparison, the IDs and the item level; a whole row after the
+-- Show IDs | Show Item Level pair
+S:Row{ key = "tt.compareShift", tab = "tweaks", path = "tooltips.compareShift", apply = Refresh }
 
 S:FontRows{ module = "tt", tab = "fonts", section = "tt.fonts", apply = Refresh, fonts = {
     { key = "title", path = "tooltips.titleFont" },

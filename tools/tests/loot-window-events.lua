@@ -85,7 +85,7 @@ LW:Init()
 local win = LW.frame
 -- without Plumber, Blizzard's loot frame keeps its own RegisterEvent: the Plumber hook stays out
 assert(not hooked and not LW.PlumberLoaded(), 'no loot hook without Plumber')
--- (Malkkav 11-27) the close button: a header icon button 16 px from the right edge, not Blizzard's red one
+-- the close button: a header icon button 16 px from the right edge, not Blizzard's red one
 local closePoint = win.close.points[1]
 assert(closePoint[1] == "CENTER" and closePoint[3] == "TOPRIGHT" and closePoint[4] == -16 and closePoint[5] == -15)
 assert(win.close.icon, "a bronze cross, as the chat's header buttons")
@@ -104,7 +104,7 @@ local function item(i, link)
     return { type = ITEM, texture = 't' .. i, name = 'Item ' .. i, quantity = 1, quality = 1, link = link }
 end
 
--- auto loot: the window opens at once, as Blizzard's does (11-23), and the loot isn't closed by us
+-- auto loot: the window opens at once, as Blizzard's does, and the loot isn't closed by us
 slots = { item(1, 'link:1'), item(2, 'link:2') }
 fire('LOOT_OPENED', true, false)
 assert(LW.looting and win:IsShown(), 'auto loot: the window shows right away')
@@ -147,7 +147,7 @@ assert(row2.shown == false and row2.data == nil and rowOf(2) == nil, 'the gap st
 fire('LOOT_CLOSED')
 runTimers()
 
--- (11-24) the Master Looter's loot goes to Blizzard's window, which has the assign menu: never in the middle
+-- the Master Looter's loot goes to Blizzard's window, which has the assign menu: never in the middle
 -- of a loot
 local blizzard = {}
 env.LootFrame.RegisterEvent = function(_, event) blizzard[event] = true end
@@ -170,7 +170,7 @@ assert(not blizzard.LOOT_OPENED)
 fire('LOOT_OPENED', false, false)
 assert(win:IsShown())
 
--- (Malkkav 11-26) Edit Mode: Blizzard's Loot Window checkbox shows FlareUI's box, and Blizzard's own box
+-- Edit Mode: Blizzard's Loot Window checkbox shows FlareUI's box, and Blizzard's own box
 -- is see-through and can't be clicked while ours is on
 do
     local ticked, underMouse = true, false
@@ -195,7 +195,7 @@ do
     env._G = nil
 end
 
--- (Malkkav 11-27) Edit Mode: the window with sample loot under its box, never looting a click; gone after
+-- Edit Mode: the window with sample loot under its box, never looting a click; gone after
 do
     local looted = 0
     env.LootSlot = function() looted = looted + 1 end
@@ -205,7 +205,7 @@ do
     LW.looting = nil
     LW.EditPreview(true)
     assert(win.mouse == false and win.grip.mouse == false and win.close.mouse == false, "it only follows the box: no drag, no clicks")
-    -- (11-27) the Edit Mode box drawn over the whole preview: from the box down to the window's bottom
+    -- the Edit Mode box drawn over the whole preview: from the box down to the window's bottom
     local selection = setmetatable({}, Stub)
     lib.frameSelections = { [win.holder] = selection }
     LW.FitBox(true)
@@ -227,10 +227,10 @@ do
 end
 
 -- Plumber LootUI coexistence across startup-on -> runtime-off -> runtime-on:
--- 1) Even when PlumberDB.LootUI is already true at PLAYER_LOGIN, LW:ShouldLoad() stays true so LW initializes.
--- 2) While PlumberDB.LootUI is true, LOOT_OPENED yields and EditShown() hides FlareUI's Edit Mode box.
+-- 1) Even when PlumberDB.LootUI is already true at PLAYER_LOGIN, LW:ShouldLoad stays true so LW initializes.
+-- 2) While PlumberDB.LootUI is true, LOOT_OPENED yields and EditShown hides FlareUI's Edit Mode box.
 -- 3) When Plumber is disabled mid-session and restores LootFrame's LOOT_OPENED/LOOT_CLOSED, FlareUI re-mutes
---    Blizzard's LootFrame and resumes owning loot without a /reload.
+-- Blizzard's LootFrame and resumes owning loot without a /reload.
 do
     local blizz = {}
     local lootAlpha, selAlpha, selMouse, inEditMode = 1, 1, true, false
@@ -329,7 +329,7 @@ do
     setfenv(assert(loadfile('Modules/LootWindow.lua')), env2)('FlareUI', ns2)
     local LW2 = ns2.LootWindow
 
-    -- Startup with PlumberDB.LootUI = true: LW still initializes, yields LOOT_OPENED & EditShown()
+    -- Startup with PlumberDB.LootUI = true: LW still initializes, yields LOOT_OPENED & EditShown
     assert(LW2:ShouldLoad(), "initializes even when Plumber LootUI is on at login")
     LW2:Init()
     local win2, ev2

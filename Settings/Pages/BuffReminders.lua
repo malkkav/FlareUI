@@ -30,8 +30,6 @@ Row{ key = "br.group", kind = "choice", tab = "reminders", path = "auras.reminde
 Row{ key = "br.extras", kind = "dropdown", tab = "reminders", path = "auras.reminder.extras",
     choices = function() return BR() and BR().ExtraChoices() or {} end,
     toggles = { exclusive = { "none" }, tokens = BR() and BR().ExtraKeys() or {}, empty = "none" } }
-Row{ key = "br.playstyle", kind = "choice", tab = "reminders", path = "auras.reminder.playstyle",
-    choices = { "auto", "melee", "caster", "healer", "tank" } }
 -- Consumables: one dropdown of toggles, food, flask and elixirs (where they show is on the When and Where
 -- tab), then the elixirs' rows. auras.reminder.consumables is off with none ticked, else where they show.
 local function ConsumablesOn() return (S:GetPath("auras.reminder.consumables") or "off") ~= "off" end
@@ -93,7 +91,7 @@ Row{ key = "br.elixirs", kind = "dropdown", tab = "reminders", parent = "br.cons
         return d.elixirs or "none"
     end,
     disabled = function() return not ElixirsOn() end }
--- Only Items in Your Bags (off; GitHub #230, #254): food, flask and elixirs remind only while you carry one
+-- Only Items in Your Bags (off): food, flask and elixirs remind only while you carry one
 Row{ key = "br.consumablesInBags", tab = "reminders", path = "auras.reminder.consumablesInBags", parent = "br.consumables",
     disabled = function() return not ConsumablesOn() end }
 -- Upkeep: one dropdown of toggles over auras.reminder.<key>
@@ -156,7 +154,40 @@ Row{ key = "br.before", kind = "choice", tab = "when", path = "auras.reminder.be
 Row{ key = "br.inCombat", kind = "dropdown", tab = "when", path = "auras.reminder.inCombat",
     choices = { "none", { divider = true }, "self", "weapon", "pet" },
     toggles = { exclusive = { "none" }, tokens = { "self", "weapon", "pet" }, empty = "none" } }
--- Where: four kinds, the same four choices, in two columns
+-- Where: first what holds the whole row back (Group Size, Hide: full rows), then the four kinds, the
+-- same four choices, in two columns. Group Size and Hide were the Edit Mode Fading's Visibility and
+-- Hide; the saved switches are the same (showSolo / showParty / showRaid shown unless false,
+-- hideRested / hideMounted).
+local GROUP_SIZES = { { "solo", "showSolo" }, { "party", "showParty" }, { "raid", "showRaid" } }
+local GROUP_SPEC = { exclusive = {}, tokens = { "solo", "party", "raid" }, empty = "none" }
+local function GroupSizeValue(read)
+    local on = {}
+    for _, g in ipairs(GROUP_SIZES) do if read("auras.reminder." .. g[2]) ~= false then on[#on + 1] = g[1] end end
+    return #on > 0 and table.concat(on, ",") or "none"
+end
+Row{ key = "br.groupSize", kind = "dropdown", tab = "when", toggles = GROUP_SPEC,
+    choices = { "solo", "party", "raid" },
+    get = function() return GroupSizeValue(function(p) return S:GetPath(p) end) end,
+    set = function(value)
+        local on = ns.Conditions.Set(value, GROUP_SPEC)
+        for _, g in ipairs(GROUP_SIZES) do S:SetPath("auras.reminder." .. g[2], on[g[1]] and true or false) end
+    end,
+    resetValue = function() return GroupSizeValue(function(p) return S:DefaultPath(p) end) end }
+local HIDES = { { "rested", "hideRested" }, { "mounted", "hideMounted" } }
+local HIDE_SPEC = { exclusive = { "none" }, tokens = { "rested", "mounted" }, empty = "none" }
+local function HideValue(read)
+    local on = {}
+    for _, h in ipairs(HIDES) do if read("auras.reminder." .. h[2]) then on[#on + 1] = h[1] end end
+    return #on > 0 and table.concat(on, ",") or "none"
+end
+Row{ key = "br.hideWhere", kind = "dropdown", tab = "when", toggles = HIDE_SPEC,
+    choices = { "none", { divider = true }, "rested", "mounted" },
+    get = function() return HideValue(function(p) return S:GetPath(p) end) end,
+    set = function(value)
+        local on = ns.Conditions.Set(value, HIDE_SPEC)
+        for _, h in ipairs(HIDES) do S:SetPath("auras.reminder." .. h[2], on[h[1]] and true or false) end
+    end,
+    resetValue = function() return HideValue(function(p) return S:DefaultPath(p) end) end }
 local WHERE = { "always", "instance", "raid", "mouseover" }
 Row{ key = "br.classScope", kind = "choice", half = true, tab = "when", path = "auras.reminder.classScope", choices = WHERE }
 Row{ key = "br.weaponScope", kind = "choice", half = true, tab = "when", path = "auras.reminder.weaponScope", choices = WHERE }
@@ -205,7 +236,7 @@ Row{ key = "br.readyCheck", tab = "when", path = "auras.reminder.readyCheck" }
 -- wording and order; Shift still shows a hidden one.
 Row{ key = "br.tooltip", kind = "choice", tab = "when", path = "auras.reminder.tooltip", choices = { "never", "always", "combat" } }
 
--- FONTS (back from Edit Mode): the counts and the time left on each icon
+-- FONTS: the counts and the time left on each icon
 local function FontsApply() if BR() and BR().Refresh then BR():Refresh() end end
 local function ReminderFont(key, name)
     return {

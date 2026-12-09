@@ -131,7 +131,7 @@ x, y = offsetOf('BOTTOMRIGHT', 900, 50, 100, 50, 1000, 800)
 assert(x == 0 and y == 0, 'BOTTOMRIGHT')
 
 -- Plumber LootUI coexistence: LW stays initialized (ShouldLoad stays true) so turning Plumber off mid-session
--- resumes FlareUI's loot window without a reload, while PlumberOwnsLoot() reflects PlumberDB.LootUI
+-- resumes FlareUI's loot window without a reload, while PlumberOwnsLoot reflects PlumberDB.LootUI
 do
     env._G = env
     ns.db = { profile = { tweaks = { enabled = true, lootWindow = true } } }

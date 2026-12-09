@@ -1,6 +1,6 @@
 -- Run from the repository root: luajit tools/tests/lootrolls-outcome.lua
 -- Loot roll rows know a lost roll and a decided win before the roll ends: the whole of LootRolls.lua loaded
--- with client doubles (#185), driven by START_LOOT_ROLL, the loot history and CANCEL_LOOT_ROLL. A row that is
+-- with client doubles, driven by START_LOOT_ROLL, the loot history and CANCEL_LOOT_ROLL. A row that is
 -- won shows its gold glow (row.won); a lost one is dimmed to 0.6.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local env = ui.env
@@ -163,7 +163,7 @@ done = Roll(3, 1, true)
 done.winner = done.rollInfos[1]
 won, lost = Outcome(done)
 assert(won and not lost, "the game named you the winner")
--- (12-01 audit BG-6) a roll found running after a /reload binds its own history entry, which began before the
+-- a roll found running after a /reload binds its own history entry, which began before the
 -- reload (before, a "since" mark of the reload dropped it: no leader, "No result")
 do
     local id = 900

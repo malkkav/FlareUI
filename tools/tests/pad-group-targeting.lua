@@ -73,7 +73,7 @@ env.GamepadMainActionBarFrame = { PageUnit = { FriendlyTargetingActionBar = bar 
 ui.combat = true
 ui:emit("PLAYER_LOGIN")
 assert(pgt.setupPending and not pgt.watcher)
--- (11-23, Taylor) a switch into the Gamepad UI after login sets up too (queued here: in combat)
+-- a switch into the Gamepad UI after login sets up too (queued here: in combat)
 pgt.setupPending = nil
 ui:emit("INPUT_DEVICE_INTERFACE_TRANSITION")
 ui:flushTimers()
@@ -132,7 +132,7 @@ ui:emit("PLAYER_TARGET_CHANGED")
 hold()
 pick("PadLeft", c)
 release()
--- (Malkkav 12-09) a fight starting forgets the pick: the first press in it takes the top-left frame
+-- a fight starting forgets the pick: the first press in it takes the top-left frame
 do
     local driver = assert(drivers.flarecombat)
     assert(driver.frame == pgt.watcher and driver.rule == "[combat] 1; 0")

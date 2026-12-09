@@ -1236,8 +1236,7 @@ end
 -- Only a plain left click goes there; every other click reaches the line's own handler (PostClick).
 -- Out of fights only (attributes can't change in one; the button hides as a fight starts, and the
 -- line's click then refuses to open panels). Placed by screen position, never anchored to
--- the line: a line anchored to a secure button could not move in a fight. The idea is EllesmereUI's
--- tracker's (ideas only).
+-- the line: a line anchored to a secure button could not move in a fight.
 C.QUEST_MODULES = { "QuestObjectiveTracker", "CampaignQuestObjectiveTracker" }
 function OT.BlizzardQuestHeader(questID)
     for _, name in ipairs(C.QUEST_MODULES) do
@@ -1252,15 +1251,15 @@ function OT.HideSecureClick()
     local o = OT.secureClick
     if o and o:IsShown() and not InCombatLockdown() then o:Hide() end
 end
--- QUESTS BLIZZARD'S TRACKER HAS NO HEADER FOR (GitHub #141): it builds only the quests that fit
+-- QUESTS BLIZZARD'S TRACKER HAS NO HEADER FOR: it builds only the quests that fit
 -- its height. For those the overlay runs a macro instead: Blizzard's own quest log button opens the
 -- map (untainted, as a click on it), then a secure button clicks that quest's title in the log, which
 -- Blizzard's code opens (QuestMapLogTitleButton_OnClick). The picker aims at its target in its
 -- PreClick, out of a fight: the details' Back button when another quest's details are open (the
 -- macro clicks it four times: back, the quest's folded heading, the list again, the quest), else the
 -- quest's title. With the map on a zone Blizzard folds every heading that isn't on it, often all of them,
--- so the title isn't there until its heading is clicked (AstroFox: from a zone map only the log
--- opened). The heading's click alone is not enough: Blizzard draws the list again on
+-- so the title isn't there until its heading is clicked (from a zone map only the log opened).
+-- The heading's click alone is not enough: Blizzard draws the list again on
 -- QUEST_LOG_UPDATE, which comes a frame later (UniqueEvent), after the whole macro. The details' Back
 -- button draws it at once (QuestMapFrame_CloseQuestDetails), with no details open too. If the log's search
 -- hides the quest, the map and log still open. Idea from the tracker research.
@@ -1315,7 +1314,7 @@ function OT.QuestPicker()
     OT.questPicker = picker
     return picker
 end
--- (#141: in the Gamepad UI a mouse click goes here too; the controller's own press keeps
+-- (in the Gamepad UI a mouse click goes here too; the controller's own press keeps
 -- OT.PickForQuestLog)
 function OT.ShowSecureClick(line)
     if InCombatLockdown() or state.editMode then return end
@@ -1323,7 +1322,7 @@ function OT.ShowSecureClick(line)
     if not questID or line.popupQuestID or line.zone or line.recipeID then OT.HideSecureClick() return end
     -- A quest log addon that opens quests itself (Kerzo's) takes the line's own click
     -- (OpenQuest > OT.OtherQuestLog): the overlay's macro opens Blizzard's log by clicking its titles,
-    -- which such an addon never hears about. Not in the Gamepad UI, whose clicks need the overlay (#141).
+    -- which such an addon never hears about. Not in the Gamepad UI, whose clicks need the overlay.
     if not ns.IsGamepadUI() and OT.OtherQuestLog() then OT.HideSecureClick() return end
     local headerButton = OT.BlizzardQuestHeader(questID)
     if not headerButton then
@@ -2119,7 +2118,7 @@ function OT:UpdateItemButtons()
 end
 
 --------------------------------------------------
--- 8b. PUBLIC API (FlareUI_QuestTrackerAPI; simonrath's Next, #198): other addons can put a button beside
+-- 8b. PUBLIC API (FlareUI_QuestTrackerAPI): other addons can put a button beside
 -- a quest's row, as the quest item buttons stand. After each placing of the item buttons (out of a fight,
 -- as theirs are protected too), each callback gets the rows in view; an empty list when the tracker hides.
 -- A row: questID; point, x, y (the button's corner, on UIParent's BOTTOMLEFT, in UIParent's scale);
@@ -2804,7 +2803,7 @@ function OT:Render()
             -- nothing to list: say why, or the bare header looks minimized and its button does nothing
             if empty then
                 local hint = (state.logTracked > 0 and db.zoneOnly)
-                    and L["No tracked quests in this zone. Click Zone to show them all."]
+                    and L["No tracked quests in this zone. Click the filter button to show them all."]
                     or L["No quests tracked. Shift-click a quest in your quest log to track it."]
                 AddLine(hint, "objective", C.DIM)
             end
@@ -3269,9 +3268,9 @@ end
 --------------------------------------------------
 local PARKED_SCALE = 0.001
 
--- The Gamepad UI (12-09): no property of Blizzard's tracker is written there. One set from addon code taints
--- its controller focus, and closing it later is refused (SetPreferredGamepadInteractTarget forbidden;
--- ImprovedForever found it, MIT: idea only). A looping alpha animation of FlareUI's own, aimed at the
+-- The Gamepad UI: no property of Blizzard's tracker is written there. One set from addon code taints
+-- its controller focus, and closing it later is refused (SetPreferredGamepadInteractTarget forbidden).
+-- A looping alpha animation of FlareUI's own, aimed at the
 -- tracker, draws it at 0 and leaves its own alpha and scale alone. This tracker's box lies above it, so the
 -- unseen one under it gets no click there.
 function OT.FadeBlizzardTracker(tracker)
@@ -3518,7 +3517,7 @@ end
 
 Build.GLYPHS = { funnel = "QTFilter", exclaim = "QTExclaim", question = "QTQuestion", sort = "QTSort" }
 
--- THE HEADER ICONS' COLOURS (PR #159 by GregDuhamel; they follow the Colour Scheme).
+-- THE HEADER ICONS' COLOURS (they follow the Colour Scheme).
 -- FlareUI: the box's bronze at rest, a switch that is on in the header's light bronze, the fold arrows
 -- tinted to it. Blizzard: Blizzard's header gold, dimmer at rest, and its own gold fold arrows.
 C.ICON_DIM = 0.75   -- Blizzard's gold at rest, against a switch that is on
@@ -3651,8 +3650,7 @@ function Build.Header(window)
     head:SetHeight(C.HEADER - 3)
     head.title = head:CreateFontString(nil, "OVERLAY")
     head.minimize = Build.IconButton(head, C.BOX)
-    -- All / Zone (a funnel, gold while only this zone shows) and the sort (three bars), as Kaliel's
-    -- Tracker has them (the idea only: its art is its own)
+    -- All / Zone (a funnel, gold while only this zone shows) and the sort (three bars)
     local zone = Build.IconButton(head, C.BOX)
     zone.glyph = Build.GLYPHS.funnel
     zone:Layout()
@@ -3882,7 +3880,7 @@ function OT:Init()
     CreateFrames()
     ApplyPosition()
     LEM:AddFrame(holder, OnFrameMoved, C.DEFAULT_POSITION, "FlareUI Quest Tracker")
-    LEM:AddFrameSettings(holder, BuildSettings())
+    LEM:AddFrameSettings(holder, function() return BuildSettings() end)
     LEM:RegisterCallback("layout", function(layoutName) ApplyPosition(layoutName); OT:RequestRender() end)
     LEM:RegisterCallback("enter", function() state.editMode = true; OT:Render() end)
     LEM:RegisterCallback("exit", function() state.editMode = false; OT:Render() end)

@@ -2,7 +2,7 @@ local _, ns = ...
 local L = ns.L
 
 --------------------------------------------------
--- LOOT WINDOW (Bags & Looting > Looting > Loot Window, off; PR #146 by Xentinus)
+-- LOOT WINDOW (Bags & Looting > Looting > Loot Window, off)
 -- FlareUI's loot window in place of Blizzard's corpse and chest loot window, built
 -- like the loot roll window: its border and rock at full strength, its font; the item marks follow the
 -- Bags options (Item Level, Junk, BoE, Uncollected, Skin Item Slots), the owned count always shows, and
@@ -922,13 +922,9 @@ local function OnEvent(_, event, a, b)
         LW.session = (LW.session or 0) + 1
         if LW.gamepad or LW.blizzard or LW.PlumberOwnsLoot() then return end
         OpenSound(b)
-        -- a new loot while the window is still up: its rows, not the old ones
-        if win:IsShown() then
-            ShowSlots()
-            return
-        end
         -- auto loot too: Blizzard's window opens for every loot (LootFrame.lua OnEvent) and its rows
-        -- go as the items are taken, until LOOT_CLOSED hides it
+        -- go as the items are taken, until LOOT_CLOSED hides it. A new loot while the window is still
+        -- up shows its rows, not the old ones.
         ShowSlots()
     elseif event == "BAG_UPDATE_DELAYED" then
         if win:IsShown() then
@@ -977,7 +973,7 @@ function LW.HideBlizzardBox(hide)
     local frame = _G.LootFrame
     if not frame then return end
     frame:SetAlpha(hide and 0 or 1)
-    -- (chiefballsy) its Edit Mode box ignores the frame's alpha (ignoreParentAlpha in
+    -- its Edit Mode box ignores the frame's alpha (ignoreParentAlpha in
     -- EditModeSystemSelectionBaseTemplate), so it needs its own
     if frame.Selection then
         frame.Selection:SetAlpha(hide and 0 or 1)

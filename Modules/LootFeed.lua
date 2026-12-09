@@ -4,8 +4,8 @@ local L = ns.L
 --------------------------------------------------
 -- LOOT FEED (Quality of Life > Bags and Looting > Loot Feed, off)
 -- What you loot floats up beside your character: the item's icon and "+3 Name" in its quality
--- colour, and money in coins, so you don't have to read the chat. Idea after OneForAll's loot feed
--- (GPL: ideas only). Items come from your own loot lines in the chat (the game's LOOT_ITEM_* strings
+-- colour, and money in coins, so you don't have to read the chat.
+-- Items come from your own loot lines in the chat (the game's LOOT_ITEM_* strings
 -- turned into patterns, so every language works and other players' loot never matches); money from
 -- the rise in your gold paired with the chat's money line, so a split shows only your share. A repeat
 -- of the same item joins its line. Placed in Edit Mode ("FlareUI Loot Feed", samples while it's open).
@@ -90,7 +90,7 @@ local function NewLine(parent)
     return line
 end
 
--- (arpeks, on by default) an item line's owned count, read from your bags: again on BAG_UPDATE_DELAYED,
+-- (on by default) an item line's owned count, read from your bags: again on BAG_UPDATE_DELAYED,
 -- so the item just looted counts too. In the text, after the looted amount, in the Loot Window's grey:
 -- "Linen Cloth x3 (25 in bags)" (a number in the icon's corner would read as the amount looted).
 function LF.UpdateOwned(line)

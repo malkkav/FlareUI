@@ -40,7 +40,8 @@ local env = setmetatable({
     },
 }, { __index = _G })
 
-local ns = { L = setmetatable({}, { __index = function(_, k) return k end }), db = { profile = { tweaks = tweaks } } }
+local ns = { L = setmetatable({}, { __index = function(_, k) return k end }), db = { profile = { tweaks = tweaks } },
+    Print = function(text) env.print(text) end }
 setfenv(assert(loadfile('Modules/JunkDelete.lua')), env)('FlareUI', ns)
 
 local function reset() pickups, deletes, cursorItem = 0, 0, nil end

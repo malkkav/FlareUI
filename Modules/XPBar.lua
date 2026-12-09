@@ -254,6 +254,8 @@ function Read.rep(data)
     local low, high, value = data.currentReactionThreshold or 0, data.nextReactionThreshold or 1, data.currentStanding or 0
     local reaction, color = data.reaction or 4, nil
     local capped = false
+    local friend = C_GossipInfo.GetFriendshipReputation(factionID)
+    local isFriend = friend and friend.friendshipFactionID and friend.friendshipFactionID > 0
     if C_Reputation.IsFactionParagonForCurrentPlayer and C_Reputation.IsFactionParagonForCurrentPlayer(factionID) then
         local current, threshold, _, rewardPending = C_Reputation.GetFactionParagonInfo(factionID)
         low, high, value = 0, threshold or 1, (current or 0) % (threshold or 1)
@@ -263,8 +265,7 @@ function Read.rep(data)
         low, high, value = 0, major and major.renownLevelThreshold or 1, major and major.renownReputationEarned or 0
         color = XPB.Color("renown")
     else
-        local friend = C_GossipInfo.GetFriendshipReputation(factionID)
-        if friend and friend.friendshipFactionID and friend.friendshipFactionID > 0 then
+        if isFriend then
             reaction = 5
             if friend.nextThreshold then
                 low, high, value = friend.reactionThreshold, friend.nextThreshold, friend.standing
@@ -281,8 +282,7 @@ function Read.rep(data)
     if not color then color = XPB.Color(STANDING_BY_REACTION[reaction] or "repNeutral") end
     -- the standing's name, as Blizzard's reputation panel shows it
     local standing
-    local friend = C_GossipInfo.GetFriendshipReputation(factionID)
-    if friend and friend.friendshipFactionID and friend.friendshipFactionID > 0 then
+    if isFriend then
         standing = friend.reaction
     else
         standing = GetText and GetText("FACTION_STANDING_LABEL" .. reaction, UnitSex("player")) or nil

@@ -2,9 +2,9 @@
 local H = {}
 function H.read(path)
     local f = assert(io.open(path, 'rb')); local s = f:read('*a'); f:close()
-    return (s:gsub('\r\n', '\n'))   -- (#183: line endings never matter)
+    return (s:gsub('\r\n', '\n'))   -- (: line endings never matter)
 end
--- (#185) Tests load whole modules: no test cuts production code. H.section and H.load stay only for
+-- Tests load whole modules: no test cuts production code. H.section and H.load stay only for
 -- tools/verify-doesitdieplus.lua, which checks pieces of the separate DoesItDie Plus addon.
 function H.section(source, first, last)
     local a = assert(source:find(first, 1, true), first)
@@ -13,7 +13,7 @@ function H.section(source, first, last)
 end
 function H.load(code) return assert((loadstring or load)(code))() end
 
--- The whole of Core.lua into env, with ns (no part cut out, #185). The doubles a test put in ns before
+-- The whole of Core.lua into env, with ns (no part cut out,). The doubles a test put in ns before
 -- win over what Core.lua sets; libraries the test's LibStub doesn't know are empty while it loads.
 function H.loadCore(env, ns)
     local doubles = {}

@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/edit-extension-pairs.lua
--- (Malkkav 11-28) The panel under Blizzard's own Edit Mode dialogs (the chat's Fading, ...) puts its switches
+-- The panel under Blizzard's own Edit Mode dialogs (the chat's Fading, ...) puts its switches
 -- two to a line, as FlareUI's own frames' dialog does: it pairs them before each layout.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local env = ui.env

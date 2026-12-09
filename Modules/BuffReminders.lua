@@ -129,7 +129,7 @@ table.insert(REMINDERS.WARLOCK, { key = "healthstone", healthstone = true, cast 
 -- a Soulstone on a healer, a tank or yourself (the icon's right-click menu), in a group
 table.insert(REMINDERS.WARLOCK, { key = "soulstone", soulstone = true, cast = { 20757, 20756, 20755, 20752, 693 } })
 -- Soul Link (talent): only while a pet is out. buffs: the talent's ID and the buff it puts on you (25228), as
--- battlegrounds match your buffs by ID alone (minnona 12-08: a reminder with Soul Link up)
+-- battlegrounds match your buffs by ID alone (with the talent's ID only, Soul Link up still reminded)
 table.insert(REMINDERS.WARLOCK, { key = "soulLink", cast = { 19028 }, buffs = { 19028, 25228 }, needPet = true })
 -- Demonic Sacrifice's buffs (Imp, Voidwalker, Succubus, Felhunter): one up, no pet is wanted, unless
 -- Demonic Pact is known: with it the buff stays while another pet is
@@ -237,14 +237,14 @@ local BLESSINGS = {
     sanctuary = { cast = { 20914, 20913, 20912, 20911 }, greater = { 25899 } },
 }
 local BLESSING_ORDER = { "might", "wisdom", "kings", "salvation", "light", "sanctuary" }
--- Automatic: the fighters without mana get Might (donnidarko82: not hunters, whose ranged attacks Might
--- doesn't raise and who spend mana; they get Wisdom)
+-- Automatic: the fighters without mana get Might (not hunters, whose ranged attacks Might doesn't raise
+-- and who spend mana; they get Wisdom)
 local MIGHT_CLASSES = { WARRIOR = true, ROGUE = true }
 -- pets: hunters call, revive and mend; warlocks summon (the last one they summoned, else the first known)
 local CALL_PET, REVIVE_PET = 883, 982
 local WARLOCK_SUMMONS = { 691, 697, 712, 688 }   -- Felhunter, Voidwalker, Succubus, Imp
 -- the same by the pet's creature family (UnitCreatureFamily): the pet out is the last one summoned too,
--- one summoned before this module was on included (the idea after EllesmereUI)
+-- one summoned before this module was on included
 BR.PET_FAMILIES = { [15] = 691, [16] = 697, [17] = 712, [23] = 688 }
 function BR.NotePet()
     if not UnitCreatureFamily then return end
@@ -446,7 +446,7 @@ local function PickWeapon(entry)
         if not wanted and kind == "poison" then wanted = entry.slot == 17 and "deadly" or "instant" end
     end
     -- a stone picked or last used that doesn't suit the weapon in that hand now (a sharpening stone after
-    -- swapping to a mace): passed over, so the one that suits is offered (DamngedEllimist 12-08)
+    -- swapping to a mace): passed over, so the one that suits is offered
     if wanted then
         for _, o in ipairs(OIL_OPTIONS) do
             if o.key == wanted and not BR.OilSuits(o, entry.slot) then wanted = nil break end
@@ -472,10 +472,9 @@ local function PickWeapon(entry)
     return first
 end
 
--- the playstyle: the setting, else your group role, else your class
+-- the playstyle: your group role, else your class (no setting: right-click the weapon icon picks the
+-- oil; an old saved auras.reminder.playstyle is ignored)
 function BR.Playstyle()
-    local style = (GetDb() or {}).playstyle or "auto"
-    if style ~= "auto" then return style end
     local ok, role = pcall(UnitGroupRolesAssigned, "player")
     if ok and Readable(role) then
         if role == "HEALER" then return "healer" end
@@ -898,12 +897,15 @@ function BR.CustomEntries(out)
     for _, c in ipairs(BR.CustomIds(CustomList())) do
         local def = { key = "custom" .. c.id, custom = true, stored = c, items = c.items or {} }
         local names, castID, icon = {}, nil, nil
+        -- the spell IDs it knows (given, or a name the game turns into one): in a fight it is read by them
+        def.combatIDs = {}
         for _, s in ipairs(c.spells or {}) do
             local id = type(s) == "number" and s or nil
             if not id and C_Spell.GetSpellInfo then
                 local info = C_Spell.GetSpellInfo(s)
                 id = info and info.spellID
             end
+            if id then def.combatIDs[#def.combatIDs + 1] = id end
             local name = id and SpellName(id) or (type(s) == "string" and s)
             if name then names[name] = true end
             if id and not castID and Known(id) then castID = id end
@@ -1129,8 +1131,12 @@ function BR.SeeRank(name, aura)
     if not (Readable(id) and type(id) == "number") then return end
     local seen = BR.seenRanks[name]
     if not seen then seen = {}; BR.seenRanks[name] = seen end
-    seen[id] = true
+    if not seen[id] then
+        seen[id] = true
+        BR.rankVersion = BR.rankVersion + 1   -- (BR.NativeState builds its spell ID lists again)
+    end
 end
+BR.rankVersion = 0
 local function HasBuff(unit, names, before, own)
     local now = scan.active and scan.now or GetTime()
     local aura
@@ -1220,7 +1226,7 @@ local function WeaponMissing(slot, kind, before, mode)
     if not ok or not Readable(enchants) or type(enchants) ~= "table" then return false end
     local families = WEAPON_ENCHANTS[kind]
     local some, family, soonest, lowCharges = false, nil, nil, nil
-    -- (#288 strigefleur) a hand that carries the class's own buff is judged by it alone: a stone with time
+    -- a hand that carries the class's own buff is judged by it alone: a stone with time
     -- left hid a poison running out on the same hand. An oil or stone stands in only on a hand without one.
     local carriesOwn = false
     if mode == "auto" and kind ~= "oil" then
@@ -1241,7 +1247,7 @@ local function WeaponMissing(slot, kind, before, mode)
         local own = families[id] or (kind == "oil" and enchantType == TEMPORARY) or (kind ~= "oil" and enchantType == IMBUE)
         local oil = OIL_ENCHANTS[id] or enchantType == TEMPORARY
         local counts = id == nil or own or (mode ~= "class" and oil and not carriesOwn) or mode == "any"
-        -- (#247 strigefleur) only with time left: a worn-off enchant can stay listed with none, and that hand
+        -- only with time left: a worn-off enchant can stay listed with none, and that hand
         -- never reminded again (the other one did). Every weapon buff is timed.
         if has and enchantType ~= PERMANENT and counts and type(left) == "number" and left > 0 then
             family = family or (id and (families[id] or OIL_ENCHANTS[id])) or FamilyByIcon(kind, e.enchantIconID)
@@ -1288,7 +1294,7 @@ local function WeaponFix(entry)
     return nil, nil, { none = true }
 end
 
--- (#287 Automatic) by role and power: tanks Kings, then their usual
+-- Automatic: by role and power: tanks Kings, then their usual
 -- one; druids in cat or bear form (Energy / Rage) Might, else Wisdom, and either counts (a form change
 -- doesn't bring the reminder back); a paladin in the damage role Might. First known wins.
 function BR.AutoBlessings(unit, class)
@@ -1298,21 +1304,28 @@ function BR.AutoBlessings(unit, class)
     if class == "DRUID" then
         local okP, _, power = pcall(UnitPowerType, unit)
         local fighting = okP and Readable(power) and (power == "ENERGY" or power == "RAGE")
-        usual = fighting and "might" or "wisdom"
-        if role == "TANK" then return { "kings", usual, fighting and "wisdom" or "might" } end
-        return { usual, fighting and "wisdom" or "might" }
+        local lists = BR.AUTO_LISTS
+        if role == "TANK" then return fighting and lists.kmw or lists.kwm end
+        return fighting and lists.mw or lists.wm
     end
     if class == "PALADIN" and role == "DAMAGER" then usual = "might" end
-    if role == "TANK" then return { "kings", usual } end
-    return { usual }
+    if role == "TANK" then return BR.AUTO_LISTS[usual == "might" and "kmight" or "kwisdom"] end
+    return BR.AUTO_LISTS[usual]
 end
+-- the lists above, made once (asked per group member on every check); read only
+BR.AUTO_LISTS = {
+    kmw = { "kings", "might", "wisdom" }, kwm = { "kings", "wisdom", "might" },
+    mw = { "might", "wisdom" }, wm = { "wisdom", "might" },
+    kmight = { "kings", "might" }, kwisdom = { "kings", "wisdom" },
+    might = { "might" }, wisdom = { "wisdom" },
+}
 
 -- the blessing a member should have, among the ones you know: the one picked for that player (by
 -- GUID, the right-click menu's Group Members), else for their class (By Class), else the one for
 -- everyone (Automatic: by role and power, BR.AutoBlessings), else the first you know
 -- (a pick you no longer know falls through to the next one)
 local BlessingFor
--- Greater Blessings (the icon's menu, off; Elkren, #196): a click casts the greater rank you know on a
+-- Greater Blessings (the icon's menu, off): a click casts the greater rank you know on a
 -- member, covering their class, unless someone else of that class should have another blessing (picked
 -- per player or class): then that member gets the normal one. nil: the normal one.
 -- byClass (optional, one per check): the answer per class. It is the same for every member of a class
@@ -1353,11 +1366,12 @@ function BlessingFor(entry, unit)
     local wanted = db.blessing or "auto"
     if wanted == "auto" then
         -- the first known is the one to cast; every known one in the list counts as covered
-        local list, also, pick = BR.AutoBlessings(unit, class), {}, nil
+        -- (also: made only when a second one is known; nil reads as none)
+        local list, also, pick = BR.AutoBlessings(unit, class), nil, nil
         for _, key in ipairs(list) do
             local b = entry.blessings[key]
             if b then
-                if pick then also[#also + 1] = b else pick = b end
+                if pick then also = also or {}; also[#also + 1] = b else pick = b end
             end
         end
         if pick then return pick, also end
@@ -1655,7 +1669,7 @@ local function Check(entry, before)
     if def.weapon then
         local pick = (GetDb() or {})[WeaponField(entry)] or "auto"
         local mode = pick == "any" and "any" or (ClassOption(def.weapon, pick) and "class") or "auto"
-        -- (#288) with the Weapon Oil / Stone reminder on, oils and stones have their own reminder: the
+        -- with the Weapon Oil / Stone reminder on, oils and stones have their own reminder: the
         -- class's never counts them
         if mode == "auto" and def.weapon ~= "oil" and (GetDb() or {}).weaponOil == true then mode = "class" end
         local missing, running, family, seconds, charges = WeaponMissing(entry.slot, def.weapon, before, mode)
@@ -1666,7 +1680,7 @@ local function Check(entry, before)
             end
         end
         if not missing then return 0, 1 end
-        -- (Duenke, GitHub #254) the Weapon Oil / Stone reminder only while an oil or stone that suits
+        -- the Weapon Oil / Stone reminder only while an oil or stone that suits
         -- the weapon is in your bags, as its tip says. Only with Only Items in Your Bags on: off, the plain "none in bags" icon stays as a restock reminder
         if def.weapon == "oil" and (GetDb() or {}).consumablesInBags and not PickWeapon(entry) then return 0, 1 end
         local castID, icon, action = WeaponFix(entry)
@@ -1712,7 +1726,7 @@ local function Check(entry, before)
                     if wanted == "self" then
                         if unit == "player" or UnitIsUnit(unit, "player") then target = unit end
                     else
-                        -- Keep It On: Healers or Tanks (the role a group finder or a group leader set; .zbee)
+                        -- Keep It On: Healers or Tanks (the role a group finder or a group leader set)
                         local ok, role = pcall(UnitGroupRolesAssigned, unit)
                         local want = wanted == "tank" and "TANK" or "HEALER"
                         if ok and Readable(role) and role == want then target = unit end
@@ -1779,7 +1793,7 @@ local function Check(entry, before)
                 if r and not running then running, left = true, l end
             end
         end
-        -- (Duenke, GitHub #254) Only Items in Your Bags: no reminder about carrying none
+        -- Only Items in Your Bags: no reminder about carrying none
         if (GetDb() or {}).consumablesInBags then return 0, 1 end
         return 1, 1, "player", nil, nil, running or false, { text = L["No elixir in your bags."] },
             running and left or nil
@@ -1815,7 +1829,7 @@ local function Check(entry, before)
             return 1, 1, "player", nil, ItemIcon(item), running, { item = "item:" .. item, tipItem = item },
                 running and left or nil
         end
-        -- Only Items in Your Bags covers the elixirs too (GitHub #254): quiet while you carry none
+        -- Only Items in Your Bags covers the elixirs too: quiet while you carry none
         if db.consumablesInBags then return 0, 1 end
         return 1, 1, "player", nil, nil, running, { none = true, tipItem = def.items[1] }, running and left or nil
     end
@@ -1856,7 +1870,7 @@ local function Check(entry, before)
         if UnitLevel("player") >= 60 or (C_Item.GetItemCount and C_Item.GetItemCount(SLEEPING_BAG) or 0) == 0 then return 0, 1 end
         local stacks = 0
         local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, WELL_RESTED)
-        if ok and aura and Readable(aura.applications) then stacks = aura.applications or 0 end
+        if ok and Readable(aura) and aura and Readable(aura.applications) then stacks = aura.applications or 0 end
         if stacks >= 3 then return 0, 1 end
         return 1, 1, "player", nil, nil, false, { item = "item:" .. SLEEPING_BAG }
     end
@@ -1887,11 +1901,13 @@ local function Check(entry, before)
                 if rank then
                     total = total + 1
                     local fine, running = HasBuff(unit, b.names, before)
-                    -- (#287) Automatic's other picks for this member count too (a druid's Might or Wisdom)
-                    for _, alt in ipairs(also or {}) do
-                        if not fine then
-                            local altFine, altRunning = HasBuff(unit, alt.names, before)
-                            if altFine or altRunning then fine, running = altFine, altRunning end
+                    -- Automatic's other picks for this member count too (a druid's Might or Wisdom)
+                    if also then
+                        for _, alt in ipairs(also) do
+                            if not fine then
+                                local altFine, altRunning = HasBuff(unit, alt.names, before)
+                                if altFine or altRunning then fine, running = altFine, altRunning end
+                            end
                         end
                     end
                     if not fine then
@@ -1938,7 +1954,7 @@ local function Check(entry, before)
             return 1, 1, "player", nil, ItemIcon(item), running, { item = "item:" .. item, tipItem = item },
                 running and left or nil
         end
-        -- Only Items in Your Bags (auras.reminder.consumablesInBags, off; Duenke, GitHub #230): food and
+        -- Only Items in Your Bags (auras.reminder.consumablesInBags, off): food and
         -- flask stay quiet while you carry none (food: the last buff food you ate, or any other buff food)
         if def.consumable and (GetDb() or {}).consumablesInBags then return 0, 1 end
         return 1, 1, "player", nil, nil, running, def.items and { text = L["Flask"], none = true } or nil,
@@ -2078,14 +2094,37 @@ local function Icon(i)
         if def and (def.group or def.blessing) then BR.AddWhoLines(GameTooltip, self.entry.who) end
         GameTooltip:AddLine(L["Right-click to hide this reminder."], 0.6, 0.6, 0.6)
         GameTooltip:Show()
+        BR.GuardRPCard(self)
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
     -- On Mouseover: pointing at any icon shows the hidden ones (BR.ApplyHover). After the two SetScripts:
     -- they throw away whatever was hooked before them.
     b:HookScript("OnEnter", function() BR.HoverEnter() end)
-    b:HookScript("OnLeave", function() BR.HoverLeave() end)
+    b:HookScript("OnLeave", function() BR.tipIcon = nil BR.HoverLeave() end)
     icons[i] = b
     return b
+end
+
+-- Total RP 3 refreshes its character card whenever it gets profile data or a modifier
+-- key changes (RegisterTooltip.lua RefreshCharacterTooltip). Over a spell tooltip it finds no unit and takes the
+-- "mouseover" unit: your own character under the reminders. While a reminder's tooltip is up, its cards stay hidden.
+BR.RP_CARDS = { "TRP3_CharacterTooltip", "TRP3_CompanionTooltip" }
+function BR.RPCardShown(card)
+    local icon = BR.tipIcon
+    if icon and GameTooltip:IsShown() and GameTooltip:GetOwner() == icon then card:Hide() end
+end
+function BR.GuardRPCard(icon)
+    BR.tipIcon = icon
+    for _, name in ipairs(BR.RP_CARDS) do
+        local card = _G[name]
+        if card and card.HookScript then
+            if not card.FlareUI_RPGuard then
+                card.FlareUI_RPGuard = true
+                card:HookScript("OnShow", BR.RPCardShown)
+            end
+            if card:IsShown() then BR.RPCardShown(card) end
+        end
+    end
 end
 
 function BR.Menu(owner)
@@ -2245,7 +2284,7 @@ end
 -- sample: a settings preview's plain frame, which holds its own icons (no clicks, no attributes)
 -- whom a click casts on: as "*unit*" (any button, any modifier), never the plain "unit". The game makes a frame's
 -- plain "unit" the mouseover unit, so pointing at a reminder made you the mouseover: Total RP 3 then put your
--- character card over the spell's tooltip, and FlareUI's tooltip read the owner's unit (DamngedEllimist 12-08)
+-- character card over the spell's tooltip, and FlareUI's tooltip read the owner's unit
 function BR.SetUnit(b, unit)
     b:SetAttribute("unit", nil)
     b:SetAttribute("*unit*", unit)
@@ -2573,7 +2612,6 @@ end
 -- Weapon buffs (read from the weapon) and the pet are read as usual. Your Buffs too, while the game lets
 -- auras be read; where it keeps them secret (an aura read returns nothing there, so a buff on you and a buff
 -- gone look the same) they go through Blizzard's aura containers instead (BR.NativeUpdate).
-BR.COMBAT_KINDS = { "self", "weapon", "pet" }
 BR.DEMONIC_SACRIFICE = 18788
 function BR.CombatKinds(db)
     local value = db and db.inCombat
@@ -2586,6 +2624,8 @@ end
 -- you. Never the group buffs, blessings, stances or anything in the bags.
 function BR.SelfBuff(entry)
     local def = entry.def
+    -- a Custom Reminder with a spell it can name by ID counts as one of Your Buffs (only items: not in a fight)
+    if def and def.custom then return def.combatIDs ~= nil and #def.combatIDs > 0 end
     if not (def and entry.classBuff) then return false end
     if def.weapon or def.pet or def.blessing or def.stance or def.healthstone or def.manaGem or def.soulstone then
         return false
@@ -2637,6 +2677,16 @@ function BR.CombatRow()
     return f
 end
 BR.combatShows = {}
+-- the fight's row entries, kept from one second to the next (the 1 s ticker made new ones each time);
+-- every field is cleared, so an entry carries nothing over from its last use
+BR.combatPool = {}
+function BR.CombatEntry(i)
+    local s = BR.combatPool[i]
+    if not s then s = {}; BR.combatPool[i] = s end
+    s.entry, s.aura, s.missing, s.total, s.unit = nil, nil, nil, nil, nil
+    s.castID, s.icon, s.running, s.action, s.left, s.charges = nil, nil, false, nil, nil, nil
+    return s
+end
 function BR.CombatUpdate()
     local f = BR.combatRow
     local db = GetDb() or {}
@@ -2658,17 +2708,22 @@ function BR.CombatUpdate()
         if Enabled(entry) and BR.CombatWanted(entry, kinds, db) and not snoozed[BR.HideKey(entry)] then
             if BR.SelfBuff(entry) then
                 if native then
-                    combatShows[#combatShows + 1] = { entry = entry, aura = true }
+                    local s = BR.CombatEntry(#combatShows + 1)
+                    s.entry, s.aura = entry, true
+                    combatShows[#combatShows + 1] = s
                 elseif not locked and BR.SelfMissing(entry) then
-                    combatShows[#combatShows + 1] = { entry = entry, missing = 1, total = 1, unit = "player",
-                        castID = entry.castID, running = false }
+                    local s = BR.CombatEntry(#combatShows + 1)
+                    s.entry, s.missing, s.total, s.unit, s.castID = entry, 1, 1, "player", entry.castID
+                    combatShows[#combatShows + 1] = s
                 end
             else
                 local missing, total, unit, castID, icon, running = Check(entry, before)
                 -- only what is missing: a buff running out waits for the fight to end
                 if missing > 0 and not running then
-                    combatShows[#combatShows + 1] = { entry = entry, missing = missing, total = total, unit = unit,
-                        castID = castID, icon = icon, running = false }
+                    local s = BR.CombatEntry(#combatShows + 1)
+                    s.entry, s.missing, s.total, s.unit = entry, missing, total, unit
+                    s.castID, s.icon = castID, icon
+                    combatShows[#combatShows + 1] = s
                 end
             end
         end
@@ -2707,7 +2762,7 @@ end
 --   gone (the next icon's spot moves on) or 0 (it stays), and a "measure" chain doing the same backwards from
 --   a fixed spot, giving the row's length (Growth From the Middle, and Left / Down's far edge).
 -- Weapon buffs and the pet join the same row with a filter matching nothing: always one step long.
-BR.native = { states = {} }
+BR.native = { states = {}, scratch = { list = {}, used = {}, turned = {}, key = {} } }
 BR.NATIVE_TEMPLATE = "DisableUntrustedLayoutScriptsTemplate"
 -- Blizzard's containers: loaded out of a fight only (they may be made in one)
 function BR.NativeReady()
@@ -2727,7 +2782,7 @@ end
 -- the spell IDs that count: the list's, and every rank seen on you (out of a fight)
 function BR.SelfIDs(entry)
     local set = {}
-    for _, id in ipairs(entry.def.buffs or entry.def.cast) do set[id] = true end
+    for _, id in ipairs(entry.def.buffs or entry.def.cast or entry.def.combatIDs or {}) do set[id] = true end
     for name in pairs(entry.names or {}) do
         for id in pairs(BR.seenRanks[name] or {}) do set[id] = true end
     end
@@ -2801,6 +2856,9 @@ function BR.NativeState(entry, aura)
     local key = (aura and "aura:" or "plain:") .. (entry.key or entry.def.key)
     local st = n.states[key]
     if st == false then return nil end   -- (Blizzard refused its containers once)
+    -- the spell IDs change only with a new rank seen or a rebuilt reminder: the lists below aren't made
+    -- again every second of a fight
+    if st and st.entry == entry and st.idVersion == BR.rankVersion then return st end
     local ids = aura and BR.SelfIDs(entry) or {}
     if not st then
         local root = BR.NativeRoot()
@@ -2842,6 +2900,7 @@ function BR.NativeState(entry, aura)
         end
     end
     st.idSig = sig
+    st.idVersion = BR.rankVersion
     return st
 end
 -- sizes: the icon, and one step of the row (icon and spacing)
@@ -2875,7 +2934,7 @@ function BR.NativeFit(st, size, step)
 end
 function BR.NativeRelease(st)
     if not st.on then return end
-    st.on = nil
+    st.on, st.painted = nil, nil
     BR.NativeOff(st.measure)
     BR.NativeOff(st.advance)
     if st.gate then BR.NativeOff(st.gate) end
@@ -2934,7 +2993,9 @@ function BR.NativeUpdate(items, db, after)
         if centred then lead = lead + (math_max(after, BR.EnabledCount()) - after) * step / 2 end
         centred = false
     end
-    local list, used = {}, {}
+    -- (scratch lists kept between calls: this runs every second of a fight)
+    local scratch = BR.native.scratch
+    local list, used = wipe(scratch.list), wipe(scratch.used)
     for _, item in ipairs(items) do
         local st = BR.NativeState(item.entry, item.aura)
         if st then
@@ -2956,25 +3017,30 @@ function BR.NativeUpdate(items, db, after)
     local turned = vertical ~= back
     if centred then turned = vertical end
     if turned then
-        local r = {}
+        local r = wipe(scratch.turned)
         for i = #list, 1, -1 do r[#r + 1] = list[i] end
         list = r
     end
     for _, st in ipairs(list) do
         BR.NativeFit(st, size, step)
         local v = st.visual
-        v.icon:SetTexture(st.icon or st.entry.icon)
-        v.count:SetText("")
-        v.time:SetText("")
-        if db.glowMissing then
-            v.glow:SetSize(size * 1.9, size * 1.9)
-            v.glow:SetVertexColor(GLOW_MISSING[1], GLOW_MISSING[2], GLOW_MISSING[3])
-            v.glow:Show()
-            if not v.glowPulse:IsPlaying() then v.glowPulse:Play() end
-        else
-            v.glowPulse:Stop()
-            v.glow:Hide()
+        -- painted again only when its picture, size or glow changed (this runs every second of a fight)
+        local texture, glow = st.icon or st.entry.icon, db.glowMissing and true or false
+        if not st.painted or st.paintTexture ~= texture or st.paintSize ~= size or st.paintGlow ~= glow then
+            st.painted, st.paintTexture, st.paintSize, st.paintGlow = true, texture, size, glow
+            v.icon:SetTexture(texture)
+            v.count:SetText("")
+            v.time:SetText("")
+            if glow then
+                v.glow:SetSize(size * 1.9, size * 1.9)
+                v.glow:SetVertexColor(GLOW_MISSING[1], GLOW_MISSING[2], GLOW_MISSING[3])
+                v.glow:Show()
+            else
+                v.glowPulse:Stop()
+                v.glow:Hide()
+            end
         end
+        if glow and not v.glowPulse:IsPlaying() then v.glowPulse:Play() end
         if not v.pulse:IsPlaying() then v.pulse:Play() end
         if not st.on then
             st.on = true
@@ -2987,7 +3053,8 @@ function BR.NativeUpdate(items, db, after)
         end
     end
     -- placed again only when the row changed
-    local key = { size, step, tostring(vertical), tostring(back), tostring(centred), tostring(lead) }
+    local key = wipe(scratch.key)
+    key[1], key[2], key[3], key[4], key[5], key[6] = size, step, tostring(vertical), tostring(back), tostring(centred), tostring(lead)
     for _, st in ipairs(list) do key[#key + 1] = tostring(st) end
     key = table.concat(key, ":")
     if BR.native.layout ~= key then
@@ -3399,12 +3466,9 @@ local function BuildSettings()
         { name = L["Spacing"], kind = LEM.SettingType.Slider, default = 6, minValue = 0, maxValue = 20, valueStep = 1,
           get = get("spacing", 6), set = set("spacing") },
     })
-    -- FADING, as the other frames' Fading: Visibility ticks where it shows (Solo / In a Party / In a
-    -- Raid, any of them). It always hides in a fight (its icons are secure buttons, and buffs can't
-    -- be read then). Only Provider and the role switches stay on the settings page: they pick group
-    -- buffs, not where the frame shows.
-    local SHOW = { { "solo", "showSolo" }, { "party", "showParty" }, { "raid", "showRaid" } }
-    local function On(field) local db = GetDb(); return not (db and db[field] == false) end
+    -- FADING: how it fades, as on the other frames. Where it shows (Group Size: showSolo / showParty /
+    -- showRaid; Hide: hideRested / hideMounted) is set in the panel's When and Where > Where, next to
+    -- the rows it gates (Settings/Pages/BuffReminders.lua).
     -- Alerts you see on the icons: the glows and the time left
     local function Bool(key, default)
         return function() local db = GetDb(); if not db or db[key] == nil then return default end; return db[key] == true end
@@ -3432,49 +3496,11 @@ local function BuildSettings()
               end
           end },
     })
-    -- Hide: one dropdown of toggles over Hide in Rested Areas and Hide While Mounted
-    local HIDES = { { "rested", "hideRested" }, { "mounted", "hideMounted" } }
     Section("Fading", {
         -- the whole frame's opacity, in Fading as on every other frame
         { name = L["Opacity"], kind = LEM.SettingType.Slider, default = 100, minValue = 20, maxValue = 100, valueStep = 5,
           -- plain numbers, as Faded Opacity: "100%" runs past the dialog's edge
           get = get("alpha", 100), set = set("alpha") },
-        { name = L["Visibility"], kind = LEM.SettingType.Dropdown, multiple = true,
-          values = { { text = L["Solo"], value = "solo" }, { text = L["In a Party"], value = "party" },
-                     { text = L["In a Raid"], value = "raid" } },
-          desc = L["Where the reminders show: alone, in a party, in a raid. In fights, only those picked in In Combat show."],
-          get = function()
-              local list = {}
-              for _, s in ipairs(SHOW) do if On(s[2]) then list[#list + 1] = s[1] end end
-              return list
-          end,
-          set = function(_, value, fromReset)
-              local db = GetDb()
-              if not db then return end
-              for _, s in ipairs(SHOW) do
-                  -- (Reset Settings: shown solo, in a party and in a raid, the default)
-                  if fromReset then db[s[2]] = true
-                  elseif s[1] == value then db[s[2]] = not On(s[2]) end
-              end
-              Redraw()
-          end },
-        { name = L["Hide"], kind = LEM.SettingType.Dropdown, multiple = true,
-          values = { { text = L["In Rested Areas"], value = "rested" }, { text = L["While Mounted"], value = "mounted" } },
-          desc = L["When the reminders stay hidden:\n* In Rested Areas: in towns and inns\n* While Mounted: while you ride"],
-          get = function()
-              local db, list = GetDb(), {}
-              for _, h in ipairs(HIDES) do if db and db[h[2]] then list[#list + 1] = h[1] end end
-              return list
-          end,
-          set = function(_, value, fromReset)
-              local db = GetDb()
-              if not db then return end
-              for _, h in ipairs(HIDES) do
-                  if fromReset then db[h[2]] = nil
-                  elseif h[1] == value then db[h[2]] = not db[h[2]] or nil end
-              end
-              Redraw()
-          end },
         -- Show Speed and Hide Speed (an unset one reads the single fadeSpeed of older profiles)
         { name = L["Show Speed"], kind = LEM.SettingType.Dropdown, default = "instant",
           values = { { text = L["Instant"], value = "instant", isRadio = true }, { text = L["Fast"], value = "fast", isRadio = true },
@@ -3531,7 +3557,7 @@ function BR:Init()
     RegisterStateDriver(holder, "visibility", "[combat] hide; show")
     ApplyPosition()
     LEM:AddFrame(holder, OnMoved, DEFAULTS, L["Buff Reminders"])
-    LEM:AddFrameSettings(holder, BuildSettings())
+    LEM:AddFrameSettings(holder, function() return BuildSettings() end)
     LEM:RegisterCallback("layout", function(layoutName) ApplyPosition(layoutName) end)
     -- (a restyle too: the Buffs & Debuffs module leaves this frame's enter and exit to it)
     LEM:RegisterCallback("enter", function() BR:Refresh() end)
@@ -3583,7 +3609,7 @@ function BR:Init()
         end)
     end
     -- A food is noticed as one leaves the bags together with a spell of yours it casts: never by hooking the
-    -- game's own item use (zbee's blocked armor kit: the game's bag click ran through those hooks and
+    -- game's own item use (a blocked armor kit: the game's bag click ran through those hooks and
     -- the block was put on FlareUI). Counted only as the bags change.
     local eaten = { drops = {}, spells = {}, counts = nil }   -- drops: [item] = when; spells: [spell] = when
     local FOOD_WINDOW = 2

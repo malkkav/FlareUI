@@ -476,7 +476,7 @@ function ns.ShowImportPicker(payload)
             -- Importing into the active profile bypasses AceDB's profile callbacks.
             if platesChanged and ns.Nameplates then ns.Nameplates:ProfileChanged() end
             f:Hide()
-            ns.ShowDialog("FLAREUI_RELOAD")
+            ns.ShowDialog("FLAREUI_RELOAD_IMPORT")
         else
             local name = FreeName(f.name:GetText())
             if not name then return end
@@ -489,8 +489,17 @@ function ns.ShowImportPicker(payload)
     f:Show()
 end
 
+-- imported into this profile (a new profile asks through the profile switch, Core.lua)
+ns.Dialogs["FLAREUI_RELOAD_IMPORT"] = {
+    text = L["Profile imported. Reload now to load it?"],
+    button1 = L["Reload Now"],
+    button2 = L["Later"],
+    reloads = true,
+    hideOnEscape = true,
+}
+
 ns.Dialogs["FLAREUI_IMPORT_PROFILE"] = {
-    text = L["Paste a FlareUI profile string (Ctrl+V). It becomes a new profile."],
+    text = L["Paste a FlareUI profile string (Ctrl+V). Next, you pick which parts to take."],
     button1 = L["Next"],
     button2 = L["Cancel"],
     hasEditBox = true,

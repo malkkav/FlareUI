@@ -87,4 +87,35 @@ count = 1; exists = false; ns.UFDoesItDie:Refresh()
 assert(not target:IsShown() and not focus:IsShown())
 exists = true; dead = true; ns.UFDoesItDie:Refresh()
 assert(not target:IsShown())
+-- a health tick reuses DoesItDie's last numbers; its callback, a new target or a refresh asks again
+do
+    local asks, damage, ask = 0, 25, DoesItDie.GetRemainingDamage
+    DoesItDie.GetRemainingDamage = function() asks = asks + 1; return damage, count end
+    local onEvent = F.state[loader].scripts.OnEvent
+    dead = false
+    ns.UFDoesItDie:Refresh()
+    asks = 0
+    for _ = 1, 3 do onEvent(loader, 'UNIT_HEALTH', 'target') end
+    onEvent(loader, 'UNIT_MAXHEALTH', 'focus')
+    assert(asks == 0 and target:IsShown() and F.state[target].value == 25, 'health ticks ask nothing')
+    dead = true
+    onEvent(loader, 'UNIT_HEALTH', 'target')
+    assert(not target:IsShown(), 'a kill still hides the marker on the tick')
+    dead = false
+    onEvent(loader, 'UNIT_HEALTH', 'target')
+    assert(asks == 0 and target:IsShown(), 'dead and back: the numbers kept')
+    damage = 40
+    callbacks.FlareUI('DOTS_CHANGED', 'target')
+    assert(asks == 1 and F.state[target].value == 40, 'its callback asks again')
+    onEvent(loader, 'UNIT_HEALTH', 'target')
+    assert(asks == 1 and F.state[target].value == 40)
+    exists = false
+    onEvent(loader, 'PLAYER_TARGET_CHANGED')
+    exists = true
+    onEvent(loader, 'UNIT_HEALTH', 'target')
+    assert(asks == 2, 'after a target change with nothing asked, the next tick asks')
+    onEvent(loader, 'PLAYER_TARGET_CHANGED')
+    assert(asks == 3, 'a new target asks')
+    DoesItDie.GetRemainingDamage = ask
+end
 print('PASS: unit-frame stale/valid/late overrides, settings, API callback, fill and unread health passthrough')

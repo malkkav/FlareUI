@@ -1,4 +1,4 @@
--- Visibility's condition reads per fader pass (#185: the whole module, driven through its fader and events).
+-- Visibility's condition reads per fader pass (: the whole module, driven through its fader and events).
 -- One pass reads a shared condition once for every member, a later pass reads it again, outside callers
 -- never get a pass's kept answer, and an event's dirty pass doesn't reuse the previous pass's answers.
 local H = dofile("tools/tests/perf-helpers.lua")

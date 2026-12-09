@@ -69,7 +69,10 @@ local LEM = { SettingType = { Dropdown = "dropdown", Slider = "slider", Checkbox
 function LEM:RefreshFrameSettings(frame) self.refreshed[frame] = true end
 function LEM:GetActiveLayoutName() return active end
 function LEM:AddFrame(frame, onMoved, default, name) self.frames[#self.frames + 1] = { frame = frame, moved = onMoved, default = default, name = name } end
-function LEM:AddFrameSettings(frame, rows) self.settings[frame] = rows end
+function LEM:AddFrameSettings(frame, rows)
+    if type(rows) == "function" then rows = rows(frame) end -- builders, as the library builds them
+    self.settings[frame] = rows
+end
 LEM.pinnable = {}
 function LEM:SetFramePinnable(frame, on) self.pinnable[frame] = on end
 function LEM:RegisterCallback(event, fn) self.cbs[event] = fn end
@@ -119,7 +122,7 @@ function Widget:SetVertexColor(...) self.color = { ... } end
 function Widget:GetBlendMode() return self.blend or "BLEND" end
 function Widget:GetTexCoord() return unpack(self.texCoord or { 0, 1, 0, 1 }) end
 function Widget:SetFrameRef(key, frame) self.refs = self.refs or {}; self.refs[key] = frame end
--- (#298) the action buttons' empty-slot mouse runs secure snippets: tested in actionbars-own.lua, quiet here
+-- the action buttons' empty-slot mouse runs secure snippets: tested in actionbars-own.lua, quiet here
 function Widget:GetFrameRef(key) return self.refs and self.refs[key] end
 function Widget:Execute() end
 function Widget:RunAttribute() end
@@ -373,7 +376,7 @@ assert(stance.drivers.visibility == SB.BY_KEY.stance.driver and stance:GetWidth(
 assert(not pet.slots[1].previewArt:IsShown(), "no preview outside Edit Mode")
 LEM.cbs.enter()
 assert(stance.drivers.visibility == "show" and pet.drivers.visibility == "show" and possess.drivers.visibility == "show")
--- (12-08) Edit Mode previews every slot, petless or not: Blizzard's slot and a bronze frame, under the buttons
+-- Edit Mode previews every slot, petless or not: Blizzard's slot and a bronze frame, under the buttons
 for i = 1, 10 do assert(pet.slots[i].previewArt:IsShown() and pet.slots[i].previewFrame:IsShown()) end
 assert(pet.slots[3].previewArt:GetParent() == pet.grid and pet.slots[3].previewArt:GetAtlas() == "ui-hud-actionbar-iconframe-slot")
 assert(tinted[pet.slots[3].previewFrame] and stance.slots[4].previewArt:IsShown() and not stance.slots[5].previewArt:IsShown(), "as many as its forms")

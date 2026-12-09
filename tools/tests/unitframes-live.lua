@@ -160,7 +160,10 @@ local editMode = env.LibStub("FlareEditMode")
 editMode.SettingType = { Slider = 1, Checkbox = 2, Dropdown = 3, Expander = 4 }
 local settings, moves, callbacks = {}, {}, {}
 function editMode:AddFrame(frame, moved) moves[frame] = moved end
-function editMode:AddFrameSettings(frame, rows) settings[frame] = rows end
+function editMode:AddFrameSettings(frame, rows)
+    if type(rows) == "function" then rows = rows(frame) end -- builders, as the library builds them
+    settings[frame] = rows
+end
 function editMode:AddSelectionArea() end
 function editMode:GetActiveLayoutName() return "Modern" end
 function editMode:RegisterCallback(event, callback) callbacks[event] = callback end
@@ -179,14 +182,14 @@ ui:load("Modules/Auras.lua", ns)
 UF:Init()
 local player, target = UF:GetUnitButton("player"), UF:GetUnitButton("target")
 assert(UF.initialized and moduleEvents.PLAYER_REGEN_ENABLED and not UF:GetUnitButton("focus"))
--- (11-29, MiniAuras compatibility) FlareUI_UnitFramesAPI: the frames and their portraits (API.md)
+-- FlareUI_UnitFramesAPI: the frames and their portraits (API.md)
 do
     local api = env.FlareUI_UnitFramesAPI
     assert(api and api.version == 1 and api:GetFrame("player") == player and api:GetFrame("focus") == nil)
     local portrait = api:GetPortrait("player")
     assert(portrait == (player.Portrait:IsShown() and player.Portrait or nil), "the portrait while one shows")
     assert(api:GetPortrait("focus") == nil and api:GetFrame(5) == nil)
-    -- (11-29, MiniAuras issue #24) a callback when a portrait changes size, shape or visibility
+    -- a callback when a portrait changes size, shape or visibility
     local calls = {}
     -- (the player's calls only, in order: the target can be queued in the same flush)
     local function last(unit)
@@ -244,7 +247,7 @@ local targetBuffs, targetDebuffs = target.Auras.TOP.container, target.Auras.TOPL
 local purge, normal = target.Auras.TOP.lanes.purge.key, target.Auras.TOP.lanes.buffs.key
 local harm = target.Auras.TOPLEFT.lanes.debuffs.key
 assert(targetBuffs:IsShown() and targetDebuffs:IsShown() and target.AuraStackStrip)
--- (Malkkav 11-28) purgeable buffs, then the rest, on one line: no group gap on top of the gap after each icon,
+-- purgeable buffs, then the rest, on one line: no group gap on top of the gap after each icon,
 -- so the icons after the join sit in the same columns as the row below
 for _, key in ipairs({ purge, normal }) do
     local layout = targetBuffs.groups[key].layout
@@ -363,14 +366,14 @@ do  -- the FlareUI Player Cast Bar's Width is what its border wraps, icon includ
     castWidth.set("Modern", 300)
     assert(castDb.width == 300 and holder:GetWidth() == 300 + 2 * 4 and holder:GetHeight() == 21 + 2 * 4)
     assert(select(4, holder.Cast:GetPoint(1)) == 21 + 4 and select(4, holder.Cast:GetPoint(2)) == -4, "the bar takes what the icon and border leave")
-    -- (kelvan 11-27) the icon divider: on the join, no hole between the icon and the bar
+    -- the icon divider: on the join, no hole between the icon and the bar
     assert(holder.Cast.IconFrame and holder.Cast.IconFrame.border:IsShown(), "the divider between the icon and the bar")
     local function converted(saved)
         UF.CastWidthWithIcon(saved)
         UF.CastWidthWithIcon(saved)
         return saved.width
     end
-    -- (11-25) the box stays as it was for every bar, on the default too
+    -- the box stays as it was for every bar, on the default too
     assert(converted({ width = 250, height = 25 }) == 275, "the old default saved: the icon taken in")
     assert(converted({ height = 25 }) == nil, "on the default: the new default is the same box")
     assert(converted({ height = 30 }) == 280, "default width, another height")
@@ -393,7 +396,7 @@ assert(target.Cast.flashing and target.Cast.Text:GetText() == "Interrupted")
 target.Cast.flashTimer.callback()
 assert(not target.Cast:IsShown())
 
--- Elite & Rare (dragon 11-25): the dragon for an elite, rare or boss and none for the rest; the border
+-- Elite & Rare: the dragon for an elite, rare or boss and none for the rest; the border
 -- stays bronze for all (11-26: no gold or silver any more), a glow gives it back bronze; off with the
 -- icon's switch.
 do
@@ -421,7 +424,7 @@ do
     classify("elite")
     assert(at(ns.BORDER_COLOR) and not target.ClassIcon:IsShown() and target.FUIDragon.kind == nil)
     targetDb.icons.classification = nil
-    -- Edit Mode (11-25): no dragon on the target, even on a real elite (only the boss samples show one)
+    -- Edit Mode: no dragon on the target, even on a real elite (only the boss samples show one)
     ui.editing = true
     classify("elite")
     assert(target.FUIDragon.kind == nil and not target.ClassIcon:IsShown())
@@ -432,7 +435,7 @@ do
     assert(at(ns.BORDER_COLOR))
 end
 
--- the name above sits over the ring and the elite dragon (11-24)
+-- the name above sits over the ring and the elite dragon
 assert(player.NameAboveText:GetParent() == player.NameAboveHolder and player.NameAboveHolder:GetFrameLevel() == player:GetFrameLevel() + 6)
 player.auraLift = 16
 ns.NameAbove.Layout(player, playerDb, player, player.Name)
@@ -440,7 +443,7 @@ assert(player.NameAboveHolder:GetFrameLevel() == player:GetFrameLevel() + 16)
 player.auraLift = nil
 ns.NameAbove.Layout(player, playerDb, player, player.Name)
 
--- The level before the name above (11-24): the bar's + and R, a new level, Show Level off, the skull
+-- The level before the name above: the bar's + and R, a new level, Show Level off, the skull
 do
     local above = player.NameAboveText
     local function level(event) player:RunScript("OnEvent", event or "UNIT_LEVEL", "player") return above:GetText() end
@@ -473,7 +476,7 @@ do
     UF.SetNameAbove(player)
 end
 
--- (Hansomnia, 11-29) the crown on any group's leader, not only your own group's (Blizzard's UnitLeadsAnyGroup)
+-- the crown on any group's leader, not only your own group's (Blizzard's UnitLeadsAnyGroup)
 do
     local was = env.UnitLeadsAnyGroup
     env.UnitLeadsAnyGroup = function(unit) return unit == "target" end
@@ -485,7 +488,7 @@ do
     env.UnitLeadsAnyGroup = was
 end
 
--- (11-25) the PvP crest where the game hides the flag (battlegrounds): drawn by faction, the secret flag
+-- the PvP crest where the game hides the flag (battlegrounds): drawn by faction, the secret flag
 -- sets its alpha; a readable flag works as before
 do
     local icon = target.PvPIcon
@@ -516,7 +519,7 @@ assert(player:GetAttribute("visibility") == nil and targetDebuffs.editPreview)
 local cast = UF.GetPlayerCastHolder().Cast
 assert(cast:IsShown() and cast.Text:GetText() == "Sample Channel" and cast.LagZone:IsShown())
 assert(cast.timerDirection == env.Enum.StatusBarTimerDirection.RemainingTime)
--- (11-25) Show Latency off: no red end
+-- Show Latency off: no red end
 do
     local pc, zone = db.playerCastbar, cast.LagZone
     local function draw() UF.UpdatePlayerCastExtras(cast, "UNIT_SPELLCAST_START", false, nil, 1000, 4000, nil, 686) end
@@ -531,7 +534,7 @@ do
     local item = UF.LatencySetting(function() return true end, function() end)
     assert(item.name == "Show Latency" and item.default == true)
 end
--- (_nmx 12-07) Channel Ticks, the separate Player Cast Bar's switch (off): a line where each tick lands
+-- Channel Ticks, the separate Player Cast Bar's switch (off): a line where each tick lands
 do
     local pc, getName = db.playerCastbar, env.C_Spell.GetSpellName
     env.C_Spell.GetSpellName = function(id) return ({ [5143] = "Arcane Missiles", [25345] = "Arcane Missiles", [686] = "Shadow Bolt" })[id] end
@@ -566,7 +569,7 @@ do
     local core = assert(io.open("Core.lua")):read("*a")
     assert(core:find("channelTicks = false") and not core:find("channelTicks = true"), "Show Channel Ticks is off by default")
 end
--- (11-25) Range Check never asks a "next swing" attack: those are in range at any distance
+-- Range Check never asks a "next swing" attack: those are in range at any distance
 do
     local class, known = env.UnitClass, {}
     for name, lists in pairs(UF.RANGE_SPELLS) do
@@ -589,10 +592,10 @@ do
         UF.rangeKnown = nil
         return table.concat(UF.RangeKnown("harm"), ",")
     end
-    -- (12-07, Shaggy) no Raptor Strike stand-in before Wing Clip: it kept the frame bright at any distance
+    -- no Raptor Strike stand-in before Wing Clip: it kept the frame bright at any distance
     assert(list(75) == "75", "before Wing Clip: the shots alone")
     assert(list(75, 3044, 2974) == "75,3044,2974")
-    -- (12-07) no spell answers: about 28 yards by the interact distance, out of a fight only
+    -- no spell answers: about 28 yards by the interact distance, out of a fight only
     local interact, combat = env.CheckInteractDistance, env.InCombatLockdown
     local near
     env.CheckInteractDistance = function(_, index) assert(index == 4) return near end
@@ -612,7 +615,7 @@ do
     env.UnitClass, env.C_Spell, env.C_SpellBook, env.Enum.SpellBookSpellBank = class, spell, spells, enum
     UF.rangeKnown = nil
 end
--- (11-25) Plumber's pet food button moves onto the happiness face shown
+-- Plumber's pet food button moves onto the happiness face shown
 do
     local home, face = env.CreateFrame("Frame"), env.CreateFrame("Frame")
     home.GetChildren = function(self) return unpack(self.kids or {}) end
@@ -651,7 +654,7 @@ assert(targetDebuffs.groups[harm].maxFrameCount == 4 and target.Auras.TOPLEFT.la
 ui.editing = false
 callbacks.exit()
 assert(not cast:IsShown() and not targetDebuffs.editPreview and targetDebuffs.groups[harm].maxFrameCount == 9)
--- (11-25, synx1z) a corner wraps at the frame's middle only while the edge's other corner is in use
+-- a corner wraps at the frame's middle only while the edge's other corner is in use
 do
     local buffs, debuffs = targetDb.buffs, targetDb.debuffs
     targetDb.buffs, targetDb.debuffs = "BOTTOMLEFT", "BOTTOMRIGHT"
@@ -679,7 +682,7 @@ do
     UF:Refresh()
     local narrow = Value("TOP")
     assert(Max() == 3 and narrow > target:GetWidth() / 2, "Max Buffs, on the whole width")
-    -- (Malkkav 11-28) Above the Frame starts from the left again (the 11-27 centring was rolled back)
+    -- Above the Frame starts from the left again (the 11-27 centring was rolled back)
     local point, rel, relPoint = target.Auras.TOP.container:GetPoint(1)
     assert(point == "BOTTOMLEFT" and rel == target and relPoint == "TOPLEFT", "Above the Frame: from the left, " .. tostring(point))
     assert(target.Auras.BOTTOMRIGHT.container:GetPoint(1) == "TOPRIGHT", "a corner: its own side")
@@ -690,7 +693,7 @@ do
     targetDb.buffs, targetDb.debuffs = buffs, debuffs
     UF:Refresh()
 end
--- (11-23, Kelvan) Values on Mouseover keeps each text on a layer of its own bar: a hidden druid mana bar
+-- Values on Mouseover keeps each text on a layer of its own bar: a hidden druid mana bar
 -- (caster form) no longer hides the health numbers with it
 do
     local frame = env.CreateFrame("Frame", nil, env.UIParent)
@@ -707,7 +710,7 @@ do
     assert(healthText:GetParent():GetAlpha() == 0 and manaText:GetParent():GetAlpha() == 0, "off the frame: all hidden")
     UF.ValuesOnHover(frame, true, { manaText, healthText })
     assert(manaText:GetParent():GetParent() == manaBar, "a second pass keeps each text on its own bar")
-    -- (11-23, betonlol) in group content a layer's alpha can't be read: it never is
+    -- in group content a layer's alpha can't be read: it never is
     local sets = 0
     local layer = healthText:GetParent()
     function layer:GetAlpha() error("secret number value") end
@@ -718,7 +721,7 @@ do
     UF.SetValueLayersAlpha(frame, 0)
     assert(sets == 2 and layer.alpha == 0)
 end
--- (11-24, #180) pointing at a frame's auras counts as pointing at the frame
+-- pointing at a frame's auras counts as pointing at the frame
 do
     local foci = env.GetMouseFoci
     local f = UF:GetUnitButton("player")
@@ -737,7 +740,7 @@ do
     assert(not UF:IsMouseOverUnit("player"))
     env.GetMouseFoci, f.mouseOver = foci, over
 end
--- (11-24) Kick Ready: the interrupt by its best known rank (its rank 1 no longer counts as known)
+-- Kick Ready: the interrupt by its best known rank (its rank 1 no longer counts as known)
 do
     local KICK = UF.KICK
     local book, spell, player, enum = env.C_SpellBook, env.C_Spell, ns.IsPlayerSpell, env.Enum.SpellBookSpellBank
@@ -768,7 +771,7 @@ do
     env.C_SpellBook.IsSpellKnown = function(id) return id == 2139 end
     KICK.Learn()
     assert(KICK.Active() == 2139 and KICK.IsReady() == true)
-    -- (nehcro 12-08) Kick Ready, each frame's own (Edit Mode Cast Bar: target, focus, boss; Malkkav 12-08):
+    -- Kick Ready, each frame's own (Edit Mode Cast Bar: target, focus, boss):
     -- None until picked; the cast bar carries its frame's pick; the colour follows Frame Colours
     do
         local enemy = { unit = "target" }
@@ -819,7 +822,7 @@ do
     assert(KICK.Active() == nil and KICK.IsReady() == nil)
     env.C_SpellBook, env.C_Spell, ns.IsPlayerSpell, env.Enum.SpellBookSpellBank = book, spell, player, enum
 end
--- (11-26, I1) Copy Look to All Frames: the player's look on every other frame, the party's two styles,
+-- Copy Look to All Frames: the player's look on every other frame, the party's two styles,
 -- raid, boss and flag carriers; nothing in a fight
 do
     playerDb.texture, playerDb.border, playerDb.bgOpacity = "Test Texture", "Test Border", 40
@@ -835,7 +838,7 @@ do
     assert(db.raid.texture == "Test Texture" and db.boss.border == "Test Border" and db.flagCarriers.bgOpacity == 40)
     assert(targetDb.mirror == true, "only the look rows are copied")
 end
--- (minnona, 11-27) Craft Batch: one bar over a batch of crafts, "(done/total)" after the timer
+-- Craft Batch: one bar over a batch of crafts, "(done/total)" after the timer
 do
     local bar = UF.GetPlayerCastHolder().Cast
     ui.editing = false
@@ -858,12 +861,12 @@ do
     assert(UF.CraftBatchStep(bar, true, 1000, 3000, 3) == nil, "a single craft: no batch")
     left = 4
     assert(UF.CraftBatchStep(bar, false, 1000, 3000, 4) == nil, "not a craft: no batch")
-    -- off by default (Malkkav 11-27): with the switch unset, a craft runs as a plain cast
+    -- off by default: with the switch unset, a craft runs as a plain cast
     assert(ns.db.profile.unitframes.playerCastbar.craftBatch == nil)
     local core = assert(io.open("Core.lua")):read("*a")
     assert(select(2, core:gsub("craftBatch = false", "")) == 2 and not core:find("craftBatch = true"), "Show Craft Batch is off by default")
     assert(UF.PlayerCastSettings(bar) == ns.db.profile.unitframes.playerCastbar, "the standalone bar reads its own settings")
-    -- (lusupls, 11-29) Craft Batch off: each craft its own bar, the batch's time left after the timer
+    -- Craft Batch off: each craft its own bar, the batch's time left after the timer
     ui.time = 10
     left = 4
     UF.ShowCraftTimeLeft(bar, true, 10000, 12000)
@@ -876,7 +879,7 @@ do
     assert(not bar.CraftTotal:IsShown(), "not a craft: nothing")
     env.C_TradeSkillUI = nil
 end
--- (11-27, Nelfie) Range Check on the pet frame: solo, the group range check has no answer for the pet,
+-- Range Check on the pet frame: solo, the group range check has no answer for the pet,
 -- so the frame is measured with your helpful spells (none known here: full); in a group it reads UnitInRange
 do
     state.pet = { name = "Quzbis", health = 100, power = 100, online = true }
@@ -899,7 +902,7 @@ do
     state.pet, UF.rangeKnown, env.IsInGroup, env.UnitInRange = nil, nil, nil, nil
     ns.db.profile.unitframes.units.pet = nil
 end
--- (11-29) Show Combat Text on the target: its own UNIT_COMBAT listener; a new target clears the numbers
+-- Show Combat Text on the target: its own UNIT_COMBAT listener; a new target clears the numbers
 do
     local ring = ns.UFRing
     ns.UFRing = setmetatable({ Style = function() return "flare" end }, { __index = ring })
@@ -926,7 +929,7 @@ do
     assert(next(listen.events) == nil, "off: the target listener stops")
     ns.UFRing = ring
 end
--- (12-01 audit UF-3) Gamepad UI: Blizzard's TargetFrame stays the target menu's owner, shown and hidden by the
+-- Gamepad UI: Blizzard's TargetFrame stays the target menu's owner, shown and hidden by the
 -- game's secure unit watch, never by Show calls from addon code (a Hide no longer brings it back)
 do
     local watched
@@ -942,7 +945,7 @@ do
     assert(blizz:GetAlpha() == 0)
     env.RegisterUnitWatch = nil
 end
--- (BearAE 12-01) the target's quest mark: a mob the game calls unrelated, with an open objective of yours in its
+-- the target's quest mark: a mob the game calls unrelated, with an open objective of yours in its
 -- tooltip (one that only drops a quest item), is marked too, through the nameplates' tooltip reader
 do
     local boss, attack, related, plates = env.UnitIsQuestBoss, env.UnitCanAttack, env.C_QuestLog.UnitIsRelatedToActiveQuest, ns.Nameplates
@@ -1001,7 +1004,7 @@ do
     UF.plumberFood, UF.plumberFace, UF.plumberPetRetry, UF.plumberPetEntered = nil, nil, nil, nil
     env.C_AddOns.IsAddOnLoaded, env.PetFrameHappiness, ns.SettingsReady = prevLoaded, prevHome, prevReady
 end
--- Two-Line Text (#262): the name on a top line, the numbers under it; off, one line again
+-- Two-Line Text: the name on a top line, the numbers under it; off, one line again
 do
     local function Y(fs) for i = 1, #(fs.points or {}) do local y = select(5, fs:GetPoint(i)); if y and y ~= 0 then return y end end return 0 end
     assert(not player.btTwoLines and Y(player.Name) == 0, "off: one line")
@@ -1014,7 +1017,7 @@ do
     UF.Redraw(player)
     assert(not player.btTwoLines and Y(player.Name) == 0, "off again: one line")
 end
--- (#284) both lines centred: the name and the numbers share the Centre slot
+-- both lines centred: the name and the numbers share the Centre slot
 do
     local function Y(fs) for i = 1, #(fs.points or {}) do local y = select(5, fs:GetPoint(i)); if y and y ~= 0 then return y end end return 0 end
     local function At(fs) return (fs:GetPoint(1)) end
@@ -1034,7 +1037,7 @@ do
     playerDb.barText = saved
     UF.Redraw(player)
 end
--- (Malkkav 12-06) Tint Health By Health with Class Colours: a player's class colour stands for the green;
+-- Tint Health By Health with Class Colours: a player's class colour stands for the green;
 -- NPCs and Class Colours off keep green at full; the nameplates' own Health mode (plain) stays green
 do
     local saved = { env.C_CurveUtil, env.UnitHealthPercent, env.Enum.LuaCurveType }
@@ -1094,7 +1097,7 @@ do
     state.player.health = health
     env.C_CurveUtil, env.UnitHealthPercent, env.Enum.LuaCurveType = saved[1], saved[2], saved[3]
 end
--- (sojik 12-06) cast timers past a minute read minutes and seconds (a craft batch's whole timer)
+-- cast timers past a minute read minutes and seconds (a craft batch's whole timer)
 do
     local rules = assert(castFormatter and castFormatter.rules, "the cast timer formatter was set up")
     assert(rules[1].threshold == 0 and rules[1].format == "%.1f", "under a minute: one decimal")
@@ -1102,12 +1105,12 @@ do
     assert(m and m.threshold == 60 and m.format == "%d:%02d" and m.components[1].div == 60 and m.components[2].mod == 60,
         "from a minute: m:ss")
 end
--- (EarnyC 12-07) Max Debuffs goes up to 16 (was 12)
+-- Max Debuffs goes up to 16 (was 12)
 -- (the pet keeps 16; player, target and focus allow three full rows, below)
 assert(UF.AuraAmount({ debuffAmount = 16 }, true, "pet") == 16 and UF.AuraAmount({ debuffAmount = 40 }, true, "pet") == 16)
--- (Malkkav 12-08) an unset Max Debuffs is its own default, not Max Buffs' number
+-- an unset Max Debuffs is its own default, not Max Buffs' number
 assert(UF.AuraAmount({ buffAmount = 10 }, true, "pet") == UF.AuraAmountDefault("pet") and UF.AuraAmount({ buffAmount = 10 }, false, "pet") == 10)
--- (Malkkav 12-08) Buffs per Row / Debuffs per Row on every unit frame with auras; Max Buffs / Max
+-- Buffs per Row / Debuffs per Row on every unit frame with auras; Max Buffs / Max
 -- Debuffs on player, target and focus go up to three full rows
 do
     local function Row(frame, name)
@@ -1133,7 +1136,7 @@ do
     -- a set number narrows the row to that many icons
     perRow.set(nil, 3)
     assert(targetDb.buffPerRow == 3 and Line("TOP") == 3 * 22 - 2, "three to a row: " .. tostring(Line("TOP")))
-    -- (Malkkav 12-08) Buffs per Row leaves the debuffs alone while Debuffs per Row is unset
+    -- Buffs per Row leaves the debuffs alone while Debuffs per Row is unset
     assert(UF.AuraPerRow(targetDb, true, 8) == 8 and Line("BOTTOMRIGHT") > 3 * 22, "debuffs keep their row")
     -- the top follows Buff Size and Width (read when the dialog builds the row)
     targetDb.buffSize = 30
@@ -1195,7 +1198,7 @@ do
     UF:Refresh()
     ns.FlagCarriers, ns.BossFrames = savedFC, savedBoss
 end
--- (Edvard 12-07) the shield over a full health bar: see-through, but strong enough to read (0.4 was too faint)
+-- the shield over a full health bar: see-through, but strong enough to read (0.4 was too faint)
 do
     local health = env.CreateFrame("StatusBar", nil, env.UIParent)
     local over = UF.CreateOverAbsorb(health)
@@ -1204,7 +1207,7 @@ do
     assert(a == UF.OVER_ABSORB_ALPHA and a == 0.6, "over-shield opacity: " .. tostring(a))
     local r = over.Bar:GetStatusBarColor()
     assert(r == UF.ABSORB_COLOR[1], "no colour given: the unit frames' shield colour")
-    -- (Edvard 12-07) the Personal Resource Bar passes its own palette's shield colour
+    -- the Personal Resource Bar passes its own palette's shield colour
     UF.PlaceOverAbsorb(over, health, 200, false, "x", { 0.1, 0.2, 0.3 })
     local r2, g2, b2, a2 = over.Bar:GetStatusBarColor()
     assert(r2 == 0.1 and g2 == 0.2 and b2 == 0.3 and a2 == 0.6, "the frame's own shield colour")

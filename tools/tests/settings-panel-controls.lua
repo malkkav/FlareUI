@@ -34,7 +34,7 @@ row("buttons", "buttons", { fitButtonsWidth = 180, buttons = {
     { text = "Action", onClick = function() action = action + 1 end },
     { text = "Unavailable", disabled = function() return true end },
 } })
--- (Malkkav 11-27) a half-row button is as wide as a half-row dropdown
+-- a half-row button is as wide as a half-row dropdown
 row("halfButton", "button", { half = true, buttonText = "Pick Your Colours" })
 row("halfChoice", "choice", { half = true, path = "test.choice", choices = { "a", "b" } })
 row("note", "text", { noTitle = true, textFn = function() return "* First note\n* Second note with `code`" end })

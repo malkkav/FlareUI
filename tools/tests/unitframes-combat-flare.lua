@@ -1,7 +1,7 @@
 -- Run from the repository root: luajit tools/tests/unitframes-combat-flare.lua
 -- Ring styles, the player in a fight: the ring's red tint flares as the fight starts (two quick bright
--- beats), then pulses without fading below 0.3. Resting keeps the soft pulse (Sorgrum 11-25).
--- Forever Style: your own name box turns red and pulses with it (Malkkav 11-25).
+-- beats), then pulses without fading below 0.3. Resting keeps the soft pulse.
+-- Forever Style: your own name box turns red and pulses with it.
 local db = {
     styleStart = true, frameFontsSeeded = true, castTimeSeeded = true,
     units = { player = { enabled = true, width = 220, height = 46, powerHeight = 12, showLevel = true, combatGlow = true } },

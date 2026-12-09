@@ -7,7 +7,7 @@ local unreadable = {}
 local function noop() end
 local ns = {
     modules = {},
-    Dialogs = {}, ShowDialog = function() end,   -- (the Blizzard Visibility warning, 11-22)
+    Dialogs = {}, ShowDialog = function() end,
     L = setmetatable({}, { __index = function(_, key) return key end }),
     db = { profile = { damagemeter = db } },
     ShortNumber = tostring,
@@ -86,7 +86,7 @@ assert(selected[1] == env.Enum.DamageMeterSessionType.Overall and selected[2] ==
 assert(rows[1] == "FlareUI: Interrupts – Overall (2:01)" and #rows == 6)
 assert(rows[2] == "1. Ash  233" and rows[3] == "2. Lime  120", "counts do not require a per-second rate")
 
--- (11-24) Deaths: one line per death, at its time, in order; no time (Overall): the client's order, names only
+-- Deaths: one line per death, at its time, in order; no time (Overall): the client's order, names only
 do
     local sources = active.combatSources
     kind, title, db.reportLines = 3, "Deaths", "3"

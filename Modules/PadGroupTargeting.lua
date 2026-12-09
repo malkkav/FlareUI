@@ -222,7 +222,7 @@ end
 --------------------------------------------------
 -- STATE (attributes and frame refs change out of combat only; queued for its end otherwise)
 --------------------------------------------------
--- Party and raid frames register their unit buttons here (not pets, targets or the main tanks)
+-- Party and raid frames register their unit buttons here, and the party pets (not targets or the main tanks)
 function PGT.Add(button)
     if not button or PGT.known[button] then return end
     PGT.known[button] = true
@@ -276,7 +276,7 @@ end
 
 -- Out of combat the first D-pad press starts from the current target's frame, as Blizzard's does.
 -- A fight starting forgets that pick (the combat state driver in Setup), so the first press in a fight
--- takes the top-left frame; after that it moves from the frame selected last (Malkkav 12-09)
+-- takes the top-left frame; after that it moves from the frame selected last
 function PGT.SyncStart()
     local w = PGT.watcher
     if not w or InCombatLockdown() then return end
@@ -340,9 +340,8 @@ end
 
 PGT.events = CreateFrame("Frame")
 PGT.events:SetScript("OnEvent", function(_, event, arg1)
-    -- (Taylor: LB + D-pad did nothing) set up at login only, it missed a Gamepad UI that comes on
-    -- later (a controller picked up after logging in): it tries again on every switch into it and
-    -- after each loading screen
+    -- set up at login only, it would miss a Gamepad UI that comes on later (a controller picked up
+    -- after logging in): it tries again on every switch into it and after each loading screen
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         PGT.Setup()
     elseif event == "INPUT_DEVICE_INTERFACE_TRANSITION" then

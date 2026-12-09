@@ -1,6 +1,6 @@
 -- Run from the repository root: luajit tools/tests/edit-dialog-scroll.lua
 -- Edit Mode's FlareUI dialog: a row that grows after the list was measured (a paired switch's label wrapping to two
--- lines a frame later) gets the list measured again, so no scroll bar shows for a list that fits (Malkkav 12-07:
+-- lines a frame later) gets the list measured again, so no scroll bar shows for a list that fits (before,
 -- switching from another frame back to an action bar or a gryphon showed one).
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local env = ui.env

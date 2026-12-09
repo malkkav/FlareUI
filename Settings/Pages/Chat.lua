@@ -10,8 +10,10 @@ local function Refresh()
 end
 
 S:Module{ key = "ch", group = "interface", order = 10, enabled = "chat.enabled", tabs = { { key = "frame" }, { key = "tweaks" }, { key = "fonts" } },
-    -- its Fading rows sit in Blizzard's chat frame dialog in Edit Mode (Modules/Visibility.lua): found by search
-    editSystems = function() return ns.Visibility and ns.Visibility.EditSystems and ns.Visibility:EditSystems("ch") or {} end,
+    -- its Fading rows sit in Blizzard's chat frame dialog in Edit Mode (Modules/Visibility.lua): found by search.
+    -- The header's Edit button opens plain Edit Mode (no FlareUI frame to select)
+    editMode = function() return nil end,
+    editSystems =function() return ns.Visibility and ns.Visibility.EditSystems and ns.Visibility:EditSystems("ch") or {} end,
     -- another chat addon is loaded: FlareUI's chat stays off and says why
     banner = function()
         local other = ns.Chat and ns.Chat.GetOtherChatAddon and ns.Chat:GetOtherChatAddon()
@@ -97,9 +99,12 @@ S:Row{ key = "ch.arrowHistory", path = "chat.arrowHistory", apply = Refresh, sec
 S:Row{ key = "ch.unreadGlow", kind = "dropdown", path = "chat.unreadGlow", apply = Refresh, section = "ch.notifications",
     choices = { "none", { divider = true }, "say", "yell", "party", "raid", "guild", "whisper", "channel" },
     toggles = { exclusive = { "none" }, tokens = { "say", "yell", "party", "raid", "guild", "whisper", "channel" }, empty = "none" } }
+-- The one alert sound list, Off first, quiet to loud: Whisper Sound here and the meter's Pull Warning
+-- Sound (Settings/Pages/DamageMeter.lua, loaded after this page). Each plays from ns.ALERT_SOUNDS.
+S.ALERT_SOUND_CHOICES = { "off", "whisper", "ping", "toast", "invite", "readycheck", "bosswhisper", "alarm", "raidwarning" }
 -- Whisper Sound (Notifications, under Tab Glow); picking one plays it
 S:Row{ key = "ch.whisperSound", kind = "choice", path = "chat.whisperSound", section = "ch.notifications",
-    choices = { "off", "whisper", "ping", "toast", "invite", "alarm", "raidwarning" },
+    choices = S.ALERT_SOUND_CHOICES,
     soundPreview = function(v)
         if v == "whisper" and ns.Chat and ns.Chat.PreviewBlizzardWhisper then ns.Chat.PreviewBlizzardWhisper() else S:PlayAlertSound(v) end
     end,

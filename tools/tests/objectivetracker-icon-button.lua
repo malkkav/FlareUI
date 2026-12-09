@@ -50,7 +50,7 @@ fold:SetPlus(false)
 check(fold.icon:GetAtlas() == C.FOLD_COLLAPSE, "SetPlus(false) goes back to the collapse arrow")
 fold:Paint(false)
 check(#applied == 0 and #painted == 0, "an arrow is never painted in bronze")
--- (11-23, Malkkav) FlareUI scheme: the arrow greyed and tinted to the header's light bronze
+-- FlareUI scheme: the arrow greyed and tinted to the header's light bronze
 check(fold.icon.desaturated == true and fold.icon.vertex[1] == 0.8 and fold.icon.vertex[3] == 0.3, "FlareUI: a bronze arrow")
 OT.ApplyColorScheme(blizzard)
 fold:Paint(false)

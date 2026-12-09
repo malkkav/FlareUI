@@ -148,7 +148,7 @@ assert(env.CameraZoomIn(1) == 4 and env.CameraZoomOut(0.5) == 0.5)
 assert(cv.mapFade == "1" and cv.ActionButtonUseKeyDown == "1" and cv.showTutorials == "0")
 assert(ns.CharDB().forcedCVars.keyDown == "0" and ns.db.global.forcedCVars.keyDown == nil)
 assert(ns.CharDB().mailName == "Marin Reed")
--- (11-24) the Mail Address Book: a character or an old recipient can be taken off; the character's saved data stays
+-- the Mail Address Book: a character or an old recipient can be taken off; the character's saved data stays
 do
     local entries, menuUtil, guidDb = {}, env.MenuUtil, ns.CharDB()
     local function node(prefix)
@@ -168,7 +168,7 @@ do
     tweaks.MailMenu(env.UIParent)
     assert(not entries["Old Alt"] and not entries["Stranger"] and not entries["Remove from the List"])
     assert(old.mailHidden and old.other == 1 and guidDb.lastMailTo == nil and #guidDb.recentMail == 0)
-    -- (11-29, capo) the last 5 recipients, newest first, and contacts added from To:, shared by the account
+    -- the last 5 recipients, newest first, and contacts added from To:, shared by the account
     for i = 1, 7 do tweaks.MailSent(guidDb, "Friend " .. i) end
     tweaks.MailSent(guidDb, "Friend 5")
     assert(#guidDb.recentMail == 5 and guidDb.recentMail[1] == "Friend 5" and guidDb.recentMail[2] == "Friend 7")
@@ -184,7 +184,7 @@ do
     entries["Remove from the List/Friend 7"]()
     tweaks.MailMenu(env.UIParent)
     assert(not entries["Bob Smith"] and not entries["Friend 7"] and entries["Friend 5"])
-    -- (Akumies 12-07) the arrow sits inside the name box's end, and the text stops short of it
+    -- the arrow sits inside the name box's end, and the text stops short of it
     local box = env.SendMailNameEditBox
     local insets = { 5, 3, 0, 0 }
     box.GetTextInsets = function() return unpack(insets) end
@@ -199,7 +199,7 @@ do
     env.SendMailNameEditBox:SetText("")
     ns.db.global.characters.Old, env.MenuUtil = nil, menuUtil
 end
--- Quality of Life never touches which nameplates show (11-23): that is the Nameplates module's
+-- Quality of Life never touches which nameplates show: that is the Nameplates module's
 ui:emit("PLAYER_REGEN_DISABLED")
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(cv.nameplateShowEnemies == "1" and cv.nameplateShowFriendlyPlayers == "1" and cv.nameplateShowFriendlyNpcs == "0")
@@ -218,7 +218,7 @@ env.MerchantFrame_UpdateMerchantInfo()
 assert(vendor:GetWidth() == 666 and env.MerchantItem20:IsShown() and env.MERCHANT_ITEMS_PER_PAGE == 20)
 env.MerchantFrame_UpdateBuybackInfo()
 assert(vendor:GetWidth() == 336 and not env.MerchantItem20:IsShown())
--- (#246) in a fight the game blocks the resize: the layout waits for the fight's end
+-- in a fight the game blocks the resize: the layout waits for the fight's end
 do
     ui.combat = true
     vendor:Show()
@@ -264,7 +264,7 @@ slots = 1
 ui:emit("LOOT_READY", true)
 assert(loot[4] == 1)
 
--- (Wolfsoul 12-05) a slot the server turned down in the burst is asked for again while the window is open
+-- a slot the server turned down in the burst is asked for again while the window is open
 ui:emit("LOOT_CLOSED")
 ui:flushTimers()   -- (the last window's retry finds it closed: nothing)
 assert(#loot == 4, "No retry after the loot window closed")
@@ -302,7 +302,7 @@ ui:flushTimers()
 assert(#loot == 1, "No retries with the bags full")
 ui:emit("LOOT_CLOSED")
 ui:flushTimers()
--- (Wolfsoul 12-06) the loot window goes see-through for the grab and comes back when the player must act
+-- the loot window goes see-through for the grab and comes back when the player must act
 do
     local frame = env.CreateFrame("Frame", nil, env.UIParent)
     env.LootFrame = frame
@@ -350,7 +350,7 @@ do
     ui:emit("LOOT_READY", true)
     assert(frame:GetAlpha() == 1, "full bags: the player's")
     ui:emit("LOOT_CLOSED")
-    -- (12-09) the Gamepad UI: the window the controller focuses is faded by animation, never written
+    -- the Gamepad UI: the window the controller focuses is faded by animation, never written
     do
         local isGamepad, fades = ns.IsGamepadUI, {}
         ns.IsGamepadUI = function() return true end
@@ -371,7 +371,7 @@ assert(#confirmations == 0)
 ui:flushTimers()
 assert(confirmations[1][1] == "bind" and confirmations[1][2] == 4 and hidden[1] == "LOOT_BIND")
 assert(confirmations[2][3] == 3 and hidden[2] == "CONFIRM_LOOT_ROLL")
--- the Gamepad UI: closing Blizzard's pop-up from addon code breaks its controller focus, so it asks (11-23)
+-- the Gamepad UI: closing Blizzard's pop-up from addon code breaks its controller focus, so it asks
 do
     local isGamepad = ns.IsGamepadUI
     ns.IsGamepadUI = function() return true end
@@ -416,7 +416,7 @@ end
 ui:emit("CONFIRM_SUMMON", 0, false)
 ns.CancelDialog("FLAREUI_ACCEPT_SUMMON")
 assert(not tweaks.summon.pending and summoned == 1)
--- (11-24) declined on Blizzard's pop-up while it waits for a fight: the wait ends, and a later summon counts anew
+-- declined on Blizzard's pop-up while it waits for a fight: the wait ends, and a later summon counts anew
 ui:emit("CONFIRM_SUMMON")
 combatUnits.player = true
 for _ = 1, 11 do tweaks.summon.ticker.callback() end
@@ -449,6 +449,32 @@ assert(food.FlareUI_PetFood:IsShown())
 db.petFood = false
 ui:emit("UNIT_PET", "player")
 assert(not food.FlareUI_PetFood:IsShown())
+-- Pet Food in Bags asks the game once per item ID; a new pet or a pet level asks again
+do
+    local asks, eats, cached, canEat = 0, true, false, env.C_PetInfo.CanPetEatItem
+    env.C_PetInfo.CanPetEatItem = function() asks = asks + 1; return eats end
+    local cItem = env.C_Item
+    env.C_Item = { IsItemDataCachedByID = function() return cached end }
+    db.petFood = true
+    ui:emit("UNIT_PET", "player")
+    bag:UpdateItems()
+    assert(asks == 1 and food.FlareUI_PetFood:IsShown(), "a yes is kept")
+    eats = false
+    ui:emit("UNIT_LEVEL", "pet")
+    assert(asks == 1, "a pet level only forgets the answers")
+    bag:UpdateItems()
+    bag:UpdateItems()
+    assert(asks == 3 and not food.FlareUI_PetFood:IsShown(), "a no for an item not loaded yet is asked again")
+    cached = true
+    bag:UpdateItems()
+    bag:UpdateItems()
+    assert(asks == 4 and not food.FlareUI_PetFood:IsShown(), "a no for a loaded item is kept")
+    eats = true
+    ui:emit("UNIT_PET", "player")
+    assert(asks == 5 and food.FlareUI_PetFood:IsShown(), "a new pet asks again")
+    env.C_PetInfo.CanPetEatItem, env.C_Item = canEat, cItem
+    env.wipe(ns.Tweaks.petDiet)
+end
 
 local scale = tweaks.UIScale
 scale.Remember()
@@ -461,7 +487,7 @@ ui:flushTimers()
 assert(ns.db.global.uiScale == nil and cv.useUiScale == "0" and cv.uiscale == "0.75")
 ns.db.global.uiScale, ns.db.global.uiScaleCustom = "custom", 0.2
 assert(scale.Value() == scale.CUSTOM_MIN)
--- (12-01 audit CO-3) at login only the scale on screen: Blizzard's two settings untouched and no backup taken
+-- at login only the scale on screen: Blizzard's two settings untouched and no backup taken
 -- before the game has loaded them
 do
     local use, size = cv.useUiScale, cv.uiscale
@@ -543,7 +569,7 @@ assert(table.concat(picked, " ") == "active:2 available:5 option:11 option:11 ac
 
 -- An unchanged source snapshot keeps its original timestamp. A recipient applies changed fields once.
 db.enabled, db.syncUI = false, true
--- (Gaius 12-02) Wider Vendor sits on Bags & Looting: it works with Quality of Life off
+-- Wider Vendor sits on Bags & Looting: it works with Quality of Life off
 assert(tweaks.WideMerchant.On(), "Wider Vendor without Quality of Life")
 local now, filters, channels, bank, guildInvites = 1000, { "SAY" }, { "General", 1 }, true, true
 local chatName, chatSize, updated, actionBar = "Main", 14, 0, true
@@ -598,8 +624,8 @@ assert(store.snapshot == initial, "An identical snapshot does not request anothe
 cv.autoLootDefault, now, chatSize = "0", 1001, 15
 ui:emit("ADDON_LOADED", "AnotherAddon")
 tweaks:MakeSyncSource()
-assert(store.snapshot.savedAt == 1001 and store.snapshot.stamps.chat == 1001)
-assert(store.snapshot.stamps.chatFilters == 1000 and store.snapshot.cvarStamps.autoLootDefault == 1001)
+assert(store.snapshot ~= initial and store.snapshot.savedAt == 1001 and store.snapshot.cvars.autoLootDefault == "0")
+assert(store.snapshot.stamps == nil and store.snapshot.cvarStamps == nil, "no per-part stamps are saved")
 
 guid, cv.autoLootDefault, chatName, chatSize = "Player-Other", "1", "Old", 11
 filters, channels, bank, ignored, guildInvites, actionBar = { "YELL" }, { "Trade" }, false, false, false, false
@@ -607,7 +633,7 @@ env.ChatTypeInfo.SAY.colorNameByClass = false
 env.EditModeManagerFrame.layoutInfo.activeLayout = 2
 assert(tweaks:ShouldLoad() and not tweaks:IsSyncSource())
 ui:flushTimers()
--- (11-26) nothing copies on its own: the first login asks once
+-- nothing copies on its own: the first login asks once
 assert(opened[#opened][1] == "FLAREUI_SYNC_ASK" and opened[#opened][2] == "Marin Reed")
 assert(cv.autoLootDefault == "1" and chatName == "Old", "nothing copied before the answer")
 ns.Dialogs.FLAREUI_SYNC_ASK.OnAccept()
@@ -631,21 +657,25 @@ do
     ui:flushTimers()
 end
 
--- what doesn't ask the other characters to reload (11-23, Shweep): a setting new to the list, channels in
+-- what doesn't ask the other characters to reload: a setting new to the list, channels in
 -- another order, a channel this one can't join, a switch flipped while playing
 do
     local same = { source = store.source }
-    local old = { savedAt = 5, sourceGuid = store.source.guid, cvars = { a = "1" }, cvarStamps = { a = 5 }, stamps = {},
+    local old = { savedAt = 5, sourceGuid = store.source.guid, cvars = { a = "1" },
         chat = { { name = "Main", messages = { "SAY", "YELL" }, channels = { "General", 1, "Trade", 2 } } } }
-    for _, part in ipairs({ "layout", "chatFilters", "chat", "bags", "bagFlags", "guild", "actionBars", "chatColors" }) do old.stamps[part] = 5 end
-    local new = { cvars = { a = "1", b = "1" },
+    local reordered = { cvars = { a = "1" },
         chat = { { name = "Main", messages = { "YELL", "SAY" }, channels = { "Trade", 7, "General", 1 } } } }
-    tweaks.StampSyncSnapshot(same, old, new)
-    assert(same.snapshot == new and new.cvarStamps.b == nil and new.cvarStamps.a == 5, "a new setting isn't a change")
-    assert(new.stamps.chatFilters == 5 and new.stamps.chat == 5, "the same channels in another order")
+    tweaks.SaveSyncSnapshot(same, old, reordered)
+    assert(same.snapshot == nil, "the same channels in another order are no change")
+    local new = { cvars = { a = "1", b = "1" }, chat = reordered.chat }
+    tweaks.SaveSyncSnapshot(same, old, new)
+    assert(same.snapshot == new and new.savedAt > 5, "a setting new to the list is saved")
     local third = { cvars = { a = "2", b = "1" }, chat = new.chat }
-    tweaks.StampSyncSnapshot(same, new, third)
-    assert(third.cvarStamps.a > 5 and third.cvarStamps.b == nil)
+    tweaks.SaveSyncSnapshot(same, new, third)
+    assert(same.snapshot == third and third.savedAt > new.savedAt)
+    local fourth = { cvars = { a = "2", b = "1" }, chat = new.chat }
+    tweaks.SaveSyncSnapshot(same, third, fourth)
+    assert(same.snapshot == third, "nothing changed: nothing saved")
     assert(tweaks.SYNC_NO_RELOAD.nameplateShowEnemies)
     local isGamepad = ns.IsGamepadUI
     ns.IsGamepadUI = function() return true end
@@ -692,7 +722,7 @@ do
     ns.IsGamepadUI = isGamepad
 end
 
--- (11-26) Not Now is an answer too: never asked again, nothing copied; a character that took syncs
+-- Not Now is an answer too: never asked again, nothing copied; a character that took syncs
 -- before is told once that copies are by hand now, and isn't asked
 do
     guid, cv.autoLootDefault = "Player-Declines", "1"

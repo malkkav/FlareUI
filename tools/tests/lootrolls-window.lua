@@ -29,7 +29,10 @@ env.ToggleLootHistoryFrame = function() ui.historyToggled = true end
 
 local callbacks, edit = {}, {}
 function edit:AddFrame(holder, move) self.holder, self.move = holder, move end
-function edit:AddFrameSettings(_, settings) self.scale, self.rows = settings[1], settings end
+function edit:AddFrameSettings(_, settings)
+    if type(settings) == "function" then settings = settings(nil) end -- builders, as the library builds them
+    self.scale, self.rows = settings[1], settings
+end
 function edit:RefreshFrameSettings(frame) assert(frame == self.holder) self.refreshed = true end
 function edit:RegisterCallback(event, callback) callbacks[event] = callback end
 function edit:GetActiveLayoutName() return "Modern" end
@@ -158,7 +161,7 @@ assert(not native.IconFrame:IsMouseEnabled() and not native.LootButtonContainer.
 nativeContainer:SetHeight(70)
 assert(nativeContainer:GetHeight() == 1)
 assert(not win:IsShown() and edit.holder:GetPoint() == "TOP")
--- (11-23: no Background Opacity; an old saved value no longer applies, the rock is always full)
+-- (no Background Opacity; an old saved value no longer applies, the rock is always full)
 assert(select(2, win.title:GetFont()) == 16 and win.skin[1]:GetAlpha() == 1)
 local history = ui:find(function(w) return w:GetParent() == win and w:IsObjectType("Button") and w ~= win.close end)
 history:RunScript("OnEnter")
@@ -276,7 +279,7 @@ assert(tweaks.moverLayouts.Modern.loot.x == 17)
 callbacks.exit()
 assert(not lr.previewing and edit.holder:GetHeight() == 26 * 1.25)
 assert(win:GetFrameStrata() == "DIALOG", "out of Edit Mode: above every window again")
--- Growth (Akumies 12-07, as the Loot Window): Down hangs from the spot's top edge, Up stands on its bottom
+-- Growth: Down hangs from the spot's top edge, Up stands on its bottom
 assert(win:GetPoint() == "TOPLEFT" and not lr.GrowsUp())
 tweaks.lootRollGrowth = "up"
 lr.Place()
@@ -295,7 +298,7 @@ lr.Place()
 assert(win:GetPoint() == "TOPLEFT")
 edit.move(nil, "Modern", "TOP", 17, -129)
 assert(lr.ApplyOpacity == nil and win.skin[1]:GetAlpha() == 1)
--- Fade in Combat (11-24): off until picked, back under the pointer, in a roll's last seconds and after the fight
+-- Fade in Combat: off until picked, back under the pointer, in a roll's last seconds and after the fight
 do
     local opacity, switch
     for _, row in ipairs(edit.rows) do
@@ -354,7 +357,7 @@ do
     switch.set(nil, false)
     assert(tweaks.lootRollFade == nil and opacity.hidden())
 end
--- (11-24) a roll past its time stays while the game still lists it, with no nonsense time, and goes once it doesn't
+-- a roll past its time stays while the game still lists it, with no nonsense time, and goes once it doesn't
 do
     local active, open = env.GetActiveLootRollIDs, true
     env.GetActiveLootRollIDs = function() return open and { 41 } or {} end
@@ -365,7 +368,7 @@ do
     assert(tonumber(card.timeText:GetText()) <= 10, "our own clock")
     advance(21)
     assert(card.session and card.session.status == "rolling" and card.session.choice == nil)
-    -- (siiloquin, 11-27) Shift over the row: the item (Blizzard adds the comparison), else everyone's rolls;
+    -- Shift over the row: the item (Blizzard adds the comparison), else everyone's rolls;
     -- pressing or letting go of Shift while pointing makes the tooltip again
     env.GameTooltip.rollID = nil
     env.shiftDown = false
@@ -398,7 +401,7 @@ end
 tweaks.lootRollFont.size = 17
 lr:ApplyFont()
 assert(select(2, first.name:GetFont()) == 17)
--- (11-27) the header's Close: rolls that ended go, as with their own x; one still waiting for your choice stays
+-- the header's Close: rolls that ended go, as with their own x; one still waiting for your choice stays
 do
     local active = env.GetActiveLootRollIDs
     links[71], names[71], links[72], names[72] = "|Hitem:171:0|h[Gem]|h", "Gem", "|Hitem:172:0|h[Cloak]|h", "Cloak"
@@ -422,6 +425,23 @@ do
     assert(endedSession.dismissed, "an ended roll goes")
     assert(not ui:find(function(w) return w:IsVisible() and w.session and w.session.rollID == 71 end))
     assert(ui:find(function(w) return w:IsVisible() and w.session and w.session.rollID == 72 end), "a roll waiting for your choice stays")
+    env.GetActiveLootRollIDs = active
+end
+
+-- a roll made by another addon (an auto-roll) counts as yours: the card shows it, and it doesn't close as a pass
+do
+    local active = env.GetActiveLootRollIDs
+    links[81], names[81] = "|Hitem:181:0|h[Belt]|h", "Belt"
+    env.GetActiveLootRollIDs = function() return { 81 } end
+    ui:emit("START_LOOT_ROLL", 81, 30000)
+    advance(0.3)
+    local card = assert(visible(81, true))
+    local session = card.session
+    env.RollOnLoot(81, 2)
+    assert(card.session.pending == 2 and card.mine:GetText() == "You: Greed", "the outside Greed shows as yours")
+    env.GetActiveLootRollIDs = function() return {} end
+    ui:emit("CANCEL_LOOT_ROLL", 81)
+    assert(session.choice == 2, "it closes as a Greed, not a pass")
     env.GetActiveLootRollIDs = active
 end
 

@@ -148,7 +148,7 @@ local STATUS_COMBAT  = { 1.0, 0.22, 0.18 }
 -- seconds each way (the ring art is copied in grey, coloured, over the art)
 local STATUS_PULSE   = { 0.12, 0.55, 1.2 }
 -- in a fight (combat or threat) the pulse never fades below 0.3, so the ring stays red; as the fight
--- starts it flares first: FLARE_COUNT quick bright beats, then the steady pulse (Sorgrum)
+-- starts it flares first: FLARE_COUNT quick bright beats, then the steady pulse
 -- STRIP: Forever Style, your own name box in a fight, pulsing with the ring: a hostile unit's colour there
 -- (UnitSelectionColor's red)
 local FIGHT_PULSE = { 0.3, 0.6, 1.2, FLARE = { 0.3, 0.95, 0.2 }, FLARE_COUNT = 2, STRIP = { 1, 0, 0 } }

@@ -5,7 +5,10 @@ local edit = { SettingType = { Dropdown = 1, Slider = 2, Checkbox = 3, Expander 
 function edit:IsInEditMode() return ui.editing == true end
 function edit:GetActiveLayoutName() return "Modern" end
 function edit:AddFrame(frame, moved) frame.moved = moved end
-function edit:AddFrameSettings(frame, rows) frame.settings = rows end
+function edit:AddFrameSettings(frame, rows)
+    if type(rows) == "function" then rows = rows(frame) end -- builders, as the library builds them
+    frame.settings = rows
+end
 function edit:RegisterCallback(event, callback) self.callbacks[event] = callback end
 function edit:Defer() return false end
 function edit:RefreshFrameSettings(frame) self.refreshed = frame end
@@ -148,7 +151,7 @@ end
 local fort = assert(iconFor("fortitude"))
 assert(fort:GetAttribute("*unit*") == "party1" and fort:GetAttribute("spell") == 1243 and fort.count:GetText() == "1/2")
 assert(fort.glow:IsShown() and ui.sounds[1][2] == "Master")
--- (TRP3, 12-08) never the plain unit: the game would make it the mouseover unit
+-- never the plain unit: the game would make it the mouseover unit
 assert(fort:GetAttribute("unit") == nil)
 assert(not iconFor("innerFire"))
 fort:RunScript("OnMouseUp", "RightButton")
@@ -169,7 +172,7 @@ local fire = assert(iconFor("innerFire"))
 assert(fire.time:GetText() == "40s" and fire.glow:IsShown())
 ui.time = 110
 fire.expires = 140
--- (11-29) a ticker while a time shows, not an OnUpdate every frame
+-- a ticker while a time shows, not an OnUpdate every frame
 assert(br.timeTicker, "the running-out time ticks")
 br.TimeTick()
 assert(fire.time:GetText() == "30s")
@@ -180,9 +183,19 @@ cooldowns[10952] = nil
 db.classScope = "mouseover"
 br.Update()
 assert(fort:GetAlpha() == 0)
+-- Total RP 3's card can't show over a reminder's tooltip; after it, it can
+local card = env.CreateFrame("GameTooltip", "TRP3_CharacterTooltip", env.UIParent)
+card:Hide()
+env.TRP3_CharacterTooltip = card
 fort:RunScript("OnEnter")
 assert(fort:GetAlpha() == 1 and env.GameTooltip.spell == 1243)
+card:Show()
+assert(not card:IsShown(), "TRP3's card hides over the reminder's tooltip")
 fort:RunScript("OnLeave")
+card:Show()
+assert(card:IsShown(), "and shows again once the mouse leaves")
+card:Hide()
+env.TRP3_CharacterTooltip = nil
 ui:flushTimers()
 assert(fort:GetAlpha() == 0)
 db.classScope = "always"
@@ -213,7 +226,7 @@ do
     assert(table.concat(env.GameTooltip.lines, " / "):find("+3 more", 1, true), "the rest counted")
     assert(who == fort.entry.who, "the list is reused")
 end
--- (11-29, veljavex) Tooltips: Never, Always or Hide in Combat; Shift shows a hidden one
+-- Tooltips: Never, Always or Hide in Combat; Shift shows a hidden one
 do
     local function tip()
         env.GameTooltip.spell = nil
@@ -259,12 +272,14 @@ ui.combat = false
 
 local settings = {}
 for _, option in ipairs(holder.settings) do settings[option.name] = option end
+-- where it shows (Group Size, Hide) is set in the settings panel's Where section, not in Fading
+assert(settings.Visibility == nil and settings.Hide == nil and settings.Opacity and settings["Show Speed"])
 settings.Orientation.set("Modern", "VERTICAL")
 settings.Growth.set("Modern", "BACK")
 assert(settings.Growth.values()[1].text == "Down" and edit.refreshed == holder)
 settings["Icon Size"].set("Modern", 42)
 assert(holder:GetWidth() == 42 and iconFor("fortitude"):GetPoint() == "BOTTOMLEFT")
--- (DamngedEllimist 12-06) Down / Up: the frame keeps room for every enabled reminder, so the icons
+-- Down / Up: the frame keeps room for every enabled reminder, so the icons
 -- start at its top or bottom edge instead of shrinking around a centre point
 do
     local count, spacing = br.EnabledCount, db.spacing or 6
@@ -290,7 +305,7 @@ holder.moved(holder, "Other", "TOP", 15.6, -30.5)
 edit.callbacks.layout("Other")
 local point, _, _, x, y = holder:GetPoint()
 assert(point == "TOP" and x == 16 and y == -30)
--- (DamngedEllimist 12-06) placed by its centre: one more reminder ticked (Low Durability) grows the frame,
+-- placed by its centre: one more reminder ticked (Low Durability) grows the frame,
 -- but the edge the icons start from stays where it was, now and after a reload
 do
     local count = br.EnabledCount
@@ -343,7 +358,7 @@ assert(custom:GetAttribute("item") == "item:124" and custom.count:GetText() == "
 custom:RunScript("OnMouseUp", "RightButton")
 menus["Remove This Reminder"]()
 assert(#br.CustomChoices() == 0)
--- (11-24) Never Remind Me stays with its own reminder when another is removed, and goes with it
+-- Never Remind Me stays with its own reminder when another is removed, and goes with it
 br.AddCustom("Alpha Buff")
 br.AddCustom("Beta Buff")
 br.AddCustom("Gamma Buff")
@@ -353,7 +368,7 @@ menus["Never Remind Me"]()
 assert(not iconFor("custom2") and db.hidden["PRIEST:custom2"])
 br.SetCustom("c2,c3")
 assert(#br.CustomChoices() == 2 and not iconFor("custom2") and iconFor("custom3"))
--- (11-25) the ticks stand for the reminders, not their places: the open menu's others stay theirs
+-- the ticks stand for the reminders, not their places: the open menu's others stay theirs
 assert(br.CustomValue() == "c2,c3" and br.CustomChoices()[1][1] == "c2" and br.CustomChoices()[1][2] == "Beta Buff")
 br.SetCustom("c2,c3")
 assert(#br.CustomChoices() == 2, "a second click removes nothing it didn't untick")
@@ -404,7 +419,7 @@ auras.player["Well Fed"] = { expirationTime = env.GetTime() + 900, duration = 90
 ui:emit("UNIT_AURA", "player")
 ui:flushTimers()
 assert(ns.CharDB().buffFood == 123 and not br.pendingFood)
--- (11-23, Tride) a drink whose use isn't loaded yet doesn't take the food's place
+-- a drink whose use isn't loaded yet doesn't take the food's place
 local loadedSpell = env.C_Item.GetItemSpell
 local requested
 auras.player["Well Fed"] = nil
@@ -433,7 +448,7 @@ br.Update()
 assert(iconFor("food"):GetAttribute("item") == "item:123")
 assert(not iconFor("flask"), "food without flask")
 assert(iconFor("durability").count:GetText() == "10%")
--- Only Items in Your Bags (GitHub #230): food and flask stay quiet while you carry none
+-- Only Items in Your Bags: food and flask stay quiet while you carry none
 do
     local had = bag[123]
     db.flask, db.consumablesInBags = true, true
@@ -442,7 +457,7 @@ do
     bag[123] = 0
     br.Update()
     assert(not iconFor("food"), "the last food eaten is gone from the bags: no icon")
-    -- any other buff food in the bags counts: its tooltip names Well Fed (damngedellimist 12-06)
+    -- any other buff food in the bags counts: its tooltip names Well Fed
     local spell, had126 = env.C_Item.GetItemSpell, bag[126]
     names[19705] = "Well Fed"
     env.C_Item.GetItemSpell = function(id) if id == 126 then return "Food", 1126 end return spell(id) end
@@ -507,7 +522,7 @@ ui:emit("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 688)
 br.Update()
 assert(iconFor("pet"):GetAttribute("spell") == "Summon Imp")
 assert(iconFor("healthstone"):GetAttribute("spell") == "Create Healthstone")
--- (11-25) the pet that's out is the last one used too, however it was summoned
+-- the pet that's out is the last one used too, however it was summoned
 do
     local family = 16
     env.UnitCreatureFamily = function(unit) if unit == "pet" then return "Demon", family end end
@@ -574,7 +589,7 @@ gear[17] = nil
 br.Update()
 assert(not iconFor("poisonOff"))
 db.before = 2
--- (#247 strigefleur) a worn-off poison still listed with no time left: that hand reminds, the other doesn't
+-- ( strigefleur) a worn-off poison still listed with no time left: that hand reminds, the other doesn't
 gear[17] = 200
 env.C_Item.GetWeaponEnchantInfo = function(slot)
     if slot == 0 then return { { hasEnchant = true, enchantType = 3, enchantID = 625, timeLeft = 0, charges = 0 } } end
@@ -587,7 +602,7 @@ env.C_Item.GetWeaponEnchantInfo = function()
 end
 br.Update()
 assert(iconFor("poison") and iconFor("poisonOff"), "both worn off: both remind")
--- (#288 strigefleur) a poison worn off beside a sharpening stone with time left: the poison still reminds
+-- ( strigefleur) a poison worn off beside a sharpening stone with time left: the poison still reminds
 env.C_Item.GetWeaponEnchantInfo = function()
     return { { hasEnchant = true, enchantType = 3, enchantID = 625, timeLeft = 0, charges = 0 },
              { hasEnchant = true, enchantType = 2, enchantID = 14, timeLeft = 1200000 } }
@@ -611,13 +626,13 @@ do
 end
 env.C_Item.GetWeaponEnchantInfo = function() return {} end
 gear[17] = nil
--- (#254 Duenke) Weapon Oil / Stone reminds only while an oil or stone is in your bags
+-- ( Duenke) Weapon Oil / Stone reminds only while an oil or stone is in your bags
 do
     local wasOil, wasScope, wasBags = db.weaponOil, db.weaponScope, db.consumablesInBags
     class, known, db.weaponOil, db.weaponScope = "MAGE", {}, true, "always"
     gear[16] = 100
     br.Resolve()
-    -- (pro100tom 12-06) Only Items in Your Bags off: the plain reminder stays, to restock
+    -- Only Items in Your Bags off: the plain reminder stays, to restock
     db.consumablesInBags = false
     br.Update()
     assert(iconFor("oil"), "setting off, no oil or stone in the bags: the plain reminder still shows")
@@ -627,7 +642,7 @@ do
     bag[20749] = 1                    -- Minor Wizard Oil
     br.Update()
     assert(iconFor("oil"), "an oil in the bags: the reminder shows")
-    -- (DamngedEllimist 12-08) a sharpening stone last used, then a mace in that hand: the weightstone is offered
+    -- a sharpening stone last used, then a mace in that hand: the weightstone is offered
     bag[20749], bag[12404], bag[12643] = nil, 1, 1
     ns.CharDB().lastWeapon = { oilMain = "oil12404" }
     br.Update()
@@ -660,7 +675,7 @@ db.blessingPlayer = { ["Unit-party1"] = { key = "wisdom" } }
 br.Update()
 assert(blessing:GetAttribute("spell") == "Blessing of Wisdom")
 db.blessingPlayer = nil
--- (donnidarko82, 11-29) Automatic gives a hunter Wisdom: Might doesn't raise ranged attacks
+-- Automatic gives a hunter Wisdom: Might doesn't raise ranged attacks
 do
     local was = env.UnitClass
     env.UnitClass = function(unit) if unit == "party1" then return "Hunter", "HUNTER" end return was(unit) end
@@ -669,7 +684,7 @@ do
     env.UnitClass = was
     br.Update()
 end
--- (#287) Automatic by role and form: a druid in cat form gets Might, in caster form Wisdom, and either covers
+-- Automatic by role and form: a druid in cat form gets Might, in caster form Wisdom, and either covers
 -- them; a tank gets Kings when you know it
 do
     local wasClass, wasPower, wasRole = env.UnitClass, env.UnitPowerType, env.UnitGroupRolesAssigned
@@ -702,7 +717,7 @@ end
 db.blessingClass = { WARRIOR = "wisdom" }
 br.Update()
 assert(blessing:GetAttribute("spell") == "Blessing of Wisdom")
--- (11-25, #196) Greater Blessings: the greater rank you know, for a member whose class all get the same one
+-- Greater Blessings: the greater rank you know, for a member whose class all get the same one
 do
     known[25782], names[25782] = true, "Greater Blessing of Might"
     db.blessingClass = { WARRIOR = "might" }
@@ -756,7 +771,7 @@ auras.player = {}
 bag[9206], db.elixirSource = 0, "bags"
 br.Update()
 assert(iconFor("elixirStock").tipText == "No elixir in your bags.")
--- (Duenke, GitHub #254) Only Items in Your Bags quiets the elixirs too: no "none in your bags" icons
+-- (Duenke) Only Items in Your Bags quiets the elixirs too: no "none in your bags" icons
 db.consumablesInBags = true
 br.Update()
 assert(not iconFor("elixirStock"), "no elixir carried, no reminder about it")
@@ -782,7 +797,7 @@ br.Update()
 assert(iconFor("giants"):GetAttribute("item") == "item:2454")
 bag[2454] = 0
 auras.player, bag[3383] = {}, 0
--- (11-25) the elixir families by what they give, in the game's words where it has them; every key stays pickable
+-- the elixir families by what they give, in the game's words where it has them; every key stays pickable
 do
     env.SPELL_STAT2_NAME = "Beweglichkeit"
     local list, keys, at = br.ElixirChoices(), {}, {}
@@ -804,15 +819,19 @@ env.C_Item.GetWeaponEnchantInfo = function() return {} end
 br.Resolve()
 br.Update()
 assert(br.Playstyle() == "healer")
+-- no Playstyle setting any more: an old saved one is ignored, the role decides
+db.playstyle = "melee"
+assert(br.Playstyle() == "healer", "a saved playstyle no longer counts")
+db.playstyle = nil
 assert(iconFor("imbue"):GetAttribute("spell") == "Flametongue Weapon")
 assert(iconFor("imbueOff"):GetAttribute("macrotext") == "/cast Flametongue Weapon\n/use 17")
--- (12-01, Rad) secret auras (battlegrounds): the weapon buffs still remind, read from the weapon
+-- secret auras (battlegrounds): the weapon buffs still remind, read from the weapon
 secret = true
 br.Update()
 assert(iconFor("imbue") and iconFor("imbueOff") and br.shownCount == 2, "weapon reminders with secret auras")
 secret = false
 br.Update()
--- (schanzation 12-07) In Combat (none by default): weapon buffs and pets still show in a fight, as plain
+-- In Combat (none by default): weapon buffs and pets still show in a fight, as plain
 -- pictures over the row's spot; auras can't be read there, so nothing else does
 do
     local function combatIcons()
@@ -868,7 +887,7 @@ do
     db.inCombat = nil
 end
 
--- (schanzation 12-07) In Combat > Your Buffs: Inner Fire read as usual where auras can be read; where they are
+-- In Combat > Your Buffs: Inner Fire read as usual where auras can be read; where they are
 -- secret, through Blizzard's aura containers, with every rank seen on you
 do
     dofile("tools/tests/fixtures/aura-containers.lua")(env)
@@ -954,6 +973,29 @@ do
     db.inCombat = nil
     class, known = wasClass, wasKnown
     br.Resolve()
+-- a Custom Reminder with a spell ID counts as one of Your Buffs in a fight (Edvard's Touch of Weakness);
+-- one with only items doesn't (it can't be read there)
+    local wasClass, wasKnown, wasCustom = class, known, db.custom
+    class, known = "PRIEST", {}
+    db.custom = { PRIEST = { { id = 1, spells = { 19266 } }, { id = 2, items = { 124 } } } }
+    local list = {}
+    br.CustomEntries(list)
+    assert(br.SelfBuff(list[1]) and br.SelfIDs(list[1])[19266], "by spell ID: one of Your Buffs")
+    assert(not br.SelfBuff(list[2]), "items only: not in a fight")
+    br.Resolve()
+    db.inCombat = "self"
+    br.Update()
+    secret = true
+    fight()
+    local st = assert(br.native.states["aura:custom1"], "its pieces made for the fight")
+    assert(st.on and st.gate.groups.fui.candidates.includeSpellIDs[19266], "the containers read it by its ID")
+    assert(not br.native.states["aura:custom2"])
+    secret = false
+    peace()
+    db.inCombat, db.custom = nil, wasCustom
+    class, known = wasClass, wasKnown
+    br.Resolve()
+    br.Update()
     br.Update()
 end
 
@@ -972,7 +1014,7 @@ ui:emit("READY_CHECK")
 assert(br.readyUntil == env.GetTime() + 8 and iconFor("imbue").glow:IsShown())
 ui:flushTimers()
 assert(br.readyUntil == nil)
--- (.zbee, 11-27) Soulstone, Keep It On: Healers by default, Tanks when picked (the tank in party1)
+-- Soulstone, Keep It On: Healers by default, Tanks when picked (the tank in party1)
 do
     class, role, group = "WARLOCK", "HEALER", true
     known = { [693] = true }
@@ -989,7 +1031,7 @@ do
     db.soulstone, bag[5232] = nil, nil
 end
 
--- (pro100tom 12-06) a reminder with no spell or item tooltip names itself
+-- a reminder with no spell or item tooltip names itself
 do
     assert(br.TipTitle({ def = { key = "durability", durability = true }, names = {} }) == "Low Durability")
     assert(br.TipTitle({ def = { key = "camp", camp = true }, names = { ["Cozy Fire"] = true } }) == "Cozy Fire",
@@ -1002,7 +1044,7 @@ do
     assert(br.TipTitle(nil) == nil)
 end
 
--- (minnona 12-08) Soul Link in a battleground: the aura containers match the buff on you (25228), not only the talent
+-- Soul Link in a battleground: the aura containers match the buff on you (25228), not only the talent
 do
     local ids = br.SelfIDs({ def = { key = "soulLink", cast = { 19028 }, buffs = { 19028, 25228 } }, names = {} })
     assert(ids[25228] and ids[19028], "Soul Link: both IDs")

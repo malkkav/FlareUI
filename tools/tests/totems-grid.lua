@@ -30,7 +30,10 @@ function edit:GetActiveLayoutName() return "Modern" end
 function edit:Defer() return false end
 function edit:IsInEditMode() return ui.editing end
 function edit:AddFrame(holder, moved) holder.moved = moved end
-function edit:AddFrameSettings(holder, rows) holder.settings = rows end
+function edit:AddFrameSettings(holder, rows)
+    if type(rows) == "function" then rows = rows(holder) end -- builders, as the library builds them
+    holder.settings = rows
+end
 function edit:RegisterCallback(event, callback) self[event] = callback end
 env.LibStub = function(name) assert(name == "FlareEditMode"); return edit end
 local Widget = getmetatable(env.UIParent)
@@ -79,7 +82,7 @@ assert(select(2, cooldown:GetPoint()) == all[1].Border and cooldown:GetWidth() =
 assert(cooldown.drawSwipe and not cooldown.drawEdge and duration:GetParent() == all[1].FlareUI_TextLayer)
 local font, size, flags = duration:GetFont()
 assert(font == "Fonts/Timer" and size == 10 and flags == "")
--- (Malkkav 11-27, johnivve) the timer as the unit frames' and nameplates': no "s", only m and h
+-- the timer as the unit frames' and nameplates': no "s", only m and h
 do
     local left = 29.2
     env.GetTotemTimeLeft = function(slot) assert(slot == 1 or slot == 2); return left end
@@ -89,7 +92,7 @@ do
     left = 150
     all[1]:RunScript("OnUpdate", 0)
     assert(duration:GetText() == "3m")
-    -- (11-29, johnivve) the next totem: Blizzard sets the script afresh, which dropped a HookScript
+    -- the next totem: Blizzard sets the script afresh, which dropped a HookScript
     left = 6
     all[1]:Update()
     all[1]:RunScript("OnUpdate", 0)
@@ -98,7 +101,7 @@ do
     all[2]:Update()   -- (a button first used after FlareUI hooked it)
     all[2]:RunScript("OnUpdate", 0)
     assert(all[2].Duration:GetText() == "6")
-    -- (perf 11-30) formatted once per second, still set on every frame over Blizzard's text
+    -- formatted once per second, still set on every frame over Blizzard's text
     local formats, format = 0, ns.FormatAuraTime
     ns.FormatAuraTime = function(...) formats = formats + 1; return format(...) end
     left = 4.5
@@ -107,7 +110,7 @@ do
     all[1]:RunScript("OnUpdate", 0)
     assert(formats == 1 and duration:GetText() == "5", "one format for the same second")
     ns.FormatAuraTime = format
-    -- (johnivve 11-30) in a fight the time is secret: the client's formatter writes it, still with no "s"
+    -- in a fight the time is secret: the client's formatter writes it, still with no "s"
     local access = env.canaccessvalue
     env.canaccessvalue = function(v) return v ~= "SECRET" end
     env.GetTotemTimeLeft = function() return "SECRET" end
@@ -158,13 +161,13 @@ ns.Totems.ApplyLayout()
 -- (the layer is hidden: Blizzard colours the text every frame, which shows the text itself again)
 duration:SetAlpha(1)
 assert(duration:GetEffectiveAlpha() == 0 and not cooldown.drawSwipe)
-assert(not holder.preview:IsShown())
+assert(holder.preview == nil, "no Edit Mode samples are made until Edit Mode first shows them")
 ns.Totems.SetFaded(true)
 assert(not all[1]:IsMouseEnabled())
 ns.Totems.SetFaded(false)
 assert(all[1]:IsMouseEnabled())
 
--- (11-25) Aura Icon Shape: Square swaps the round mask and the ring for the square border, and back
+-- Aura Icon Shape: Square swaps the round mask and the ring for the square border, and back
 do
     local button = all[1]
     local frame = env.CreateFrame("Frame", nil, button)
@@ -203,7 +206,7 @@ do
     ns.Totems.ApplyLayout()
 end
 
--- (11-28, Ivve) Growth: Right (default), Left, Down, Up. Totems in layout order: all[2], all[3], all[1].
+-- Growth: Right (default), Left, Down, Up. Totems in layout order: all[2], all[3], all[1].
 -- Left and Up start at the far edge of the full grid; Down and Up make columns.
 do
     local function at(b) return select(4, b:GetPoint()), select(5, b:GetPoint()) end
@@ -225,8 +228,6 @@ do
     check("DOWN", 4, { { 0, 0 }, { 0, -31 }, { 0, -62 } })
     assert(math.abs(holder:GetWidth() - 37 * 1.1) < 1e-6 and math.abs(holder:GetHeight() - 130 * 1.1) < 1e-6)
     check("UP", 4, { { 0, -93 }, { 0, -62 }, { 0, -31 } })
-    -- the samples follow too
-    assert(select(5, holder.preview.buttons[1]:GetPoint()) == -93)
     db.totems.grow = "nonsense"
     ns.Totems.ApplyLayout()
     assert(select(4, all[3]:GetPoint()) == 31, "an unknown value reads as Right")
@@ -234,10 +235,33 @@ do
     ns.Totems.ApplyLayout()
 end
 
+-- the last layout was at time 100; Edit Mode first opens at 130: the samples made now are laid out
+-- in the grid and their swipes run from that layout, as samples made at login would
+assert(holder.preview == nil)
+ui.time = 130
 ui.editing = true
 edit.enter()
 assert(holder.preview:IsShown() and #holder.preview.buttons == 4 and gameTotems:GetAlpha() == 0)
 assert(not all[1]:IsMouseEnabled() and holder.preview.buttons[3].Duration:GetText() == "5m")
+assert(holder.preview:GetScale() == 1.1, "samples at the Scale")
+assert(select(4, holder.preview.buttons[2]:GetPoint()) == 31 and select(5, holder.preview.buttons[4]:GetPoint()) == -31,
+    "samples in the grid (3 per row)")
+assert(holder.preview.buttons[1].Cooldown.cooldown[1] == 100 - 12, "sample swipe from the last layout")
+-- a setting changed with the samples made: they follow at once, their swipes from this layout
+holder.settings[2].set(nil, "UP")
+holder.settings[3].set(nil, 4)
+assert(select(5, holder.preview.buttons[1]:GetPoint()) == -93, "the samples follow the grid")
+assert(holder.preview.buttons[1].Cooldown.cooldown[1] == 130 - 12)
+holder.settings[2].set(nil, "FORWARD")
+holder.settings[3].set(nil, 3)
+-- left and entered again: the same samples, not new ones
+local samples = holder.preview
+ui.editing = false
+edit.exit()
+assert(not samples:IsShown() and gameTotems:GetAlpha() == 1)
+ui.editing = true
+edit.enter()
+assert(holder.preview == samples and samples:IsShown())
 ui.combat = true
 ui.editFight()
 assert(not holder.preview:IsShown() and gameTotems:GetAlpha() == 1 and all[1]:IsMouseEnabled())

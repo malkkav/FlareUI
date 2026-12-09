@@ -1,6 +1,6 @@
 -- Run from the repository root: luajit tools/tests/unitframes-two-slots.lua
 -- Mana on Shapeshift in Forever Style: the mana bar sits in the plate's second power slot, which hangs below
--- the frame, and what is under the frame makes room (11-23).
+-- the frame, and what is under the frame makes room.
 local db = {
     styleStart = true, frameFontsSeeded = true, castTimeSeeded = true,
     units = { player = { enabled = true, width = 240, height = 52, powerHeight = 12, showLevel = true, portrait = "class",
@@ -93,7 +93,7 @@ db.units.player.platePower = nil
 draw()
 UF.DrawSample(f, "addon")
 assert(f.ShiftMana:IsShown() and Ring.PlateDrop(f) == 0 and not plate:IsShown())
--- (11-25) FlareUI Style: the mana bar's left text starts past the portrait, as the other bars' do
+-- FlareUI Style: the mana bar's left text starts past the portrait, as the other bars' do
 do
     local function at(fs) local point, _, _, x = fs:GetPoint(1) return point, x end
     local function left(style)

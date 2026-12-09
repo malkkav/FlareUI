@@ -336,8 +336,13 @@ local function Auras(c, unit, spec)
     local style = Get(prefix .. (unit and 'auraStyle' or 'style'), 'round')
     local timer = Get(prefix .. (unit and 'auraTimer' or 'timer'), 'below')
     local swipe = Get(prefix .. (unit and 'auraSwipe' or 'swipe'), 'border')
-    local fontConfig = Font(prefix .. (unit and 'auraFont' or 'font'))
-    local countConfig = Font(prefix .. (unit and 'auraCountFont' or 'countFont'))
+    -- the unit frames: the player frame's Aura Timers and Aura Counts (Fonts tab), as its live auras
+    -- (AuraLook.ForUnit); unitframes.auraFont is only the start the first copy was taken from
+    local UFM = unit and ns.UnitFrames
+    local fontConfig = UFM and UFM.Font and Font(function() return UFM.Font('player', 'auras') end)
+        or Font(prefix .. (unit and 'auraFont' or 'font'))
+    local countConfig = UFM and UFM.Font and Font(function() return UFM.Font('player', 'auraCount') end)
+        or Font(prefix .. (unit and 'auraCountFont' or 'countFont'))
     -- Unit aura fonts use 0 for Auto. Match AuraLook.ForUnit without seeding or
     -- modifying saved variables, and retain dropdown overrides in the copied config.
     local size = unit and 30 or 46
@@ -350,7 +355,8 @@ local function Auras(c, unit, spec)
     font.size = (font.size or 0) > 0 and font.size or autoSize
     countFont.size = (countFont.size or 0) > 0 and countFont.size or autoSize
     local timerSize = (fontConfig.size or 0) > 0 and fontConfig.size or math.max(8, autoSize - 1)
-    local colored = true   -- Timer Colour is always on
+    -- Timer Colour (unit frames: a switch, on by default; Buffs & Debuffs: always on)
+    local colored = not unit or Get('unitframes.auraTimerColor', true) ~= false
     for i, name in ipairs(auraIcons) do
         local b = c:Object('aura' .. i, 'Frame')
         b:SetPoint('TOPLEFT', (c.width - (unit and 2 * 42 + 30 or 2 * 66 + 46)) / 2 + (i - 1) * (unit and 42 or 66), -16)
@@ -425,19 +431,26 @@ function R.chat(c, spec)
     local icons = Picks(spec, 'ch.icons', function()
         return { linkIcons = Get('chat.linkIcons'), raceIcons = Get('chat.raceIcons'), classIcons = Get('chat.classIcons') }
     end)
-    local stamp = Get('chat.betterTimestamps') and '[12:30] ' or ''
+    -- Better Timestamps: a blue <12:30> before the line (Chat.lua TIMESTAMP_COLOR)
+    local stamp = Get('chat.betterTimestamps') and '|cff00b2ff<12:30>|r ' or ''
     local channelMode = Get('chat.channelNames', Get('chat.shortChannels') and 'number' or 'full')
     local channel = channelMode == 'number' and '[2] ' or channelMode == 'short' and '[2. Trade] ' or '[2. Trade - City] '
-    local name = Get('chat.formatPlayer') and '[|cff69ccf0Flareui|r]' or '[Flareui-Realm]'
-    if Get('chat.showLevel') then name = '(60) ' .. name end
+    -- Names: Better Player Names, Better NPC Names and Level Before Names, also while one is hovered
+    local names = Picks(spec, 'ch.names', function()
+        return { player = Get('chat.formatPlayer'), npc = Get('chat.formatNPC'), level = Get('chat.showLevel') }
+    end)
+    local name = names.player and '[|cff69ccf0Flareui|r]' or '[Flareui-Realm]'
+    if names.level then name = '(60) ' .. name end
     local spacing = math.max(Get('chat.increaseLineHeight') and 24 or 19, (Font('chat.chatFont').size or 12) + 4)
     local sampleName = name
     if icons.classIcons then sampleName = '|TInterface\\Icons\\ClassIcon_Mage:12|t ' .. sampleName end
     if icons.raceIcons then sampleName = '|TInterface\\CHARACTERFRAME\\TEMPORARYPORTRAIT-MALE-SCOURGE:12|t ' .. sampleName end
     local colon = ' '
-    for i, line in ipairs({ '|cff40ff40' .. stamp .. channel .. sampleName .. colon .. L["Ready?"] .. '|r',
-        '|cff40ff40' .. stamp .. channel .. '[Aeloria]: ' .. L["Ready!"] .. '|r',
-        '|cffffd100' .. (Get('chat.formatNPC') and L["Innkeeper"] .. ': ' or L["Innkeeper says: "]) .. L["Welcome!"] .. '|r' }) do
+    -- Better NPC Names: an orange [Innkeeper] (Chat.lua NPC_COLOR) instead of "Innkeeper says:"
+    local npc = names.npc and '|cffffb033[' .. L["Innkeeper"] .. ']|r |cffffd100' or '|cffffd100' .. L["Innkeeper says: "]
+    for i, line in ipairs({ stamp .. '|cff40ff40' .. channel .. sampleName .. colon .. L["Ready?"] .. '|r',
+        stamp .. '|cff40ff40' .. channel .. '[Aeloria]: ' .. L["Ready!"] .. '|r',
+        npc .. L["Welcome!"] .. '|r' }) do
         if i * spacing <= height - 54 then
             local t = c:Text('chatLine' .. i, line, 12, top + 30 + (i - 1) * spacing, c.width - 24, Font('chat.chatFont'))
             t:SetWordWrap(false)
@@ -475,9 +488,12 @@ function R.chat(c, spec)
             buttonX = buttonX + 24
         end
     end
-    if Get('chat.copyButton') then c:Text('copyButton', L["Copy"], c.width - 49, 13, 45, { size = 10 }) end
+    -- Copy Chat Button: the note icon in the window's top right corner (Chat.lua COPY_ICON)
+    if Get('chat.copyButton') then
+        local copy = c:Texture('copyButton', 'Interface\\Buttons\\UI-GuildButton-PublicNote-Up', c.width - 30, top + 30, 16, 16, true)
+        copy:SetAlpha(0.35)
+    end
     if not Get('chat.hideCombatLog', false) and spec.key == 'ch.combatLog' then c:Text('combatTab', L["Combat Log"], 85, top + 8, c.width - 97, Font('chat.tabFont')) end
-    if spec.key == 'ch.minAlpha' then c.frame:SetAlpha(Get('chat.minAlpha', 0)) end
     Note(c)
 end
 
@@ -695,22 +711,37 @@ function R.tracker(c, spec)
 end
 
 function R.meter(c, spec)
-    c:Box('meterBox', 4, 25, c.width - 8, 151, Get('damagemeter.borderTexture'), Get('damagemeter.opacity', 0.75))
+    -- Frame Style: FlareUI is the chat's FlareUI look (FlareUI Thick, Blizzard's title strip behind the
+    -- title); Modern a plain frame with the chosen border
+    local flare = Get('damagemeter.frameStyle', 'modern') == 'flareui'
+    c:Box('meterBox', 4, 25, c.width - 8, 151, flare and 'FlareUI Thick' or Get('damagemeter.borderTexture'), Get('damagemeter.opacity', 0.75))
+    if flare then
+        local OTC = ns.ObjectiveTracker and ns.ObjectiveTracker.C
+        local strip = Atlas(c, 'meterStrip', OTC and OTC.ART_TITLE or 'ui-questtracker-primary-objective-header', 12, 29, c.width - 24, 24)
+        strip:SetDrawLayer('BACKGROUND', 2)
+    end
     local threat = spec.key:find('threat') or spec.key:find('pull') or spec.key == 'dm.tankLead'
     c:Text('meterTitle', threat and L["Threat"] or L["Damage"], 12, 34, c.width - 24, Font('damagemeter.headerFont'))
+    -- Bar Texture: the picked one (Blizzard's own bar drawn flat)
+    local texture = Get('damagemeter.barTexture', '')
     for i, name in ipairs({ 'Flareui', 'Aeloria', 'Thorne' }) do
         local y = 61 + (i - 1) * 33
-        c:Bar('meterBar' .. i, 10, y, c.width - 20, 27, 1 - (i - 1) * 0.22, ({ { 0.41, 0.8, 0.94 }, { 0.77, 0.12, 0.23 }, { 1, 0.49, 0.04 } })[i])
+        c:Bar('meterBar' .. i, 10, y, c.width - 20, 27, 1 - (i - 1) * 0.22, ({ { 0.41, 0.8, 0.94 }, { 0.77, 0.12, 0.23 }, { 1, 0.49, 0.04 } })[i],
+            texture ~= '' and texture or nil)
         local mode = Get('damagemeter.threatValueDisplay', 'both')
         local percent = i == 1 and (Get('damagemeter.threatTankLead') and '125%' or '100%') or '75%'
         local value = threat and (mode == 'percent' and percent or mode == 'value' and '12.5k' or '12.5k (' .. percent .. ')') or '12.5k'
         c:Text('meterName' .. i, name .. '  ' .. value, 15, y + 6, c.width - 30, Font('damagemeter.barFont')):SetWordWrap(false)
     end
-    if threat and Get('damagemeter.threatPullLine') then
+    -- Pull Warning: Flash and Pull Aggro Line, also while one is hovered
+    local pull = Picks(spec, 'dm.pullWarning', function()
+        return { flash = Get('damagemeter.threatPullFlash'), line = Get('damagemeter.threatPullLine') }
+    end)
+    if threat and pull.line then
         local line = c:Texture('pullLine', 'Interface\\Buttons\\WHITE8X8', c.width - 42, 60, 2, 94)
         line:SetVertexColor(1, 0.2, 0.1)
     end
-    if spec.key == 'dm.pullWarning' and Get('damagemeter.threatPullFlash') then
+    if spec.key == 'dm.pullWarning' and pull.flash then
         local flash = c:Texture('pullFlash', 'Interface\\Buttons\\WHITE8X8', 10, 61, c.width - 20, 27, true)
         flash:SetDrawLayer('OVERLAY', 6); flash:SetVertexColor(1, 0.15, 0.1); flash:SetBlendMode('ADD')
         local elapsed = 0
@@ -719,11 +750,11 @@ function R.meter(c, spec)
             flash:SetAlpha(0.55 * math.abs(math.sin(elapsed * math.pi / 0.8)))
         end)
     end
-    if spec.key == 'dm.chatTab' and Get('damagemeter.chatTab') then c:Text('meterChatTab', L["General"] .. '  |cffffd100' .. L["Damage"] .. '|r', 12, 7) end
+    -- Meter Tab in the Chat: the chat's tabs with the Meter tab picked
+    if spec.key == 'dm.chatTab' and Get('damagemeter.chatTab') then c:Text('meterChatTab', L["General"] .. '  |cffffd100' .. L["Meter"] .. '|r', 12, 7) end
     if Get('damagemeter.combatTimer') then c:Text('combatTime', '01:24', c.width - 52, 34, 46, { size = 10 }) end
     c:Texture('readyCheck', P.MEDIA .. 'Icons\\DMReadyCheck', 151, 8, 18, 18)
     c:Texture('countdown', P.MEDIA .. 'Icons\\DMCountdown', 176, 8, 18, 18)
-    if spec.key == 'dm.minAlpha' then c.frame:SetAlpha(Get('damagemeter.minAlpha', 0)) end
     Note(c)
 end
 
@@ -849,17 +880,44 @@ function R.bags(c)
     local groupGap = Get('tweaks.bagGaps') and 9 or 0
     local gap = 2
     local extras = (Get('tweaks.bagKeyring') and 1 or 0) + (Get('tweaks.bagReagent') and 1 or 0)
-    local available = c.height - 45 - 40 - extras * 25 - (Get('tweaks.bagButtons') and 24 or 0)
+    -- Bag View: Category Filters puts the four filter buttons beside the title; Category Rows splits the
+    -- slots into sections under gold headings (+ Sets: one for an equipment set too)
+    local view = Get('tweaks.bagView', 'all')
+    local headings, HEADING_H = {}, 15
+    if view == 'rows' or view == 'rowsSets' then
+        headings[1] = L["Equipment"]
+        if view == 'rowsSets' then headings[2] = L["Equipment Sets"] end
+        headings[3] = L["Junk"]
+    end
+    -- headings at or above a slot row (1 to 3)
+    local function HeadingsTo(row)
+        local n = 0
+        for r = 1, row do if headings[r] then n = n + 1 end end
+        return n
+    end
+    if view == 'filters' then
+        for i, icon in ipairs({ 'INV_Scroll_03', 'INV_Sword_27', 'INV_Hammer_20', 'INV_Potion_93' }) do
+            Icon(c, 'bagFilter' .. i, icon, c.width - 12 - (5 - i) * 21, 13, 18)
+        end
+    end
+    local available = c.height - 45 - 40 - extras * 25 - (Get('tweaks.bagButtons') and 24 or 0) - HeadingsTo(3) * HEADING_H
     local scale = math.min(1, (c.width - 16) / (columns * 32 + (columns - 1) * gap), available / (100 + groupGap))
     groupGap = groupGap * scale
     local size = 32 * scale
     gap = gap * scale
+    for row, text in pairs(headings) do
+        local y = 45 + (row - 1) * (size + gap) + (row > 1 and groupGap or 0) + (HeadingsTo(row) - 1) * HEADING_H
+        local chevron = c:Texture('bagHeadingArrow' .. row, P.MEDIA .. 'Panel\\Chevron.tga', 8, y + 1, 10, 10, true)
+        chevron:SetVertexColor(1, 0.82, 0, 1)
+        c:Text('bagHeading' .. row, '|cffffd100' .. text .. '|r', 21, y, c.width - 40, { size = 9 })
+    end
     -- the last two slots are empty: each with its bag's picture, or plain (Plain Empty Slots);
     -- Combine Empty Slots shows one, with the free count on it
     local total = columns * 3
     local combine, plain = Get('tweaks.bagCombineEmpty'), Get('tweaks.bagPlainEmpty')
     for i = 1, total do
-        local x, y = 8 + ((i - 1) % columns) * (size + gap), 45 + math.floor((i - 1) / columns) * (size + gap) + (i > columns and groupGap or 0)
+        local row = math.floor((i - 1) / columns)
+        local x, y = 8 + ((i - 1) % columns) * (size + gap), 45 + row * (size + gap) + (i > columns and groupGap or 0) + HeadingsTo(row + 1) * HEADING_H
         local empty = i > total - 2
         if empty and combine and i == total then break end
         if empty then
@@ -909,7 +967,7 @@ function R.bags(c)
             end
         end
     end
-    local extraY = 45 + 3 * size + 2 * gap + groupGap + 7
+    local extraY = 45 + 3 * size + 2 * gap + groupGap + HeadingsTo(3) * HEADING_H + 7
     for _, group in ipairs({{'tweaks.bagKeyring', L["Keyring"], 'INV_Misc_Key_01'}, {'tweaks.bagReagent', L["Crafting Bag"], 'INV_Fabric_Linen_01'}}) do
         if Get(group[1]) then
             c:Text(group[1] .. 'Title', group[2], 8, extraY, 100, {size=9})
@@ -986,7 +1044,7 @@ function R.radial(c, spec)
 end
 
 -- a font setting: one line in that font, in a FlareUI border
--- (aphoex) the Player Cast Bar's fonts: the bar itself, casting, in the fonts being set. Edit
+-- the Player Cast Bar's fonts: the bar itself, casting, in the fonts being set. Edit
 -- Mode's own sample closes with Edit Mode when its FlareUI Settings button opens this panel.
 function R.castbar(c)
     local UF = ns.UnitFrames
@@ -1179,7 +1237,7 @@ function R.lootFeed(c, spec)
         local maxRows = 2 + #entries - itemCount
         c.used = 65 + maxRows * 28 + 20
     end
-    -- (chiefballsy) the icons' shape and quality border, drawn by the feed's own LF.Shape
+    -- the icons' shape and quality border, drawn by the feed's own LF.Shape
     local shape = spec.key == 'bl.lootFeed' and spec.value or (Get('tweaks.lootFeedIcons') == 'round' and 'round' or 'square')
     for i,e in ipairs(entries) do
         local line = c:Object('feedLine'..i, 'Frame')
@@ -1322,7 +1380,7 @@ function R.lootRolls(c, spec)
     end)
 end
 
--- The loot window (PR #146 by Xentinus; slimmed as LootWindow.lua): money and item rows in the
+-- The loot window (slimmed as LootWindow.lua): money and item rows in the
 -- loot roll window's panel at full strength, the icon edge and marks from the Bags options (Skin Item
 -- Slots, Item Level, Junk, BoE, Uncollected), the owned count always, Show Free Bag Slots' footer,
 -- Row Order and Growth
@@ -1493,9 +1551,9 @@ function R.minimapDrawer(c, spec)
 end
 
 local ITEM_TOOLTIP = { ['tt.shortItemStats'] = true, ['tt.ids'] = true, ['tt.itemLevel'] = true }
-local THREAT_KEYS = { ['dm.threatValue'] = true, ['dm.pullLine'] = true, ['dm.pullWarning'] = true, ['dm.tankLead'] = true, ['dm.threatOverview'] = true }
+local THREAT_KEYS = { ['dm.threatValue'] = true, ['dm.pullWarning'] = true, ['dm.tankLead'] = true, ['dm.threatOverview'] = true }
 local OWN = {
-    tooltip = { 'Tooltips', function(spec) return spec.key == 'tt.compareShift' and 'compare' or spec.key == 'tt.healingDamage' and 'healing'
+    tooltip = { 'Tooltips', function(spec) return spec.key == 'tt.compareShift' and 'compare' or spec.key == 'tt.shortItemStats' and (spec.value == 'damage' or spec.value == 'power') and 'healing'
         or ITEM_TOOLTIP[spec.key] and 'item' or 'unit' end },
     reminders = { 'BuffReminders', function() return 'reminders' end },
     radial = { 'RadialMenu', function() return 'radial' end },

@@ -1,4 +1,4 @@
--- Bar Text on raid tiles (style "tile", 11-23): the Centre slot only, no names; an old Health / Power
+-- Bar Text on raid tiles (style "tile"): the Centre slot only, no names; an old Health / Power
 -- Text choice converts into the Centre once; nothing saved starts empty, as the old default (None).
 local f = assert(io.open("Modules/BarText.lua", "rb"))
 local src = f:read("*a")

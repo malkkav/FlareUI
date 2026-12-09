@@ -1,4 +1,4 @@
--- Collapsible Micro Menu (12-03): the arrow folds the menu per character, Blizzard's shows stay folded,
+-- Collapsible Micro Menu: the arrow folds the menu per character, Blizzard's shows stay folded,
 -- and unfolding never brings back a menu that Gamepad Mode hid.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local env = ui.env
@@ -69,12 +69,12 @@ local arrow = assert(env.FlareUI_MicroMenuToggle, "arrow made")
 assert(arrow:IsShown() and menu:IsShown() and char:IsShown() and spell:IsShown())
 assert(arrow:GetFrameLevel() >= 510, "above FlareUI's own bars (BorlandC 12-08)")
 
--- (bron7, Malkkav 12-08) a click folds the menu into the Game Menu button, kept per character
+-- a click folds the menu into the Game Menu button, kept per character
 local before = layouts
 arrow:GetScript("OnClick")(arrow)
 assert(character.microMenuFolded == true and menu:IsShown() and game:IsShown(), "the Game Menu button stays")
 assert(not char:IsShown() and not spell:IsShown() and layouts > before, "the rest fold; the box lays out again")
--- (bron7 12-09) the box keeps its open size, as Blizzard's bag bar does, and the menu sits at the Game Menu
+-- the box keeps its open size, as Blizzard's bag bar does, and the menu sits at the Game Menu
 -- button's end, so the button doesn't move
 assert(box:GetWidth() == 150, "box keeps its open width: " .. box:GetWidth())
 local mp, mrel, mrp = menu:GetPoint(1)
@@ -84,7 +84,7 @@ assert(box:GetWidth() == 150 and menu:GetPoint(1) == "RIGHT", "held through Bliz
 -- the arrow sits beside the Game Menu button, outside it
 local point, rel, relPoint = arrow:GetPoint(1)
 assert(rel == game and point ~= relPoint, "beside the folded button: " .. tostring(point) .. " " .. tostring(relPoint))
--- (Malkkav 12-08) the side follows Edit Mode's Order, as the bag arrow follows Direction, never the screen side.
+-- the side follows Edit Mode's Order, as the bag arrow follows Direction, never the screen side.
 -- Default: the Game Menu button ends the row on the right, so the arrow sits on the box's left
 assert(point == "RIGHT" and relPoint == "LEFT", "Default order: arrow on the left")
 menu.layoutFramesGoingRight, menu.layoutFramesGoingUp = false, true   -- Reverse

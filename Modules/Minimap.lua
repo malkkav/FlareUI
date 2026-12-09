@@ -121,7 +121,7 @@ for _, spec in pairs(MM.SQUARE_BORDERS) do
         spec.style = style
     end
 end
--- (SupS) any Shared Media border, picked under FlareUI Thick: laid out as Thick (its numbers and
+-- Any Shared Media border, picked under FlareUI Thick: laid out as Thick (its numbers and
 -- its corner mask), at 16 px as on the other frames (ns.BorderEdgeSize). As Thin at 12 it came out
 -- thinner, with a gap to the map. It may not line up with the map's edge: the player's pick.
 MM.customBorders = {}
@@ -888,7 +888,7 @@ Bar.sources.ammo = {
     sample = "|TInterface\\Icons\\INV_Ammo_Arrow_02:0|t 8888",
     events = { "UNIT_INVENTORY_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED" },
 }
--- Soul Shards (minn, a warlock): the shards in your bags, with the shard's icon; red with none
+-- Soul Shards: the shards in your bags, with the shard's icon; red with none
 Bar.SOUL_SHARD, Bar.SHARD_ICON = 6265, 134075
 function Bar.ShardText()
     local count = C_Item.GetItemCount and C_Item.GetItemCount(Bar.SOUL_SHARD) or 0
@@ -1899,13 +1899,12 @@ end
 local hoverTicker
 local function CoordsFrame() return Cluster.MinimapContainer and Cluster.MinimapContainer.PlayerCoords end
 
+-- The map's own coordinates text stays hidden: coordinates are an Info Bar cell. Blizzard's own
+-- option (minimapShowPlayerCoords) is left alone.
 local function ShowCoords(shown)
     local coords = CoordsFrame()
     if coords then coords:SetAlpha(shown and 1 or 0) end
 end
-
--- The map's own coordinates text stays hidden: coordinates are an Info Bar cell. Blizzard's own
--- option (minimapShowPlayerCoords) is left alone.
 
 -- Info Bar On Mouseover (minimap.infoBarHover, off): the bar shows only while you point at the map
 function MM.BarHover()
@@ -1913,7 +1912,7 @@ function MM.BarHover()
     return db and db.infoBarHover == true and Bar.shown or false
 end
 
--- (deroostr) Addon Buttons > Only on Mouseover (minimap.buttonsHover, off): the addon buttons on
+-- Addon Buttons > Only on Mouseover (minimap.buttonsHover, off): the addon buttons on
 -- the map's edge (left out of the drawer) are see-through until you point at the map or at one of them. Square
 -- map: everything on MM.ButtonHolder; round map: the LibDBIcon buttons still on the map. The drawer's aren't.
 function MM.ButtonsHover()
@@ -1936,8 +1935,9 @@ function MM.EdgeButtons()
     end
     return edgeList
 end
-function MM.EdgeButtonOver()
-    for _, b in ipairs(MM.EdgeButtons()) do
+-- (list: the edge buttons already gathered this pass, so a hover tick walks the map's children once)
+function MM.EdgeButtonOver(list)
+    for _, b in ipairs(list or MM.EdgeButtons()) do
         if b:IsShown() and b:IsMouseOver() then return true end
     end
     return false
@@ -1947,12 +1947,12 @@ end
 local function HoverWanted()
     return GetDb() and (MM.BarHover() or MM.ButtonsHover()) or false
 end
-local function ShowHovered(over)
+local function ShowHovered(over, list)
     ShowCoords(false)
     if Bar.frame then Bar.frame:SetAlpha((not MM.BarHover() or over) and 1 or 0) end
     -- the edge buttons; off, back as they were (only those FlareUI faded)
     local fade = MM.ButtonsHover()
-    for _, b in ipairs(MM.EdgeButtons()) do
+    for _, b in ipairs(list or MM.EdgeButtons()) do
         if fade then
             b:SetAlpha(over and 1 or 0)
             b.FlareUI_EdgeFaded = true
@@ -1976,8 +1976,10 @@ local function UpdateCoordsHover()
     end
     -- mid-scan the coordinates are the scan's to hide (Lueur puts back what it found at the end)
     if Scan.Busy() then return end
-    local over = Cluster:IsMouseOver() or (MM.ButtonsHover() and MM.EdgeButtonOver())
-    ShowHovered(over)
+    -- (gathered once per tick: the check and the fade walk the same list)
+    local list = MM.EdgeButtons()
+    local over = Cluster:IsMouseOver() or (MM.ButtonsHover() and MM.EdgeButtonOver(list))
+    ShowHovered(over, list)
     if not over and hoverTicker then hoverTicker:Cancel(); hoverTicker = nil end
 end
 
@@ -2399,14 +2401,22 @@ end
 MM.PIN_LIBS = { "HereBeDragons-Pins-2.0", "HereBeDragons-Pins-1.0" }
 -- map pins other addons draw on the minimap, by name (the drawer's list, MinimapBag.lua C.PINS). Questie's
 -- come from its own copy of the pin library, which the lookup above can't see
+-- (a frame's name never changes: its answer is kept, so the lift passes don't match hundreds of pin names
+-- again every few seconds; only once the drawer's list is there to match against)
+MM.pinByName = setmetatable({}, { __mode = "k" })
 function MM.IsPinByName(frame)
+    local known = frame and MM.pinByName[frame]
+    if known ~= nil then return known end
     local name = frame and frame.GetName and frame:GetName()
     if type(name) ~= "string" then return false end
-    local list = ns.MinimapBag and ns.MinimapBag.PIN_NAMES or {}
+    local list = ns.MinimapBag and ns.MinimapBag.PIN_NAMES
+    if not list then return false end
+    local pin = false
     for i = 1, #list do
-        if name:find(list[i]) then return true end
+        if name:find(list[i]) then pin = true; break end
     end
-    return false
+    MM.pinByName[frame] = pin
+    return pin
 end
 -- the pin libraries' lookup tables, read once per pass rather than once per child
 function MM.PinSets()
@@ -2801,7 +2811,7 @@ local function FlareButton()
             GameTooltip:Hide()
             db.flareButton = false
             if ns.MinimapBag and ns.MinimapBag.FlareChanged then ns.MinimapBag.FlareChanged() else MM.UpdateFlareButton() end
-            print("|cff00ccffFlareUI:|r " .. L["Minimap button hidden. Turn it back on in Settings > Minimap > Addon Buttons."])
+            ns.Print(L["Minimap button hidden. Turn it back on in Settings > Minimap > Addon Buttons."])
             if ns.SettingsPanel and ns.SettingsPanel.Refresh then pcall(ns.SettingsPanel.Refresh, ns.SettingsPanel) end
         elseif ns.SettingsPanel then
             ns.SettingsPanel:Toggle()
@@ -3153,7 +3163,7 @@ function MM:Init()
     if self.initialized then return end
     EventUtil.ContinueOnAddOnLoaded("Blizzard_BattlefieldMap", SkinZoneMap)
     if not (MinimapFrame and Cluster and Cluster.ZoneTextButton and Cluster.Tracking and Cluster.MinimapContainer and _G.GameTimeFrame) then
-        print("|cffff0000FlareUI:|r Minimap module could not find the Blizzard minimap cluster.")
+        ns.Print("The minimap could not find Blizzard's minimap cluster.", true)
         return
     end
     local db = GetDb()

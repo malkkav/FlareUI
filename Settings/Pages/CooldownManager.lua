@@ -64,7 +64,7 @@ S:Row{ key = "cdm.blizzardSettings", section = "cdm.manager", kind = "button", b
     end }
 
 -- LOOK: the skin (its master, on top) and its colour. Off needs a reload to give Blizzard's look back.
-S:Row{ key = "cdm.skin", section = "cdm.look", path = "cooldownmanager.skin", lead = true, reload = true, half = true,
+S:Row{ key = "cdm.skin", section = "cdm.look", path = "cooldownmanager.skin", lead = true, reload = true, half = true, needs = "cdm.blizzard",
     apply = function() if ns.SettingsPanel and ns.SettingsPanel.Refresh then pcall(ns.SettingsPanel.Refresh, ns.SettingsPanel) end end,
     disabled = BlizzardOff }
 -- the Tracked Bars' colour in FlareUI's colour window (Settings/ColorPicker.lua, kind "cdm"), as the XP
@@ -75,10 +75,10 @@ S:Row{ key = "cdm.barColor", section = "cdm.look", kind = "button", half = true,
 
 -- ICONS: the Essential and Utility icons, in pairs: the action buttons' two (keys and presses), then
 -- the two about a running effect
-S:Row{ key = "cdm.keybinds", section = "cdm.icons", path = "cooldownmanager.keybinds", half = true, apply = Refresh, disabled = BlizzardOff }
-S:Row{ key = "cdm.press", section = "cdm.icons", path = "cooldownmanager.press", half = true, apply = Refresh, disabled = BlizzardOff }
-S:Row{ key = "cdm.softOverlay", section = "cdm.icons", path = "cooldownmanager.softOverlay", half = true, apply = Refresh, disabled = BlizzardOff }
-S:Row{ key = "cdm.effectCooldown", section = "cdm.icons", path = "cooldownmanager.effectCooldown", half = true, apply = Refresh, disabled = BlizzardOff }
+S:Row{ key = "cdm.keybinds", section = "cdm.icons", path = "cooldownmanager.keybinds", half = true, apply = Refresh, disabled = BlizzardOff, needs = "cdm.blizzard" }
+S:Row{ key = "cdm.press", section = "cdm.icons", path = "cooldownmanager.press", half = true, apply = Refresh, disabled = BlizzardOff, needs = "cdm.blizzard" }
+S:Row{ key = "cdm.softOverlay", section = "cdm.icons", path = "cooldownmanager.softOverlay", half = true, apply = Refresh, disabled = BlizzardOff, needs = "cdm.blizzard" }
+S:Row{ key = "cdm.effectCooldown", section = "cdm.icons", path = "cooldownmanager.effectCooldown", half = true, apply = Refresh, disabled = BlizzardOff, needs = "cdm.blizzard" }
 
 -- FONTS: two titled sections, as the Action Bars' (Keybinds, Counts first, the order of the action
 -- buttons' fonts). Keybinds greys with Show Keybinds, the rest with the skin; Auto keeps Blizzard's size.

@@ -2,10 +2,11 @@ local _, ns = ...
 local L = ns.L
 
 --------------------------------------------------
--- CHARACTER SHEET ENCHANTS (pero's idea, 12-08; Quality of Life > Gameplay > Convenience > Character Sheet Enchants):
--- each worn item's enchant in small green text beside its slot, towards the model, as EllesmereUI and
--- DaylightUI do (ideas only, both all rights reserved). "missing" also puts a red "No Enchant" on a slot
--- that takes one and has none. Blizzard's sheet is only written on, never moved.
+-- CHARACTER SHEET ENCHANTS (Quality of Life > Gameplay > Convenience > Character Sheet Enchants):
+-- a small square beside each slot, towards the model: the enchanting icon on an enchanted item, and with
+-- "missing" a red X on gear that takes one and has none; pointing at it names the enchant. A square with a
+-- tooltip, as text there is cut off. One icon for every enchant.
+-- Blizzard's sheet is only added to, never moved.
 -- tweaks.charEnchants: "off" (default), or the ticked parts of a toggle dropdown: "show", "missing", "show,missing"
 --------------------------------------------------
 local CE = {}
@@ -18,11 +19,13 @@ CE.BOTTOM = { "MainHand", "SecondaryHand", "Ranged" }
 -- slots that take a permanent enchant (Enchanting's, plus the head, shoulder and leg ones from reputation)
 CE.ENCHANTABLE = { Head = true, Shoulder = true, Back = true, Chest = true, Wrist = true, Hands = true,
                    Legs = true, Feet = true, MainHand = true, SecondaryHand = true, Ranged = true }
-CE.WIDTH = 78           -- the text's room beside a column slot
-CE.WEAPON_WIDTH = 70    -- above a weapon slot
+CE.SIZE = 18            -- the square's side
+CE.GAP = 4              -- from the slot
+CE.ICON = "Interface\\Icons\\Trade_Engraving"   -- Enchanting's own icon
+CE.MISSING = "UI-LFG-DeclineMark"                -- Blizzard's red X (READY_CHECK_NOT_READY_TEXTURE)
 CE.GREEN = { 0.1, 1, 0.1 }
 CE.RED = { 1, 0.25, 0.25 }
-CE.texts = {}           -- slot button -> its font string
+CE.icons = {}           -- slot button -> its square
 CE.cache = {}           -- item link -> enchant text ("" for none)
 
 function CE.Mode()
@@ -80,39 +83,58 @@ function CE.CanEnchant(name, link)
     return class == 2 or (class == 4 and sub == 6)
 end
 
-function CE.Text(button, side)
-    local fs = CE.texts[button]
-    if fs then return fs end
-    fs = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    fs:SetWordWrap(false)
-    fs:SetMaxLines(1)
+-- what the square says when pointed at: the enchant in green, or "No Enchant" in red
+function CE.OnEnter(self)
+    if not self.text then return end
+    if ns.OwnGameTooltip then ns.OwnGameTooltip(self, "ANCHOR_RIGHT") else GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
+    local c = self.missing and CE.RED or CE.GREEN
+    GameTooltip:SetText(self.text, c[1], c[2], c[3])
+    GameTooltip:Show()
+end
+
+function CE.Icon(button, side)
+    local b = CE.icons[button]
+    if b then return b end
+    b = CreateFrame("Frame", nil, button)
+    b:SetSize(CE.SIZE, CE.SIZE)
+    b:SetFrameLevel(button:GetFrameLevel() + 2)
     if side == "left" then
-        fs:SetPoint("LEFT", button, "RIGHT", 5, 0)
-        fs:SetWidth(CE.WIDTH)
-        fs:SetJustifyH("LEFT")
+        b:SetPoint("LEFT", button, "RIGHT", CE.GAP, 0)
     elseif side == "right" then
-        fs:SetPoint("RIGHT", button, "LEFT", -5, 0)
-        fs:SetWidth(CE.WIDTH)
-        fs:SetJustifyH("RIGHT")
+        b:SetPoint("RIGHT", button, "LEFT", -CE.GAP, 0)
     else
-        fs:SetPoint("BOTTOM", button, "TOP", 0, 3)
-        fs:SetWidth(CE.WEAPON_WIDTH)
-        fs:SetJustifyH("CENTER")
+        b:SetPoint("BOTTOM", button, "TOP", 0, CE.GAP)
     end
-    CE.texts[button] = fs
-    return fs
+    -- a thin dark edge round the icon, as on Blizzard's small item icons
+    b.edge = b:CreateTexture(nil, "BACKGROUND")
+    b.edge:SetAllPoints()
+    b.edge:SetColorTexture(0, 0, 0, 0.8)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 1, -1)
+    b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.mark = b:CreateTexture(nil, "OVERLAY")
+    b.mark:SetPoint("TOPLEFT", 2, -2)
+    b.mark:SetPoint("BOTTOMRIGHT", -2, 2)
+    b.mark:SetAtlas(CE.MISSING)
+    b:EnableMouse(true)
+    b:SetScript("OnEnter", CE.OnEnter)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:Hide()
+    CE.icons[button] = b
+    return b
 end
 
 function CE.UpdateSlot(name, side, mode)
     local button = _G["Character" .. name .. "Slot"]
     if not button then return end
-    local fs = CE.texts[button]
+    local b = CE.icons[button]
     if mode == "off" then
-        if fs then fs:Hide() end
+        if b then b:Hide() end
         return
     end
-    fs = CE.Text(button, side)
-    fs:Hide()
+    b = CE.Icon(button, side)
+    b:Hide()
     local slotID = button:GetID()
     local link = slotID and GetInventoryItemLink("player", slotID)
     if not link then return end
@@ -127,18 +149,21 @@ function CE.UpdateSlot(name, side, mode)
         end
         return
     end
-    local color
+    local missing = false
     if text ~= "" then
         if not mode:find("show", 1, true) then return end   -- (Show Missing alone: only the gaps)
-        color = CE.GREEN
     elseif mode:find("missing", 1, true) and CE.CanEnchant(name, link) then
-        text, color = L["No Enchant"], CE.RED
+        text, missing = L["No Enchant"], true
     else
         return
     end
-    fs:SetText(text)
-    fs:SetTextColor(color[1], color[2], color[3])
-    fs:Show()
+    b.text, b.missing = text, missing
+    -- enchanted: Enchanting's icon; missing: the same, greyed, under a red X
+    b.icon:SetTexture(CE.ICON)
+    b.icon:SetDesaturated(missing)
+    b.icon:SetAlpha(missing and 0.5 or 1)
+    b.mark:SetShown(missing)
+    b:Show()
 end
 
 function CE.Update()

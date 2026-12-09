@@ -137,7 +137,7 @@ ui.world = true
 env.GameTooltip_SetDefaultAnchor(tip, world)
 assert(tip.anchorType and tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT" and tip.anchorType[2] == 6 and tip.anchorType[3] == -4)
 assert(tip:GetNumPoints() == 0, "a mouseover tooltip drops the HUD box point, or it hangs off both and jumps")
--- (12-04) At the Cursor > Out of Combat: in a fight the tooltip stays in Blizzard's spot
+-- At the Cursor > Out of Combat: in a fight the tooltip stays in Blizzard's spot
 db.mouseoverOutOfCombat = true
 ui.combat = true; tip.anchorType = nil
 env.GameTooltip_SetDefaultAnchor(tip, world)
@@ -146,7 +146,7 @@ assert(tooltips.Mouseover("world"), "the setting itself still reads on")
 ui.combat = false
 env.GameTooltip_SetDefaultAnchor(tip, world)
 assert(tip.anchorType and tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT", "out of combat: at the cursor again")
--- (Kelsim 12-05) the mouse leaves a world unit with the tooltip at the cursor: hidden at once, not
+-- the mouse leaves a world unit with the tooltip at the cursor: hidden at once, not
 -- faded out over 1-2 s on the pointer
 local underMouse
 env.C_TooltipInfo = { GetWorldCursor = function() return underMouse end }
@@ -213,7 +213,7 @@ healthWatch:RunScript("OnUpdate", 0.1)
 r, g = bar:GetStatusBarColor()
 assert(r == 0 and g == 1, "a hidden health value keeps the bar green")
 HP = 0.3
--- (Akumies 12-07) from the unit straight onto an object (no GUID, the tooltip still shown): the room goes too
+-- from the unit straight onto an object (no GUID, the tooltip still shown): the room goes too
 env.GameTooltipStatusBar:SetAttribute("guid", nil)
 healthWatch:RunScript("OnUpdate", 0.1)
 assert(not bar:IsShown() and select(2, tip:GetPadding()) == 0, "no empty strip under an object")
@@ -232,7 +232,7 @@ db.healthBarPlace = "below"
 tooltips:Refresh()
 healthWatch:RunScript("OnUpdate", 0.1)
 assert(bar:GetPoint() == "TOPLEFT" and select(2, tip:GetPadding()) == 0)
--- (axlfuy 12-04) Health Numbers: "cur / max" on a taller bar; no readable unit token, no text
+-- Health Numbers: "cur / max" on a taller bar; no readable unit token, no text
 do
     local token = "mouseover"
     env.UnitTokenFromGUID = function() return token end
@@ -266,9 +266,9 @@ assert(env.GameTooltipTextLeft1:GetText() == "Frost", "a secret child prevents r
 hiddenWidgets.shownWidgetCount = 0
 
 tip.unitName, tip.unitToken, tip.tooltipType, tip.lines = nil, nil, kinds.Item, {}
--- (12-01 audit TT-1) the item post-call adds its lines and leaves the layout to Blizzard's own Show after it
+-- the item post-call adds its lines and leaves the layout to Blizzard's own Show after it
 local shows, show = 0, tip.Show
--- (ricdoric 12-03) nor reads its width: that laid a recipe tooltip out early, and it jumped between two widths
+-- nor reads its width: that laid a recipe tooltip out early, and it jumped between two widths
 local widthReads, getWidth = 0, tip.GetWidth
 tip.Show = function(self, ...) shows = shows + 1 return show(self, ...) end
 tip:Show()
@@ -277,7 +277,7 @@ tip.GetWidth = function(self) widthReads = widthReads + 1 return getWidth(self) 
 callbacks[kinds.Item](tip, { id = 128, lines = {} })
 assert(shows == 0, "a post-call never shows the tooltip itself")
 assert(widthReads == 0, "an item post-call never reads the width")
--- (12-05) nor does the OnShow hook, nor the spell post-call: the jump went on through those reads
+-- nor does the OnShow hook, nor the spell post-call: the jump went on through those reads
 tip:RunScript("OnShow")
 assert(widthReads == 0, "OnShow never reads the width")
 tip.Show, tip.GetWidth = show, getWidth
@@ -288,7 +288,7 @@ callbacks[kinds.Item](tip, { id = secret, lines = { { type = env.Enum.TooltipDat
 assert(#tip.lines == 0, "a native item level line is not duplicated")
 callbacks[kinds.Spell](tip, { id = 168 })
 assert(tip.lines[1] == " Spell ID 168")
--- (Nokami, Malkkav 12-03) Hold Shift for Details: the IDs and the item level wait for Shift, as the
+-- Hold Shift for Details: the IDs and the item level wait for Shift, as the
 -- comparison does, and the open tooltip is built again as Shift goes down or up
 do
     db.compareShift = true
@@ -382,7 +382,7 @@ tooltips:Refresh()
 db.enabled = false
 tooltips:ShouldLoad()
 assert(compare == "1" and not forced.compare)
--- (12-01, Zombirk) a translation addon's own backdrop tooltip in FlareUI's colours, its border the main one's
+-- a translation addon's own backdrop tooltip in FlareUI's colours, its border the main one's
 local translated = env.CreateFrame("Frame", "TranslationTooltipFrame", env.UIParent, "BackdropTemplate")
 local paint = {}
 function translated:SetBackdropColor(r, g, b, a) paint.bg = { r, g, b, a } end

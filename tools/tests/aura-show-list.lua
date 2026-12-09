@@ -55,7 +55,7 @@ check(profile.auras.shown[1126] == "target,party" and not profile.auras.hidden[1
 HA.SetList(1126, "hidden")
 check(profile.auras.hidden[1126] == "auras,target,party" and not profile.auras.shown[1126], "back to Hide: " .. tostring(profile.auras.hidden[1126]))
 
--- (11-24) a place that mixes Blizzard's raid rules and plain ones splits in two
+-- a place that mixes Blizzard's raid rules and plain ones splits in two
 do
     local function names(list) return list and keys(list) or "none" end
     local function lane(key, policy, joins) return { key = key, policy = policy, joinPrevious = joins } end

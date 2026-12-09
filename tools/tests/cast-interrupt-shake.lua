@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/cast-interrupt-shake.lua
--- (ipulse 12-02) Your own cast bar shakes when its cast is interrupted or fails, as Blizzard's player cast
+-- Your own cast bar shakes when its cast is interrupted or fails, as Blizzard's player cast
 -- bar does: Blizzard's steps, only while the game's UI Shake is above 0. Only the standalone Player Cast Bar.
 local db = {
     styleStart = true, frameFontsSeeded = true, castTimeSeeded = true,

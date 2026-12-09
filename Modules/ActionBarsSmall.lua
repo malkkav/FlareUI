@@ -2,9 +2,9 @@ local _, ns = ...
 local L = ns.L
 
 --------------------------------------------------
--- FlareUI's own stance, pet, possess and totem bars (Malkkav 12-08), beside its bars 1-8 (ActionBarsOwn.lua).
--- Blizzard's buttons (StanceButton1-10, PetActionButton1-10, PossessButton1-2) move into FlareUI's frames, as
--- Dominos does with the pet bar: Blizzard keeps updating them (its bars still get their events while parked),
+-- FlareUI's own stance, pet, possess and totem bars, beside its bars 1-8 (ActionBarsOwn.lua).
+-- Blizzard's buttons (StanceButton1-10, PetActionButton1-10, PossessButton1-2) move into FlareUI's frames:
+-- Blizzard keeps updating them (its bars still get their events while parked),
 -- their clicks and key bindings stay Blizzard's own (StanceBar:Select, PetActionBar:PetActionButtonDown), and
 -- FlareUI's skins find them where they were (PetActionBar.actionButtons). Blizzard's bars are parked.
 -- The frames take Edit Mode's snapping and pinning, Fading (Visibility.lua, OWN_KEYS) and Hide Bars.
@@ -145,7 +145,7 @@ function SB.Make(def)
     return holder
 end
 
--- Edit Mode's preview of a slot (Malkkav 12-08): Blizzard shows no pet buttons without a pet, so the bar could
+-- Edit Mode's preview of a slot: Blizzard shows no pet buttons without a pet, so the bar could
 -- not be placed by its look. An empty button's slot and frame, Blizzard's art (the small button's, no bar art),
 -- drawn on the grid: under the buttons, so a real one covers it.
 SB.PREVIEW_FRAME = 34   -- the thick frame round a 30 px button (51 x 51 round 45: ActionBarsOwn UpdateButtonArt)
@@ -373,7 +373,8 @@ function SB.Settings(def)
               { text = L["Top Right"], value = "TOPRIGHT", isRadio = true },
           },
           get = function() return SB.Get(def, "fill", "default") end,
-          set = function(_, value) SB.Set(def, "fill", OB.FILL_CORNERS[value] and value or nil) end },
+          set = function(_, value) SB.Set(def, "fill", OB.FILL_CORNERS[value] and value or nil) end,
+          desc = OB.Desc and OB.Desc("ab.bar.fill") or nil },
         { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_NUM_ROWS", L["# of Rows"]), kind = T.Slider, default = 1,
           minValue = 1, maxValue = math.min(4, def.buttons), valueStep = 1,
           get = function() return SB.Get(def, "rows", 1) end,
@@ -401,7 +402,7 @@ function SB.AddEditMode()
             LEM:AddFrame(holder, OB.OnBarMoved, { point = "BOTTOM", x = 0, y = def.y }, holder.editModeName)
             if LEM.SetFramePinnable then LEM:SetFramePinnable(holder, true) end
             -- (the totem bar has no rows of its own: Visibility.lua adds its Scale and Fading)
-            LEM:AddFrameSettings(holder, def.totem and {} or SB.Settings(def))
+            LEM:AddFrameSettings(holder, def.totem and {} or function() return SB.Settings(def) end)
         end
     end
 end

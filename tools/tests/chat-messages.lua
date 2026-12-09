@@ -163,6 +163,8 @@ local ns = {
     db = { profile = { chat = profile }, global = {} },
     CharDB = function() return character end,
     IsGamepadUI = function() return pad end,
+    -- (LoadCheck.lua's chat line)
+    Print = function(text) env.print("|cff00ccffFlareUI:|r " .. tostring(text)) end,
 }
 setfenv(assert(loadfile("Compat.lua")), env)("FlareUI", ns)
 setfenv(assert(loadfile("Modules/Chat.lua")), env)("FlareUI", ns)
@@ -314,7 +316,7 @@ enter(nil, general, "flareurl:https://example.com")
 assert(not tooltip.visible)
 enter(nil, general, "item:2589")
 assert(tooltip.visible and tooltip.link == "item:2589" and tooltip.anchor == "ANCHOR_CURSOR")
--- (Akumies 12-07) Shift over a hovered item link draws it again, so the comparison shows
+-- Shift over a hovered item link draws it again, so the comparison shows
 tooltip.link = nil
 chat.hover.Modifier("LCTRL")
 assert(tooltip.link == nil, "only Shift redraws")
@@ -354,7 +356,7 @@ add(whisper, "skip |K99|k", "BN_WHISPER")
 now = now + 2
 add(general, "Last message", "GUILD")
 chat:SaveHistory()
-local saved = character.chatHistory
+local saved = env.FlareUI_ChatHistory.lines
 assert(#saved[1] == 3 and saved[2] == nil and saved[3] == nil)
 assert(saved[1][1][1] == "First message" and saved[1][1][6] == firstAt and saved[1][1][7] == "CHAT_MSG_GUILD")
 assert(saved[1][2][1] == "hello [BattleFriend]" and saved[1][2][6] == firstAt + 2)
@@ -374,7 +376,7 @@ chat:SaveHistory()
 -- links that mean something only this session don't come back: line numbers, censored buttons, Discord users
 do
     local before = general.history
-    local wasSaved = character.chatHistory
+    local wasSaved = env.FlareUI_ChatHistory.lines
     general.history = {}
     for _, key in ipairs(options) do kept[key], profile[key] = profile[key], nil end
     now = now + 5
@@ -384,23 +386,76 @@ do
     now = now + 1
     add(general, "|Hdiscorduser:5:6:7:GUILD:|h[Pal]|h: yo", "GUILD_DISCORD")
     chat:SaveHistory()
-    local lines = character.chatHistory[1]
+    local lines = env.FlareUI_ChatHistory.lines[1]
     assert(#lines == 3 and lines[1][1] == "|Hplayer:Frost:0:GUILD:|h[Frost]|h: hi")
     assert(lines[2][1] == "|Hplayer:Frost:0:SAY:|h[Frost]|h: [Show] [Report]")
     assert(lines[3][1] == "[Pal]: yo" and lines[3][7] == "CHAT_MSG_GUILD_DISCORD", "Discord guild chat is saved")
     -- lines saved by an older version are settled as they come back
     general.history = {}
-    character.chatHistory = { { { "|Hplayer:Old:99:SAY:|h[Old]|h: hey", 1, 1, 1, false, now, "CHAT_MSG_SAY" }, "|Hplayer:Older:98:SAY:|h[Older]|h" } }
+    env.FlareUI_ChatHistory.lines = { { { "|Hplayer:Old:99:SAY:|h[Old]|h: hey", 1, 1, 1, false, now, "CHAT_MSG_SAY" }, "|Hplayer:Older:98:SAY:|h[Older]|h" } }
     chat:RestoreHistory()
     assert(general.history[1].message:find("|Hplayer:Old:0:SAY:", 1, true) and general.history[2].message == "|Hplayer:Older:0:SAY:|h[Older]|h")
     for _, key in ipairs(options) do profile[key] = kept[key] end
-    general.history, character.chatHistory = before, wasSaved
+    general.history, env.FlareUI_ChatHistory.lines = before, wasSaved
 end
-assert(#character.chatHistory[1] == 4 and character.chatHistory[1][1][6] == firstAt,
+assert(#env.FlareUI_ChatHistory.lines[1] == 4 and env.FlareUI_ChatHistory.lines[1][1][6] == firstAt,
     "saving restored lines preserves their event and original server time")
 profile.saveHistory = false
 chat:SaveHistory()
-assert(not character.chatHistory)
+assert(not env.FlareUI_ChatHistory.lines)
+
+-- the history lives in the per-character saved variable: an older version's (in the account-wide
+-- character table) moves over once; other characters' entries are left for their own login
+do
+    local before = general.history
+    local function oldLine(text) return { { { text, 1, 1, 1, false, now, "CHAT_MSG_SAY" } } } end
+    local alt = { chatHistory = oldLine("the alt's line") }
+    ns.db.global.characters = { ["Player-2"] = alt }
+    profile.saveHistory = true
+    -- a game not restarted since the update: no saved store yet, so the old place is kept and kept up
+    -- to date (the store isn't written to disk then)
+    env.FlareUI_ChatHistory, chat.historyOnDisk, character.chatHistory = nil, nil, oldLine("from the old place")
+    general.history = {}
+    chat:RestoreHistory()
+    assert(general.history[1].message:find("from the old place", 1, true) and character.chatHistory[1][1][1] == "from the old place")
+    add(general, "this session", "GUILD")
+    chat:SaveHistory()
+    assert(character.chatHistory == env.FlareUI_ChatHistory.lines and #character.chatHistory[1] == 2, "both places saved")
+    -- restarted: the store came from the saved file, so the old place is emptied
+    chat.historyOnDisk = nil
+    env.FlareUI_ChatHistory, character.chatHistory = {}, oldLine("from the old place")
+    general.history = {}
+    chat:RestoreHistory()
+    assert(general.history[1].message:find("from the old place", 1, true), "the old history comes back")
+    assert(character.chatHistory == nil and env.FlareUI_ChatHistory.lines[1][1][1] == "from the old place",
+        "moved to the per-character store and gone from the account table")
+    assert(alt.chatHistory[1][1][1] == "the alt's line", "another character's history is left alone")
+    -- once: something in the old place later (an older version ran) never replaces what is here
+    character.chatHistory = oldLine("stale")
+    general.history = {}
+    chat:RestoreHistory()
+    assert(general.history[1].message:find("from the old place", 1, true) and character.chatHistory == nil)
+    -- Saved History off clears both places
+    character.chatHistory = oldLine("stale")
+    profile.saveHistory = false
+    chat:SaveHistory()
+    assert(env.FlareUI_ChatHistory.lines == nil and character.chatHistory == nil)
+    -- Reset FlareUI empties the account table: history saved before it is dropped, as it was when it
+    -- lived there; what is saved after it stays
+    profile.saveHistory = true
+    env.FlareUI_ChatHistory.lines = oldLine("before the reset")
+    now = now + 1
+    ns.db.global = {}
+    general.history = {}
+    chat:RestoreHistory()
+    assert(#general.history == 0 and env.FlareUI_ChatHistory.lines == nil, "a reset drops the older history")
+    env.FlareUI_ChatHistory.lines = oldLine("after the reset")
+    chat:RestoreHistory()
+    assert(general.history[1].message:find("after the reset", 1, true))
+    profile.saveHistory = false
+    chat:SaveHistory()
+    general.history = before
+end
 
 instance, profile.hideBubblesInInstance = true, true
 chat:UpdateInstanceBubbles()
@@ -471,10 +526,10 @@ do
     for i = 1, 200 do add(general, "You loot " .. i, "LOOT") end
     profile.saveHistory = true
     chat:SaveHistory()
-    assert(#character.chatHistory[1] == 1 and character.chatHistory[1][1][1] == "before the loot")
+    assert(#env.FlareUI_ChatHistory.lines[1] == 1 and env.FlareUI_ChatHistory.lines[1][1][1] == "before the loot")
     for i = 1, 200 do now = now + 1; add(general, "line " .. i, "GUILD") end
     chat:SaveHistory()
-    assert(#character.chatHistory[1] == 128 and character.chatHistory[1][128][1] == "line 200")
+    assert(#env.FlareUI_ChatHistory.lines[1] == 128 and env.FlareUI_ChatHistory.lines[1][128][1] == "line 200")
     profile.saveHistory = false
     chat:SaveHistory()
 end
@@ -495,7 +550,7 @@ do
     assert(#said == 2, "once for each addon")
 end
 
--- (11-29, Darbii) Icons > Recent Ally Icon: on keeps Blizzard's yellow figure, off drops it and its space
+-- Icons > Recent Ally Icon: on keeps Blizzard's yellow figure, off drops it and its space
 do
     local was = {}
     for _, key in ipairs(options) do was[key], profile[key] = profile[key], nil end
@@ -509,7 +564,7 @@ do
     for _, key in ipairs(options) do profile[key] = was[key] end
 end
 
--- (12-07) Whisper Sound: Blizzard ("whisper") leaves the game's own sound alone and plays nothing more;
+-- Whisper Sound: Blizzard ("whisper") leaves the game's own sound alone and plays nothing more;
 -- Off or another sound mutes the game's file and plays FlareUI's; an old Off becomes Blizzard once
 do
     local muted, played = {}, {}
@@ -528,6 +583,12 @@ do
     chat.ApplyWhisperMute()
     chat.PlayWhisperSound()
     assert(muted[567421] and ns.db.global.tellMuted and played[1] == 18019, "another sound: the game's muted, FlareUI's plays")
+    -- the shared alert list (also Pull Warning Sound's): Ready Check plays for a whisper too
+    env.SOUNDKIT.READY_CHECK = 8960
+    profile.whisperSound = "readycheck"
+    chat.lastWhisperSound = nil
+    chat.PlayWhisperSound()
+    assert(played[2] == 8960 and ns.ALERT_SOUNDS.bosswhisper == "RAID_BOSS_EMOTE_WARNING", "one list for every alert sound")
     profile.whisperSound = "off"
     chat.ApplyWhisperMute()
     assert(muted[567421], "Off: muted")

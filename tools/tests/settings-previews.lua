@@ -7,7 +7,7 @@ E.UnitName = function(unit) assert(unit == "player"); return "Tester" end
 ns.HEALTH_GREEN = { 0.2, 0.8, 0.2 }
 ns.ObjectiveTracker = { SampleColors = { TITLE = { 1, 1, 1 }, TITLE_FOCUS = { 0, 0.5, 1 },
     ZONE = { 1, 0.8, 0 }, OBJECTIVE = { 0.9, 0.9, 0.9 } },
-    -- (11-23) the Colour Scheme's sources: Blizzard's colours, FlareUI's bronze picks
+    -- the Colour Scheme's sources: Blizzard's colours, FlareUI's bronze picks
     blizzColors = { HEADING = { 1, 0.82, 0 }, ZONE = { 1, 0.82, 0 }, TITLE = { 1, 0.82, 0 }, TITLE_DONE = { 0.13, 1, 0.13 },
         TITLE_FOCUS = { 0.3, 0.6, 1 }, OBJECTIVE = { 0.8, 0.8, 0.8 }, OBJECTIVE_DONE = { 0.55, 0.55, 0.55 } },
     SCHEME_BRONZE = { HEADING = "bronze5", ZONE = "bronze5", TITLE = "bronze4" } }
@@ -26,16 +26,20 @@ local function text(object, value) return object and object:GetText():find(value
 
 profile.chat = { betterTimestamps = true, classIcons = true, shortChannels = true, copyButton = true, showVolume = true }
 draw("chat", "ch.combatLog")
-assert(text(o.chatLine1, "[12:30] [2]") and text(o.chatLine1, "ClassIcon_Mage"), "chat shows timestamp, short channel and class icon")
-assert(shown(o.copyButton) and shown(o.combatTab) and shown(o.chatHeader4))
+assert(text(o.chatLine1, "|cff00b2ff<12:30>|r |cff40ff40[2]") and text(o.chatLine1, "ClassIcon_Mage"),
+    "chat shows the game's blue <12:30> timestamp, short channel and class icon")
+assert(shown(o.copyButton) and o.copyButton:GetTexture():find("PublicNote", 1, true), "Copy Chat Button: the note icon, as in the game")
+assert(shown(o.combatTab) and shown(o.chatHeader4))
 local original = o.chatLine1
 draw("chat", "ch.combatLog", true, "chat.hideCombatLog")
 assert(original == o.chatLine1 and not shown(o.combatTab) and profile.chat.hideCombatLog == nil,
     "new settings render on cached objects without saving the preview value")
-draw("chat", "ch.minAlpha", 0.35, "chat.minAlpha")
-assert(c.frame:GetAlpha() == 0.35)
-c.frame:SetAlpha(1)
--- (11-23) Frame Style, Header Buttons, Edit Box Style and Border, Icons and Tab Glow
+-- Names: a hovered pick previews; Better NPC Names is the game's orange [Innkeeper]
+draw("chat", "ch.names", "npc,level")
+assert(text(o.chatLine3, "|cffffb033[Innkeeper]|r") and text(o.chatLine1, "(60) [Flareui-Realm]"), "the hovered Names picks")
+draw("chat", "ch.names", "none")
+assert(text(o.chatLine3, "Innkeeper says: ") and not text(o.chatLine1, "(60)"))
+-- Frame Style, Header Buttons, Edit Box Style and Border, Icons and Tab Glow
 draw("chat", "ch.frameStyle", "flareui", "chat.frameStyle")
 assert(shown(o.chatStrip) and shown(o.chatFoot) and o.chatBox:GetBackdrop().edgeFile == "border/FlareUI Thick")
 draw("chat", "ch.frameStyle", "modern", "chat.frameStyle")
@@ -58,7 +62,7 @@ draw("tooltip", "tt.healthBar", "inside")
 local tip = c.tooltipCanvas.objects
 assert(tip.tooltipHealth:IsVisible() and tip.tooltipHealth:GetValue() == 0.8)
 assert(text(tip.tooltipTitle, "|cff69ccf0") and text(tip.tooltipText, "<Dawnwatch> (Officer)") and text(tip.tooltipText, "Threat: 65%"))
--- (Malkkav 11-27) Show Threat Text and Show PvP: each switch adds or takes away its line
+-- Show Threat Text and Show PvP: each switch adds or takes away its line
 profile.tooltips.showThreat = nil
 draw("tooltip", "tt.showThreat", true, "tooltips.showThreat")
 assert(text(tip.tooltipText, "Threat: 65%"), "Show Threat Text on: the threat line")
@@ -87,7 +91,7 @@ local _, _, _, opacity = o.trackerBox:GetBackdropColor()
 assert(opacity == 0, "the Blizzard tracker style has no painted background")
 draw("tracker", "qt.minimizeButton")
 assert(o.trackerBox:GetHeight() == 35 and o.trackerTitle:GetText() == "+" and not shown(o.objective2))
--- (11-23) the header buttons, the Colour Scheme, the complete tag, a finished objective, the scroll bar
+-- the header buttons, the Colour Scheme, the complete tag, a finished objective, the scroll bar
 profile.objectivetracker = { frameStyle = "flareui" }
 draw("tracker", "qt.overview")
 assert(shown(o.trackerFold) and shown(o.trackerBtn_sort) and shown(o.trackerBtn_filter) and not shown(o.trackerBtn_accept))
@@ -101,12 +105,12 @@ draw("tracker", "qt.headerButtons", "accept,turnin")
 assert(shown(o.trackerBtn_accept) and shown(o.trackerBtn_turnin) and not shown(o.trackerBtn_sort), "a hovered Header Buttons pick")
 profile.objectivetracker = { frameStyle = "flareui", hideFinished = true, hideScrollBar = true }
 draw("tracker", "qt.overview")
--- (11-26) the Complete tag always shows
+-- the Complete tag always shows
 assert(text(o.quest1, "(Complete)") and not shown(o.objectiveDone) and not shown(o.trackerScroll))
 
 profile.damagemeter = { threatValueDisplay = "percent", threatTankLead = true, threatPullLine = true }
 profile.damagemeter.threatPullFlash = true
-draw("meter", "dm.pullWarning", "flash")
+draw("meter", "dm.pullWarning", "flash,line")
 assert(text(o.meterTitle, "Threat") and text(o.meterName1, "125%") and shown(o.pullLine))
 c.frame:RunScript("OnUpdate", 0.2)
 local flash = o.pullFlash:GetAlpha()
@@ -115,8 +119,16 @@ P.paused = true
 c.frame:RunScript("OnUpdate", 0.5)
 assert(o.pullFlash:GetAlpha() == flash, "pausing stops an active preview animation")
 P.paused = false
+-- Pull Warning's picks while hovered: Pull Aggro Line alone draws the line, no flash
+draw("meter", "dm.pullWarning", "line")
+assert(shown(o.pullLine) and not shown(o.pullFlash), "the hovered Pull Warning picks")
 draw("meter", "dm.chatTab", "click")
-assert(shown(o.meterChatTab) and not shown(o.pullFlash), "switching preview discards old effects")
+assert(shown(o.meterChatTab) and text(o.meterChatTab, "Meter") and not shown(o.pullFlash), "switching preview discards old effects; the tab is Meter")
+-- Frame Style FlareUI: the title strip and FlareUI Thick, as the chat's
+draw("meter", "dm.frameStyle", "flareui", "damagemeter.frameStyle")
+assert(shown(o.meterStrip) and o.meterBox:GetBackdrop().edgeFile == "border/FlareUI Thick")
+draw("meter", "dm.frameStyle", "modern", "damagemeter.frameStyle")
+assert(not shown(o.meterStrip))
 
 profile.minimap = { buttonBag = true, bagHover = true, clockStats = true, microMenu = true }
 draw("minimap", "mm.style", "round")
@@ -130,7 +142,7 @@ draw("minimap", "mm.clockStats")
 assert(text(map.clockFPS, "60 fps") and text(map.clockWorld, "36 ms") and not shown(map.drawer))
 draw("minimap", "mm.microMenu")
 assert(text(map.microText, "Spellbook"))
--- (11-23) the Info Bar: no cells, no bar (unless a bar row is hovered); its cells, box and place
+-- the Info Bar: no cells, no bar (unless a bar row is hovered); its cells, box and place
 assert(not shown(map.infoBar), "no Info Bar with every cell None")
 profile.minimap.infoBar = { left = "gold", center = "coords", right = "fps" }
 draw("minimap", "mm.barLeft")
@@ -150,9 +162,21 @@ profile.minimap.style, profile.minimap.infoBar = nil, nil
 
 profile.tweaks = { bagColumns = 6, bagKeyring = true, bagReagent = true, bagButtons = true, bagJunkIcon = true, petFood = true, bagThickBorders = true }
 draw("bags", "bl.bagView")
--- (11-23) 18 slots, the last two empty with their bag's picture
+-- 18 slots, the last two empty with their bag's picture
 assert(shown(o.bagItem16) and not shown(o.bagItem17) and shown(o.bagEmpty17) and shown(o.bagEmpty18) and not shown(o.bagItem19))
 assert(shown(o.junk) and shown(o.petFood))
+assert(not shown(o.bagFilter1) and not shown(o.bagHeading1), "All Items: no filters, no headings")
+-- Bag View: Category Filters shows the filter buttons; Category Rows the gold headings (+ Sets a third)
+draw("bags", "bl.bagView", "filters", "tweaks.bagView")
+assert(shown(o.bagFilter1) and shown(o.bagFilter4) and not shown(o.bagHeading1))
+draw("bags", "bl.bagView", "rows", "tweaks.bagView")
+assert(not shown(o.bagFilter1) and text(o.bagHeading1, "Equipment") and text(o.bagHeading3, "Junk") and not shown(o.bagHeading2))
+local _, _, firstSlotY = o.bagItem1:GetPoint()
+draw("bags", "bl.bagView", "rowsSets", "tweaks.bagView")
+assert(text(o.bagHeading2, "Equipment Sets") and shown(o.bagHeadingArrow2))
+draw("bags", "bl.bagView", "all", "tweaks.bagView")
+local _, _, allSlotY = o.bagItem1:GetPoint()
+assert(allSlotY > firstSlotY, "a heading pushes the slots down")
 assert(not shown(o.bagIlvl) and not shown(o.bagBoE) and not shown(o.bagEye), "the sword's marks are off")
 assert(o.bagBorder1:GetBackdrop().edgeFile == "border/FlareUI Thick")
 assert(text(o["tweaks.bagKeyringTitle"], "Keyring") and text(o["tweaks.bagReagentTitle"], "Crafting Bag") and shown(o.bagButton4))
@@ -172,7 +196,7 @@ draw("lootFeed", "bl.lootFeedQuality", 3, "tweaks.lootFeedQuality")
 assert(text(o.feedText1, "Robes of the Archmage") and not text(o.feedText1, "Linen Cloth") and c.used > 0)
 c.frame:RunScript("OnUpdate", 2.75)
 assert(o.feedText1:GetAlpha() == 0.5)
--- (chiefballsy, 7.1) the icons take the feed's own shape: Round Icons draws the round border
+-- the icons take the feed's own shape: Round Icons draws the round border
 ns.modules = ns.modules or {}
 ui:load("Modules/LootFeed.lua", ns)
 profile.tweaks.lootFeed, profile.tweaks.lootFeedQuality = true, 0
@@ -184,11 +208,11 @@ profile.tweaks.lootFeed, profile.tweaks.lootFeedQuality = nil, nil
 draw("lootRolls", "bl.lootRolls")
 assert(text(o.rollsOff, "Disabled"))
 draw("lootRolls", "bl.lootRolls", true, "tweaks.lootRolls")
--- (11-23: no Background Opacity, the window always full)
+-- (no Background Opacity, the window always full)
 assert(o.rollsWin.rock:GetAlpha() == 1 and text(o.rollsRowResulta, "Tester") and text(o.rollsRowResultb, "Miri"))
 c.frame:RunScript("OnUpdate", 6)
 assert(o.rollsTime:GetText() == "15" and o.rollsTimer:GetValue() == 0.5)
--- (11-23) the loot window: off says so; on, its rows take the Bags marks; Show Free Bag Slots adds
+-- the loot window: off says so; on, its rows take the Bags marks; Show Free Bag Slots adds
 -- the footer in place of the money row
 draw("lootWindow", "bl.lootWindow")
 assert(text(o.lootWinOff, "Disabled"))
@@ -215,12 +239,20 @@ local _, _, upY = o.lootWinPanel:GetPoint()
 assert(upY < downY and upY - o.lootWinPanel:GetHeight() >= -c.height, "Up: at the bottom, inside the picture: " .. tostring(upY))
 assert(c.used == -upY + o.lootWinPanel:GetHeight(), "the picture takes the window's bottom")
 profile.tweaks.lootWindow = nil
--- (11-23) the Buff Reminders page's own rows route to its preview (they kept old au.* keys before)
+-- the Buff Reminders page's own rows route to its preview (they kept old au.* keys before)
 for _, key in ipairs({ "br.group", "br.before", "br.consumables", "br.upkeepPick" }) do
     local spec = P.Resolve({ key = key, Get = function() return nil end })
     assert(spec and spec.kind == "reminders", key .. " has no preview")
 end
 assert(P.Module("br").kind == "reminders")
+-- every preview route names a row that still exists: a merged or renamed row needs its route moved
+for key in pairs(P.routes) do
+    assert(ns.Copy.rows[key], "a preview route to a row that is gone: " .. key)
+end
+for key, kind in pairs({ ["tt.guild"] = "tooltip", ["ch.names"] = "chat", ["dm.pullWarning"] = "meter", ["dm.pullSound"] = "meter",
+    ["ab.buttonEffects"] = "actions", ["ab.buttonTextShow"] = "actions", ["uf.pickColors"] = "unit" }) do
+    assert(P.Resolve({ key = key, Get = function() return nil end }).kind == kind, key)
+end
 
 profile.radialmenu = { showNames = true }
 draw("radial", "rm.scale", 1.5, "radialmenu.scale")
@@ -280,7 +312,7 @@ draw("frames", "uf.main")
 assert(shown(o["framePlayer:player"]) and shown(o["frameTarget:target"]))
 draw("frames", "uf.castbar")
 assert(shown(o.castSample) and not shown(o["frameTarget:target"]))
--- (aphoex 11-27) the Player Cast Bar's font rows preview the bar itself, not a line of sample text
+-- the Player Cast Bar's font rows preview the bar itself, not a line of sample text
 local castFont = P.Resolve({ key = "uf.playercast.cast.face", previewFont = {}, previewKind = "castbar", Get = function() return nil end })
 assert(castFont.kind == "castbar" and P.renderers.castbar, "the Player Cast Bar fonts route to the cast bar")
 draw("castbar", "uf.playercast.cast")
@@ -362,6 +394,34 @@ local toggle = S:Row{ key = "ch.copyButton", invert = true, path = "chat.copyBut
 assert(P.Resolve(toggle, true).value == false and P.Resolve(toggle, true).temporary, "an inverted toggle previews the stored value")
 assert(P.Style(c, face, "Custom") and o.fontSample:GetFont() == "Fonts/Custom" and face:Get() == nil,
     "font picker preview shows the candidate face without saving it")
+-- Unit frame auras: Timer Colour (a switch) and the player frame's own Aura Timers / Aura Counts fonts
+do
+    local styled
+    local wasLook, wasUF, wasSample = ns.AuraLook, ns.UnitFrames, ns.AuraTimeSample
+    ns.AuraLook = { Style = function(b, opts)
+        styled = opts
+        if not b.FlareUI_Icon then
+            b.FlareUI_Icon, b.FlareUI_Border = b:CreateTexture(), b:CreateTexture()
+            b.FlareUI_Count, b.FlareUI_Duration, b.FlareUI_PreviewTimer = b:CreateFontString(), b:CreateFontString(), b:CreateFontString()
+            b.FlareUI_Cooldown = E.CreateFrame("Frame", nil, b)
+        end
+    end }
+    ns.AuraTimeSample = function(value) return value end
+    ns.UnitFrames = { Font = function(key, element)
+        assert(key == "player")
+        return element == "auras" and { face = "Fonts/Timer", size = 15 } or { face = "Fonts/Count", size = 11 }
+    end }
+    profile.unitframes = profile.unitframes or {}
+    profile.unitframes.auraFont = { face = "Fonts/Old", size = 9 }
+    draw("unitAuras", "uf.auraTimerColor", true, "unitframes.auraTimerColor")
+    assert(select(2, o.aura1.FlareUI_PreviewTimer:GetTextColor()) < 1, "Timer Colour on: the short timer turns red")
+    assert(styled.timerSize == 15 and styled.font.face == "Fonts/Timer" and styled.countFont.face == "Fonts/Count",
+        "the player frame's Aura Timers and Aura Counts, not the first-copy auraFont")
+    draw("unitAuras", "uf.auraTimerColor", false, "unitframes.auraTimerColor")
+    assert(select(2, o.aura1.FlareUI_PreviewTimer:GetTextColor()) == 1, "Timer Colour off: plain timers")
+    ns.AuraLook, ns.UnitFrames, ns.AuraTimeSample = wasLook, wasUF, wasSample
+end
+
 local errors = {}
 E.geterrorhandler = function() return function(err) errors[#errors + 1] = err end end
 P.renderers.broken = function(canvas) canvas:Text("partial", "Partial", 1, 1); error("broken preview") end

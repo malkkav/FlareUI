@@ -1,5 +1,5 @@
 -- Run from the repository root:  luajit tools/tests/font-redraw.lua
--- ns.FontRedraw (Core.lua, 11-20): text drawn before its font file loaded is drawn anew with a size
+-- ns.FontRedraw (Core.lua): text drawn before its font file loaded is drawn anew with a size
 -- change and back; only while the string still holds the font asked for; never for the game's files.
 local ui, ns = dofile("tools/tests/fixtures/core.lua")()
 local R = assert(ns.FontRedraw)

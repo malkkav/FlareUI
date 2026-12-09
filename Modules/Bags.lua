@@ -291,7 +291,7 @@ end
 
 -- a slot's place in the combined backpack: filled from the bottom right, right to left, upwards
 -- extra: more height below this row (By Category's section titles)
--- REVERSE BAG FILL (from zbee's idea; tweaks.bagReverse, off): the plain grid turned
+-- REVERSE BAG FILL (tweaks.bagReverse, off): the plain grid turned
 -- round, so it starts at the top left and reads left to right, downwards; the Combine Empty Slots
 -- slot ends it, at the bottom. Same order, same rows and gaps: each slot's spot is mirrored once the
 -- grid is laid out (Bags.placedSlots, reused). With Category Rows each section is turned round on its own,
@@ -1207,6 +1207,60 @@ local function ExtraLayoutChanged(event)
         or ExtraSectionChanged(ReagentID(), ReagentWanted())
 end
 
+-- Category Rows / Combine Empty Slots: a bag update after which every slot holds the same item, count
+-- and link (same bags, same sections) needs no new layout. It only reads the bags. Every value is a
+-- plain number or string compared in place; an unreadable or not yet loaded item makes it lay out.
+-- The record is dropped while the backpack is closed, so the first update after opening lays out.
+Bags.SlotSig = { spare = {} }
+function Bags.SlotSig.Unchanged(frame)
+    local S = Bags.SlotSig
+    if not (frame and frame:IsShown()) then S.last = nil return false end
+    local sig, n, complete = S.spare, 0, true
+    local readable, cached = canaccessvalue, C_Item and C_Item.IsItemDataCachedByID
+    local function Add(value) n = n + 1; sig[n] = value end
+    Add((not IsAccountSecured or IsAccountSecured()) and 1 or 0)
+    Add(KeyringWanted() and 1 or 0)
+    Add(ReagentWanted() and 1 or 0)
+    local keyring = KeyringID()
+    local last = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
+    for bag = keyring or 0, last do
+        if bag == keyring or bag >= 0 then
+            local slots = ShownSlots(bag) or 0
+            Add(bag)
+            Add(slots)
+            for slot = 1, slots do
+                local info = C_Container.GetContainerItemInfo(bag, slot)
+                local id, count, link = 0, 0, ""
+                if info then
+                    id, count, link = info.itemID, info.stackCount, info.hyperlink
+                    if readable and not (readable(id) and readable(count) and readable(link)) then
+                        complete, id, count, link = false, 0, 0, ""
+                    elseif not id or (cached and not cached(id)) then
+                        complete = false
+                    end
+                end
+                Add(id or 0)
+                Add(count or 0)
+                Add(link or "")
+            end
+        end
+    end
+    for i = n + 1, #sig do sig[i] = nil end
+    local before = S.last
+    local same = complete and before ~= nil and #before == n
+    if same then
+        for i = 1, n do
+            if before[i] ~= sig[i] then same = false break end
+        end
+    end
+    if complete then
+        S.last, S.spare = sig, before or {}
+    else
+        S.last = nil
+    end
+    return same
+end
+
 --------------------------------------------------
 -- 1b. HIDE 2FA BAG SLOTS
 -- That addon hides the padlocked slots of an account without an authenticator and lays the rest out
@@ -1611,7 +1665,8 @@ local function UpdateItemFilter(button, ov, bagID, slotID, info)
     if not (dimmed or dimmedIcons[button]) then return end
     dimmedIcons[button] = dimmed or nil
     local icon = button:GetItemButtonIconTexture()
-    icon:SetDesaturated(dimmed or (info and info.isLocked) or false)
+    -- (Junk Coin's grey stays when the filter clears)
+    icon:SetDesaturated(dimmed or Bags.greyIcons[button] or (info and info.isLocked) or false)
 
     if dimmed and not ov.filterShade then
         -- Above the icon on BORDER, below stack counts and other item indicators.
@@ -1654,8 +1709,8 @@ local function GetOverlay(button)
     ov.boe:SetPoint("TOPLEFT", 2, -2)
     ov.boe:SetText(L["BoE"])
     ov.boe:Hide()
-    -- Equipment Set Icon (squishydew): Blizzard's small padlock (a marker only: the item still sells), top left too (set items are never grey
-    -- and never unbound)
+    -- Equipment Set Icon: Blizzard's small padlock (a marker only: the item still sells), top left too
+    -- (set items are never grey and never unbound)
     ov.set = ov:CreateTexture(nil, "OVERLAY", nil, 7)
     ov.set:SetAtlas("QuestSharing-Padlock")
     -- easy to miss on dark items: a little bigger, and red (greyed first, so the
@@ -1882,9 +1937,8 @@ function Bags.StyleMoney()
 end
 
 -- Your gold on other characters: with Syndicator installed, pointing at the money at the bags' foot
--- lists the gold of your characters on this realm (and connected ones), from Syndicator's saved data,
--- as Baganator does with it (Syndicator only keeps the data; the list is Baganator's). Blizzard's own
--- scripts still run first (a click still opens the currency tab); nothing shows without Syndicator.
+-- lists the gold of your characters on this realm (and connected ones), from Syndicator's saved data
+-- (Syndicator only keeps the data; it draws no list of its own). Blizzard's own scripts still run first (a click still opens the currency tab); nothing shows without Syndicator.
 Bags.GoldList = {}
 
 function Bags.GoldList.Show(owner)
@@ -1992,16 +2046,20 @@ end
 -- Junk Coin: a junk item's icon in grey (Bags.greyIcons). Blizzard sets the icon's grey itself when a slot
 -- locks or unlocks: put back after it, as the category filter's dimming.
 Bags.greyIcons = setmetatable({}, { __mode = "k" })
+-- One hook for both greys (Junk Coin's and the category filter's dimming): Blizzard calls this for every
+-- slot on each bag update, so one check per call rather than two. Installed once, when either needs it.
+function Bags.HookDesaturate()
+    if Bags.greyHooked then return end
+    Bags.greyHooked = true
+    hooksecurefunc("SetItemButtonDesaturated", function(b, locked)
+        if not locked and (Bags.greyIcons[b] or dimmedIcons[b]) then b:GetItemButtonIconTexture():SetDesaturated(true) end
+    end)
+end
 function Bags.GreyJunk(button, grey, info)
     local was = Bags.greyIcons[button]
     if not (grey or was) then return end
     Bags.greyIcons[button] = grey or nil
-    if not Bags.greyHooked then
-        Bags.greyHooked = true
-        hooksecurefunc("SetItemButtonDesaturated", function(b, locked)
-            if not locked and Bags.greyIcons[b] then b:GetItemButtonIconTexture():SetDesaturated(true) end
-        end)
-    end
+    Bags.HookDesaturate()
     local icon = button.GetItemButtonIconTexture and button:GetItemButtonIconTexture()
     if icon then icon:SetDesaturated(grey or dimmedIcons[button] or (info and info.isLocked) or false) end
 end
@@ -2334,16 +2392,14 @@ function Bags.Search.ApplyAll()
 end
 
 --------------------------------------------------
--- 4b. CATEGORY FILTERS (Bags and Looting > Category Filters, off)
--- Off, Drawer or Buttons. Drawer: one button left of Blizzard's cleanup button, in the cleanup
--- button's own frame. A click opens a drawer upward: Quest Items, Equipment, Materials and
--- Consumables, the same buttons stacked. Picking one dims every other item (section 3,
--- UpdateItemFilter) and the button takes that category's icon with a gold edge. Right-click clears
--- the filter. Buttons: the four category buttons in a row left of the cleanup button, one click to
--- pick, a click on the lit one clears; only in the combined backpack, and only while the search box
--- keeps at least Filter.MIN_SEARCH beside them; otherwise (narrow window, separate bags) the drawer.
+-- 4b. CATEGORY FILTERS (Bag View: Category Filters)
+-- Buttons: the four category buttons (Quest Items, Equipment, Materials, Consumables) in a row left
+-- of Blizzard's cleanup button, one click to pick, a click on the lit one clears; only in the combined
+-- backpack, and only while the search box keeps at least Filter.MIN_SEARCH beside them. Otherwise
+-- (narrow window, separate bags) the drawer: one button left of the cleanup button that opens the same
+-- buttons stacked upward. Picking one dims every other item (section 3, UpdateItemFilter) and the
+-- button takes that category's icon with a gold edge. Right-click clears the filter.
 -- Off, the cleanup button and the search box go back to Blizzard's spots.
--- The saved value: "off" | "drawer" | "buttons"; a saved true (the older switch) reads as "drawer".
 --------------------------------------------------
 local Filter = {
     W = 28, H = 26,         -- Blizzard's cleanup button
@@ -2367,7 +2423,7 @@ local Filter = {
 Bags.Filter = Filter
 
 -- "off" or "buttons": Bag View's Category Filters, a row by the search box where there's room, else
--- the drawer (Filter.Place). "drawer" stays a mode for the narrow case.
+-- the drawer (Filter.Place)
 function Filter.Mode()
     return Bags.View() == "filters" and "buttons" or "off"
 end
@@ -2709,9 +2765,7 @@ function Bags:Init()
     end
     if useFilterButtons then
         -- Blizzard also updates icon saturation on its own when a bag slot locks or unlocks.
-        hooksecurefunc("SetItemButtonDesaturated", function(button, locked)
-            if not locked and dimmedIcons[button] then button:GetItemButtonIconTexture():SetDesaturated(true) end
-        end)
+        Bags.HookDesaturate()
         Filter.Refresh()
     end
     local combined = Combined()
@@ -2794,22 +2848,22 @@ function Bags:Init()
         if event == "ITEM_LOCK_CHANGED" or event == "INVENTORY_SEARCH_UPDATE"
             or event == "BAG_UPDATE_COOLDOWN" or event == "BAG_NEW_ITEMS_UPDATED" then
             for id, e in pairs(extras) do
-            if e and e.probe and next(e.probe) and not e.window and e.holder:IsVisible() then
-                if event == "BAG_UPDATE_COOLDOWN" then   -- (often in a fight: the cooldowns alone)
-                    for slot, b in pairs(e.probe) do
-                        if b:IsShown() and b.UpdateCooldown then
-                            pcall(b.UpdateCooldown, b, C_Container.HasContainerItem and C_Container.HasContainerItem(id, slot))
+                if e and e.probe and next(e.probe) and not e.window and e.holder:IsVisible() then
+                    if event == "BAG_UPDATE_COOLDOWN" then   -- (often in a fight: the cooldowns alone)
+                        for slot, b in pairs(e.probe) do
+                            if b:IsShown() and b.UpdateCooldown then
+                                pcall(b.UpdateCooldown, b, C_Container.HasContainerItem and C_Container.HasContainerItem(id, slot))
+                            end
                         end
+                    elseif event ~= "ITEM_LOCK_CHANGED" then
+                        for slot, b in pairs(e.probe) do
+                            if b:IsShown() then Bags.UpdateReagentProbe(b, id, slot) end
+                        end
+                    elseif (not canaccessvalue or (canaccessvalue(bagID) and canaccessvalue(slotID)))
+                        and bagID == id and slotID and e.probe[slotID] and e.probe[slotID]:IsShown() then
+                        Bags.UpdateReagentProbe(e.probe[slotID], id, slotID)
                     end
-                elseif event ~= "ITEM_LOCK_CHANGED" then
-                    for slot, b in pairs(e.probe) do
-                        if b:IsShown() then Bags.UpdateReagentProbe(b, id, slot) end
-                    end
-                elseif (not canaccessvalue or (canaccessvalue(bagID) and canaccessvalue(slotID)))
-                    and bagID == id and slotID and e.probe[slotID] and e.probe[slotID]:IsShown() then
-                    Bags.UpdateReagentProbe(e.probe[slotID], id, slotID)
                 end
-            end
             end
             if event == "INVENTORY_SEARCH_UPDATE" then Bags.Search.ApplyAll() end
             return
@@ -2875,7 +2929,10 @@ function Bags:Init()
         end
         -- Reclassify moved items even if the number of slots in the bags did not change.
         if contentsChanged and (CategoryRows(db) or Bags.CombineEmptyOn() or next(Bags.combineHidden)) then
-            Relayout(Combined())
+            local backpack = Combined()
+            -- (a bag update that changed no slot keeps the layout; the end of a fight always lays out)
+            if Bags.SlotSig.Unchanged(backpack) and event == "BAG_UPDATE_DELAYED" then return end
+            Relayout(backpack)
             return
         end
         if not next(extras) and not (KeyringWanted() or ReagentWanted()) then return end
@@ -3427,16 +3484,30 @@ do
     events:RegisterEvent("PLAYER_LOGIN")
     events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_LOGIN" then
-            events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
-            events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-            if _G.CharacterFrame then _G.CharacterFrame:HookScript("OnShow", Bags.UpdateCharacterLevels) end
+            -- (gear changes only matter while the character window shows: listened to only then)
+            local frame = _G.CharacterFrame
+            if frame then
+                frame:HookScript("OnShow", function()
+                    events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
+                    events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+                    Bags.UpdateCharacterLevels()
+                end)
+                frame:HookScript("OnHide", function()
+                    events:UnregisterEvent("UNIT_INVENTORY_CHANGED")
+                    events:UnregisterEvent("PLAYER_EQUIPMENT_CHANGED")
+                end)
+                if frame:IsShown() then
+                    events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
+                    events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+                end
+            end
             return
         end
         local frame = _G.CharacterFrame
         if frame and frame:IsShown() then Bags.UpdateCharacterLevels() end
     end)
 
-    -- THE INSPECT WINDOW (Ryder's idea): Item Level puts each item's level on the
+    -- THE INSPECT WINDOW: Item Level puts each item's level on the
     -- inspected player's slots too, and their average under the level line (Forever's inspect window
     -- shows none). The game sends another player's gear only after INSPECT_READY; an item not in the
     -- cache yet is asked again once it loads.
@@ -3496,12 +3567,22 @@ do
     if EventUtil and EventUtil.ContinueOnAddOnLoaded then EventUtil.ContinueOnAddOnLoaded("Blizzard_InspectUI", function()
         local watch = CreateFrame("Frame")
         watch:RegisterEvent("INSPECT_READY")
-        watch:RegisterEvent("UNIT_INVENTORY_CHANGED")
         -- (a moment after Blizzard's own handler, which shows the window)
         watch:SetScript("OnEvent", function()
             local frame = _G.InspectFrame
             if frame and frame:IsShown() then C_Timer.After(0.1, Bags.UpdateInspectLevels) end
         end)
-        if _G.InspectFrame then _G.InspectFrame:HookScript("OnShow", function() C_Timer.After(0.1, Bags.UpdateInspectLevels) end) end
+        -- anyone's gear change (a whole raid's) only while the inspect window shows
+        local frame = _G.InspectFrame
+        if frame then
+            frame:HookScript("OnShow", function()
+                watch:RegisterEvent("UNIT_INVENTORY_CHANGED")
+                C_Timer.After(0.1, Bags.UpdateInspectLevels)
+            end)
+            frame:HookScript("OnHide", function() watch:UnregisterEvent("UNIT_INVENTORY_CHANGED") end)
+            if frame:IsShown() then watch:RegisterEvent("UNIT_INVENTORY_CHANGED") end
+        else
+            watch:RegisterEvent("UNIT_INVENTORY_CHANGED")
+        end
     end) end
 end

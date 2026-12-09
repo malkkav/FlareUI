@@ -97,6 +97,16 @@ assert(reload:IsShown() and reload:GetAttribute("macrotext") == "/stopmacro [com
 assert(not S.modules.rb:IsOn() and S:GetPath("qol.move") == nil and not gameMeter,
     "the summary still has no effect on saved values")
 assert(not gameCooldowns)
+-- the window dragged on the last page: the secure button moves with the page's button
+local finishButton = assert(ui:find(function(w)
+    return w ~= reload and w:IsObjectType("Button") and w:GetText() == "Reload and Finish" and w:IsVisible()
+end))
+local beforeX = select(4, reload:GetPoint())
+finishButton.left = (finishButton.left or 0) + 200
+tour:RunScript("OnDragStop")
+assert(select(4, reload:GetPoint()) ~= beforeX, "the secure reload follows the dragged window")
+finishButton.left = nil
+tour:RunScript("OnDragStop")
 ui.combat = true
 reload:RunScript("PreClick")
 assert(#ui.errors == 1 and not S.modules.rb:IsOn(), "a combat press leaves choices uncommitted")
@@ -112,7 +122,7 @@ assert(not reload:IsShown())
 ns.SettingsPanel:Open("about")
 button("Wago.io"):Click()
 assert(copied == "https://addons.wago.io/addons/flareui", "About opens its listed site in the copy box")
--- (11-29) the Supporters card names every Patreon supporter
+-- the Supporters card names every Patreon supporter
 assert(ui:find(function(w) local t = w.GetText and w:GetText() return type(t) == "string" and t:find("chriiiiiiiiisss", 1, true) and t:find("juneberri", 1, true) and t:find("kiwislop", 1, true) and t:find("seabeard", 1, true) and t:find("sphrog", 1, true) and w:IsVisible() end), "Supporters card")
 button("Start Tour"):Click()
 assert(tour:IsShown() and not ns.SettingsPanel:IsShown())

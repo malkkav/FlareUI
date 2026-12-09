@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/unitframes-portrait-scale.lua
--- FlareUI Style's Portrait Scale (ricmkr 12-02): a smaller ring never covers more of the bars than the full-size one
+-- FlareUI Style's Portrait Scale: a smaller ring never covers more of the bars than the full-size one
 -- (it sat deeper to meet the bars' corners, and 10 rage read as 0 at 75%); a larger one keeps meeting the corners.
 local db = {
     styleStart = true, frameFontsSeeded = true, castTimeSeeded = true,

@@ -531,6 +531,10 @@ function AU.AuraGone()
     local now = GetTime()
     AU.auraGoneAt = now
     AU.arriveGen = AU.arriveGen + 1
+    -- Arrival Animation off everywhere, nothing taken off and nothing playing: no animation to take off or
+    -- put back, so no timer (the player's auras go many times a minute). A button switched on in the next
+    -- moments still has its first play stopped (ArrivalStarted reads auraGoneAt).
+    if not AU.arriveOff and not next(AU.arriveButtons) and not next(AU.arrivedAt) then return end
     if not AU.arriveOff then
         AU.arriveOff = true
         for button in pairs(AU.arriveButtons) do
@@ -992,11 +996,23 @@ function AU.PlaceEnchants(holder, kdb)
     -- centred: at the start of the container's row, in the room the lead group keeps (only anchored to it:
     -- its size is never read)
     local from = AU.Centred(kdb) and holder.container or holder
+    -- in a fight the game refuses anchoring to Blizzard's aura container
+    -- ("Anchoring disallowed ... UntrustedLayoutScriptExecution"): an icon already in its spot stays,
+    -- any other waits for the fight to end (the Buffs frame's PLAYER_REGEN_ENABLED)
+    local locked = from ~= holder and InCombatLockdown and InCombatLockdown()
     local n = 0
     for _, b in ipairs(buttons) do
         if b.enchant then
-            b:ClearAllPoints()
-            b:SetPoint(corner, from, corner, n * step, 0)
+            local spot = corner .. (n * step)
+            if b.FlareUI_Spot ~= spot or b.FlareUI_From ~= from then
+                if locked then
+                    holder.enchantsPending = true
+                else
+                    b:ClearAllPoints()
+                    b:SetPoint(corner, from, corner, n * step, 0)
+                    b.FlareUI_Spot, b.FlareUI_From = spot, from
+                end
+            end
             n = n + 1
         end
     end
@@ -1098,7 +1114,7 @@ local function LayoutKind(kind)
         end,
         layout = layout,
     })
-    if not key then print("|cffff0000FlareUI:|r aura frame failed: " .. tostring(err)) end
+    if not key then ns.Print("aura frame failed: " .. tostring(err), true) end
     holder.groupKey = key
     ns.AuraGroups.Finish(container, holder.auraGroups)
 
@@ -1288,7 +1304,7 @@ local function CreateHolder(kind)
 
     frames[kind] = holder
     LEM:AddFrame(holder, OnFrameMoved, info.default, info.label)
-    LEM:AddFrameSettings(holder, BuildSettings(kind))
+    LEM:AddFrameSettings(holder, function() return BuildSettings(kind) end)
     return holder
 end
 
@@ -1341,7 +1357,7 @@ function AU:Init()
     end
     for _, kind in ipairs(KIND_ORDER) do
         if not CreateHolder(kind) then
-            print("|cffff0000FlareUI:|r Buffs / Debuffs could not create their frames.")
+            ns.Print("Buffs and Debuffs could not create their frames.", true)
             return
         end
     end
@@ -1403,6 +1419,12 @@ function AU:Init()
         if event ~= "PLAYER_REGEN_ENABLED" then
             UpdateEnchants("buffs")
             return
+        end
+        -- enchant icons that couldn't move in the fight (AU.PlaceEnchants)
+        local buffs = frames.buffs
+        if buffs and buffs.enchantsPending then
+            buffs.enchantsPending = nil
+            AU.PlaceEnchants(buffs, KindDb("buffs"))
         end
         for frame in pairs(unparked) do
             ParkBlizzard(frame)

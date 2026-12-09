@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/bags-set-categories.lua
--- Equipment sets as bag categories (Bags.SetCategories): the whole of Bags.lua loaded with client doubles (#185).
+-- Equipment sets as bag categories (Bags.SetCategories): the whole of Bags.lua loaded with client doubles.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local env = ui.env
 env.Enum = { ItemQuality = { Poor = 0, Uncommon = 2 }, ItemClass = { Weapon = 2, Armor = 4 }, ItemBind = { OnEquip = 2 } }

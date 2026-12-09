@@ -7,7 +7,10 @@ function edit:AddFrame(holder, onMove)
     self.entries[holder] = { move = onMove }
     self.frameSelections[holder] = env.CreateFrame("Frame", nil, holder)
 end
-function edit:AddFrameSettings(holder, rows) self.entries[holder].scale = rows[1] end
+function edit:AddFrameSettings(holder, rows)
+    if type(rows) == "function" then rows = rows(holder) end -- builders, as the library builds them
+    self.entries[holder].scale = rows[1]
+end
 function edit:RegisterCallback(event, callback) self.callbacks[event] = callback end
 env.LibStub = function(name)
     if name == "FlareEditMode" then return edit end
@@ -67,6 +70,23 @@ assert(movers:ShouldLoad())
 ui.gamepad = true
 assert(not movers:ShouldLoad())
 ui.gamepad = false
+-- two Convenience switches; Quality of Life off turns both off
+assert(db.moverSplit and movers.Wants("lootToasts") and movers.Wants("objectives"))
+db.moveLootToasts = false
+assert(not movers.Wants("lootToasts") and movers.Wants("objectives") and movers:ShouldLoad())
+db.moveObjectives = false
+assert(not movers:ShouldLoad(), "both off: the module stays away")
+db.moveLootToasts, db.moveObjectives = nil, nil
+db.enabled = false
+assert(not movers:ShouldLoad(), "Quality of Life off")
+db.enabled = nil
+-- once: Move Any Window off had saved moveLootToasts false for all three, so objectives follow it
+local old = { moveLootToasts = false }
+ns.db.profile.tweaks = old
+assert(not movers.Wants("objectives") and old.moverSplit and old.moveObjectives == false)
+old.moveObjectives = nil
+assert(movers.Wants("objectives"), "the carry-over runs once")
+ns.db.profile.tweaks = db
 movers:Init()
 local rollHolder, toastHolder, objHolder = env.FlareUI_LootRolls, env.FlareUI_Toasts, env.FlareUI_BattlegroundObjectives
 assert(select(2, container:GetPoint()) == rollHolder and loot:GetScale() == 1.2)
@@ -103,10 +123,24 @@ objectives:ClearAllPoints()
 objectives:SetPoint("CENTER", env.UIParent, "CENTER")
 assert(objectives:GetPoint() == "CENTER", "the mover yields to EnhanceQoL")
 
+-- the sample panels are drawn the first time Edit Mode opens, once
+local function Parts(holder) return select("#", holder.preview:GetRegions()) + select("#", holder.preview:GetChildren()) end
+for _, holder in ipairs({ rollHolder, toastHolder, objHolder }) do
+    assert(Parts(holder) == 0, "no sample art before Edit Mode")
+end
 edit.callbacks.enter()
+local drawn = {}
 for _, holder in ipairs({ rollHolder, toastHolder, objHolder }) do
     assert(holder.preview:IsShown())
     assert(edit.frameSelections[holder]:GetFrameLevel() > holder.preview:GetFrameLevel())
+    drawn[holder] = Parts(holder)
+    assert(drawn[holder] > 0, "the sample is drawn")
+end
+assert(select("#", rollHolder.preview:GetRegions()) == 10 and select("#", toastHolder.preview:GetRegions()) == 4)
+edit.callbacks.exit()
+edit.callbacks.enter()
+for _, holder in ipairs({ rollHolder, toastHolder, objHolder }) do
+    assert(Parts(holder) == drawn[holder], "drawn once, not again on each Edit Mode")
 end
 edit.entries[toastHolder].move(nil, "Battle", "BOTTOM", 40.5, 155.6)
 edit.callbacks.layout("Battle")

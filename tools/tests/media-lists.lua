@@ -1,6 +1,6 @@
 -- Run from the repository root: luajit tools/tests/media-lists.lua
 -- Media.lua's dropdown lists, loaded whole on the real LibStub, CallbackHandler and LibSharedMedia:
--- other addons' entries are listed, Blizzard's never (Malkkav 11-27), whatever name they come under.
+-- other addons' entries are listed, Blizzard's never, whatever name they come under.
 local env = setmetatable({}, { __index = _G })
 env.GetLocale = function() return "enUS" end
 env.LOCALE_enUS, env.LOCALE_koKR, env.LOCALE_ruRU, env.LOCALE_zhCN, env.LOCALE_zhTW = true, false, false, false, false

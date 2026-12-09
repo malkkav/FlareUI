@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/edit-mode-snap.lua
--- FlareEditMode's snapping (Malkkav 12-08, beta testers: own bars didn't snap to Blizzard's red lines or to each other,
+-- FlareEditMode's snapping (own bars didn't snap to Blizzard's red lines or to each other,
 -- and bars snapped together didn't move as one): Blizzard's rules for our frames, its red lines while dragging, and
 -- pins that tie a dropped frame to the frame it snapped against.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
@@ -59,13 +59,15 @@ assert(horizontal:IsShown() and horizontal.start[4] == 70, "at y 70")
 I.ShowSnapLines()
 assert(not vertical:IsShown() and not horizontal:IsShown(), "gone on drop")
 
--- 3. the pin: only between pinnable frames, on the shared corner, keeping the snapped spot
+-- 3. the pin: only between pinnable frames, keeping the snapped spot; above or below always at the centres
+-- (a stacked bar pinned at its left corner grew to the right when its padding changed)
 assert(I.PinOf(bar2, X, Y) == nil, "not pinnable: no pin")
 lib:SetFramePinnable(bar1, true)
 lib:SetFramePinnable(bar2, true)
 bar2.left, bar2.top = 700, 120          -- (where the drop put it)
 local pin = I.PinOf(bar2, X, Y)
-assert(pin and pin.to == "Bar1" and pin.point == "BOTTOMLEFT" and pin.relativePoint == "TOPLEFT" and pin.x == 0 and pin.y == 0)
+assert(pin and pin.to == "Bar1" and pin.point == "BOTTOM" and pin.relativePoint == "TOP" and pin.x == 0 and pin.y == 0,
+    "left edges lined up: still the centres")
 -- off centre with nothing lined up: the facing sides' middles, with the offset between them
 bar2.left = 760
 local X2, Y2 = I.SnapPlan(bar2)
@@ -108,7 +110,7 @@ assert(XL.kind == "butt" and XL.frame == blizz and XL.shift == 3, "Blizzard's fr
 assert(I.PinOf(lone, XL, YL) == nil, "never pinned to Blizzard's frames")
 snapOn = false
 assert(I.SnapPlan(lone) == nil, "Snap to Elements off: nothing")
--- (12-08) every file of the library asks for the same version: one bumped alone made the widget files stand down
+-- every file of the library asks for the same version: one bumped alone made the widget files stand down
 -- (they load only for a version no newer than theirs), so no Edit Mode dialog was built and every module's setup failed
 local function Minor(path)
     local f = assert(io.open(path, "r"))

@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/bags-no-open-all.lua
--- FlareUI never opens all the bags itself (GitHub #200, 11-26). Blizzard's OpenAllBags run from addon
+-- FlareUI never opens all the bags itself. Blizzard's OpenAllBags run from addon
 -- code builds the crafting bag's window (ContainerFrame6) and its button pool as FlareUI's; the next
 -- bank visit reads that pool, its bank type turns FlareUI's, and every item use from the bags is blocked
 -- until /reload. The guild bank and Open with Character Window did that, and were removed.

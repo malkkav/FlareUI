@@ -1,6 +1,6 @@
 -- Run from the repository root: luajit tools/tests/bags-item-data.lua
 -- What the bags and the loot window share about an item (item level, missing appearance, binds when equipped,
--- the border art): the whole of Bags.lua loaded with client doubles, whatever its layout or line endings (#183).
+-- the border art): the whole of Bags.lua loaded with client doubles, whatever its layout or line endings.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local env = ui.env
 env.Enum = env.Enum or {}
@@ -23,7 +23,7 @@ assert(Bags.ItemLevelOf("potion") == nil, "a non-gear item has no level")
 assert(Bags.Uncollected("potion") == false, "a non-gear item has no appearance")
 assert(Bags.IsBoE("boe") == true, "a BoE link")
 assert(Bags.IsBoE("bop") == false, "a non-BoE link")
--- (11-29) the bind type is kept per link: asked once; a link the game has no data for yet is asked again
+-- the bind type is kept per link: asked once; a link the game has no data for yet is asked again
 do
     local asked, real = 0, env.C_Item.GetItemInfo
     env.C_Item.GetItemInfo = function(link) asked = asked + 1 return real(link) end

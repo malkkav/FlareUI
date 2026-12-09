@@ -445,6 +445,9 @@ local function BuildSettings()
           get = function() return ns.CastGlowOn(get("castGlow")()) end,
           set = function(layoutName, value) set("castGlow")(layoutName, value and true or false) end,
           hidden = noCast, desc = L["A bright edge at the front of the cast, as on Blizzard's cast bars."] },
+        -- Kick Ready (None until picked), as on the boss frames
+        ns.UnitFrames.KickReadySetting(function(key) return get(key)() end,
+            function(layoutName, key, value) set(key)(layoutName, value) end, noCast),
     })
     -- last: Visibility, the fade speeds and Faded Opacity, as on the party, raid and boss frames (Visibility.lua)
     if ns.Visibility and ns.Visibility.GroupFrameSettings then
@@ -515,7 +518,7 @@ function FC:Init()
 
     RefillDefault()
     LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, "FlareUI Flag Carriers")
-    LEM:AddFrameSettings(holder, BuildSettings())
+    LEM:AddFrameSettings(holder, function() return BuildSettings() end)
 
     -- Blizzard hands its container back to its column on every show: parked again each time
     local container = _G.ArenaEnemyFramesContainer

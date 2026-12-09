@@ -31,7 +31,7 @@ local function GetDb()
 end
 
 local function Print(msg)
-    print("|cff00ff00FlareUI:|r " .. msg)
+    ns.Print(msg)
 end
 
 --------------------------------------------------
@@ -83,13 +83,13 @@ local function IsMaximized(frame)
 end
 
 -- Bag windows are held by their bottom left corner, as Blizzard stacks them (UpdateContainerFrameAnchors):
--- a bag that gets taller grows up (Akumies 12-07). Every other window is held by its top left.
+-- a bag that gets taller grows up. Every other window is held by its top left.
 function Tweaks.IsBagWindow(frame)
     local name = frame and frame.moveName
     return type(name) == "string" and name:find("^ContainerFrame") ~= nil
 end
 
--- A bag spot saved by its top left before 12-07 becomes its bottom left once, where the window is now
+-- A bag spot saved by its top left (older saves) becomes its bottom left once, where the window is now
 function Tweaks.ConvertBagSpot(frame, store)
     if store.point ~= "TOPLEFT" or not Tweaks.IsBagWindow(frame) then return end
     local height = frame:GetHeight()
@@ -566,7 +566,7 @@ Tweaks.SYNC_NO_RELOAD = {
     soulbindsLandingPageTutorial = true, soulbindsViewedTutorial = true, guildNewsFilter = true,
     guildRewardsCategory = true, guildRewardsUsable = true, auctionSortByBuyoutPrice = true,
     auctionSortByUnitPrice = true, raidOptionIsShown = true, showBattlefieldMinimap = true,
-    -- flipped with a key or a click while playing, and shown at once (Shweep)
+    -- flipped with a key or a click while playing, and shown at once
     nameplateShowAll = true, nameplateShowEnemies = true, nameplateShowFriendlyPlayers = true,
     nameplateShowFriendlyNpcs = true, nameplateShowFriendlyPlayerMinions = true, nameplateShowEnemyMinions = true,
     nameplateShowEnemyMinus = true, nameplateShowEnemyGuardians = true, nameplateShowEnemyPets = true,
@@ -727,7 +727,7 @@ local function SaveSync(event)
         end
     end
 
-    Tweaks.StampSyncSnapshot(account, old, store)
+    Tweaks.SaveSyncSnapshot(account, old, store)
 end
 
 -- Deep compare of two snapshot values (tables by content)
@@ -743,29 +743,19 @@ function Tweaks.SyncSame(a, b)
     return true
 end
 
--- Gives each changed CVar and each changed part the new savedAt as its stamp, keeps the old stamps
--- of the rest, and stores the snapshot only when something changed. A snapshot from another source
--- (or one saved before stamps existed and from another source) counts as all new.
-function Tweaks.StampSyncSnapshot(account, old, store)
+-- Stores the snapshot, with a new savedAt, only when something changed. A snapshot from another
+-- source (or an old one with no source) counts as all new.
+function Tweaks.SaveSyncSnapshot(account, old, store)
     local same = Tweaks.SyncSame
     local fresh = old.sourceGuid ~= nil and old.sourceGuid ~= account.source.guid
         or old.sourceGuid == nil and old.savedAt == nil
     local now = GetServerTime()
     if old.savedAt and now <= old.savedAt then now = old.savedAt + 1 end
     local changed = fresh
-    local oldCVars, oldStamps = old.cvars or {}, old.cvarStamps or {}
-    -- a snapshot saved before stamps: its values date from its own savedAt
-    local legacyStamp = old.cvarStamps == nil and old.savedAt or nil
-    store.cvarStamps = {}
+    local oldCVars = old.cvars or {}
     for name, value in pairs(store.cvars) do
-        if fresh or (oldCVars[name] ~= nil and oldCVars[name] ~= value) then
-            store.cvarStamps[name] = now
-            changed = true
-        else
-            -- (a setting new to the list gets no stamp of its own, but the snapshot is saved so it carries it)
-            if oldCVars[name] == nil then changed = true end
-            store.cvarStamps[name] = oldStamps[name] or legacyStamp
-        end
+        -- (a setting new to the list counts too, so the snapshot carries it)
+        if oldCVars[name] ~= value then changed = true end
     end
     for name in pairs(oldCVars) do
         if store.cvars[name] == nil then changed = true end
@@ -807,15 +797,8 @@ function Tweaks.StampSyncSnapshot(account, old, store)
         actionBars = function(s) return s.actionBars end,
         chatColors = function(s) return { s.chatColors, s.chatClassNames } end,
     }
-    local oldPartStamps = old.stamps or {}
-    store.stamps = {}
-    for part, read in pairs(parts) do
-        if fresh or not same(read(old), read(store)) then
-            store.stamps[part] = now
-            changed = true
-        else
-            store.stamps[part] = oldPartStamps[part] or legacyStamp
-        end
+    for _, read in pairs(parts) do
+        if not changed and not same(read(old), read(store)) then changed = true end
     end
     if not changed then return end
     store.sourceGuid = account.source.guid
@@ -828,8 +811,8 @@ local function QueueSaveSync()
     syncSaveTimer = C_Timer.NewTimer(5, function() syncSaveTimer = nil; SaveSync() end)
 end
 
--- Copies all of the source's snapshot onto this character. Never on its own (alts took
--- the source's changes at every login, unasked, and players saw their settings "reset"): each other
+-- Copies all of the source's snapshot onto this character. Never on its own (taking the
+-- source's changes at every login, unasked, looks like a settings reset): each other
 -- character is asked once (Tweaks.AskSync), and after that only Copy Now in the settings copies.
 local function LoadSync()
     local db = GetDb()
@@ -1060,7 +1043,7 @@ local function RunLoadSync()
     local ok, err = pcall(LoadSync)
     if not ok then
         Tweaks.syncLoading = false
-        Print("|cffff4040" .. L["Sync Blizz UI stopped partway:"] .. "|r " .. tostring(err))
+        ns.Print(L["Sync Blizzard UI stopped partway:"] .. " " .. tostring(err), true)
     end
 end
 
@@ -1397,7 +1380,7 @@ function Tweaks.FadeLoot(on)
     local loot = Tweaks.loot
     for _, name in ipairs(loot.FRAMES) do
         local frame = _G[name]
-        -- (12-09) Blizzard's loot window in the Gamepad UI: the controller focuses it, so it fades by animation
+        -- Blizzard's loot window in the Gamepad UI: the controller focuses it, so it fades by animation
         -- and its alpha is never written (GamepadMode.lua ns.FadeBlizzard)
         local byAnimation = name == "LootFrame" and ns.IsGamepadUI() and ns.FadeBlizzard
         if frame and on and not frame.isInEditMode then
@@ -2164,13 +2147,13 @@ end
 local function HandleWay(msg)
     local db = GetDb()
     if not db or not db.way then
-        print("|cffff0000FlareUI:|r " .. L["/way is off in the Quality of Life settings."])
+        ns.Print(L["/way is off in the Quality of Life settings."], true)
         return
     end
 
     msg = (msg or ""):match("^%s*(.-)%s*$")
     if msg == "" then
-        print("|cff00ff00FlareUI:|r " .. L["/way usage:"])
+        ns.Print(L["/way usage:"])
         print("  /way 50.5 40.2  " .. L["(current zone)"])
         print("  /way Elwynn Forest 40 50  " .. L["(named zone)"])
         print("  /way #1429 40 50  " .. L["(map ID)"])
@@ -2179,7 +2162,7 @@ local function HandleWay(msg)
 
     local zonePart, xNum, yNum = Tweaks.ParseWay(msg)
     if not xNum or not yNum then
-        print("|cffff0000FlareUI:|r " .. L["Invalid coordinates. Try |cffffff00/way|r for usage."])
+        ns.Print(L["Invalid coordinates. Try |cffffff00/way|r for usage."], true)
         return
     end
 
@@ -2189,26 +2172,26 @@ local function HandleWay(msg)
             mapID = tonumber(zonePart:sub(2))
         else
             mapID = GetMapIDByName(zonePart)
-            if not mapID then print("|cffff0000FlareUI:|r " .. L["Could not find a map named '%s'."]:format(zonePart)) return end
+            if not mapID then ns.Print(L["Could not find a map named '%s'."]:format(zonePart), true) return end
         end
     else
         mapID = C_Map.GetBestMapForUnit("player")
     end
-    if not mapID then print("|cffff0000FlareUI:|r " .. L["Could not determine the current map."]) return end
+    if not mapID then ns.Print(L["Could not determine the current map."], true) return end
     if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(mapID) then
-        print("|cffff0000FlareUI:|r " .. L["Map pins are not allowed on this map."])
+        ns.Print(L["Map pins are not allowed on this map."], true)
         return
     end
 
     local x, y = xNum / 100, yNum / 100
-    if x > 1 or y > 1 then print("|cffff0000FlareUI:|r " .. L["Coordinates must be between 0 and 100."]) return end
+    if x > 1 or y > 1 then ns.Print(L["Coordinates must be between 0 and 100."], true) return end
 
     C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(mapID, x, y))
     C_SuperTrack.SetSuperTrackedUserWaypoint(true)
 
     local mapInfo = C_Map.GetMapInfo(mapID)
     local mapName = mapInfo and mapInfo.name or ("Map #" .. mapID)
-    print(string.format("|cff00ff00FlareUI:|r " .. L["Pin set for %s at %.1f, %.1f"], mapName, xNum, yNum))
+    ns.Print(string.format(L["Pin set for %s at %.1f, %.1f"], mapName, xNum, yNum))
 end
 
 -- ZONE LEVELS ON THE WORLD MAP (tweaks.zoneLevels, off): on a continent map, the zone under the cursor
@@ -2456,8 +2439,8 @@ local function InitMailBook()
         -- not in the Gamepad UI: the controller cursor would land on it and run its menu (addon code)
         -- inside Blizzard's navigation, which hangs the client
         if not box or Tweaks.mailButton or ns.IsGamepadUI() then return end
-        -- inside the name box's right end (Akumies 12-07: beside it, Blizzard's Postage text grew into it
-        -- once the price was longer, "1s 20c"); the box's text stops short of it
+        -- inside the name box's right end (beside it, Blizzard's Postage text grows into it once the
+        -- price is longer, "1s 20c"); the box's text stops short of it
         local button = CreateFrame("Button", nil, box)
         button:SetSize(18, 18)
         button:SetPoint("RIGHT", box, "RIGHT", 0, 0)
@@ -2503,16 +2486,39 @@ local function MarkKnownItems()
     for i = 1, perPage do
         local index = (MerchantFrame.page - 1) * perPage + i
         local button = _G["MerchantItem" .. i .. "ItemButton"]
-        local data = button and button:IsShown() and C_TooltipInfo.GetMerchantItem(index)
-        for _, line in ipairs(data and data.lines or {}) do
-            if line.leftText == ITEM_SPELL_KNOWN then
-                SetItemButtonDesaturated(button, true)
-                SetItemButtonTextureVertexColor(button, 0.6, 0.6, 0.6)
-                SetItemButtonNameFrameVertexColor(_G["MerchantItem" .. i], 0.5, 0.5, 0.5)
-                knownMarked[button] = true
-                break
-            end
+        if button and button:IsShown() and Tweaks.MerchantItemKnown(index) then
+            SetItemButtonDesaturated(button, true)
+            SetItemButtonTextureVertexColor(button, 0.6, 0.6, 0.6)
+            SetItemButtonNameFrameVertexColor(_G["MerchantItem" .. i], 0.5, 0.5, 0.5)
+            knownMarked[button] = true
         end
+    end
+end
+
+-- "Already known" per item link, while a vendor is open: emptied when the vendor closes and whenever
+-- the answer can change (something learnt, an item used from the bags, item data arriving)
+Tweaks.knownCache = {}
+Tweaks.KNOWN_CLEAR_EVENTS = { "BAG_UPDATE_DELAYED", "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "NEW_RECIPE_LEARNED",
+    "NEW_MOUNT_ADDED", "NEW_PET_ADDED", "COMPANION_LEARNED", "NEW_TOY_ADDED", "TOYS_UPDATED", "GET_ITEM_INFO_RECEIVED" }
+function Tweaks.MerchantItemKnown(index)
+    local link = GetMerchantItemLink and GetMerchantItemLink(index)
+    local known = link and Tweaks.knownCache[link]
+    if known ~= nil then return known end
+    local data = C_TooltipInfo.GetMerchantItem(index)
+    known = false
+    for _, line in ipairs(data and data.lines or {}) do
+        if line.leftText == ITEM_SPELL_KNOWN then known = true break end
+    end
+    -- (only a full answer is kept: no tooltip yet is asked again next time)
+    if link and data and data.lines then Tweaks.knownCache[link] = known end
+    return known
+end
+function Tweaks.KnownCacheEvent(frame, event)
+    wipe(Tweaks.knownCache)
+    if event == "MERCHANT_SHOW" then
+        for _, name in ipairs(Tweaks.KNOWN_CLEAR_EVENTS) do pcall(frame.RegisterEvent, frame, name) end
+    elseif event == "MERCHANT_CLOSED" then
+        for _, name in ipairs(Tweaks.KNOWN_CLEAR_EVENTS) do pcall(frame.UnregisterEvent, frame, name) end
     end
 end
 
@@ -2771,6 +2777,12 @@ local function InitMerchantKnown()
     if MerchantFrame_UpdateMerchantInfo then hooksecurefunc("MerchantFrame_UpdateMerchantInfo", MarkKnownItems) end
     -- the Buyback tab reuses the same buttons and never clears their greying itself
     if MerchantFrame_UpdateBuybackInfo then hooksecurefunc("MerchantFrame_UpdateBuybackInfo", MarkKnownItems) end
+    -- the clearing events listen only while a vendor is open
+    local frame = CreateFrame("Frame")
+    frame:RegisterEvent("MERCHANT_SHOW")
+    frame:RegisterEvent("MERCHANT_CLOSED")
+    frame:SetScript("OnEvent", Tweaks.KnownCacheEvent)
+    Tweaks.knownCacheFrame = frame
 end
 
 -- Alert Sounds: flashes the game's taskbar icon and plays an alert on the Master channel, so it is
@@ -2799,6 +2811,19 @@ end
 
 -- Pet Food in Bags: a paw on the food the hunter pet eats (C_PetInfo.CanPetEatItem)
 local PAW = "Interface\\Icons\\Ability_Hunter_BeastTraining"
+-- The pet's answer per item ID: it only changes with the pet (summoned, swapped, dismissed) or its level,
+-- and those clear it. A "no" is kept only for an item whose data the game has loaded, so an item seen
+-- before its data arrives is asked again.
+Tweaks.petDiet = {}
+function Tweaks.PetEats(itemID)
+    local known = Tweaks.petDiet[itemID]
+    if known ~= nil then return known end
+    local food = C_PetInfo.CanPetEatItem(itemID) and true or false
+    if food or (C_Item and C_Item.IsItemDataCachedByID and C_Item.IsItemDataCachedByID(itemID)) then
+        Tweaks.petDiet[itemID] = food
+    end
+    return food
+end
 local function MarkPetFood(container)
     local db = GetDb()
     local hasPet = db and db.petFood and ns.BagModuleOn() and UnitExists("pet") and select(2, UnitClass("player")) == "HUNTER"
@@ -2809,7 +2834,7 @@ local function MarkPetFood(container)
     for _, button in container:EnumerateValidItems() do
         local mark = button.FlareUI_PetFood
         local itemID = hasPet and C_Container.GetContainerItemID(button:GetBagID(), button:GetID())
-        local food = itemID and C_PetInfo.CanPetEatItem(itemID)
+        local food = itemID and Tweaks.PetEats(itemID)
         if food and not mark then
             mark = button:CreateTexture(nil, "OVERLAY", nil, 2)
             mark:SetSize(14, 14)
@@ -2842,7 +2867,12 @@ local function InitPetFood()
     end
     local frame = CreateFrame("Frame")
     frame:RegisterUnitEvent("UNIT_PET", "player")
-    frame:SetScript("OnEvent", UpdatePetFood)
+    -- a new pet or a pet level can change what it eats
+    frame:RegisterUnitEvent("UNIT_LEVEL", "pet")
+    frame:SetScript("OnEvent", function(_, event)
+        wipe(Tweaks.petDiet)
+        if event == "UNIT_PET" then UpdatePetFood() end
+    end)
 end
 
 -- Skip Loot Confirmations: "will bind to you" when looting, and when rolling Need, Greed or Disenchant
@@ -2959,10 +2989,10 @@ do
     function UIScale.Reset()
         local g = ns.db and ns.db.global
         if not g then return end
-        if InCombatLockdown() then print("|cff00ccffFlareUI:|r " .. L["Try again after the fight."]) return end
+        if InCombatLockdown() then ns.Print(L["Try again after the fight."]) return end
         g.uiScalePrev, g.uiScale = nil, nil
         UIScale.Apply()
-        print("|cff00ccffFlareUI:|r " .. L["UI Scale is Off: Blizzard's own scale is back."])
+        ns.Print(L["UI Scale is Off: Blizzard's own scale is back."])
     end
     ns.Dialogs.FLAREUI_KEEP_SCALE = {
         text = L["Keep this interface scale?"] .. "\n\n" .. L["Without an answer, the old scale comes back in 15 seconds."],

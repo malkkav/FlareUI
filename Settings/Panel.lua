@@ -905,7 +905,18 @@ local function SetupChoiceMenu(dropdown, f)
                 ns.MenuDivider(root)
             elseif row.toggles then
                 c.row = row
-                root:CreateCheckbox(c.text, IsTicked, Tick, c)
+                local option = root:CreateCheckbox(c.text, IsTicked, Tick, c)
+                -- a choice with a picture, as in the single-choice menus below (the plates' Arrow sides)
+                if c.icon and option and option.AddInitializer then
+                    option:AddInitializer(function(button)
+                        local t = button.AttachTexture and button:AttachTexture() or button:CreateTexture(nil, "OVERLAY")
+                        t:SetSize(16, 16)
+                        t:SetPoint("RIGHT", button, "RIGHT", -2, 0)
+                        t:SetAtlas(c.icon[1])
+                        t:SetRotation(c.icon[2] or 0)
+                        if button.fontString then button.fontString:SetPoint("RIGHT", t, "LEFT", -4, 0) end
+                    end)
+                end
             else
                 c.row = row
                 local option = root:CreateRadio(c.text, IsChoice, PickChoice, c)
@@ -1740,6 +1751,7 @@ end
 -- editmode: an Edit Mode setting found by search
 Build.editmode = function(f)
     f.edit = EditButton(f, function(row)
+        if row.frame and row.setting and row.setting.openSection then row.setting.openSection() end
         if row.frame then S:EditFrame(row.frame, row.module) else S:OpenEditMode(row.module) end
     end)
     f.edit:SetPoint("RIGHT", -4, 0)
@@ -2123,6 +2135,7 @@ local function UpdateHeader(module)
     if page.title:GetUnboundedStringWidth() > room then page.title:SetWidth(room) end
     page.desc:SetPoint("RIGHT", page.header, "RIGHT", -rightInset, 0)
     page.banner:Hide()
+    page.banner.reloads = nil
     local textH = math.ceil((page.title:GetStringHeight() or 22) + 4 + (page.desc:GetStringHeight() or 0))
     local height = math.max(52, textH + 10)
     if module.banner and module:IsOn() then
@@ -2155,6 +2168,9 @@ local function UpdateHeader(module)
         page.banner.button:SetText(S:WindowText("reloadFooter2", L["Reload Now"]))
         page.banner.button:SetShown(true)
         page.banner.button:SetEnabled(true)
+        -- out of combat a secure button over this one reloads at once (PlaceSecureReload); this click
+        -- only comes in a fight, and asks
+        page.banner.reloads = true
         page.banner.onClick = function() ns.ShowDialog("FLAREUI_RELOAD") end
         local buttonWidth = ButtonWidthForText(page.banner.button, 110)
         page.banner.button:SetWidth(buttonWidth)
@@ -2253,18 +2269,18 @@ local function UpdateHeader(module)
     end
     -- the groups: each starting tab moved apart and labelled (the labels pooled on the header)
     page.tabGroupLabels = page.tabGroupLabels or {}
-    local used = 0
+    local labelsUsed = 0
     for n, i in ipairs(shown) do
         local b, tab = page.tabButtons[i], module.tabs[i]
         b:ClearAllPoints()
         if n == 1 then b:SetPoint("BOTTOMLEFT", TAB_LEFT, stripH)
         else b:SetPoint("BOTTOMLEFT", page.tabButtons[shown[n - 1]], "BOTTOMRIGHT", (tab.groupLabel and TAB_GAP + GROUP_GAP) or TAB_GAP, 0) end
         if tab.groupLabel then
-            used = used + 1
-            local label = page.tabGroupLabels[used]
+            labelsUsed = labelsUsed + 1
+            local label = page.tabGroupLabels[labelsUsed]
             if not label then
                 label = page.header:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-                page.tabGroupLabels[used] = label
+                page.tabGroupLabels[labelsUsed] = label
             end
             label:SetText(tab.groupLabel)
             label:ClearAllPoints()
@@ -2272,11 +2288,12 @@ local function UpdateHeader(module)
             label:Show()
         end
     end
-    for k = used + 1, #page.tabGroupLabels do page.tabGroupLabels[k]:Hide() end
+    for k = labelsUsed + 1, #page.tabGroupLabels do page.tabGroupLabels[k]:Hide() end
     local tabbed = module.tabs and module:IsOn()
     page.tabLine:SetShown(false)   -- (no line between the tabs and the boxes)
-    if tabbed then height = height + 32 + (used > 0 and GROUP_LABEL_H or 0) + stripH end
+    if tabbed then height = height + 32 + (labelsUsed > 0 and GROUP_LABEL_H or 0) + stripH end
     page.header:SetHeight(height)
+    Panel.PlaceSecureReload()   -- the banner's Reload Now came or went
 end
 
 -- the last tab picked, or the first
@@ -2366,6 +2383,7 @@ function Panel:Refresh()
         S:EndNewVisit()
         newVisit = nil
         page.header:Hide()
+        Panel.PlaceSecureReload()   -- (the banner's Reload Now hides with the header)
         page.scroll:SetPoint("TOPLEFT", page.root, "TOPLEFT", 0, 0)
         local results = S:Search(searchText)
         -- a word of one or two letters matches most rows: the first ones are shown
@@ -2459,7 +2477,9 @@ function Panel:Refresh()
         end
         UpdateHeader(module)
         if module.enabled and not module:IsOn() then
-            page.offCard.text:SetText((S:WindowText("moduleOffCard", L["{Module} is off. Its settings appear here once it's on."])):gsub("{Module}", module:Title()))
+            -- (a function replacement: a title with "%" in it is taken as written)
+            local title = module:Title() or ""
+            page.offCard.text:SetText((S:WindowText("moduleOffCard", L["{Module} is off. Its settings appear here once it's on."]):gsub("{Module}", function() return title end)))
             -- what it gives, as bullets, above Turn On
             local gives = S:ModuleText(module.key, "offCard")
             if gives then gives = ("\n" .. gives):gsub("\n%* ", "\n• "):sub(2) end
@@ -2700,51 +2720,66 @@ end
 --------------------------------------------------
 -- 6. RELOAD BAR
 --------------------------------------------------
--- ReloadUI is protected on Forever: "Reload now" is covered by a secure /reload button on UIParent
--- (keeps the window unprotected), placed out of combat only; in combat the plain button opens the dialog.
-local secureReload
-local function PlaceSecureReload()
-    if not frame then return end
+-- ReloadUI is protected on Forever: each "Reload Now" (the footer's, and the page banner's after Turn On)
+-- is covered by a secure /reload button on UIParent (keeps the window unprotected), placed out of combat
+-- only; in combat the plain button opens the dialog.
+local secureReloads = {}   -- secure button name -> the button
+local function SecureReloadButton(name)
+    local secure = secureReloads[name]
+    if secure then return secure end
+    secure = CreateFrame("Button", name, ns.SecureReloadParent(), "SecureActionButtonTemplate, UIPanelButtonTemplate")
+    secure:SetFrameStrata("FULLSCREEN_DIALOG")
+    SkinButton(secure)
+    -- acts on the press, whatever ActionButtonUseKeyDown says, so PreClick runs once and in step
+    secure:RegisterForClicks("AnyDown")
+    secure:SetAttribute("useOnKeyDown", true)
+    secure:SetAttribute("type", "macro")
+    secure:SetAttribute("macrotext", "/stopmacro [combat]\n/reload")
+    secure:SetScript("PreClick", function()
+        if InCombatLockdown() then
+            if ERR_NOT_IN_COMBAT and UIErrorsFrame then UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1) end
+            return
+        end
+        ns.reloading = true
+        ns.ButtonSound()
+    end)
+    secureReloads[name] = secure
+    return secure
+end
+
+-- the secure button over a plain one while that one shows (button nil: hidden)
+local function CoverButton(name, button)
+    local shown = frame:IsShown() and button and button:IsVisible()
     -- it cannot hide or move in combat: its secure parent hides it then (ns.SecureReloadParent), and it
     -- is placed again when the fight ends
     if InCombatLockdown() then
-        if secureReload and not (frame:IsShown() and frame.reload:IsVisible()) then secureReload:SetAlpha(0) end
+        if secureReloads[name] and not shown then secureReloads[name]:SetAlpha(0) end
         return
     end
-    if not secureReload then
-        secureReload = CreateFrame("Button", "FlareUI_SettingsReload", ns.SecureReloadParent(), "SecureActionButtonTemplate, UIPanelButtonTemplate")
-        secureReload:SetFrameStrata("FULLSCREEN_DIALOG")
-        SkinButton(secureReload)
-        -- acts on the press, whatever ActionButtonUseKeyDown says, so PreClick runs once and in step
-        secureReload:RegisterForClicks("AnyDown")
-        secureReload:SetAttribute("useOnKeyDown", true)
-        secureReload:SetAttribute("type", "macro")
-        secureReload:SetAttribute("macrotext", "/stopmacro [combat]\n/reload")
-        secureReload:SetScript("PreClick", function()
-            if InCombatLockdown() then
-                if ERR_NOT_IN_COMBAT and UIErrorsFrame then UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1) end
-                return
-            end
-            ns.reloading = true
-            ns.ButtonSound()
-        end)
+    local x, y
+    if shown then x, y = button:GetCenter() end
+    if not x then
+        if secureReloads[name] then secureReloads[name]:Hide() end
+        return
     end
-    local button = frame.reload
-    local x, y = button:GetCenter()
-    if frame:IsShown() and button:IsVisible() and x then
-        local scale = button:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        secureReload:SetScale(scale)
-        secureReload:SetSize(button:GetSize())
-        secureReload:ClearAllPoints()
-        secureReload:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
-        secureReload:SetText(button:GetText())
-        secureReload:SetAlpha(1)
-        secureReload:Show()
-    else
-        secureReload:Hide()
-    end
+    local secure = SecureReloadButton(name)
+    local scale = button:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    secure:SetScale(scale)
+    secure:SetSize(button:GetSize())
+    secure:ClearAllPoints()
+    secure:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+    secure:SetText(button:GetText())
+    secure:SetAlpha(1)
+    secure:Show()
+end
+
+local function PlaceSecureReload()
+    if not frame then return end
+    CoverButton("FlareUI_SettingsReload", frame.reload)
+    CoverButton("FlareUI_SettingsBannerReload", page.banner and page.banner.reloads and page.banner.button or nil)
 end
 Panel.OnResize = PlaceSecureReload   -- a wide tab moved the reload button
+Panel.PlaceSecureReload = PlaceSecureReload   -- (for the page header, drawn above this)
 
 -- Window scale: Shift + mouse wheel over the window, 70% to 130%, kept for the account. The window
 -- keeps its centre. Out of combat only: the secure reload button can't follow it in a fight.
@@ -2969,8 +3004,8 @@ local function BuildWindow()
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", function(self)
         self:StartMoving()
-        if secureReload then
-            if InCombatLockdown() then secureReload:SetAlpha(0) else secureReload:Hide() end
+        for _, secure in pairs(secureReloads) do
+            if InCombatLockdown() then secure:SetAlpha(0) else secure:Hide() end
         end
     end)
     frame:SetScript("OnDragStop", function(self)
@@ -3129,20 +3164,41 @@ local function BuildWindow()
     newsScroll:SetScrollChild(newsContent)
     Panel.AttachScrollLine(newsScroll, news)
     local newsCards = {}
-    for _, entry in ipairs(ns.WhatsNew or {}) do
+    local LayoutNews   -- (below: a card's click lays them out again)
+    -- the versions new to the player in full; the ones they already had folded to their first sentence,
+    -- a click on the card unfolds or folds it again
+    local newCount = Panel.NewsSince(ns.db and ns.db.global and ns.db.global.whatsNewFrom)
+    local function ShowNotes(box)
+        box.notes:SetText(box.folded and Panel.NewsSummary(box.entry.text) or box.entry.text)
+        box.chevron:SetRotation(box.folded and math.pi / 2 or 0)
+    end
+    for i, entry in ipairs(ns.WhatsNew or {}) do
         local box = CreateFrame("Frame", nil, newsContent, "BackdropTemplate")
         Box(box, 0.40)
+        box.entry, box.folded = entry, i > newCount
+        box.chevron = box:CreateTexture(nil, "OVERLAY")
+        box.chevron:SetTexture("Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\Panel\\Chevron.tga")
+        box.chevron:SetSize(16, 16)
+        box.chevron:SetPoint("TOPLEFT", NEWS_PAD - 2, -NEWS_PAD - 6)
+        box.chevron:SetVertexColor(TITLE_YELLOW[1], TITLE_YELLOW[2], TITLE_YELLOW[3])
         local title = Text(box, "GameFontNormalHuge")
-        title:SetPoint("TOPLEFT", NEWS_PAD, -NEWS_PAD + 2)
+        title:SetPoint("TOPLEFT", NEWS_PAD + 20, -NEWS_PAD + 2)
         title:SetText(L["FlareUI"] .. " " .. entry.version)
         box.notes = Text(box, "GameFontHighlight")
         box.notes:SetPoint("TOPLEFT", NEWS_PAD, -NEWS_PAD - 34)
         box.notes:SetSpacing(4)
-        box.notes:SetText(entry.text)
+        ShowNotes(box)
+        box:EnableMouse(true)
+        box:SetScript("OnMouseUp", function(self)
+            ns.ButtonSound()
+            self.folded = not self.folded
+            ShowNotes(self)
+            LayoutNews()
+        end)
         newsCards[#newsCards + 1] = box
     end
 
-    local function LayoutNews()
+    function LayoutNews()
         local width = news:GetWidth() - 2 * PAD
         if width <= NEWS_GUTTER or newsScroll:GetHeight() <= 0 then return end
         local inset = Panel.LayoutScrollContent(newsScroll, width, function(cardWidth)
@@ -3302,6 +3358,8 @@ local function BuildWindow()
         if banner.onClick then banner.onClick() end
         Panel:Refresh()
     end)
+    -- the secure Reload Now over it follows it out of sight (search results, What's New)
+    banner.button:HookScript("OnHide", function() Panel.PlaceSecureReload() end)
     banner:Hide()
     page.banner = banner
 
@@ -3548,12 +3606,13 @@ function Panel:SetMode(mode)
     frame.news:SetShown(news)
     for _, b in ipairs(frame.topTabs) do if b.SetSelected then b:SetSelected(b.mode == mode) end end
     if not news then self:Refresh() end
+    PlaceSecureReload()
 end
 
 function Panel:Open(key, tabKey)
     if not frame then BuildWindow() end
     if key and tabKey then currentTab[key] = tabKey end
-    -- Blizzard's options window (Options > AddOns > Open Configuration) is left open under FlareUI's:
+    -- Blizzard's options window (Options > AddOns > Open Settings) is left open under FlareUI's:
     -- hiding it from here would skip its own close, where key bindings and Apply settings are saved,
     -- and closing it the proper way from addon code would run that save tainted
     key = key or current or (ns.db and ns.db.global and ns.db.global.settingsPage) or "about"
@@ -3574,7 +3633,36 @@ function Panel:OpenWhatsNew()
     self:SetMode("whatsnew")
 end
 
--- What's new opens once after an update (a fresh install gets the welcome instead)
+-- How many of What's New's versions (newest first) came after the one the player had before (from):
+-- the newest only on a fresh install, all of them when theirs is older than the list. A beta counts as
+-- the release it leads to.
+function Panel.NewsSince(from)
+    local list = ns.WhatsNew or {}
+    if from == nil then return math.min(1, #list) end
+    from = tostring(from):match("^[^-]*")
+    for i, entry in ipairs(list) do
+        if entry.version == from then return i - 1 end
+    end
+    return #list
+end
+
+-- whether the versions since then hold something new or a Heads up (a fixes-only patch doesn't open the window)
+function Panel.NewsWorthOpening(from)
+    local list = ns.WhatsNew or {}
+    for i = 1, Panel.NewsSince(from) do
+        local text = list[i].text or ""
+        if text:find("|cffffd100New|r", 1, true) or text:find("|cffffd100Heads up|r", 1, true) then return true end
+    end
+    return false
+end
+
+-- a folded version: the summary sentence each one starts with
+function Panel.NewsSummary(text)
+    text = text or ""
+    return text:match("^(.-[%.%!%?])%s") or text:match("^([^\n]*)") or text
+end
+
+-- What's new opens once after an update with something new in it (a fresh install gets the welcome instead)
 do
     local loader = CreateFrame("Frame")
     loader:RegisterEvent("PLAYER_LOGIN")
@@ -3585,11 +3673,13 @@ do
         local update = global.welcomeSeen and global.whatsNewSeen ~= nil
         -- a fresh install has no NEW badges
         if global.whatsNewSeen == nil then S:MarkAllNewSeen() end
+        -- the version they had: What's New shows what came since in full, the rest folded
+        global.whatsNewFrom = global.whatsNewSeen
         global.whatsNewSeen = version
         -- not in the Gamepad UI, where the window can't be used with the controller; it stays on the
         -- About page
-        -- Don't Show on Login (the What's New footer) keeps it shut
-        if update and not global.whatsNewQuiet and ns.WhatsNew and ns.WhatsNew[1] and not ns.IsGamepadUI() then
+        -- Don't Show on Login (the What's New footer) keeps it shut; a fixes-only update stays in the tab
+        if update and not global.whatsNewQuiet and Panel.NewsWorthOpening(global.whatsNewFrom) and not ns.IsGamepadUI() then
             C_Timer.After(4, function()
                 if not InCombatLockdown() then Panel:OpenWhatsNew() return end
                 -- logged in during a fight: the notes wait for its end instead of being skipped

@@ -66,7 +66,7 @@ assert(cv.nameplateShowEnemies == "0" and picks() == "000")
 db.enemyInCombat, db.friendlyInCombat = false, false
 callbacks.OnProfileChanged()
 assert(cv.nameplateShowEnemies == "1" and picks() == "101" and next(held) == nil, "another choice gives both back")
--- (Deathcomz 12-01) a switch flipped outside a fight (Blizzard's V / Ctrl+V keys, its settings, another
+-- a switch flipped outside a fight (Blizzard's V / Ctrl+V keys, its settings, another
 -- addon) never changes In Combat: it lasts until the next fight ends, and two presses don't leave it Off
 db.enemyInCombat, db.friendlyInCombat = true, true
 NP.ApplyCombatShow()
@@ -101,7 +101,7 @@ db.friendlyInCombat = false
 NP.ApplyCombatShow()
 assert(picks() == "100")
 
--- (Malkkav 12-07) HIDE FRIENDLY PLAYERS IN CITIES: only the players switch goes off while you rest, and comes back
+-- HIDE FRIENDLY PLAYERS IN CITIES: only the players switch goes off while you rest, and comes back
 do
     cv.nameplateShowFriendlyNpcs = "1"
     local resting = false
@@ -210,7 +210,7 @@ do
     NP.TypeDB = function(kind) assert(kind == "enemyNpc") return { width = 225 } end
     NP.ApplyCombo()
     assert(row:IsShown() and math.abs(row:GetScale() - 1.65) < 0.001)
-    -- (JANGIREY 11-30) Combo Point Scale: on top of the Width's size
+    -- Combo Point Scale: on top of the Width's size
     assert(NP.ComboScale(150, 150) == 1.5 and NP.ComboScale(225, 50) == 0.75 and NP.ComboScale(nil, 200) == 2)
     NP.TypeDB = function() return { width = 150, comboScale = 200 } end
     NP.ApplyCombo()
@@ -219,7 +219,7 @@ do
     ui:emit("PLAYER_TARGET_CHANGED")
     assert(math.abs(row:GetScale() - 1.1) < 0.001)
 end
--- BLIZZARD'S PLATES (11-24, kiwi): Quality of Life's Nameplate Combo Points, with the Nameplates
+-- BLIZZARD'S PLATES: Quality of Life's Nameplate Combo Points, with the Nameplates
 -- module off. (11-26: 7.1 made them always on and doubled another addon's points; the switch is back)
 do
     NP.ready, db.enabled, parts = nil, false, nil
@@ -266,6 +266,63 @@ do
     assert(not row:IsShown(), "the module is on: its own Combo Points decide")
     tweaks.enabled, tweaks.plateCombo, plate.UnitFrame = false, nil, nil
     NP.ready, NP.standDown, parts = true, true, ours
+end
+
+-- HIDE LEVEL BOX on Blizzard's plates, with the Nameplates module off: the box's alpha only,
+-- the bar stretched over its room, the crowd control icons after the bar, the level before the name
+do
+    local savedReady, savedStand = NP.ready, NP.standDown
+    NP.ready, db.enabled = nil, false
+    local function F() local f = env.CreateFrame("Frame", nil, plate); f.IsForbidden = function() return false end return f end
+    local level, cast, container, auras, cc, loc = F(), F(), F(), F(), F(), F()
+    auras.CrowdControlListFrame, auras.LossOfControlFrame = cc, loc
+    level.ShouldDisplay = function() return true end
+    local name = env.CreateFrame("Frame", nil, plate):CreateFontString()
+    name.IsForbidden = function() return false end
+    name.SetFormattedText = function(self, fmt, ...) self.text = fmt:format(...) end
+    name.SetText = function(self, t) self.text = t end
+    name:Show()
+    local anchors, controls = {}, {}
+    local uf = { unit = "nameplate1", name = name, PlayerLevelDiffFrame = level, CastBarsContainer = cast,
+        HealthBarsContainer = container, AurasFrame = auras, optionTable = {}, IsForbidden = function() return false end,
+        UpdateAnchors = function(self) anchors[#anchors + 1] = true end,
+        UpdateControlAnchors = function(self, offset) controls[#controls + 1] = offset end }
+    plate.UnitFrame = uf
+    env.UnitEffectiveLevel = function() return 43 end
+    env.UnitCanAttack = function() return true end
+    env.GetUnitName = function() return "Wolf" end
+    ns.LevelDifficultyColor = function() return { r = 1, g = 1, b = 0 } end
+    local updateName
+    env.hooksecurefunc = (function(orig) return function(a, b, c)
+        if a == "CompactUnitFrame_UpdateName" then updateName = b return end
+        return orig(a, b, c)
+    end end)(env.hooksecurefunc)
+    tweaks.enabled, tweaks.plateLevel = true, false
+    NP.ApplyLevelBox()
+    assert(not NP.LEVEL.events and level:GetAlpha() == 1, "off: Blizzard's plates untouched")
+    tweaks.plateLevel = true
+    NP.ApplyLevelBox()
+    assert(level:GetAlpha() == 0, "the box goes invisible")
+    local _, rel = container:GetPoint(1)
+    assert(rel == cast, "the bar over the box's room")
+    assert(select(2, cc:GetPoint(1)) == container, "crowd control after the bar")
+    assert(name.text == "|cffffff0043|r Wolf", tostring(name.text))
+    -- Blizzard writes the name again: the hook writes the level once, never twice
+    name.text = "Wolf"
+    updateName(uf)
+    assert(name.text == "|cffffff0043|r Wolf")
+    -- a secret level: the plain name
+    env.UnitEffectiveLevel = function() return "hidden" end   -- (the fixture's secret value)
+    name.text = "Wolf"
+    updateName(uf)
+    assert(name.text == "Wolf", "secret level: skipped")
+    env.UnitEffectiveLevel = function() return 43 end
+    -- the module on: Blizzard's box back, the plain name back
+    db.enabled = true
+    NP.ApplyLevelBox()
+    assert(level:GetAlpha() == 1 and name.text == "Wolf" and not NP.LEVEL.written[uf])
+    db.enabled, tweaks.plateLevel, tweaks.enabled, plate.UnitFrame = true, nil, false, nil
+    NP.ready, NP.standDown = savedReady, savedStand
 end
 
 -- SMOOTH ANIMATED BARS: its own Nameplates switches decide, its API takes the bars
@@ -352,7 +409,7 @@ do
     S.ApplyAll()
     assert(next(bars) == nil)
     root.global.externalColors = nil
-    -- its colours (11-24, linowena): a theme picked for its nameplates; anything else keeps ours
+    -- its colours: a theme picked for its nameplates; anything else keeps ours
     do
         local g = root.global
         g.plateHealthColor, g.plateFriendlyColor, g.targetHealthColor, g.healthColor = "same", "game", "same", "ocean"

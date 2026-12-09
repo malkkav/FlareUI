@@ -163,13 +163,16 @@ S:Row{ key = "bl.lootRolls", kind = "choice", tab = "looting", choices = { "off"
         S:SetPath("tweaks.lootRolls", v ~= "off")
         if v ~= "off" then S:SetPath("tweaks.lootRollGrowth", v) end
     end,
-    resetValue = function() return "down" end,
+    resetValue = function()
+        if not S:DefaultPath("tweaks.lootRolls") then return "off" end
+        return S:DefaultPath("tweaks.lootRollGrowth") == "up" and "up" or "down"
+    end,
     apply = function(v)
         S:TrackReload("bl.lootRolls", v ~= "off", startRolls)
         if v ~= "off" and ns.LootRolls and ns.LootRolls.Place then ns.LootRolls.Place() end
     end }
 -- (no Background Opacity: the window reads badly see-through)
--- Loot Window (PR #146 by Xentinus; built like the loot roll window, no look options of
+-- Loot Window (built like the loot roll window, no look options of
 -- its own): FlareUI's loot window in place of Blizzard's (LootWindow.lua). Its item marks follow the
 -- Bags options; Show Free Bag Slots, Growth and Row Order are its extras. On and off take a reload.
 -- Loot Window: Off, Grow Down or Grow Up, one choice over the switch (tweaks.lootWindow) and Growth
@@ -186,7 +189,10 @@ S:Row{ key = "bl.lootWindow", kind = "choice", tab = "looting", choices = { "off
         S:SetPath("tweaks.lootWindow", v ~= "off")
         if v ~= "off" then S:SetPath("tweaks.lootWindowGrowth", v) end
     end,
-    resetValue = function() return "off" end,
+    resetValue = function()
+        if not S:DefaultPath("tweaks.lootWindow") then return "off" end
+        return S:DefaultPath("tweaks.lootWindowGrowth") == "up" and "up" or "down"
+    end,
     apply = function(v)
         S:TrackReload("bl.lootWindow", v ~= "off", startWindow)
         if v ~= "off" and ns.LootWindow and ns.LootWindow.Replace then ns.LootWindow:Replace() end
@@ -213,7 +219,10 @@ S:Row{ key = "bl.lootFeed", kind = "choice", tab = "looting", choices = { "off",
         if on then S:SetPath("tweaks.lootFeedIcons", value) end
         S:TrackReload("bl.lootFeed", on, startFeed)
     end,
-    resetValue = function() return "off" end }
+    resetValue = function()
+        if not S:DefaultPath("tweaks.lootFeed") then return "off" end
+        return S:DefaultPath("tweaks.lootFeedIcons") == "round" and "round" or "square"
+    end }
 local LOOT_QUALITY = {}
 -- Poor (0) is the lowest, so it lets every item through: named All Items (a player read it as grey only)
 for quality = 0, 4 do

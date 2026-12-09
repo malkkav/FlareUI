@@ -56,7 +56,7 @@ local function setup(options)
     function Frame:ClearAllPoints() end
     function Frame:SetText(text) self.text = text end
     function Frame:RegisterForClicks() end
-    -- the badge's hover highlight (PR #109)
+    -- the badge's hover highlight
     local highlight = { SetAlpha = function() end, SetShown = function() end, Show = function() end, Hide = function() end }
     function Frame:SetHighlightTexture() end
     function Frame:GetHighlightTexture() return highlight end

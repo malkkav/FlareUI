@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/party-aura-timer.lua
--- (Tumorito 12-02, Malkkav 12-03) Party and raid aura icons follow the unit frames' Aura Timer.
+-- Party and raid aura icons follow the unit frames' Aura Timer.
 -- Outside the frame, where it's set; inside the frame, in the middle of the icon (never under it,
 -- where it would cover the bars); none while Aura Timer is off.
 local ui, ns = assert(loadfile("tools/tests/fixtures/party-world.lua"))(true)

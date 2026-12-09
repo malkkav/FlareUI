@@ -684,7 +684,7 @@ local function InsertEntry(entry, atIndex)
     local radial = CurrentRadial()
     if not (radial and entry) then return end
     if #radial.buttons >= RM().MAX_BUTTONS then
-        print("|cffff9900FlareUI:|r " .. L["that radial is full (%d buttons)."]:format(RM().MAX_BUTTONS))
+        ns.Print(L["That radial is full (%d buttons)."]:format(RM().MAX_BUTTONS))
         return
     end
     atIndex = atIndex or (#radial.buttons + 1)
@@ -786,6 +786,7 @@ local function RestoreSnapshot()
     RM():AvailabilityChanged()
 end
 
+ns.Dialogs = ns.Dialogs or {}
 -- acts on the radial the question named, even if the selection moved on
 ns.Dialogs["FLAREUI_RADIAL_DELETE"] = {
     text = L["Delete the radial |cffffff00%s|r?"],
@@ -826,7 +827,7 @@ local function FactionName(token)
     return _G["FACTION_" .. token:upper()] or token
 end
 
--- "Only Hedgey": the character's name was kept when the scope was set
+-- "Only <name>": the character's name was kept when the scope was set
 local function ScopeOwner(scope, data)
     local _, guid = RM().SplitScope(scope)
     if guid == ns.PlayerGUID() then return (UnitName("player")) end
@@ -1041,13 +1042,13 @@ local function CreateRadialMacro()
     if not data then return end
     local S = ns.Settings
     if InCombatLockdown() then
-        print("|cffff4040FlareUI:|r " .. (S:Text("rm.macroCreate", "errorInCombat", true) or L["You can't create macros in combat."]))
+        ns.Print((S:Text("rm.macroCreate", "errorInCombat", true) or L["You can't create macros in combat."]), true)
         return
     end
     local _, perCharacter = GetNumMacros()
     local maxPerCharacter = Constants.MacroConsts and Constants.MacroConsts.MAX_CHARACTER_MACROS or 30
     if perCharacter >= maxPerCharacter then
-        print("|cffff4040FlareUI:|r " .. (S:Text("rm.macroCreate", "errorMacrosFull", true) or L["Your macro list is full. Delete one and try again."]))
+        ns.Print((S:Text("rm.macroCreate", "errorMacrosFull", true) or L["Your macro list is full. Delete one and try again."]), true)
         return
     end
     -- 16 bytes at most, without splitting a multi-byte letter
@@ -1058,7 +1059,7 @@ local function CreateRadialMacro()
     if index then
         PickupMacro(index)
         local done = S:Text("rm.macroCreate", "done", true) or L["Macro \"{name}\" created and on your cursor. Drop it on a bar."]
-        print("|cff00ccffFlareUI:|r " .. done:gsub("{name}", function() return name end))
+        ns.Print(done:gsub("{name}", function() return name end))
     end
 end
 
@@ -1238,7 +1239,6 @@ local function ShowRowMenu(owner, title, entries)
     end)
 end
 
-ns.Dialogs = ns.Dialogs or {}
 ns.Dialogs["FLAREUI_RADIAL_GROUP"] = {
     text = "%s",
     button1 = _G.ACCEPT or "Accept",
@@ -1769,8 +1769,6 @@ local function BuildLower(host, height, width)
     local catX = x
     local gridW = buttonsX - 16 - catX
 
-    -- the radial's buttons, in order; the title and icons centred in the section, which runs on to the
-    -- window's column line (BUTTONS_NUDGE past the host's edge)
     -- three boxes: the radial's form on top, the Catalog and the buttons below
     -- a line between the tabs and the radial's name (this tab only)
     local tabLine = Divider(host)
@@ -1789,6 +1787,8 @@ local function BuildLower(host, height, width)
     local buttonsBox = SectionBox(host)
     buttonsBox:SetPoint("TOPLEFT", host, "TOPLEFT", buttonsX - 8 + BOX_GAP, -(top - 10))
     buttonsBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT")
+    -- the radial's buttons, in order; the title and icons centred in the section, which runs on to the
+    -- window's column line (BUTTONS_NUDGE past the host's edge)
     local buttonsTitle = Text(host, "GameFontNormal", L["Buttons"])
     buttonsTitle:SetJustifyH("CENTER")
     buttonsTitle:SetPoint("TOP", host, "TOPLEFT", (buttonsX - 8 + x + width) / 2 + BUTTONS_NUDGE, -top)
@@ -1883,8 +1883,8 @@ local function BuildLower(host, height, width)
     local links, slashes = {}, {}
     for i, c in ipairs(CATEGORIES) do
         local link = CreateFrame("Button", nil, host)
-        -- (its own text, not the button's: a button puts its font object back, which undid the fitted size
-        -- and ran the links into the title; Tride)
+        -- (its own text, not the button's: a button puts its font object back, which undoes the fitted size
+        -- and runs the links into the title)
         link.Text = Text(link, "GameFontNormalSmall", c.label)
         link.Text:SetPoint("CENTER")
         link.key = c.key

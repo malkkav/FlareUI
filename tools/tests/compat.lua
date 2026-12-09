@@ -1,4 +1,4 @@
--- Compat.lua: FlareUI's parts step aside only while another addon really draws them (Malkkav 12-08)
+-- Compat.lua: FlareUI's parts step aside only while another addon really draws them
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local env = ui.env
 local ns = { L = setmetatable({}, { __index = function(_, key) return key end }) }

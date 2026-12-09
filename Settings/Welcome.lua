@@ -908,6 +908,8 @@ local function BuildTour()
     end)
     w:RegisterEvent("PLAYER_REGEN_ENABLED")
     w:SetScript("OnEvent", PlaceSecureReload)
+    -- the secure button sits on UIParent: it follows the window once it is dropped
+    w:HookScript("OnDragStop", PlaceSecureReload)
 
     -- the header: the round dog, the page's title and lead, the step and its dots
     local header = CreateFrame("Frame", nil, w)

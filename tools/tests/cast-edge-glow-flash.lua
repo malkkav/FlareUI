@@ -1,6 +1,6 @@
 -- Run from the repository root: luajit tools/tests/cast-edge-glow-flash.lua
 -- A cast bar's Edge Glow sits on the fill's front. The red "Interrupted" / "Failed" overlay and the
--- finish flash hide the fill, so the glow goes with it, and comes back for the next cast (Kelvan, 11-26:
+-- finish flash hide the fill, so the glow goes with it, and comes back for the next cast (before,
 -- the glow stayed in the middle of the red bar).
 local db = {
     styleStart = true, frameFontsSeeded = true, castTimeSeeded = true,

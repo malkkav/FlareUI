@@ -18,8 +18,9 @@ S:Module{
     key = "dm", group = "interface", order = 15, enabled = "damagemeter.enabled",
     tabs = { { key = "settings" }, { key = "threat" }, { key = "fonts" } },   -- "settings" is the Damage tab
     -- its Fading rows sit in Blizzard's meter dialog and the threat window's dialog in Edit Mode
-    -- (Modules/Visibility.lua): found by search
-    editSystems = function() return ns.Visibility and ns.Visibility.EditSystems and ns.Visibility:EditSystems("dm") or {} end,
+    -- (Modules/Visibility.lua): found by search. The header's Edit button opens plain Edit Mode
+    editMode = function() return nil end,
+    editSystems =function() return ns.Visibility and ns.Visibility.EditSystems and ns.Visibility:EditSystems("dm") or {} end,
     editFrames = { function() return _G.FlareUI_ThreatMeter end },
     -- FlareUI's meter restyles Blizzard's, which needs "Enable Damage Meter" on
     banner = function()
@@ -39,7 +40,7 @@ S:Module{
         if blocking or faint then
             return S:ModuleText("dm", "banner2"), S:ModuleText("dm", "banner2Button"), function()
                 if not S:OpenEditMode("dm") and InCombatLockdown() then
-                    print("|cffff9900FlareUI:|r " .. L["Edit Mode can't open during a fight."])
+                    ns.Print(L["Edit Mode can't open during a fight."])
                 end
             end
         end
@@ -130,12 +131,9 @@ S:Row{ key = "dm.chatTabIgnoreFade", path = "damagemeter.chatTabIgnoreFade", app
 local function PreviewThreat()
     if ns.DamageMeter and ns.DamageMeter.PreviewThreat then ns.DamageMeter.PreviewThreat() end
 end
--- Threat Meter: Threat Text, then Separate Window | Threat View in Combat, side by side
--- and exclusive: turning one on turns the other off (no indent, no greying). Threat Bars, a section
--- of their own: Tank's Lead | Pull Warning, Pull Aggro Line
--- Threat Window (where threat shows) first, Threat Text second: one choice over
--- damagemeter.threatWindow and damagemeter.autoThreat. Separate Window appears right above or below
--- the meter (DamageMeter.PlaceThreatWindow)
+-- Threat Meter: Threat Window (where threat shows) first, Threat Numbers second. Threat Window is one
+-- choice over damagemeter.threatWindow, threatBeside and autoThreat. Separate Window (the FlareUI Threat
+-- Window in Edit Mode) appears right above or below the meter (DamageMeter.PlaceThreatWindow)
 S:Row{ key = "dm.threatMode", kind = "choice", tab = "threat", section = "dm.threat", choices = { "off", "window", "beside", "combat" },
     get = function()
         if S:GetPath("damagemeter.threatWindow") then return "window" end
@@ -156,29 +154,38 @@ S:Row{ key = "dm.threatMode", kind = "choice", tab = "threat", section = "dm.thr
     end }
 S:Row{ key = "dm.threatValue", kind = "choice", path = "damagemeter.threatValueDisplay",
     choices = { "both", "percent", "value" }, apply = PreviewThreat, tab = "threat", section = "dm.threat" }
-S:Row{ key = "dm.tankLead", path = "damagemeter.threatTankLead", apply = PreviewThreat, tab = "threat", section = "dm.threatBars", half = true }
-S:Row{ key = "dm.pullLine", path = "damagemeter.threatPullLine", apply = PreviewThreat, tab = "threat", section = "dm.threatBars", half = true }
--- Pull Warning: Flash (threatPullFlash) and Sound (threatPullSound) as toggles, each on its own
-local PULL = { { "flash", "threatPullFlash" }, { "sound", "threatPullSound" } }
-local PULL_SPEC = { exclusive = { "none" }, tokens = { "flash", "sound" }, empty = "none" }
+-- Threat Bars: Pull Warning (what you see), Pull Warning Sound (what you hear), then Tank's Lead
+-- Pull Warning: Flash (threatPullFlash) and Pull Aggro Line (threatPullLine) as toggles, each on its own
+local PULL = { { "flash", "threatPullFlash" }, { "line", "threatPullLine" } }
+local PULL_SPEC = { exclusive = { "none" }, tokens = { "flash", "line" }, empty = "none" }
 local function PullValue(read)
     local on = {}
     for _, p in ipairs(PULL) do if read("damagemeter." .. p[2]) then on[#on + 1] = p[1] end end
     return #on > 0 and table.concat(on, ",") or "none"
 end
 S:Row{ key = "dm.pullWarning", kind = "dropdown", tab = "threat", section = "dm.threatBars", toggles = PULL_SPEC,
-    choices = { "none", { divider = true }, "flash", "sound" }, apply = PreviewThreat,
+    choices = { "none", { divider = true }, "flash", "line" }, apply = PreviewThreat,
     get = function() return PullValue(function(p) return S:GetPath(p) end) end,
     set = function(v)
         local on = ns.Conditions.Set(v, PULL_SPEC)
         for _, p in ipairs(PULL) do S:SetPath("damagemeter." .. p[2], on[p[1]] and true or false) end
     end,
     resetValue = function() return PullValue(function(p) return S:DefaultPath(p) end) end }
--- Pull Warning Sound: which sound plays; greyed until Pull Warning has Sound ticked
-S:Row{ key = "dm.pullSound", kind = "choice", path = "damagemeter.threatPullSoundKit", tab = "threat", section = "dm.threatBars",
-    choices = { "raidwarning", "bosswhisper", "readycheck", "alarm" }, needs = "dm.pullWarning",
-    disabled = function() return not S:GetPath("damagemeter.threatPullSound") end,
+-- Pull Warning Sound: the shared alert list (Chat page), Off first. Off is threatPullSound false;
+-- a sound turns it on and saves which in threatPullSoundKit, so the old saved values read as before
+local function PullSoundValue(read)
+    if not read("damagemeter.threatPullSound") then return "off" end
+    return read("damagemeter.threatPullSoundKit") or "raidwarning"
+end
+S:Row{ key = "dm.pullSound", kind = "choice", tab = "threat", section = "dm.threatBars", choices = S.ALERT_SOUND_CHOICES,
+    get = function() return PullSoundValue(function(p) return S:GetPath(p) end) end,
+    set = function(v)
+        S:SetPath("damagemeter.threatPullSound", v ~= "off")
+        if v ~= "off" then S:SetPath("damagemeter.threatPullSoundKit", v) end
+    end,
+    resetValue = function() return PullSoundValue(function(p) return S:DefaultPath(p) end) end,
     soundPreview = function(v) S:PlayAlertSound(v) end, apply = function(v) S:PlayAlertSound(v) end }
+S:Row{ key = "dm.tankLead", path = "damagemeter.threatTankLead", apply = PreviewThreat, tab = "threat", section = "dm.threatBars" }
 
 S:FontRows{ module = "dm", tab = "fonts", section = "dm.fonts", apply = Refresh, fonts = {
     { key = "header", path = "damagemeter.headerFont" },

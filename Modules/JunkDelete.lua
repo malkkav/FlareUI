@@ -114,7 +114,7 @@ local function CheapestJunk()
     return best, bestBag, bestSlot
 end
 
--- (Akumies 12-07) only a grey worth less at a vendor than the loot (a stack: all of it). Loot the game hasn't
+-- only a grey worth less at a vendor than the loot (a stack: all of it). Loot the game hasn't
 -- loaded yet, or worth nothing (quest items), deletes nothing
 function JunkDelete.WorthLess(price, index, itemID)
     local _, _, quantity = GetLootSlotInfo(index)
@@ -141,7 +141,7 @@ function JunkDelete.BeforeLootSlot(index)
         -- refused (the click wasn't a real one): the item goes back
         if CursorHasItem() then ClearCursor() return end
         last.slot, last.link, last.time = index, link, GetTime()
-        print("|cff00ccffFlareUI:|r " .. L["Deleted %s to make room."]:format(junk.link or ""))
+        ns.Print(L["Deleted %s to make room."]:format(junk.link or ""))
     elseif CursorHasItem() then
         ClearCursor()
     end

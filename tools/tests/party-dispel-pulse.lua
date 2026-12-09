@@ -99,4 +99,25 @@ pieceShown = true
 for _ = 1, 6 do tick() end
 assert(hidden.alphaUpdates > 0, 'shown: it pulses')
 
+-- (GitHub #302) where auras are secret, pieces inside Blizzard's aura buttons aren't pulsed at all (each refused
+-- SetAlpha is costly); FlareUI's own pieces still are
+do
+    local secret = false
+    env.C_Secrets = { ShouldAurasBeSecret = function() return secret end }
+    local inAura, own = auraPiece(), auraPiece()
+    partyFrames.DispelPulse(inAura, owner, true)
+    partyFrames.DispelPulse(own, owner)
+    for _ = 1, 6 do tick() end
+    assert(inAura.alphaUpdates > 0, 'out of an instance the aura piece pulses')
+    secret = true
+    for _ = 1, 6 do tick() end
+    local a, o = inAura.alphaUpdates, own.alphaUpdates
+    for _ = 1, 6 do tick() end
+    assert(inAura.alphaUpdates == a, 'auras secret: the aura piece takes no beat')
+    assert(own.alphaUpdates > o, "FlareUI's own piece still pulses")
+    secret = false
+    for _ = 1, 6 do tick() end
+    assert(inAura.alphaUpdates > a, 'auras readable again: it pulses again')
+end
+
 print('PASS: Dispel Highlight skips a locked aura region and resumes after it unlocks')

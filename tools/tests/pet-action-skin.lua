@@ -1,4 +1,4 @@
--- FlareUI Borders on the pet bar (#185: the whole ActionBars module, driven by Refresh, Blizzard's
+-- FlareUI Borders on the pet bar (: the whole ActionBars module, driven by Refresh, Blizzard's
 -- UpdateButtonArt / SetChecked and the end of combat). The skin keeps Blizzard's checked texture on its
 -- button and shows the pet's command over the border and over the optional Active Highlight.
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()

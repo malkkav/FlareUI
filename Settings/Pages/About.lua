@@ -12,9 +12,9 @@ local CREDIT_LINKS = {
     sampconrad = "https://www.curseforge.com/members/sampconrad/projects",
     jeor = "https://github.com/Jeor",
     parchinskiy = "https://github.com/parchinskiy",
-    celbrund = "https://github.com/GregDuhamel",   -- Celbrund on Discord, GregDuhamel on GitHub
-    kabaday = "https://github.com/Nico-Mayer",     -- Kabaday on Discord, Nico-Mayer on GitHub
-    bill = "https://github.com/BillChirico",       -- Bill on Discord, BillChirico on GitHub
+    celbrund = "https://github.com/GregDuhamel",
+    kabaday = "https://github.com/Nico-Mayer",
+    bill = "https://github.com/BillChirico",
 }
 
 -- the buttons under the thanks
@@ -29,7 +29,7 @@ local function CopyLink(url)
     if ns.Chat and ns.Chat.ShowCopyText then
         ns.Chat.ShowCopyText(url)
     else
-        print("|cff00ccffFlareUI:|r " .. url)
+        ns.Print(url)
     end
 end
 
@@ -100,7 +100,7 @@ local function Build(host)
     local note = S:Text("about.links", "text", true) or ""
     -- the links' note on a line of its own
     local thanks = Card(content, S:SectionText("about.yourFriendlyUiOverhowl"),
-        (S:Text("about.thanks", "text", true) or "") .. ".\n"
+        (S:Text("about.thanks", "text", true) or "") .. "\n"
         .. GRAY_FONT_COLOR:WrapTextInColorCode("(" .. note .. ")"))
     thanks:SetPoint("TOPLEFT", 0, -PAGE_PAD)
     local first, previous

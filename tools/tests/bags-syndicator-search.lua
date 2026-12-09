@@ -87,7 +87,7 @@ local function buildFixture(withSyndicator)
             if slot == 4 then b:Hide() end -- hidden pooled button
             bankButtons[slot] = b
         end
-        -- Blizzard BankPanelMixin:EnumerateValidItems() yields the button as the first return value
+        -- Blizzard BankPanelMixin:EnumerateValidItems yields the button as the first return value
         bankPanel.EnumerateValidItems = function()
             local i = 0
             return function()
@@ -283,7 +283,7 @@ do
     -- Active-box state machine:
     -- 1) Programmatic empty->empty SetText("") on bank open does NOT hijack an active bag search
     -- 2) Clicking X (non-empty->empty, userInput=false) on active BankItemSearchBox clears query
-    -- 3) Closing parent BankFrame while BankItemSearchBox remains IsShown() drops stale bank query
+    -- 3) Closing parent BankFrame while BankItemSearchBox remains IsShown drops stale bank query
     setBoxText(bankBox, "", false)
     setBoxText(f.searchBox, "soulbound", true)
     assert(Bags.Search.Query() == "soulbound")
@@ -297,7 +297,7 @@ do
 
     setBoxText(bankBox, "boe", true)
     assert(Bags.Search.Query() == "boe")
-    -- Hide parent BankFrame only: child bankBox & bankPanel remain individually IsShown() == true!
+    -- Hide parent BankFrame only: child bankBox & bankPanel remain individually IsShown == true!
     bankFrame:Hide()
     assert(bankBox:IsShown() == true and not bankBox:IsVisible(), "child bankBox stays IsShown while parent BankFrame is hidden")
     assert(Bags.Search.Query() == "soulbound", "closing parent BankFrame drops stale BankItemSearchBox and falls back to visible BagItemSearchBox")

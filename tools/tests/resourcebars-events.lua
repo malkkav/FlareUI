@@ -103,7 +103,7 @@ local hp, power, mana, combo = rb:GetHolder("health"), rb:GetHolder("power"), rb
 local main, ranged, timer = rb:GetHolder("swingMain"), rb:GetHolder("swingRanged"), rb:GetHolder("timer")
 assert(hp.Bar:GetValue() == 82 and hp.LowHealth:GetAlpha() == 0 and hp.HealBar:GetValue() == 4)
 assert(hp.TextMid:GetText() == "82 / 100" and power.Bar:GetValue() == 60)
--- (Edvard 12-07) the shield over the health takes the bar's own shield colour, as the shield after it does
+-- the shield over the health takes the bar's own shield colour, as the shield after it does
 do
     local r1, g1, b1 = hp.AbsorbBar:GetStatusBarColor()
     local r2, g2, b2 = hp.OverAbsorb.Bar:GetStatusBarColor()
@@ -131,7 +131,7 @@ currentType, currentToken = 3, "ENERGY"
 send("UNIT_DISPLAYPOWER", "player")
 assert(mana:IsShown() and combo:IsShown() and combo.segments[5]:GetValue() == 2)
 assert(power.Bar:GetValue() == 70 and mana.Bar:GetValue() == 60)
--- (11-25) Bar Edge Glow on the power and mana bars: its alpha through a curve, none while empty or full
+-- Bar Edge Glow on the power and mana bars: its alpha through a curve, none while empty or full
 do
     local K, seen = ns.UnitFrames.Kit, {}
     local update, alpha = K.BarLookUpdate, K.PowerEdgeAlpha
@@ -199,7 +199,7 @@ send("PLAYER_SWING_RANGE_UPDATE", env.Enum.PlayerSwingType.Ranged, false, true)
 assert(ranged.outOfRange and ranged.Bar.barColor[1] == rb.colors.outOfRange[1])
 send("PLAYER_SWING_RANGE_UPDATE", env.Enum.PlayerSwingType.Ranged, true, true)
 assert(not ranged.outOfRange)
--- (11-27) Stand-Still Zone and Waiting State are switches again (7.1 had made them always on)
+-- Stand-Still Zone and Waiting State are switches again (7.1 had made them always on)
 config.bars.swingRanged.standStill = false
 send("PLAYER_SWING", 3, env.Enum.PlayerSwingType.Ranged)
 assert(not ranged.StandStill:IsShown(), "Stand-Still Zone off: no zone")
@@ -212,7 +212,7 @@ config.bars.swingMain.waiting = true
 send("PLAYER_DEAD")
 ranged:RunScript("OnUpdate", 1)
 assert(not ranged.swingEnd and not ranged.StandStill:IsShown())
--- (11-24) the auto attack state: read as the world loads (a reload in the middle of it), gone with your death
+-- the auto attack state: read as the world loads (a reload in the middle of it), gone with your death
 state.attacking, state.shooting = true, true
 send("PLAYER_ENTERING_WORLD")
 assert(rb.auto.melee and rb.auto.ranged)
@@ -230,7 +230,7 @@ playerClass = wasClass
 
 ui:emit("MIRROR_TIMER_START", "BREATH", 29000, 60000, -1, 0, "Breath")
 assert(timer:IsShown() and not timer.Bar:IsShown() and rb.Timer.parts[1].Time:GetText() == "29")
--- refilling breath: the game's progress runs past the full minute; the text stops at 1:00 (Kelvan)
+-- refilling breath: the game's progress runs past the full minute; the text stops at 1:00
 state.progress.BREATH = 64000
 timer:RunScript("OnUpdate", 0.1)
 assert(rb.Timer.parts[1].Time:GetText() == "1:00", "breath text should stop at the timer's maximum")
@@ -262,7 +262,7 @@ assert(hp.Bar:GetValue() == 20 and not timer:IsShown() and not main:IsShown())
 move[hp](hp, "Modern", "BOTTOM", 4.4, 20.6)
 callbacks.layout("Modern")
 assert(hp:GetPoint() == "BOTTOM" and select(5, hp:GetPoint()) == 21)
--- (11-25) a flight started in a conversation (the druids' Moonglade flight): learned by the answer picked
+-- a flight started in a conversation (the druids' Moonglade flight): learned by the answer picked
 do
     local flight, global = rb.Flight, ns.db.global
     ns.db.global = {}
@@ -304,7 +304,7 @@ do
     assert(flight.now.key == "gossip 512" and flight.now.dest == "Rut'theran Village")
     onTaxi = false
     handler()
-    -- (11-26, Kahuna) in the game the flight answer closes the talk before the hook asks: the answers
+    -- in the game the flight answer closes the talk before the hook asks: the answers
     -- read when it opened still name it
     ui.time = ui.time + 60
     ui:emit("GOSSIP_SHOW")
@@ -324,7 +324,7 @@ do
     env.C_Timer.After, ns.db.global = after, global
 end
 
--- (11-26, Ballsy) the off-hand swing bar only with a weapon in the off hand
+-- the off-hand swing bar only with a weapon in the off hand
 do
     local inv, item = env.GetInventoryItemID, env.C_Item
     local slot17
@@ -338,7 +338,7 @@ do
     assert(rb.OffHandWeapon() == true, "a weapon")
     env.GetInventoryItemID, env.C_Item = inv, item
 end
--- (perf 11-30) the swing range poll: one answer per kind per poll, none without a target
+-- the swing range poll: one answer per kind per poll, none without a target
 do
     local asked, exists = 0, true
     local was, wasExists = ns.TargetInRange, env.UnitExists
@@ -350,6 +350,34 @@ do
     exists = false
     rb.PollSwingRange()
     assert(asked == 2 and not ranged.outOfRange, "no target: nothing asked, back to in range")
+    ns.TargetInRange, env.UnitExists = was, wasExists
+end
+-- the swing range poll stops while no swing bar is shown, and starts again as one shows
+do
+    local asked = 0
+    local was, wasExists = ns.TargetInRange, env.UnitExists
+    ns.TargetInRange = function() asked = asked + 1; return true end
+    env.UnitExists = function() return true end
+    local off = rb:GetHolder("swingOff")
+    main:Show(); ranged:Show()
+    rb.SwingShown()
+    assert(rb.IsSwingRangePolling(), "a swing bar shown: the poll runs")
+    local running
+    for _, t in ipairs(ui.timers) do if t.callback == rb.PollSwingRange and not t.cancelled then running = t end end
+    assert(running, "the poll's ticker")
+    main:Hide(); ranged:Hide(); if off then off:Hide() end
+    rb.PollSwingRange()
+    assert(not rb.IsSwingRangePolling() and running.cancelled, "no swing bar shown: the ticker stops")
+    assert(asked == 0, "nothing asked with every swing bar hidden")
+    rb.PollSwingRange()   -- (a last queued call does nothing)
+    assert(not rb.IsSwingRangePolling())
+    ranged:Show()
+    assert(rb.IsSwingRangePolling(), "a swing bar shows again: the poll is back")
+    local again
+    for _, t in ipairs(ui.timers) do if t.callback == rb.PollSwingRange and not t.cancelled then again = t end end
+    assert(again and again ~= running, "a new ticker")
+    again.callback()
+    assert(asked == 1 and rb.IsSwingRangePolling(), "the shown bar's range is asked again")
     ns.TargetInRange, env.UnitExists = was, wasExists
 end
 print("PASS: resource health, shapeshift power, swing timing, mirror timers and Edit Mode")

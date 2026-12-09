@@ -1,5 +1,5 @@
 -- Run from the repository root: luajit tools/tests/edit-choice-toggles.lua
--- (Malkkav 12-08) A smaller Auras section: switches about what a dropdown answers join that dropdown,
+-- A smaller Auras section: switches about what a dropdown answers join that dropdown,
 -- under a line after its choices (Sort By, Filter Buffs, Filter Debuffs), and the aura and size
 -- sliders are marked half wide for two columns.
 local ui, ns = dofile("tools/tests/fixtures/core.lua")()
@@ -73,7 +73,7 @@ assert(#other == 2)
 -- half sliders: the pairs, never a canon row (the cast bar's Height)
 ns.MarkHalfSliders(items)
 assert(byName["Buff Size"].half and byName["Debuff Size"].half and not byName["Height"].half)
--- (Malkkav 12-08) Look's colour and glow switches: one Colours & Glows dropdown; Flip Portrait stays a switch
+-- Look's colour and glow switches: one Colours & Glows dropdown; Flip Portrait stays a switch
 local look = { Switch("Flip Portrait", "flip"), Switch("Class Colours", "cc"), Switch("Threat Glow", "tg"), Switch("Class Colour Name Box", "nb") }
 ns.MergeEditToggles("Look", look)
 assert(#look == 2 and look[1].name == "Flip Portrait" and look[2].name == "Colours & Glows", "one dropdown: " .. #look)

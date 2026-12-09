@@ -311,7 +311,7 @@ end
 -- Attack speeds are secret while unit stats are restricted: the last readable answer stands in;
 -- with none yet the bar shows
 local hasWeapon = {}
--- (Ballsy) the off-hand bar only with a weapon in the off hand: no item there, or a shield or a
+-- the off-hand bar only with a weapon in the off hand: no item there, or a shield or a
 -- held-in-off-hand item (not a weapon), and it stays hidden whatever the attack speed says
 function RB.OffHandWeapon()
     local id = GetInventoryItemID("player", INVSLOT_OFFHAND or 17)
@@ -337,7 +337,7 @@ end
 local function IsAvailable(holder)
     local info = BARS[holder.key]
     if info.kind == "mana" then
-        -- Show in Caster Form (Pedrix): up whenever you have mana, not only in Bear or Cat Form
+        -- Show in Caster Form: up whenever you have mana, not only in Bear or Cat Form
         local cfg = Cfg(holder.key)
         if cfg and cfg.casterForm then
             local max = readable(UnitPowerMax("player", MANA))
@@ -384,7 +384,7 @@ local function ShouldShow(holder)
     -- the timer bars: while a timer runs
     if kind == "timer" then return RB.Timer and RB.Timer.Running() or false end
     -- the flight bar: only on a flight path
-    if BARS[holder.key].kind == "flight" then return RB.Flight and RB.Flight.now and true or false end
+    if kind == "flight" then return RB.Flight and RB.Flight.now and true or false end
     -- a swing proves the weapon, so no availability check (attack speeds can be secret); Waiting
     -- State keeps the bar up while auto attack is on
     if RB.InUse(holder.key) then
@@ -1486,11 +1486,24 @@ end
 local SWING_KEYS = { "swingMain", "swingOff", "swingRanged" }
 
 -- the range has no event that comes (PLAYER_SWING_RANGE_UPDATE never fires on Forever): asked again
--- four times a second for each swing bar on screen, recoloured only when it changes
+-- four times a second for each swing bar on screen, recoloured only when it changes. The poll stops
+-- while no swing bar is shown (it would skip them all) and starts again as one shows (RB.SwingShown).
 local swingRangeTicker
 -- (each answer is asked once per poll: the main and off hand share theirs; no target, no range asked)
 local swingAnswer = {}
+function RB.AnySwingShown()
+    for _, key in ipairs(SWING_KEYS) do
+        local holder = bars[key]
+        if holder and holder:IsShown() then return true end
+    end
+    return false
+end
 local function PollSwingRange()
+    if not RB.AnySwingShown() then
+        if swingRangeTicker then swingRangeTicker:Cancel() end
+        swingRangeTicker = nil
+        return
+    end
     local exists = UnitExists("target")
     local noTarget = not (canaccessvalue(exists) and exists)
     swingAnswer.melee, swingAnswer.ranged = nil, nil
@@ -1510,9 +1523,15 @@ local function PollSwingRange()
     end
 end
 RB.PollSwingRange = PollSwingRange
+function RB.IsSwingRangePolling() return swingRangeTicker ~= nil end   -- (tests)
+
+-- a swing bar shows (its OnShow): the poll runs again
+function RB.SwingShown()
+    if not swingRangeTicker then swingRangeTicker = C_Timer.NewTicker(0.25, PollSwingRange) end
+end
 
 local function EnableSwingRange()
-    if not swingRangeTicker and (bars.swingMain or bars.swingOff or bars.swingRanged) then
+    if not swingRangeTicker and RB.AnySwingShown() then
         swingRangeTicker = C_Timer.NewTicker(0.25, PollSwingRange)
     end
     if not (C_SwingTimer and C_SwingTimer.EnableRangeCheck) then return end
@@ -1810,7 +1829,7 @@ local EVENTS = {
 }
 
 --------------------------------------------------
--- 10b. FLIGHT TIMER (the idea after Leatrix Plus, nothing taken)
+-- 10b. FLIGHT TIMER
 -- Forever tells no flight's length, so each route is learned: the first flight counts up, landing
 -- keeps its time (account-wide, db.global.flightTimes, "From > To" by the nodes' names), and every
 -- later flight fills the bar with the time left. A flight is caught as it is picked (TakeTaxiNode on
@@ -2006,8 +2025,7 @@ function Flight.Init()
         end)
     end
     -- A talk that closes right before a flight with no answer caught: the flight is known by where it
-    -- leaves from (map and faction; the druids' Moonglade flight has one way out per faction. The idea
-    -- after DaylightUI, which names those flights by the map you leave from.)
+    -- leaves from (map and faction; the druids' Moonglade flight has one way out per faction.)
     local talk = CreateFrame("Frame")
     for _, event in ipairs({ "GOSSIP_SHOW", "GOSSIP_CLOSED" }) do pcall(talk.RegisterEvent, talk, event) end
     talk:SetScript("OnEvent", function(_, event)
@@ -2048,7 +2066,7 @@ function Flight.Init()
 end
 
 --------------------------------------------------
--- 10c. SEALS (the idea after SealBar, its seal IDs only: it has no licence)
+-- 10c. SEALS
 -- One bar for the paladin's seal: its name, the time left, the fill running down, each seal in its
 -- own colour (Bar Colours), no icon. A seal's aura is secret in a fight, so the game draws it: an
 -- AuraContainer (as Auras.lua's) holds one group per seal, filtered by the seal's spell IDs, and each
@@ -2691,9 +2709,10 @@ function RB:Init()
         local info = BARS[key]
         if BarOn(key) and (info.kind ~= "swing" or info.swingType) then
             local holder = CreateHolder(key)
+            if info.kind == "swing" then holder:HookScript("OnShow", RB.SwingShown) end
             LEM:AddFrame(holder, OnFrameMoved, info.default, holder.editModeName)
             if LEM.SetFrameSnapper then LEM:SetFrameSnapper(holder, SnapTarget) end
-            LEM:AddFrameSettings(holder, BuildSettings(key))
+            LEM:AddFrameSettings(holder, function() return BuildSettings(key) end)
         end
     end
 

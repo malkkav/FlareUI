@@ -316,6 +316,29 @@ end
 
 -- An addon's minimap button: named or wearing the button border, unprotected, small, clickable, and not
 -- Blizzard's, LibDBIcon's, FlareUI's or a map pin
+-- Whether a frame's name passes the SKIP and PINS lists, kept per frame: a name never changes, and each
+-- sweep would otherwise match every named pin on the map against both lists again
+Bag.namePasses = setmetatable({}, { __mode = "k" })
+local function NamePasses(frame, name)
+    local known = Bag.namePasses[frame]
+    if known ~= nil then return known end
+    local passes = true
+    -- some icon libraries name their buttons "MinimapButton_<lib>_LibDBIcon_<addon>": an addon's, not Blizzard's
+    local addonIcon = name:find("^MinimapButton_") and name:find("LibDBIcon", 1, true)
+    if not addonIcon then
+        for _, pattern in ipairs(C.SKIP) do
+            if name:find(pattern) then passes = false; break end
+        end
+    end
+    if passes then
+        for _, pattern in ipairs(C.PINS) do
+            if name:find(pattern) then passes = false; break end
+        end
+    end
+    Bag.namePasses[frame] = passes
+    return passes
+end
+
 local function IsForeignButton(frame, sets)
     if not (frame and frame.IsObjectType and frame:IsObjectType("Button")) then return false end
     -- pins first: the cheapest test, and gathering addons add thousands
@@ -323,14 +346,7 @@ local function IsForeignButton(frame, sets)
     local name = frame:GetName()
     if name then
         if IsLibDBIconButton(frame, name) then return false end
-        -- some icon libraries name their buttons "MinimapButton_<lib>_LibDBIcon_<addon>": an addon's, not Blizzard's
-        local addonIcon = name:find("^MinimapButton_") and name:find("LibDBIcon", 1, true)
-        for _, pattern in ipairs(C.SKIP) do
-            if not addonIcon and name:find(pattern) then return false end
-        end
-        for _, pattern in ipairs(C.PINS) do
-            if name:find(pattern) then return false end
-        end
+        if not NamePasses(frame, name) then return false end
     elseif not HasButtonBorder(frame) then
         return false
     end

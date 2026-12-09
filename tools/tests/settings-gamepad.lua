@@ -85,6 +85,41 @@ up("PADDRIGHT")
 press("PADDRIGHT")
 assert(row:Get() == "b", "a dropdown skips dividers while stepping")
 up("PADDRIGHT")
+-- a toggle dropdown (its menu can't open from addon code here): grabbed, left / right move a mark
+-- across its choices, A ticks or unticks the marked one and keeps the grab, B lets go
+do
+    ns.Conditions.Toggle = function(value, token)
+        local set = {}
+        for t in tostring(value or ""):gmatch("[^,]+") do set[t] = true end
+        set[token] = not set[token] or nil
+        local out = {}
+        for _, t in ipairs({ "x", "y", "z" }) do if set[t] then out[#out + 1] = t end end
+        return table.concat(out, ",")
+    end
+    local toggleBox = E.CreateFrame("Frame", nil, content)
+    local toggleRow = S:Row{ key = "test.toggles", kind = "dropdown", path = "test.toggles", toggles = { tokens = { "x", "y", "z" } },
+        choices = { "x", "y", { divider = true }, "z" } }
+    toggleBox.row = toggleRow
+    local toggles = control("DropdownButton", toggleBox, 120, 375)
+    press("PAD2")
+    press("PADDDOWN")
+    up("PADDDOWN")
+    assert(focused() == toggles)
+    press("PAD1")
+    press("PAD1")
+    assert(toggleRow:Get() == "x", "A ticks the marked choice")
+    press("PADDRIGHT") up("PADDRIGHT")
+    press("PADDRIGHT") up("PADDRIGHT")
+    press("PAD1")
+    assert(toggleRow:Get() == "x,z", "the mark skips dividers and A keeps the grab")
+    press("PADDRIGHT") up("PADDRIGHT")
+    press("PAD1")
+    assert(toggleRow:Get() == "z", "the mark wraps round, and A unticks")
+    press("PAD2")
+    assert(window:IsShown(), "B lets go first")
+    press("PADDUP") up("PADDUP")
+    assert(focused() == dropdown)
+end
 press("PADRSHOULDER")
 press("PADLTRIGGER")
 ui:flushTimers()

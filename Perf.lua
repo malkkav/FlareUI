@@ -36,11 +36,21 @@ local function Addon(metric) return P.GetAddOnMetric(ADDON_NAME, metric) or 0 en
 local function Overall(metric) return P.GetOverallMetric(metric) or 0 end
 local function Game(metric) return P.GetApplicationMetric(metric) or 0 end
 
+-- frames over 1, 5, 10, 50, 100, 500 and 1000 ms (the last two: long freezes)
+Perf.SPIKE_LIMITS = { 1, 5, 10, 50, 100, 500, 1000 }
 local function SpikeCounts()
-    local metrics = { M.CountTimeOver1Ms, M.CountTimeOver5Ms, M.CountTimeOver10Ms, M.CountTimeOver50Ms, M.CountTimeOver100Ms }
     local counts = {}
-    for i, metric in ipairs(metrics) do counts[i] = Addon(metric) end
+    for i, limit in ipairs(Perf.SPIKE_LIMITS) do
+        local metric = M["CountTimeOver" .. limit .. "Ms"]
+        counts[i] = metric and Addon(metric) or 0
+    end
     return counts
+end
+
+-- FlareUI's share as the game's AddOns list shows it: of the game's time, less the other addons'
+function Perf.ListShare(addon, all, game)
+    local base = game - all + addon
+    return base > 0 and (addon / base * 100) or 0
 end
 
 -- KB, or nil in combat (UpdateAddOnMemoryUsage walks every addon)
@@ -81,9 +91,9 @@ end
 local function PrintSnapshot()
     local recent, all, game = Addon(M.RecentAverageTime), Overall(M.RecentAverageTime), Game(M.RecentAverageTime)
     local share = all > 0 and (recent / all * 100) or 0
-    Say(("FlareUI %.3f ms per frame (last 60 frames), %.0f%% of all addons (%.3f ms). Whole game %.2f ms, %.0f FPS.")
-        :format(recent, share, all, game, GetFramerate()))
-    Say(("This session: FlareUI average %.3f ms, worst frame %.1f ms."):format(Addon(M.SessionAverageTime), Addon(M.PeakTime)))
+    Say(("FlareUI %.3f ms per frame (last 60 frames): %.1f%% in the AddOns list, %.0f%% of all addons (%.3f ms). Whole game %.2f ms, %.0f FPS.")
+        :format(recent, Perf.ListShare(recent, all, game), share, all, game, GetFramerate()))
+    Say(("This session: FlareUI average %.3f ms, worst frame %.1f ms (loading screens included)."):format(Addon(M.SessionAverageTime), Addon(M.PeakTime)))
     local kb = MemoryKB()
     if kb then Say(("FlareUI memory %.1f MB."):format(kb / 1024)) end
     Say("|cffffff00/fui perf start <name>|r to record a scenario, |cffffff00stop|r, |cffffff00report|r, |cffffff00clear|r.")
@@ -203,7 +213,7 @@ end
 --------------------------------------------------
 local function SideLine(name, s)
     if not s then return nil end
-    return ("  %s (%d samples): FlareUI avg %.3f ms, highest 1 s average %.3f | all addons %.3f | game %.2f ms | FPS avg %.0f, low %.0f")
+    return ("  %s (%d samples): FlareUI avg %.3f ms, highest 60-frame average %.3f | all addons %.3f | game %.2f ms | FPS avg %.0f, low %.0f")
         :format(name, s.n, s.addon, s.addonMax, s.all, s.game, s.fps, s.fpsMin)
 end
 
@@ -214,7 +224,10 @@ local function RunText(i, r)
         :format(i, r.label, r.date, r.seconds, r.version, tostring(r.build), r.class or "?", r.instance, r.group))
     Add(SideLine("out of combat", r.calm))
     Add(SideLine("in combat", r.combat))
-    Add(("  FlareUI frames over 1/5/10/50/100 ms: %s"):format(table.concat(r.spikes, "/")))
+    -- (recordings made before the 500 and 1000 ms counters have five)
+    local limits = {}
+    for i = 1, #r.spikes do limits[i] = Perf.SPIKE_LIMITS[i] end
+    Add(("  FlareUI frames over %s ms: %s"):format(table.concat(limits, "/"), table.concat(r.spikes, "/")))
     if r.newPeak then Add(("  new worst FlareUI frame: %.1f ms"):format(r.newPeak)) end
     if r.memStart or r.memEnd then
         local function MB(kb) return kb and ("%.1f MB"):format(kb / 1024) or "in combat" end

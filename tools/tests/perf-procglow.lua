@@ -1,4 +1,4 @@
--- Buff proc expiry timers (#185: the whole ProcGlow module, driven by its events).
+-- Buff proc expiry timers (: the whole ProcGlow module, driven by its events).
 -- Only the nearest readable expiry holds a timer: a buff refresh replaces it, its firing chains to the
 -- next one, a spent or endless buff leaves none, and switching off cancels it.
 local F = dofile("tools/tests/fixtures/doesitdie-frames.lua")

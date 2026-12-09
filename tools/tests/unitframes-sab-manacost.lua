@@ -1,6 +1,6 @@
 -- The mana cost preview (the darker block at the end of the mana bar while a cast will spend mana) steps
 -- aside on a bar Smooth Animated Bars owns, and comes back when the bar is ours again
--- (NATEwiththeweather 12-08: a dark mana-blue block over SAB's liquid)
+-- (a dark mana-blue block over SAB's liquid)
 local db = {
     styleStart = true, frameFontsSeeded = true, castTimeSeeded = true, foreverStyle = true,
     units = { player = { enabled = true, width = 190, height = 60, powerHeight = 15 } },

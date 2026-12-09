@@ -905,7 +905,7 @@ function RM.EmoteKit.Label(command, upper)
     local name = command:match("^/(%S+)") or command:gsub("^/", "")
     if upper then return name:upper() end
     -- only a plain Latin first letter is raised: a Russian (or any UTF-8) letter is several bytes,
-    -- and cutting its first byte off drew a box (GitHub #107)
+    -- and cutting its first byte off drew a box
     local first = name:sub(1, 1)
     if first:find("^[%a]$") and first:byte() < 128 then return first:upper() .. name:sub(2) end
     return name
@@ -1110,7 +1110,7 @@ function RM.HelpUnit() return UnitExists("target") and SecureCmdOptionParse(RM.H
 -- Party spell: one helpful spell spread over the group, a button for you and each party member
 -- (party1-4; in a raid, your own group), so you aim at a person and cast on them without changing
 -- your target. Units, not names, sit in the secure attributes; names are only drawn, and read again while the
--- radial is up (RM.PersonLabel): who a unit is can change in a fight, when the buttons can't.
+-- radial is up (RM.PersonName): who a unit is can change in a fight, when the buttons can't.
 function RM.PersonName(unit)
     local who = UnitName(unit)
     local _, class = UnitClass(unit)
@@ -1506,7 +1506,7 @@ local function ApplyButtonState(button, info)
 
     -- a world marker already placed: the button picks it up again
     local marker = entry and entry.kind == "worldmarker" and entry.marker
-    -- (the game can hide the answer from addons: then no mark, never a test on it; Tride)
+    -- (the game can hide the answer from addons: then no mark, never a test on it)
     local placed = false
     if marker and marker > 0 and IsRaidMarkerActive then
         local active = IsRaidMarkerActive(marker)
@@ -1806,11 +1806,11 @@ end
 -- opening a radial stopped the character; likely the dead sticks too). So two frames:
 --   Sticks.guard passes everything on and only watches. It is shown ONLY while a controller radial is
 --     open, and a hidden frame takes no input: showing a plain frame works in a fight too, where turning
---     stick input on is refused. (On a protected frame turned on by the secure snippets, dutra_ still
---     couldn't walk. ConsolePort and RL Radial Menu, where walking works, use plain frames.)
+--     stick input on is refused. (On a protected frame turned on by the secure snippets, the character
+--     still couldn't walk.)
 --   Sticks.block takes what it gets. It is a plain frame too, shown for the camera's event alone.
 -- Each frame the game sends the raw sticks (Left, Right), then their twins in the same order (Movement,
--- Camera), each twin only if its raw stick moved; the game acts on the twins (ConsolePort's finding). So
+-- Camera), each twin only if its raw stick moved; the game acts on the twins. So
 -- the block goes up right before Camera: after Right, or after Movement when the left stick moved too.
 -- A centred right stick is never blocked: the camera has to hear that it stopped.
 local Sticks = { held = false, left = false, waitMovement = false }   -- and guard, block, clock
@@ -1907,7 +1907,7 @@ local function SetStickKeys(on)
     if value == nil then return end
     if on then
         -- (set even when it reads 1: a saved value isn't applied until it is set. Once set this session it
-        -- is, and every write runs the game's CVar callbacks from addon code, the gamepad ones too: 12-09)
+        -- is, and every write runs the game's CVar callbacks from addon code, the gamepad ones too)
         if value == "1" and RM.stickKeysSet then return end
         pcall(C_CVar.SetCVar, STICK_KEYS_CVAR, "1")
         RM.stickKeysSet = C_CVar.GetCVar(STICK_KEYS_CVAR) == "1" or nil
@@ -2641,7 +2641,7 @@ local MACRO_SNIPPET = [[
         if id == "LeftButton" or id == "RightButton" then
             id = control:GetAttribute("flare-assigned")
         else
-            print(format(]] .. ("%q"):format("|cffff9900FlareUI:|r " .. L["no radial called \"%s\". Copy its macro from the Radial Menu settings."]) .. [[, tostring(id)))
+            print(format(]] .. ("%q"):format("|cff00ccffFlareUI:|r " .. L["No radial called \"%s\". Copy its macro from the Radial Menu settings."]) .. [[, tostring(id)))
             return false
         end
         if not id then return false end
@@ -4015,7 +4015,7 @@ function RM.UpdateTriggerSticks()
     local held = RM.triggerHeld
     local side = (held.left and held.right and "LTRT") or (held.left and "LT") or (held.right and "RT") or nil
     -- only a change is written: each binding write makes the game work out every controller binding again
-    -- (a hitch on each trigger press; ControllerForever found it, idea only)
+    -- (a hitch on each trigger press)
     local want = {}
     for stick, sides in pairs(sticks) do
         if RM.inFight or RM.padRadialOpen or (side and sides[side]) then want[#want + 1] = stick end
