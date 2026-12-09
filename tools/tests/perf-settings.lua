@@ -194,13 +194,17 @@ end
 assert(I.AnchoredTo(frames[2], frames[3]) and I.AnchoredTo(frames[2], frames[3]))
 
 -- garbage: the list-building way made a table per target, source and frame each drag frame; this makes two
+-- (a coverage run's line hook allocates on every line, as on GitHub: it is paused while measuring)
 local function Allocated(fn, f)
+    local hook, mask, count = debug.gethook()
+    debug.sethook()
     collectgarbage("collect")
     collectgarbage("stop")
     local before = collectgarbage("count")
     for _ = 1, 200 do fn(f) end
     local used = collectgarbage("count") - before
     collectgarbage("restart")
+    if hook then debug.sethook(hook, mask, count) end
     return used
 end
 local dragged = frames[5]

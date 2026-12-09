@@ -36,8 +36,11 @@ ui:load("Modules/ActionBars.lua", ns)
 local short = assert(ns.ActionBars.ShortenKey)
 
 -- (string methods go through the string table: its gsub is counted)
+-- (coverage runs, as on GitHub, call gsub from their line hook: it is paused while counting)
 local gsub, calls = string.gsub, 0
-string.gsub = function(...) calls = calls + 1; return gsub(...) end
+string.gsub = function(...) calls = calls + 1; return gsub(...) end -- luacheck: ignore 122
+local hook, mask, count = debug.gethook()
+debug.sethook()
 
 local expect = {
     ["SHIFT-BUTTON4"] = "SM4", ["CTRL-NUMPADDECIMAL"] = "CN.", ["alt-mousewheelup"] = "AWU",
@@ -54,6 +57,7 @@ for key, want in pairs(expect) do
 end
 -- nothing to shorten: given back as it came
 assert(short(nil) == nil and short("") == "")
-string.gsub = gsub
+string.gsub = gsub -- luacheck: ignore 122
+if hook then debug.sethook(hook, mask, count) end
 
 print("PASS: short key names are worked out once per binding and given back unchanged after")
