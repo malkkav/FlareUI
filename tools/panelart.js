@@ -115,4 +115,31 @@ tga(path.join(ROOT, 'Chevron.tga'), 32, coverage(32, 32 / 24, (x, y) => poly([[6
 for (const [key, shapes] of Object.entries(ICONS)) {
   tga(path.join(ROOT, 'Icons', key + '.tga'), 32, coverage(32, 32 / 24, (x, y) => shapes.some((s) => s(x, y))));
 }
-console.log('panel art: Circle.tga, PillMask.tga, RoundRect.tga, PictureRim.tga, PictureShade.tga + ' + Object.keys(ICONS).length + ' icons');
+
+// the bags' Equipment Set Icon (Media/Icons/SetLock.tga): a white padlock, black keyhole and outline, so it reads
+// on any item. White over black by distance from the shape
+(() => {
+  const size = 32;
+  const box = (x, y) => {   // the body: 16 x 13, round corners
+    const qx = Math.abs(x - 16) - 6.5, qy = Math.abs(y - 20.5) - 5;
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - 2;
+  };
+  const shackle = (x, y) => {   // an arch on two legs
+    const d = y < 10 ? Math.abs(Math.hypot(x - 16, y - 10) - 5) : Math.hypot(Math.abs(Math.abs(x - 16) - 5), Math.max(y - 15, 0));
+    return d - 1.6;
+  };
+  const key = (x, y) => Math.min(Math.hypot(x - 16, y - 19.2) - 1.9, Math.max(Math.abs(x - 16) - 1, Math.abs(y - 21.5) - 2.3));
+  const lock = (x, y) => Math.min(box(x, y), shackle(x, y));
+  const white = coverage(size, 1, (x, y) => lock(x, y) <= 0 && key(x, y) > 0);
+  const all = coverage(size, 1, (x, y) => lock(x, y) <= 2.4);
+  const header = Buffer.alloc(18);
+  header[2] = 2; header.writeUInt16LE(size, 12); header.writeUInt16LE(size, 14); header[16] = 32; header[17] = 0x28;
+  const px = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = (y * size + x) * 4, a = all(x, y);
+    px[i] = px[i + 1] = px[i + 2] = a > 0 ? Math.round(Math.min(1, white(x, y) / a) * 255) : 0;
+    px[i + 3] = Math.round(a * 255);
+  }
+  fs.writeFileSync(path.join(ROOT, '..', 'Icons', 'SetLock.tga'), Buffer.concat([header, px]));
+})();
+console.log('panel art: SetLock.tga, Circle.tga, PillMask.tga, RoundRect.tga, PictureRim.tga, PictureShade.tga + ' + Object.keys(ICONS).length + ' icons');

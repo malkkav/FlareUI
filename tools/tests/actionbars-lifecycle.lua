@@ -361,16 +361,24 @@ assert(a.icon.color[1] == 0.75 and a.icon.desaturation == 0.5)
 bars.SetStatusPalette("disabled")
 bars:Refresh()
 assert(a.icon.color[1] == 1 and a.icon.desaturation == 0 and not a.FlareUI_ColorState)
--- Disabled: no tint at all, not even the game's blue (no mana) or grey (unusable)
+-- Disabled: FlareUI paints nothing, the game's own blue (no mana) and grey (unusable) stay
 slot[1].usable, slot[1].noMana = false, true
-a.icon:SetVertexColor(0.5, 0.5, 1)          -- (LibActionButton's blue: the own button's icon hook)
-assert(a.icon.color[1] == 1 and a.icon.color[2] == 1 and a.icon.color[3] == 1, "no mana: untinted")
+a.icon:SetVertexColor(0.5, 0.5, 1)          -- (LibActionButton's blue: the own button's icon hook leaves it)
+assert(a.icon.color[1] == 0.5 and a.icon.color[2] == 0.5 and a.icon.color[3] == 1, "no mana: the game's blue")
 slot[1].usable, slot[1].noMana = false, false
-a.FlareUI_InPaint = true; a.icon:SetVertexColor(0.4, 0.4, 0.4); a.FlareUI_InPaint = nil
-a:UpdateUsable()                            -- (Blizzard's grey, then FlareUI's post-hook)
-assert(a.icon.color[1] == 1 and a.icon.color[3] == 1, "unusable: untinted")
+a.icon:SetVertexColor(0.4, 0.4, 0.4)
+assert(a.icon.color[1] == 0.4 and a.icon.color[3] == 0.4 and not a.FlareUI_ColorState, "unusable: the game's grey")
+-- switched off while a button is blue: Blizzard's blue takes over at once
+bars.SetStatusPalette("flareui")
+slot[1].usable, slot[1].noMana = false, true
+a:UpdateUsable()
+assert(a.FlareUI_ColorState == "mana")
+bars.SetStatusPalette("disabled")
+bars:Refresh()
+assert(a.icon.color[1] == 0.5 and a.icon.color[3] == 1 and not a.FlareUI_ColorState, "off: Blizzard's blue")
 slot[1].usable, slot[1].noMana = true, false
 a:UpdateUsable()
+a.icon:SetVertexColor(1, 1, 1)
 
 -- Click-through is suspended while dragging or in Setup Mode.
 cursor = "item"
@@ -681,20 +689,21 @@ do
     db.cooldownFont, ns.SetFontUnscaled = nil, nil
 end
 
--- Status Colours off: an own bar's button out of range reddens only its keybind, as Blizzard's do
+-- FlareUI's own bars take the palette's range and mana colours; with Status Colours off, Blizzard's
 do
     local savedOwn, updates = ns.OwnBars, 0
     local own = { config = { outOfRangeColoring = "button", colors = { range = { 0, 0, 0 }, mana = { 0, 0, 0 } } } }
     function own:UpdateConfig(config) self.config = config; updates = updates + 1 end
     ns.OwnBars = { Buttons = function(key) return key == "bar1" and { own } or nil end }
-    db.colors.enableRange = false
+    bars.SetStatusPalette("disabled")
     bars.OwnButtonColors()
-    assert(own.config.outOfRangeColoring == "hotkey" and updates == 1, "off: the keybind only")
+    assert(own.config.colors.range[1] == 0.8 and own.config.colors.mana[1] == 0.5 and updates == 1, "off: Blizzard's colours")
+    assert(own.config.outOfRangeColoring == "button", "out of range still colours the whole icon")
     bars.OwnButtonColors()
     assert(updates == 1, "nothing changed: no update")
-    db.colors.enableRange = true
+    bars.SetStatusPalette("flareui")
     bars.OwnButtonColors()
-    assert(own.config.outOfRangeColoring == "button" and updates == 2, "on: the whole icon")
+    assert(own.config.colors.range[1] == 1 and own.config.colors.mana[1] == 0.25 and updates == 2, "on: FlareUI's colours")
     ns.OwnBars = savedOwn
 end
 

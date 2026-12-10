@@ -371,6 +371,8 @@ function RB.SeedAuto()
 end
 local function AutoAttacking(key)
     if key == "swingRanged" then return RB.auto.ranged end
+    -- (nothing to wait for with one weapon, a two-hander or a shield)
+    if key == "swingOff" and not HasSwingWeapon(BARS[key].swingType) then return false end
     return RB.auto.melee
 end
 

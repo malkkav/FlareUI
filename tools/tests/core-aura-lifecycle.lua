@@ -92,6 +92,16 @@ do
     assert(ws.policy == "none" and ws.joinPrevious, "plain rules, on the debuffs' line")
     local first, rest = aura.SplitPlace({ priest[1], ws })
     assert(#first == 1 and rest[1] == ws, "a container of its own beside Blizzard's rule")
+    assert(select(3, aura.SplitPlace({ priest[1], ws })) == true, "alone with the debuffs: on their row")
+    -- (Edvard) buffs and debuffs in one place: not at the end of the buffs
+    for _, lane in ipairs(priest) do
+        if lane.key == "buffs" then
+            for _, list in ipairs({ { priest[1], ws, lane }, { lane, priest[1], ws } }) do
+                local both, own, beside = aura.SplitPlace(list)
+                assert(#both == 2 and #own == 1 and own[1] == ws and beside == false, "on a line of its own")
+            end
+        end
+    end
     settings.dispellableOnly = false
     for _, lane in ipairs(aura.TileLanes(settings, { place = "party" })) do
         assert(lane.key ~= "weakenedSoul", "every debuff shows already: no extra row")

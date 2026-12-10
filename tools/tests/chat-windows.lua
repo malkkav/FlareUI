@@ -315,6 +315,52 @@ do
     assert(hits:GetAttribute("type1") == "click", "put right as a fight starts (a drag had emptied it)")
     for i, hit in ipairs(bar.FlareUI_Hits) do hit:SetAttribute("type1", secureHits[i]) end
 end
+-- (#304) a whisper window whose name the game hides: Blizzard's close can't run from addon code, so the tab menu
+-- greys it out and the tab's middle-click goes to Blizzard's own tab; a readable one closes as before
+do
+    local access, accessTable = env.canaccessvalue, env.canaccesstable
+    local secretList = { hidden = true }
+    env.canaccessvalue = function(v) return v ~= "SECRET" end
+    env.canaccesstable = function(t) return t ~= secretList end
+    local secretLabel = "Middle-Click the Tab to Close"
+    env.CLOSE_CHAT_WHISPER_WINDOW = "Close Whisper Window"
+    trade.isTemporary, trade.chatType, trade.poppedIn = true, "WHISPER", nil
+    local closes = hooks.FCF_Close or 0
+    local function Box()
+        chat.SyncTabHits()
+        ui:flushTimers()
+        for _, hit in ipairs(bar.FlareUI_Hits) do
+            if hit:IsShown() and hit.tab and hit.tab.chatFrame == trade then return hit end
+        end
+    end
+    trade.isDocked = true
+
+    for _, case in ipairs({ { "SECRET", nil }, { "ANA", secretList } }) do
+        trade.chatTarget, trade.privateMessageList = case[1], case[2]
+        assert(chat.WhisperHidden(trade))
+        chat:OpenContextMenu(bar.buttons[1], trade)
+        assert(menu[secretLabel] and not menu[secretLabel].enabled and not menu["Close Whisper Window"])
+        chat.CloseWindow(trade)
+        chat.CloseWindow(trade, true)
+        assert(not trade.poppedIn and (hooks.FCF_Close or 0) == closes, "never half closed from addon code")
+        local hit = assert(Box(), "a click box over the whisper tab")
+        assert(hit:GetAttribute("type3") == "click" and hit:GetAttribute("clickbutton") == hit.tab.realTab)
+    end
+    -- the main window's own list hidden: the same
+    trade.chatTarget, trade.privateMessageList = "ANA", { ana = true }
+    env.DEFAULT_CHAT_FRAME = env.DEFAULT_CHAT_FRAME or general
+    env.DEFAULT_CHAT_FRAME.excludePrivateMessageList = secretList
+    assert(chat.WhisperHidden(trade))
+    env.DEFAULT_CHAT_FRAME.excludePrivateMessageList = nil
+
+    assert(not chat.WhisperHidden(trade) and not chat.WhisperHidden(general) and not chat.WhisperHidden(nil))
+    assert(Box():GetAttribute("type3") == nil, "a readable name: FlareUI's own middle-click")
+    chat:OpenContextMenu(bar.buttons[1], trade)
+    menu["Close Whisper Window"].action()
+    assert(trade.poppedIn, "closed from the menu as before")
+    trade.isTemporary, trade.chatType, trade.chatTarget, trade.privateMessageList, trade.poppedIn = nil, nil, nil, nil, nil
+    env.canaccessvalue, env.canaccesstable = access, accessTable
+end
 -- a line under the pointer doesn't start fading again on a refresh
 general.FlareUI_LinesHeld = true
 chat.LineFadeOn(general, ns.db.profile.chat)

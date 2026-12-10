@@ -2094,12 +2094,11 @@ local function Icon(i)
         if def and (def.group or def.blessing) then BR.AddWhoLines(GameTooltip, self.entry.who) end
         GameTooltip:AddLine(L["Right-click to hide this reminder."], 0.6, 0.6, 0.6)
         GameTooltip:Show()
-        BR.GuardRPCard(self)
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
     -- On Mouseover: pointing at any icon shows the hidden ones (BR.ApplyHover). After the two SetScripts:
     -- they throw away whatever was hooked before them.
-    b:HookScript("OnEnter", function() BR.HoverEnter() end)
+    b:HookScript("OnEnter", function(self) BR.GuardRPCard(self) BR.HoverEnter() end)
     b:HookScript("OnLeave", function() BR.tipIcon = nil BR.HoverLeave() end)
     icons[i] = b
     return b
@@ -2108,13 +2107,28 @@ end
 -- Total RP 3 refreshes its character card whenever it gets profile data or a modifier
 -- key changes (RegisterTooltip.lua RefreshCharacterTooltip). Over a spell tooltip it finds no unit and takes the
 -- "mouseover" unit: your own character under the reminders. While a reminder's tooltip is up, its cards stay hidden.
+-- It also drew your card as the mouse left a reminder, and that one stayed up with nothing under the mouse: from
+-- the first reminder pointed at, your own card shows only with a unit's tooltip, which the game opens whenever
+-- you really point at a character. The first unit tooltip ends that.
 BR.RP_CARDS = { "TRP3_CharacterTooltip", "TRP3_CompanionTooltip" }
+function BR.RPCardIsYou(card)
+    local unit = card.targetType
+    if not canaccessvalue(unit) or type(unit) ~= "string" then return false end
+    local same = UnitIsUnit(unit, "player")
+    return canaccessvalue(same) and same and true or false
+end
 function BR.RPCardShown(card)
     local icon = BR.tipIcon
-    if icon and GameTooltip:IsShown() and GameTooltip:GetOwner() == icon then card:Hide() end
+    if icon and GameTooltip:IsShown() and GameTooltip:GetOwner() == icon then card:Hide() return end
+    if not BR.rpAfter then return end
+    if GameTooltip:IsShown() and GameTooltip.IsTooltipType and GameTooltip:IsTooltipType(Enum.TooltipDataType.Unit) then
+        BR.rpAfter = nil
+    elseif BR.RPCardIsYou(card) then
+        card:Hide()
+    end
 end
 function BR.GuardRPCard(icon)
-    BR.tipIcon = icon
+    BR.tipIcon, BR.rpAfter = icon, true
     for _, name in ipairs(BR.RP_CARDS) do
         local card = _G[name]
         if card and card.HookScript then
@@ -2513,18 +2527,16 @@ local function ShowsHere(db)
 end
 
 -- Alerts: a sound as a reminder appears (once per new one, not more than every 10 seconds)
-local SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WARNING_3", whisper = "TELL_MESSAGE" }
 local shownKeys, lastSound = {}, 0
 function BR.PlayAlert(sample)
     local db = GetDb() or {}
-    local kit = SOUNDS[db.sound or "off"]
-    local id = kit and SOUNDKIT and SOUNDKIT[kit]
-    if not id then return end
+    local pick = db.sound or "off"
+    if not ns.ALERT_SOUNDS[pick] then return end   -- (Off)
     if not sample then
         if GetTime() - lastSound < 10 then return end
         lastSound = GetTime()
     end
-    PlaySound(id, "Master")
+    ns.PlayAlertSound(pick)
 end
 
 function BR.Update(context)

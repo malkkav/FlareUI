@@ -71,6 +71,70 @@ assert(highlightSlot.filter == "HARMFUL|RAID" and highlightSlot.enabled)
 party.classic.dispelHighlight = "all"
 pf:Refresh()
 assert(highlight.auraSlots[highlightKey].enabled and highlightSlot.filter == "HARMFUL|RAID_PLAYER_DISPELLABLE")
+-- Dispel Highlight's places: Border, Health Bar or both, each look a slot of its own, coloured by Blizzard
+do
+    local classic = party.classic
+    local function Slot()
+        pf:Refresh()
+        local on
+        for _, slot in pairs(highlight.auraSlots) do
+            if slot.enabled then assert(not on, "one look at a time"); on = slot end
+        end
+        return on
+    end
+    local function Count(button)
+        local n = 0
+        for _ in pairs(button.dispelTextures) do n = n + 1 end
+        return n
+    end
+    local row
+    for _, entry in ipairs(holder.settings) do if entry.name == "Dispel Highlight" then row = entry end end
+    local function Ticked() return table.concat(row.get(), ",") end
+    local function Click(value) row.set(nil, value) end
+    assert(row.values[1].value == "off" and row.values[4].isDivider)
+
+    -- saved values from before the bar keep the border
+    classic.dispelHighlight = "mine"
+    assert(Ticked() == "border,mine")
+    local edge = Slot()
+    local pieces = Count(edge.frame)
+    assert(edge.frame.FlareUI_HighlightBorder and not edge.frame.FlareUI_DispelBar and edge.filter == "HARMFUL|RAID")
+
+    Click("bar")
+    assert(Ticked() == "border,bar,mine")
+    local both = Slot()
+    local fill = both.frame.FlareUI_DispelBar.Tex
+    assert(Count(both.frame) == pieces + 1 and both ~= edge)
+    local opts = both.frame.dispelTextures[fill]
+    assert(opts.style == 2 and opts.showWhenHarmful and not opts.showWhenHelpful)
+    assert(not fill:IsShown(), "hidden until Blizzard shows it")
+    local _, _, blue = opts.customDispelColorMap.Magic:GetRGB()
+    assert(blue == 1 and opts.customDispelColorMap.Poison and opts.customDispelColorMap.Curse and opts.customDispelColorMap.Disease)
+
+    Click("border")
+    assert(Ticked() == "bar,mine")
+    local bar = Slot()
+    assert(Count(bar.frame) == 1 and not bar.frame.FlareUI_HighlightBorder)
+    Click("all")
+    assert(Ticked() == "bar,all" and Slot() == bar and bar.filter == "HARMFUL|RAID_PLAYER_DISPELLABLE")
+
+    -- the last place unticked is Off, and whose dispels count is kept for the next one
+    Click("bar")
+    assert(Ticked() == "off" and not Slot())
+    Click("border")
+    assert(classic.dispelHighlight == "all" and Slot() == edge, "the look from before comes back")
+    Click("off")
+    assert(Ticked() == "off")
+    Click("mine")
+    assert(classic.dispelHighlight == "mine", "picking whose dispels turns the border on")
+    Click("off")
+    assert(classic.dispelHighlight == "off")
+    row.set(nil, row.default, true)
+    assert(classic.dispelHighlight == row.default, "Reset Settings")
+
+    classic.dispelHighlight = "all"
+    pf:Refresh()
+end
 party.classic.hideBuffs = "30"
 pf:Refresh()
 assert(buffLane.groups[buffKey].candidates.maxDuration == 30)
@@ -355,6 +419,28 @@ end
 assert(samples > 0 and skulls > 0 and skulls < samples, "the sample enemies wear the skull, the sample friend nothing")
 assert(holder:IsShown() and holder:GetAttribute("visibility") == nil)
 assert(a:IsShown() and not a.unitWatched and a.Name:GetText() ~= "Mira Reed")
+-- Dispel Highlight's sample wears the places picked, on one member
+do
+    local st = party.style == "raid" and party.raid or party.classic
+    local old = st.dispelHighlight
+    local function Worn(value)
+        st.dispelHighlight = value
+        pf:Refresh()
+        local bars, borders = 0, 0
+        for i = 0, 4 do
+            local t = env["FlareUI_Party" .. i]
+            if t and t.FlareUI_DispelBar and t.FlareUI_DispelBar:IsShown() then bars = bars + 1 end
+            if t and t.HighlightSample and t.HighlightSample:IsShown() then borders = borders + 1 end
+        end
+        return bars .. "/" .. borders
+    end
+    assert(Worn("mine") == "0/1", Worn("mine"))
+    assert(Worn("bar,mine") == "1/0", Worn("bar,mine"))
+    assert(Worn("border,bar,all") == "1/1")
+    assert(Worn("off,all") == "0/0")
+    st.dispelHighlight = old
+    pf:Refresh()
+end
 local sample = pf.SampleTile(env.UIParent, nil, nil, 1)
 local w, h = pf.DrawSampleTile(sample)
 assert(w == party.raid.width and h == party.raid.height and sample.Name:GetText() ~= "")

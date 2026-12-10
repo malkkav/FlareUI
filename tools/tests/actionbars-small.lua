@@ -256,6 +256,33 @@ local slot1 = env.CreateFrame("CheckButton", "MultiCastSlotButton1", totemBar)
 slot1:SetPoint("BOTTOMLEFT", totemBar, "BOTTOMLEFT", 36, 3)
 local slot2 = env.CreateFrame("CheckButton", "MultiCastSlotButton2", totemBar)
 slot2:SetPoint("LEFT", slot1, "RIGHT", 8, 0)
+local function TotemPart(name, ...)
+    local b = env.CreateFrame("CheckButton", name, totemBar)
+    b:SetPoint(...)
+    return b
+end
+local slot3 = TotemPart("MultiCastSlotButton3", "LEFT", slot2, "RIGHT", 8, 0)
+local slot4 = TotemPart("MultiCastSlotButton4", "LEFT", slot3, "RIGHT", 8, 0)
+local totemPage = TotemPart("MultiCastActionPage1", "BOTTOMLEFT", totemBar, "BOTTOMLEFT", 36, 3)
+for i = 1, 4 do
+    local b = env.CreateFrame("CheckButton", "MultiCastActionButton" .. i, totemPage)
+    if i == 1 then b:SetPoint("LEFT", totemPage, "LEFT", 0, 0) else b:SetPoint("LEFT", env["MultiCastActionButton" .. (i - 1)], "RIGHT", 8, 0) end
+end
+local recall = TotemPart("MultiCastRecallSpellButton", "LEFT", slot4, "RIGHT", 8, 0)
+local totemArrow, totemList = TotemPart("MultiCastFlyoutFrameOpenButton", "BOTTOM"), TotemPart("MultiCastFlyoutFrame", "BOTTOM")
+totemBar.numActiveSlots = 4
+-- Blizzard's update: the first slot and the pages to their parent's corner, recall past the last totem
+function env.MultiCastActionBarFrame_Update(bar)
+    local x = summon:IsShown() and 41 or 3
+    totemPage:SetPoint("BOTTOMLEFT", totemPage:GetParent(), "BOTTOMLEFT", x, 3)
+    slot1:SetPoint("BOTTOMLEFT", summon:GetParent(), "BOTTOMLEFT", x, 3)
+    recall:SetPoint("LEFT", env["MultiCastSlotButton" .. bar.numActiveSlots], "RIGHT", 8, 0)
+end
+function env.MultiCastFlyoutFrameOpenButton_Show(arrow, _, button) arrow:SetPoint("BOTTOM", button, "TOP", 0, 0) end
+function env.MultiCastFlyoutFrame_ToggleFlyout(list, _, button)
+    list:SetShown(not list:IsShown())
+    if list:IsShown() then list:SetPoint("BOTTOM", button, "TOP", 0, 0) end
+end
 totemBar.FlareUI_Hidden = true
 db.totemScale = 150
 
@@ -296,7 +323,7 @@ assert(stance and pet and possess and stance:GetName() == "FlareUI_StanceBar" an
 assert(not stance:IsShown() and not pet:IsShown() and not possess:IsShown())
 assert(pet.actionButtons == petBar.actionButtons, "Fading reads Blizzard's own list")
 assert(#LEM.frames == 14 and LEM.frames[11].name == "Stance Bar (Blizzard)" and LEM.frames[12].name == "Pet Bar")
-assert(LEM.frames[14].name == "Totem Bar" and #LEM.settings[OB.Holder("totem")] == 0, "Visibility adds its Scale and Fading")
+assert(LEM.frames[14].name == "Totem Bar" and #LEM.settings[OB.Holder("totem")] == 2, "Orientation and Growth; Visibility adds its Scale and Fading")
 assert(LEM.frames[12].moved == OB.OnBarMoved and LEM.pinnable[pet] == true)
 local rows = LEM.settings[possess]
 assert(#rows == 5 and rows[1].section == "Size" and rows[3].maxValue == 2, "possess: two rows at most")
@@ -341,8 +368,9 @@ OB.Activate("Modern")
 -- shown (its update runs only then), after Hide Bars let go of it; the profile's Scale; a shaman's only
 local totem = OB.Holder("totem")
 assert(unhid[totemBar] and totemBar:IsShown() and totemBar:GetParent() == SB.parking and not SB.parking:IsShown())
-assert(summon:GetParent() == totem.grid and select(2, summon:GetPoint(1)) == totem.grid and select(4, summon:GetPoint(1)) == 3)
-assert(select(2, slot1:GetPoint(1)) == totem.grid and select(2, slot2:GetPoint(1)) == slot1, "the rest keep their anchors")
+assert(summon:GetParent() == totem.parts and select(2, summon:GetPoint(1)) == totem.parts and select(4, summon:GetPoint(1)) == 3)
+assert(totem.parts:GetParent() == totem.grid and not totem.turned, "as Blizzard lays it out")
+assert(select(2, slot1:GetPoint(1)) == totem.parts and select(2, slot2:GetPoint(1)) == slot1, "the rest keep their anchors")
 assert(totem.grid:GetScale() == 1.5 and totem:GetWidth() == 230 * 1.5 and totem:GetHeight() == 38 * 1.5)
 assert(store.totem.point == "BOTTOMLEFT" and store.totem.x == 400 and store.totem.y == 200)
 assert(totem.drivers.visibility == "hide" and totem.actionButtons == nil, "not on a mage")
@@ -356,6 +384,73 @@ visibility.hides.hideTotemBar = nil
 db.totemScale = nil
 SB.Layout(SB.BY_KEY.totem)
 assert(totem:GetWidth() == 230 and totem.drivers.visibility == SB.BY_KEY.totem.driver)
+
+-- its Orientation and Growth
+do
+    local def = SB.BY_KEY.totem
+    local orientation, growth = unpack(LEM.settings[totem])
+    local function at(frame)   -- a part's bottom left corner in the bar, through its anchors
+        local point, rel, relPoint, x, y = frame:GetPoint(1)
+        assert(frame:GetNumPoints() == 1, "one point each")
+        if rel == totem.grid then return x, y end
+        if point == "LEFT" and relPoint == "RIGHT" then x = x + 30 end
+        local px, py = at(rel)
+        return px + x, py + y
+    end
+    local function spots(expect, what)
+        for i, b in ipairs({ summon, slot1, slot2, slot3, slot4, recall }) do
+            local x, y = at(b)
+            assert(x == expect[i][1] and y == expect[i][2], what .. " " .. i .. ": " .. x .. "," .. y)
+        end
+        for i = 1, 4 do
+            local ax, ay = at(env["MultiCastActionButton" .. i])
+            local sx, sy = at(env["MultiCastSlotButton" .. i])
+            assert(ax == sx and ay == sy, what .. ": totem " .. i .. " on its slot")
+        end
+    end
+    env.MultiCastActionBarFrame_Update(totemBar)
+    assert(not totem.turned, "Blizzard's own layout is left alone")
+    assert(growth.values()[1].text == "Right" and growth.get() == "FORWARD" and orientation.get() == "h")
+    growth.set(nil, "BACK")
+    spots({ { 197, 3 }, { 159, 3 }, { 121, 3 }, { 83, 3 }, { 45, 3 }, { 7, 3 } }, "left")
+    orientation.set(nil, "v")
+    assert(totem:GetWidth() == 38 and totem:GetHeight() == 230 and growth.values()[2].text == "Up" and LEM.refreshed[totem])
+    spots({ { 3, 3 }, { 3, 41 }, { 3, 79 }, { 3, 117 }, { 3, 155 }, { 3, 193 } }, "up")
+    growth.set(nil, "FORWARD")
+    local down = { { 3, 197 }, { 3, 159 }, { 3, 121 }, { 3, 83 }, { 3, 45 }, { 3, 7 } }
+    spots(down, "down")
+    env.MultiCastActionBarFrame_Update(totemBar)
+    spots(down, "after Blizzard's update")
+    -- in a fight Blizzard's update replaces recall's point, never adds one; the fight's end puts it back
+    ui.combat, OB.pending = true, nil
+    env.MultiCastActionBarFrame_Update(totemBar)
+    assert(OB.pending and recall:GetNumPoints() == 1 and select(3, recall:GetPoint(1)) == "RIGHT")
+    assert(select(2, at(slot1)) == 159, "the totems stay put")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    spots(down, "after the fight")
+    -- without the summon spell the totems start at the end
+    summon:Hide()
+    env.MultiCastActionBarFrame_Update(totemBar)
+    assert(select(2, at(slot1)) == 197)
+    summon:Show()
+    env.MultiCastActionBarFrame_Update(totemBar)
+    -- a column's totem list opens beside the bar, towards the middle of the screen
+    totem.GetCenter = function() return 100, 100 end
+    env.MultiCastFlyoutFrameOpenButton_Show(totemArrow, "slot", slot2)
+    assert(totemArrow:GetNumPoints() == 1 and totemArrow:GetPoint(1) == "BOTTOMLEFT" and select(3, totemArrow:GetPoint(1)) == "BOTTOMRIGHT")
+    totem.GetCenter = function() return env.UIParent:GetWidth() - 100, 100 end
+    totemList:Hide()
+    env.MultiCastFlyoutFrame_ToggleFlyout(totemList, "slot", slot2)
+    assert(totemList:GetPoint(1) == "BOTTOMRIGHT" and select(2, totemList:GetPoint(1)) == slot2)
+    -- back to a row: Blizzard's places, and the list above its totem again
+    orientation.set(nil, "h")
+    spots({ { 3, 3 }, { 41, 3 }, { 79, 3 }, { 117, 3 }, { 155, 3 }, { 193, 3 } }, "right")
+    env.MultiCastFlyoutFrameOpenButton_Show(totemArrow, "slot", slot2)
+    assert(totemArrow:GetNumPoints() == 1 and totemArrow:GetPoint(1) == "BOTTOM")
+    totem.GetCenter = nil
+    assert(def.totem and store.totem.horizontal == true and store.totem.back == nil)
+end
 playerClass = "MAGE"
 OB.UpdateVisibilityAll()
 

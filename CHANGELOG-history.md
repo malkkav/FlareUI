@@ -1,6 +1,63 @@
 # FlareUI changelog history
 
-Versions 7.2.11 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3
+
+Your action bars are now FlareUI's own. They look like Blizzard's, sit in the same places and keep your keybinds, and they can do a lot more than before. Open Edit Mode and click each bar, the gryphons, and the stance, pet, possess and totem bars to see what's new.
+
+This is a big change, so there will probably be some bugs with the new bars. Report anything odd on our Discord and we'll fix it as soon as we can.
+
+## Heads up
+- **Restart the game fully** after updating. There are new files and a new library.
+- **Action Bars:** your positions, sizes and keybinds come over by themselves, for each Edit Mode layout.
+- **Bartender4, Dominos, ElvUI and other action bar addons:** FlareUI keeps Blizzard's bars and stays out of their way, as before. Gamepad mode keeps Blizzard's bars too.
+- **Unit Frames:** cast bars no longer turn the Kick Ready colour by themselves. Turn it back on with **Kick Ready** in Edit Mode (see New).
+
+## Highlights
+- **Action Bars:** bars 1 to 8, the stance, pet, possess and totem bars, and the gryphons are FlareUI's own, built to match Blizzard's.
+- **Edit Mode:** bars snap to each other and line up their edges, with red guide lines while you drag.
+
+## New
+- **Action Bars, in each bar's Edit Mode:**
+  - **Fill Direction**: the corner the first button starts from.
+  - **Icon Scale** (111%): the size of that bar's buttons. The panel's **Button Scale** now only shows when Blizzard's bars are in use.
+  - **Bar Frame Art**: Blizzard's bar frame, dividers and bronze button frames. On for bar 1, off for bars 2 to 8, as before.
+  - **Icon Padding** goes down to -10, and **# of Icons** down to 1.
+  - **Keep Page 1** moved here, on bar 1: None, In Stealth, In Stances, On Shapeshift. Your choices carry over.
+- **Stance, Pet, Possess and Totem Bars, in Edit Mode:** **Orientation**, **Fill Direction**, **# of Rows**, **Icon Size** and **Icon Padding**. You can place the pet bar on a class without a pet.
+- **Gryphons:** each gryphon is its own frame in Edit Mode. Move it, change its **Scale** and pick its **Art**: Default, Alliance Gryphons or Horde Wyverns.
+- **Action Bars > Settings:**
+  - **Button Text** (Keybind, Macro Name) replaces Show Keybind Text and Show Macro Text. New choice: **Spell Rank**, a spell below your best rank shows its rank in the corner.
+  - **Button Effects** (Proc Glow, Active Highlight, Equipped Item Border) replaces those three switches. New choices: **Casting Animations** (on), Blizzard's animation while you cast, and **Flash When Ready** (off), a flash when a cooldown ends.
+  - **Spells** (Stop Auto-Add Spells, Update Spell Ranks) replaces those two switches. New choice: **Right-Click Self-Cast** (off).
+- **Action Bars > Fonts:** **Cooldown Numbers** sets the font of the countdown on cooldowns. Turn the numbers on in the game's Options > Action Bars.
+- **Unit Frames:** **Kick Ready** (None) in the Cast Bar section of the target, focus and boss frames:
+  - Colour: the cast bar turns the Kick Ready colour while your interrupt is ready.
+  - Mark: while your interrupt cools down, a mark shows where on the cast it will be ready.
+- **Raid Frames:** **Group Order** gains **Group, Tanks First**: each group's tanks on top.
+- **Meters:** **Pin Your Bar** (on), in Tweaks. Turn it off to stop your own bar from sticking to the top or bottom of the meter.
+
+## Changed
+- **Action Bars > Settings:** three sections: Buttons, Behaviour and Hide Bars. **Show Button Art** is now **Button Backdrop Art**.
+- **Action Bars:** the Other Bars tab is now **XP Bar**, in three sections: Look, Content and Text.
+- **Action Bars:** **Bar Visible** is gone from bars 2 to 8. Fading does the same job: In Combat became Fading's In Combat, Hidden became Never.
+- **Gryphons:** the Hidden switch is gone. Fading's Never hides a gryphon. A hidden gryphon stays hidden.
+- **Action Bars:** the bar art and button frames take FlareUI's bronze shade.
+- **Meters:** class, spec and spell icons on the rows get FlareUI's icon border and grow with **Bar Height**.
+- **New players:** start with FlareUI's action bar layout, and with **Main Tank Frames** off. Your own setup doesn't change.
+- **About:** the FlareUI Edit Mode layout code is updated.
+
+## Fixed
+- **Windows:** no gap opens beside a Legacy, Professions or spellbook window you scaled with Ctrl+scroll.
+- **Meters:** in the breakdown window, Thin rows keep the bar clear of the spell name.
+- **Buff Reminders:**
+  - Pointing at a reminder no longer shows Total RP 3's character card.
+  - Soul Link no longer shows in battlegrounds while it's up.
+  - The weapon reminder follows a weapon swap: a stone that doesn't suit the new weapon is swapped for one that does.
+- **Cooldown Manager:** stack and charge counts sit above FlareUI's icon border.
+- **Resource Bars:** the shield on the health bar uses its own shield colour, not the player frame's.
+- **Unit Frames and Resource Bars:** the mana cost preview no longer draws a dark block over bars that Smooth Animated Bars styles.
 
 # FlareUI 7.2.11
 

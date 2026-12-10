@@ -110,6 +110,29 @@ assert(side:IsVisible() and side.sample.kind == "enemyNpc" and side.sample.state
 assert(not side.sample.states.threat and not side.undo:IsEnabled() and not side.reset:IsEnabled())
 side:RunScript("OnUpdate", 2)
 assert(side.sample.hits == 1, "bar effects animate the preview through the module")
+-- a sound entry's speaker: the entry is wide enough for its whole name
+do
+    local wasTemplates, heard = ui.env.MenuTemplates, nil
+    local click
+    ui.env.MenuTemplates = { AttachBasicButton = function()
+        return { SetPoint = function() end, SetScript = function(_, _, fn) click = fn end }
+    end }
+    local option = { AddInitializer = function(self, fn) self.init = fn end }
+    local picks = { soundPreview = function(v) heard = v end }
+    ns.SettingsPanel.AttachSoundPreview(option, picks, "off")
+    assert(not option.init, "Off has no speaker")
+    ns.SettingsPanel.AttachSoundPreview(option, picks, "toast")
+    local nothing = function() end
+    local w, h = option.init({
+        AttachTexture = function() return { SetDrawLayer = nothing, SetAllPoints = nothing, SetAtlas = nothing } end,
+        leftTexture1 = { GetWidth = function() return 16 end },
+        fontString = { SetPoint = nothing, GetUnboundedStringWidth = function() return 90 end },
+    })
+    assert(w >= 16 + 90 + 16 and h == 20, "dot, name and speaker all fit")
+    click()
+    assert(heard == "toast")
+    ui.env.MenuTemplates = wasTemplates
+end
 local barText = row("barText")
 local dropdown = widgetFor("barText").control
 local entries = dropdown:OpenMenu().entries

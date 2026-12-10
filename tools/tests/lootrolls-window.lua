@@ -445,4 +445,62 @@ do
     env.GetActiveLootRollIDs = active
 end
 
+-- an auto-roll that answers before the card exists: the card comes up closed, with its choice and no buttons
+do
+    local active = env.GetActiveLootRollIDs
+    env.GetActiveLootRollIDs = function() return {} end
+    for id = 82, 86 do links[id], names[id] = "|Hitem:" .. (100 + id) .. ":0|h[Early " .. id .. "]|h", "Early " .. id end
+    env.RollOnLoot(82, 2)
+    ui:emit("CANCEL_LOOT_ROLL", 82)
+    ui:emit("START_LOOT_ROLL", 82, 30000)
+    advance(0.3)
+    local card = assert(visible(82, false), "no buttons on a roll that was answered already")
+    assert(card.session.choice == 2 and card.session.status == "waiting")
+
+    -- its end comes after the start: the choice is known at once, and the end closes it
+    env.RollOnLoot(83, 1)
+    env.GetActiveLootRollIDs = function() return { 83 } end
+    ui:emit("START_LOOT_ROLL", 83, 30000)
+    advance(0.3)
+    local s83 = assert(visible(83, true)).session
+    assert(s83.pending == 1)
+    -- the end never comes: the history's copy of your choice closes it
+    drops[#drops + 1] = { lootListKey = 83, itemHyperlink = links[83], startTime = 1000, playerRollState = 0, rollInfos = {} }
+    ui:emit("LOOT_HISTORY_UPDATE_DROP", 5, #drops)
+    assert(s83.status == "waiting" and s83.choice == 1, "the history knows your choice: the buttons go")
+
+    -- an old answer under a number the game uses again doesn't touch the new roll
+    env.GetActiveLootRollIDs = function() return { 84 } end
+    env.RollOnLoot(84, 2)
+    ui:emit("CANCEL_LOOT_ROLL", 84)
+    advance(lr.EARLY_TIME + 0.5)
+    ui:emit("START_LOOT_ROLL", 84, 30000)
+    advance(0.3)
+    local s84 = assert(visible(84, true), "a new roll keeps its buttons").session
+    assert(not s84.pending and not s84.choice)
+
+    -- an early roll on an item that binds: asked, then answered No
+    env.GetActiveLootRollIDs = function() return { 85 } end
+    env.RollOnLoot(85, 1)
+    ui:emit("CONFIRM_LOOT_ROLL", 85)
+    popup = { data = 85 }
+    ui:emit("START_LOOT_ROLL", 85, 30000)
+    advance(0.3)
+    local s85 = assert(visible(85, true)).session
+    assert(s85.pending == 1 and s85.asked)
+    popup = nil
+    advance(0.3)
+    assert(not s85.pending and s85.status == "rolling", "No keeps the roll open")
+    -- ... and confirmed before the card
+    env.GetActiveLootRollIDs = function() return { 86 } end
+    env.RollOnLoot(86, 1)
+    ui:emit("CONFIRM_LOOT_ROLL", 86)
+    env.ConfirmLootRoll(86)
+    ui:emit("START_LOOT_ROLL", 86, 30000)
+    advance(0.3)
+    local s86 = assert(visible(86, true)).session
+    assert(s86.pending == 1 and s86.confirmed and not s86.asked)
+    env.GetActiveLootRollIDs = active
+end
+
 print("PASS: loot rolls, bind confirmation, duplicate drops, outcomes, keyboard/gamepad and Edit Mode")

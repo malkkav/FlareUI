@@ -32,12 +32,14 @@ SB.BARS = {
       label = "HUD_EDIT_MODE_POSSESS_ACTION_BAR_LABEL", fallback = "Possess Bar", hide = "hidePossessBar",
       driver = "[possessbar] show; hide", y = 180 },
     -- the shaman's totem bar: Blizzard's whole bar (summon, slots, the three pages, recall, the flyout) moves in as
-    -- it is, laid out by Blizzard's own code; its Scale is the profile's (ActionBars.lua TotemSizeSetting)
+    -- it is, laid out by Blizzard's own code, and turned by Orientation and Growth (SB.TurnTotems); its Scale is the
+    -- profile's (ActionBars.lua TotemSizeSetting)
     { key = "totem", blizz = "MultiCastActionBarFrame", name = "FlareUI_TotemBar", totem = true, small = true,
       label = "HUD_EDIT_MODE_TOTEM_ACTION_BAR_LABEL", fallback = "Totem Bar", hide = "hideTotemBar",
       driver = "[petbattle][vehicleui][overridebar] hide; show", y = 220 },
 }
 SB.TOTEM_W, SB.TOTEM_H = 230, 38   -- Blizzard's totem bar (MultiCastActionBarFrame.xml)
+SB.TOTEM_EDGE, SB.TOTEM_GAP = 3, 8 -- its buttons' distance from the edge and from each other
 SB.BY_KEY = {}
 for _, def in ipairs(SB.BARS) do SB.BY_KEY[def.key] = def end
 
@@ -211,16 +213,106 @@ function SB.TakeTotems(holder, bar)
         SB.parking:Hide()
     end
     bar:SetParent(SB.parking)
+    -- the parts' own frame: Blizzard anchors the first slot and the pages to their parent's corner, so moving this
+    -- frame moves them, whatever Blizzard's code does later (SB.TurnTotems)
+    local parts = CreateFrame("Frame", nil, holder.grid)
+    parts:SetSize(SB.TOTEM_W, SB.TOTEM_H)
+    parts:SetPoint("BOTTOMLEFT", holder.grid, "BOTTOMLEFT", 0, 0)
+    holder.parts = parts
     for _, child in ipairs({ bar:GetChildren() }) do
         local points = {}
         for i = 1, child:GetNumPoints() do points[i] = { child:GetPoint(i) } end
-        child:SetParent(holder.grid)
+        child:SetParent(parts)
         child:ClearAllPoints()
         for _, p in ipairs(points) do
-            if p[2] == bar or p[2] == nil then p[2] = holder.grid end
+            if p[2] == bar or p[2] == nil then p[2] = parts end
             child:SetPoint(p[1], p[2], p[3], p[4], p[5])
         end
     end
+    -- Blizzard re-anchors some parts at each of its updates (a totem picked, a page changed)
+    if _G.MultiCastActionBarFrame_Update then
+        hooksecurefunc("MultiCastActionBarFrame_Update", function() SB.TurnTotems(holder) end)
+    end
+    if _G.MultiCastFlyoutFrameOpenButton_Show then
+        hooksecurefunc("MultiCastFlyoutFrameOpenButton_Show", function(arrow, _, button) SB.PlaceTotemFlyout(holder, arrow, button) end)
+    end
+    if _G.MultiCastFlyoutFrame_ToggleFlyout then
+        hooksecurefunc("MultiCastFlyoutFrame_ToggleFlyout", function(list, _, button)
+            if list:IsShown() then SB.PlaceTotemFlyout(holder, list, button) end
+        end)
+    end
+end
+
+-- Orientation and Growth on the totem bar: summon, the totems and recall in a row or a column, from either end.
+-- Blizzard's order is kept. Nothing is touched until one of them is changed. Blizzard anchors the first slot and the
+-- pages BOTTOMLEFT to their parent and recall by its LEFT point: these keep those points, so an update in a fight
+-- replaces them instead of adding a second one (recall then sits beside the last totem until the fight ends).
+function SB.TurnTotems(holder)
+    local s, parts = holder.layoutSettings, holder.parts
+    if not (s and parts) then return end
+    local vertical, back = s.horizontal == false, s.back and true or false
+    if not (vertical or back or holder.turned) then return end
+    local summon, slot1 = _G.MultiCastSummonSpellButton, _G.MultiCastSlotButton1
+    if not (summon and slot1) then return end
+    if InCombatLockdown() then OB.pending = true return end
+    holder.turned = true
+    local edge, step = SB.TOTEM_EDGE, SB.SIZE + SB.TOTEM_GAP
+    local w, h = SB.TotemBox(s)
+    -- the bottom left corner of button k (0 the first)
+    local function Corner(k)
+        if vertical then return edge, back and edge + k * step or h - edge - SB.SIZE - k * step end
+        return back and w - edge - SB.SIZE - k * step or edge + k * step, edge
+    end
+    local x, y = Corner(0)
+    summon:ClearAllPoints()
+    summon:SetPoint("BOTTOMLEFT", holder.grid, "BOTTOMLEFT", x, y)
+    -- (the first totem takes summon's place while that spell isn't known)
+    x, y = Corner(summon:IsShown() and 1 or 0)
+    local _, _, _, inX, inY = slot1:GetPoint(1)
+    parts:ClearAllPoints()
+    parts:SetPoint("BOTTOMLEFT", holder.grid, "BOTTOMLEFT", x - (inX or 0), y - (inY or 0))
+    local dx = vertical and 0 or (back and -step or step)
+    local dy = vertical and (back and step or -step) or 0
+    local function Chain(button, before)
+        if not (button and before) then return end
+        button:ClearAllPoints()
+        button:SetPoint("LEFT", before, "LEFT", dx, dy)
+    end
+    for i = 2, 4 do Chain(_G["MultiCastSlotButton" .. i], _G["MultiCastSlotButton" .. (i - 1)]) end
+    for i = 1, 12 do
+        if (i - 1) % 4 ~= 0 then Chain(_G["MultiCastActionButton" .. i], _G["MultiCastActionButton" .. (i - 1)]) end
+    end
+    local bar = _G.MultiCastActionBarFrame
+    local shown = bar and tonumber(bar.numActiveSlots) or 0
+    Chain(_G.MultiCastRecallSpellButton, _G["MultiCastSlotButton" .. (shown > 0 and shown or 4)])
+end
+
+-- A totem's list opens above its button, with the arrow that opens it: on a column that is the next totem. There
+-- both go beside the bar, on the side of the middle of the screen. Plain frames: fine in a fight.
+function SB.PlaceTotemFlyout(holder, frame, button)
+    local s = holder.layoutSettings
+    if not (s and frame and button) then return end
+    if s.horizontal ~= false then
+        if not frame.FlareUI_Beside then return end
+        frame.FlareUI_Beside = nil
+        frame:ClearAllPoints()
+        frame:SetPoint("BOTTOM", button, "TOP", 0, 0)
+        return
+    end
+    frame.FlareUI_Beside = true
+    local x = holder:GetCenter()
+    local onRight = type(x) == "number" and x > UIParent:GetWidth() / 2
+    frame:ClearAllPoints()
+    if onRight then
+        frame:SetPoint("BOTTOMRIGHT", button, "BOTTOMLEFT", 0, 0)
+    else
+        frame:SetPoint("BOTTOMLEFT", button, "BOTTOMRIGHT", 0, 0)
+    end
+end
+
+function SB.TotemBox(s)
+    if s.horizontal == false then return SB.TOTEM_H, SB.TOTEM_W end
+    return SB.TOTEM_W, SB.TOTEM_H
 end
 
 function SB.TotemScale()
@@ -266,7 +358,7 @@ function SB.Layout(def, layoutName)
     local scale, w, h
     local grid = holder.grid
     if def.totem then
-        scale, w, h = SB.TotemScale(), SB.TOTEM_W, SB.TOTEM_H
+        scale, w, h = SB.TotemScale(), SB.TotemBox(s)
     else
         scale = math.max(0.5, math.min(2, (tonumber(s.size) or 100) / 100))
         local count = SB.Count(def)
@@ -289,6 +381,7 @@ function SB.Layout(def, layoutName)
         holder:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, def.y)
     end
     holder.layoutSettings = s
+    if def.totem then SB.TurnTotems(holder) end
     SB.UpdatePreview(def)
     SB.UpdateVisibility(def)
 end
@@ -356,14 +449,35 @@ end
 function SB.Settings(def)
     local T = LEM.SettingType
     local function G(name, fallback) return _G[name] or fallback end
+    local orientation = { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ORIENTATION", L["Orientation"]), kind = T.Dropdown, default = "h",
+        values = {
+            { text = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ORIENTATION_HORIZONTAL", L["Horizontal"]), value = "h", isRadio = true },
+            { text = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ORIENTATION_VERTICAL", L["Vertical"]), value = "v", isRadio = true },
+        },
+        get = function() return SB.Get(def, "horizontal", true) == false and "v" or "h" end,
+        set = function(_, value)
+            SB.Set(def, "horizontal", value ~= "v")
+            if def.totem and LEM.RefreshFrameSettings then LEM:RefreshFrameSettings(SB.holders[def.key]) end
+        end }
+    if def.totem then
+        -- Blizzard's bar is one row of six: which way it runs, as Buff Reminders' Orientation and Growth
+        local own = { orientation,
+            { name = L["Growth"], kind = T.Dropdown, default = "FORWARD",
+              values = function()
+                  local vertical = SB.Get(def, "horizontal", true) == false
+                  return { { text = vertical and L["Down"] or L["Right"], value = "FORWARD", isRadio = true },
+                           { text = vertical and L["Up"] or L["Left"], value = "BACK", isRadio = true } }
+              end,
+              desc = L["Which way the icons go from the first one."],
+              get = function() return SB.Get(def, "back", false) and "BACK" or "FORWARD" end,
+              set = function(_, value) SB.Set(def, "back", value == "BACK" or nil) end } }
+        if not ns.EditSections then return own end
+        local Section, settings = ns.EditSections()
+        Section("Size", own)
+        return settings
+    end
     local rows = {
-        { name = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ORIENTATION", L["Orientation"]), kind = T.Dropdown, default = "h",
-          values = {
-              { text = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ORIENTATION_HORIZONTAL", L["Horizontal"]), value = "h", isRadio = true },
-              { text = G("HUD_EDIT_MODE_SETTING_ACTION_BAR_ORIENTATION_VERTICAL", L["Vertical"]), value = "v", isRadio = true },
-          },
-          get = function() return SB.Get(def, "horizontal", true) == false and "v" or "h" end,
-          set = function(_, value) SB.Set(def, "horizontal", value ~= "v") end },
+        orientation,
         { name = L["Fill Direction"], kind = T.Dropdown, default = "default",
           values = {
               { text = L["Default"], value = "default", isRadio = true },
@@ -401,8 +515,8 @@ function SB.AddEditMode()
         if holder then
             LEM:AddFrame(holder, OB.OnBarMoved, { point = "BOTTOM", x = 0, y = def.y }, holder.editModeName)
             if LEM.SetFramePinnable then LEM:SetFramePinnable(holder, true) end
-            -- (the totem bar has no rows of its own: Visibility.lua adds its Scale and Fading)
-            LEM:AddFrameSettings(holder, def.totem and {} or function() return SB.Settings(def) end)
+            -- (Visibility.lua adds the totem bar's Scale, and Fading on every bar)
+            LEM:AddFrameSettings(holder, function() return SB.Settings(def) end)
         end
     end
 end

@@ -130,6 +130,9 @@ ui.time = 100
 ui:load("Core.lua", ns)
 local db = { group = "all", before = 2, extras = "shadowProt", durability = false }
 ns.db = { profile = { auras = { enabled = true, reminders = true, reminder = db } }, global = {} }
+-- (Modules/Chat.lua: the one player of every alert sound)
+ns.ALERT_SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WARNING_3", whisper = "TELL_MESSAGE" }
+ns.PlayAlertSound = function(pick) ns.lastAlert = pick; if ui.env.PlaySound then ui.env.PlaySound(pick, "Master") end end
 ui:load("Modules/BuffReminders.lua", ns)
 local br = ns.BuffReminders
 assert(br:ShouldLoad())

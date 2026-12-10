@@ -95,6 +95,9 @@ ns.db = { profile = { auras = { enabled = true, reminders = true, reminder = db 
 known[10938], known[1243], known[10952] = true, true, true
 auras.player = { Fortitude = { expirationTime = 1000 }, ["Inner Fire"] = { expirationTime = 1000 } }
 auras.party1 = { Fortitude = { expirationTime = 1000 } }
+-- (Modules/Chat.lua: the one player of every alert sound)
+ns.ALERT_SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WARNING_3", whisper = "TELL_MESSAGE" }
+ns.PlayAlertSound = function(pick) ns.lastAlert = pick; if ui.env.PlaySound then ui.env.PlaySound(pick, "Master") end end
 ui:load("Modules/BuffReminders.lua", ns)
 local br = ns.BuffReminders
 assert(br:ShouldLoad())

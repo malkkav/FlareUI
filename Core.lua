@@ -558,6 +558,8 @@ local defaults = {
             hideCombatLog = false,
             saveHistory = true,
             whisperSound = "whisper",   -- Whisper Sound: off | whisper (Blizzard's own) | ping | toast | invite | alarm | raidwarning
+            guildSound = "off",         -- Chat Sounds, the same list: guild messages,
+            raidLeaderSound = "off",    -- and what the raid leader says
 
             copyButton = true,          -- the copy icon in each window's top right corner
             increaseLineHeight = false, -- a little more space between chat lines
@@ -2540,7 +2542,9 @@ do
     -- container, every aura they don't count, before a row's own filters (Always Show, everyone's
     -- buffs beside the debuffs). So the lanes are split: the first lane's kind, then the other kind in a
     -- container of its own. The second answer is nil when one container will do; the third: whether
-    -- those lanes only continue a row (they go on beside it), else they start below.
+    -- those lanes only continue a row (they go on beside it), else they start below. With buffs and debuffs in
+    -- one place the first container has both rows: what continues the debuffs would stand beside the buffs (a
+    -- priest's Weakened Soul after their Power Word: Shield), so it takes a line of its own.
     function AP.SplitPlace(lanes)
         local first, rest = {}, nil
         local plain = lanes[1] and (lanes[1].policy or "none") == "none"
@@ -2553,6 +2557,9 @@ do
                 rest[#rest + 1] = lane
                 if not lane.joinPrevious then continues = false end
             end
+        end
+        for _, lane in ipairs(first) do
+            if rest and lane.kind ~= rest[1].kind then continues = false end
         end
         return first, rest, rest and continues or false
     end

@@ -179,9 +179,29 @@ targetDb.rangeCheck = false
 ns.db.profile.auras = {}
 ui:load("Modules/Auras.lua", ns)
 
+-- the party frames' Dispel Highlight, on the player and the target: the shared row, and the saved choice passed on
+local dispelDrawn = {}
+ns.PartyFrames = {
+    DispelParts = function(value) return value == "all", value == "bar,mine", "mine" end,
+    NewDispelHighlight = function(f) f.AuraHighlight = f.AuraHighlight or {} return f.AuraHighlight end,
+    DispelHighlight = function(f, value) dispelDrawn[f.fuiUnit] = value end,
+    DispelHighlightSetting = function(default, get, set) return { name = "Dispel Highlight", kind = 3, default = default, get = get, set = set } end,
+}
+targetDb.dispelHighlight = "bar,mine"
 UF:Init()
 local player, target = UF:GetUnitButton("player"), UF:GetUnitButton("target")
 assert(UF.initialized and moduleEvents.PLAYER_REGEN_ENABLED and not UF:GetUnitButton("focus"))
+do
+    for _, frame in ipairs({ player, target }) do
+        local row
+        for _, setting in ipairs(settings[frame]) do
+            if setting.name == "Dispel Highlight" then assert(not row, "one row"); row = setting end
+        end
+        assert(row and row.default == "off" and row.get() == (frame == target and "bar,mine" or nil))
+    end
+    assert(dispelDrawn.target == "bar,mine" and dispelDrawn.player == nil, "Off and never on: nothing is made")
+    ns.PartyFrames, targetDb.dispelHighlight, target.AuraHighlight = nil, nil, nil
+end
 -- FlareUI_UnitFramesAPI: the frames and their portraits (API.md)
 do
     local api = env.FlareUI_UnitFramesAPI

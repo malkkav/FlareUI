@@ -50,6 +50,7 @@ Settings.NEW = {
     ["ab.cooldownFlash"] = "7.3",
     ["ab.font.cooldown"] = "7.3",
     ["ab.spells"] = "7.3",
+    ["ch.sounds"] = "7.3",
     ["np.classIcon"] = "7.3",
     ["np.font.auras"] = "7.3",
     ["qol.charEnchants"] = "7.3",
@@ -488,6 +489,7 @@ Settings.ALERT_SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WAR
     toast = "UI_BNET_TOAST", ping = "MAP_PING", invite = "IG_PLAYER_INVITE",
     bosswhisper = "RAID_BOSS_EMOTE_WARNING", readycheck = "READY_CHECK" }
 function Settings:PlayAlertSound(value)
+    if ns.PlayAlertSound then return ns.PlayAlertSound(value) end   -- (Modules/Chat.lua: heard past a mute)
     local kit = self.ALERT_SOUNDS[value]
     local id = kit and SOUNDKIT and SOUNDKIT[kit]
     if id then PlaySound(id, "Master") end

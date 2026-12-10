@@ -1884,7 +1884,12 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
             -- the main window first; only other temporary windows (the pet battle log) just close
             local whisper = chatFrame.chatType == "WHISPER" or chatFrame.chatType == "BN_WHISPER"
             local label = whisper and CLOSE_CHAT_WHISPER_WINDOW or CLOSE_CHAT_WINDOW
-            rootDescription:CreateButton(label, function() Chat.CloseWindow(chatFrame) end)
+            -- (a hidden name: only the tab's secure middle-click can close it, Chat.WhisperHidden)
+            local hidden = Chat.WhisperHidden(chatFrame)
+            local close = rootDescription:CreateButton(hidden and L["Middle-Click the Tab to Close"] or label, function()
+                Chat.CloseWindow(chatFrame)
+            end)
+            if hidden then close:SetEnabled(false) end
         end
     end)
 end
@@ -2650,11 +2655,29 @@ function TabHit.LetThrough(btn)
     btn:EnableMouse(not (btn.scrollFrame.FlareUI_Docked and btn.realTab and TabHit.boxed[btn.realTab]))
 end
 
+-- A whisper window whose person the game hides from addons (its name is secret, its lists can't be read). Blizzard's
+-- FCF_PopInWindow and FCF_Close both look that name up, so from addon code they stop half-way: the window would stay
+-- registered, and that person's next whispers would go to a window off screen.
+function Chat.WhisperHidden(chatFrame)
+    if not (chatFrame and (chatFrame.chatType == "WHISPER" or chatFrame.chatType == "BN_WHISPER")) then return false end
+    local function Locked(list) return type(list) == "table" and not canaccesstable(list) end
+    local main = _G.DEFAULT_CHAT_FRAME
+    return not canaccessvalue(chatFrame.chatTarget) or Locked(chatFrame.privateMessageList)
+        or Locked(main and main.excludePrivateMessageList)
+end
+
+-- Middle-click on such a window's tab: the box clicks Blizzard's own tab, which closes it as Blizzard's code
+function TabHit.SecureClose(btn)
+    local frame = btn and btn.realTab and btn.chatFrame
+    return frame and frame.isTemporary and not IsPopped(frame) and Chat.WhisperHidden(frame) and "click" or nil
+end
+
 local function HitPreClick(self)
     if InCombatLockdown() then return end
     local btn = self.tab
     self:SetAttribute("clickbutton", btn and btn.realTab or nil)
     self:SetAttribute("type1", TabSwitchAllowed(btn) and "click" or nil)
+    self:SetAttribute("type3", TabHit.SecureClose(btn))
 end
 
 -- Closes a chat window as Blizzard does: a window's channels (and a whisper window's person) go back to
@@ -2663,7 +2686,7 @@ end
 -- drawn over the main chat until /reload. It closes when the fight ends instead.
 -- plain: FCF_Close only, as the whisper tab's middle-click
 function Chat.CloseWindow(chatFrame, plain)
-    if not chatFrame then return end
+    if not chatFrame or Chat.WhisperHidden(chatFrame) then return end
     if InCombatLockdown() and (chatFrame:IsProtected() or DockProtected()) then
         local wait = Chat.closeAfterFight
         if not wait then
@@ -2676,7 +2699,8 @@ function Chat.CloseWindow(chatFrame, plain)
                 self.frames = {}
                 for frame, want in pairs(frames) do
                     -- (a whisper window Blizzard already closed or gave to someone else stays)
-                    if frame:IsShown() and frame.inUse ~= false and want.target == (frame.chatTarget or false) then
+                    if frame:IsShown() and frame.inUse ~= false and not Chat.WhisperHidden(frame)
+                        and want.target == (frame.chatTarget or false) then
                         Chat.CloseWindow(frame, want.plain)
                     end
                 end
@@ -2694,7 +2718,7 @@ function Chat.CloseWindow(chatFrame, plain)
     end
 end
 
--- Middle-click on a whisper tab closes it (Blizzard's own tabs do nothing on it)
+-- Middle-click on a whisper tab closes it (a hidden name's is closed by the box's secure click: TabHit.SecureClose)
 function TabHit.CloseWhisper(btn)
     local frame = btn and btn.chatFrame
     if frame and frame.isTemporary then Chat.CloseWindow(frame, true) end
@@ -2783,6 +2807,7 @@ function TabHit.Sync()
                             hit.tab = btn
                             hit:SetAttribute("clickbutton", btn.realTab)
                             hit:SetAttribute("type1", "click")
+                            hit:SetAttribute("type3", TabHit.SecureClose(btn))
                             hit:ClearAllPoints()
                             hit:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left / uiScale, bb * bs / uiScale)
                             hit:SetSize((right - left) / uiScale, (bt - bb) * bs / uiScale)
@@ -5002,13 +5027,22 @@ function Chat.ApplyWhisperMute()
         if global then global.tellMuted = nil end
     end
 end
--- the speaker button on Blizzard while the game's sound is muted: lifted for the preview only
+-- the game's whisper sound played by FlareUI (the speaker button, or picked for another alert): a mute on it is
+-- lifted for that moment only
 function Chat.PreviewBlizzardWhisper()
     if Chat.tellMuted and UnmuteSoundFile then
         UnmuteSoundFile(Chat.TELL_FILE)
         C_Timer.After(2, function() if Chat.tellMuted and MuteSoundFile then MuteSoundFile(Chat.TELL_FILE) end end)
     end
     if SOUNDKIT and SOUNDKIT.TELL_MESSAGE then PlaySound(SOUNDKIT.TELL_MESSAGE, "Master") end
+end
+-- Every alert sound FlareUI plays goes through here (Chat Sounds, Pull Warning Sound, Buff Reminders' Sound and
+-- their speaker buttons): Whisper is heard even while the game's own is muted
+function ns.PlayAlertSound(pick)
+    if pick == "whisper" then return Chat.PreviewBlizzardWhisper() end
+    local kit = pick and ns.ALERT_SOUNDS[pick]
+    local id = kit and SOUNDKIT and SOUNDKIT[kit]
+    if id then PlaySound(id, "Master") end
 end
 function Chat.PlayWhisperSound(always)
     local db = GetDb()
@@ -5027,11 +5061,36 @@ function Chat.PlayWhisperSound(always)
     PlaySound(id, "Master")
 end
 
+-- Chat Sounds for guild messages and the raid leader: the saved key, and the shortest time between two sounds (guild
+-- chat can be busy). Never for your own lines: by their sender's GUID, and for the raid leader also by leading the
+-- raid yourself, since a GUID may be hidden in instances.
+Chat.LINE_SOUNDS = {
+    CHAT_MSG_GUILD = { key = "guildSound", gap = 5 },
+    CHAT_MSG_RAID_LEADER = { key = "raidLeaderSound", gap = 1, leader = true },
+}
+function Chat.OnLineSound(event, guid)
+    local def, db = Chat.LINE_SOUNDS[event], GetDb()
+    local pick = def and db and db[def.key] or "off"
+    if pick == "off" then return end
+    if def.leader and UnitIsGroupLeader("player") then return end
+    if canaccessvalue(guid) and guid ~= nil then
+        local mine = UnitGUID("player")
+        if canaccessvalue(mine) and guid == mine then return end
+    end
+    local now = GetTime()
+    if def.last and now - def.last < def.gap then return end
+    def.last = now
+    ns.PlayAlertSound(pick)
+end
+
 function Chat:Init()
     local whispers = CreateFrame("Frame")
     whispers:RegisterEvent("CHAT_MSG_WHISPER")
     whispers:RegisterEvent("CHAT_MSG_BN_WHISPER")
     whispers:SetScript("OnEvent", function() Chat.PlayWhisperSound() end)
+    local lines = CreateFrame("Frame")
+    for event in pairs(Chat.LINE_SOUNDS) do lines:RegisterEvent(event) end
+    lines:SetScript("OnEvent", function(_, event, ...) Chat.OnLineSound(event, (select(12, ...))) end)
     Chat:ApplyGamepadChatStyle()
     local ending = CreateFrame("Frame")
     ending:RegisterEvent("PLAYER_LOGOUT")

@@ -595,6 +595,42 @@ do
     profile.enabled = false
     chat.ApplyWhisperMute()
     assert(not muted[567421] and not ns.db.global.tellMuted, "Chat off: the game's sound comes back")
+    -- Chat Sounds: guild messages and the raid leader, off until picked; never your own lines; a burst plays once
+    do
+        local clock, leader = 5000, false
+        local wasTime, wasGuid, wasLeader = env.GetTime, env.UnitGUID, env.UnitIsGroupLeader
+        env.GetTime = function() return clock end
+        env.UnitGUID = function() return "Player-1" end
+        env.UnitIsGroupLeader = function() return leader end
+        profile.enabled, played = true, {}
+        chat.OnLineSound("CHAT_MSG_GUILD", "Player-2")
+        assert(#played == 0, "off: silent")
+        profile.guildSound, profile.raidLeaderSound = "toast", "readycheck"
+        chat.OnLineSound("CHAT_MSG_GUILD", "Player-1")
+        assert(#played == 0, "your own line: silent")
+        chat.OnLineSound("CHAT_MSG_GUILD", "Player-2")
+        chat.OnLineSound("CHAT_MSG_GUILD", "Player-3")
+        assert(#played == 1 and played[1] == 18019, "a busy guild chat plays once")
+        clock = clock + 6
+        chat.OnLineSound("CHAT_MSG_GUILD", secret)
+        assert(#played == 2, "a hidden sender still plays")
+        chat.OnLineSound("CHAT_MSG_RAID_LEADER", "Player-2")
+        assert(#played == 3 and played[3] == 8960, "the raid leader has its own sound and its own clock")
+        clock, leader = clock + 6, true
+        chat.OnLineSound("CHAT_MSG_RAID_LEADER", secret)
+        assert(#played == 3, "you lead the raid: your own words")
+        -- the game's whisper sound picked for the guild while whispers use another: heard, then muted again
+        profile.whisperSound, profile.guildSound = "toast", "whisper"
+        chat.ApplyWhisperMute()
+        assert(muted[567421])
+        chat.OnLineSound("CHAT_MSG_GUILD", "Player-2")
+        assert(played[4] == 3081 and not muted[567421], "the mute is lifted for it")
+        runTimers()
+        assert(muted[567421], "and put back")
+        profile.guildSound, profile.raidLeaderSound, profile.enabled = nil, nil, false
+        chat.ApplyWhisperMute()
+        env.GetTime, env.UnitGUID, env.UnitIsGroupLeader = wasTime, wasGuid, wasLeader
+    end
     profile.enabled, profile.whisperSound = wasEnabled, wasSound
     env.MuteSoundFile, env.UnmuteSoundFile, env.PlaySound = nil, nil, nil
 end

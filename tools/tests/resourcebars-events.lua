@@ -8,6 +8,7 @@ local config = {
         mana = { enabled = true, fsr = true, font = {} },
         combo = { enabled = true, look = "modern" },
         swingMain = { enabled = true, queueTint = true, waiting = true },
+        swingOff = { enabled = true, waiting = true },
         swingRanged = { enabled = true, standStill = true },
         timer = { enabled = true },
     },
@@ -49,6 +50,7 @@ env.UnitGetIncomingHeals = function() return 4 end
 env.UnitGetTotalAbsorbs = function() return 8 end
 env.UnitIsDeadOrGhost = function() return false end
 env.UnitAttackSpeed = function() return state.speed, nil, state.ranged end
+env.GetInventoryItemID = function() end
 env.GetComboPoints = function() return state.points end
 env.UnitCastingInfo = function() return state.cast end
 env.C_Spell = {
@@ -81,7 +83,7 @@ ns.OnEditFight = function(callback) ui.editFightCallback = callback end
 ns.TargetInRange = function(ranged) return not (ranged and state.outOfRange) end
 ns.SEGMENT_LINE_COLOR = { 0.1, 0.1, 0.1, 1 }
 ns.SegmentSpan = function(_, width, count, i) return (i - 1) * width / count, width / count, 1 end
-ns.Visibility = { GetShow = function(_, key) return key == "rb_swingMain" and "inuse" or "always" end }
+ns.Visibility = { GetShow = function(_, key) return (key == "rb_swingMain" or key == "rb_swingOff") and "inuse" or "always" end }
 ns.OrderEditSettings = function() end
 local editMode = env.LibStub("FlareEditMode")
 editMode.SettingType = { Slider = 1, Checkbox = 2, Dropdown = 3, Expander = 4 }
@@ -351,6 +353,30 @@ do
     rb.PollSwingRange()
     assert(asked == 2 and not ranged.outOfRange, "no target: nothing asked, back to in range")
     ns.TargetInRange, env.UnitExists = was, wasExists
+end
+-- the off-hand bar, shown only when in use: Waiting only with a weapon in the off hand
+do
+    local off = assert(rb:GetHolder("swingOff"))
+    local wasId, wasItem = env.GetInventoryItemID, env.C_Item
+    local held
+    env.GetInventoryItemID = function(_, slot) return slot == 17 and held or nil end
+    env.C_Item = setmetatable({ GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id == 50 and 4 or 2 end },
+        { __index = wasItem })
+    local wasSpeed = env.UnitAttackSpeed
+    env.UnitAttackSpeed = function() return 2.5, held == 60 and 1.8 or nil, 3 end
+    for _, case in ipairs({ { nil, false, "a two-hander or one weapon" }, { 50, false, "a shield" }, { 60, true, "a second weapon" } }) do
+        held = case[1]
+        send("PLAYER_LEAVE_COMBAT")
+        send("PLAYER_ENTER_COMBAT")
+        assert(off:IsShown() == case[2], case[3])
+        assert((off:IsShown() and off.waiting or false) == case[2], case[3] .. ": Waiting")
+    end
+    -- the second weapon taken off in the middle of the fight
+    held = nil
+    send("UNIT_INVENTORY_CHANGED", "player")
+    assert(not off:IsShown(), "the weapon gone, the bar goes")
+    send("PLAYER_LEAVE_COMBAT")
+    env.GetInventoryItemID, env.C_Item, env.UnitAttackSpeed = wasId, wasItem, wasSpeed
 end
 -- the swing range poll stops while no swing bar is shown, and starts again as one shows
 do

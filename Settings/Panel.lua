@@ -858,6 +858,26 @@ local function OnToggleMenuClosed()
         Panel:Refresh()
     end
 end
+-- a sound choice (row.soundPreview): a speaker at the entry's right plays it without picking it
+function Panel.AttachSoundPreview(option, row, value)
+    if not (row.soundPreview and value ~= "off" and option and option.AddInitializer) then return end
+    if not (MenuTemplates and MenuTemplates.AttachBasicButton) then return end
+    option:AddInitializer(function(button)
+        local play = MenuTemplates.AttachBasicButton(button, 16, 16)
+        play:SetPoint("RIGHT", button, "RIGHT", -2, 0)
+        local t = button:AttachTexture()
+        t:SetDrawLayer("OVERLAY")
+        t:SetAllPoints(play)
+        t:SetAtlas("voicechat-icon-speaker")
+        play:SetScript("OnClick", function() row.soundPreview(value) end)
+        local text, dot = button.fontString, button.leftTexture1
+        if not text then return end
+        text:SetPoint("RIGHT", play, "LEFT", -4, 0)
+        -- the entry's size, from its whole name: a name held at both ends measures as nothing, and a submenu (no
+        -- box width to fall back on) came out too narrow to read
+        return math.ceil((dot and dot:GetWidth() or 16) + 2 + text:GetUnboundedStringWidth() + 4 + 16 + 2) + 8, 20
+    end)
+end
 local function SetupChoiceMenu(dropdown, f)
     dropdown:RegisterCallback(DropdownButtonMixin.Event.OnMenuClose, OnToggleMenuClosed, dropdown)
     dropdown:RegisterCallback(DropdownButtonMixin.Event.OnMenuClose, function()
@@ -879,11 +899,14 @@ local function SetupChoiceMenu(dropdown, f)
                         ns.MenuDivider(sub)
                     else
                         local slot, value, label = s.key, c.value, c.text
-                        local box = sub:CreateCheckbox(label, function() return row.slotTicked(slot, value) end, function()
+                        -- (row.slotRadio: one pick per slot instead of ticks)
+                        local create = row.slotRadio and sub.CreateRadio or sub.CreateCheckbox
+                        local box = create(sub, label, function() return row.slotTicked(slot, value) end, function()
                             Panel.toggleHold = true
                             row:Set(row.slotToggle(slot, value))
                             Panel.toggleHold = nil
                         end)
+                        Panel.AttachSoundPreview(box, row, value)
                         if row.slotPlace and box and box.AddInitializer then
                             box:AddInitializer(function(button)
                                 if not button.fontString then return end
@@ -933,19 +956,7 @@ local function SetupChoiceMenu(dropdown, f)
                         if button.fontString then button.fontString:SetPoint("RIGHT", t, "LEFT", -4, 0) end
                     end)
                 end
-                -- a sound choice (row.soundPreview): a speaker at the entry's right plays it without picking it
-                if row.soundPreview and c.value ~= "off" and option.AddInitializer and MenuTemplates and MenuTemplates.AttachBasicButton then
-                    option:AddInitializer(function(button)
-                        local play = MenuTemplates.AttachBasicButton(button, 16, 16)
-                        play:SetPoint("RIGHT", button, "RIGHT", -2, 0)
-                        local t = button:AttachTexture()
-                        t:SetDrawLayer("OVERLAY")
-                        t:SetAllPoints(play)
-                        t:SetAtlas("voicechat-icon-speaker")
-                        play:SetScript("OnClick", function() row.soundPreview(c.value) end)
-                        if button.fontString then button.fontString:SetPoint("RIGHT", play, "LEFT", -4, 0) end
-                    end)
-                end
+                Panel.AttachSoundPreview(option, row, c.value)
                 if row.previewFont and row.key:match('%.face$') then
                     option:AddInitializer(function(button)
                         if button.fontString then
@@ -968,7 +979,7 @@ local function SetupChoiceMenu(dropdown, f)
                     for _, c in ipairs(row:Choices()) do
                         if not c.divider then
                             local slot, value = s.key, c.value
-                            entries[#entries + 1] = { text = s.text .. ": " .. c.text, multi = true,
+                            entries[#entries + 1] = { text = s.text .. ": " .. c.text, multi = not row.slotRadio,
                                 checked = function() return row.slotTicked(slot, value) end,
                                 pick = function()
                                     Panel.toggleHold = true

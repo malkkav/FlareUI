@@ -129,6 +129,9 @@ ns.db = { profile = { auras = { enabled = true, reminders = true, reminder = db 
 known[10938], known[1243], known[10952] = true, true, true
 auras.player = { Fortitude = { expirationTime = 1000 }, ["Inner Fire"] = { expirationTime = 1000 } }
 auras.party1 = {}
+-- (Modules/Chat.lua: the one player of every alert sound)
+ns.ALERT_SOUNDS = { raidwarning = "RAID_WARNING", alarm = "ALARM_CLOCK_WARNING_3", whisper = "TELL_MESSAGE" }
+ns.PlayAlertSound = function(pick) ns.lastAlert = pick; if ui.env.PlaySound then ui.env.PlaySound(pick, "Master") end end
 ui:load("Modules/BuffReminders.lua", ns)
 local br = ns.BuffReminders
 assert(br:ShouldLoad())
@@ -151,6 +154,17 @@ end
 local fort = assert(iconFor("fortitude"))
 assert(fort:GetAttribute("*unit*") == "party1" and fort:GetAttribute("spell") == 1243 and fort.count:GetText() == "1/2")
 assert(fort.glow:IsShown() and ui.sounds[1][2] == "Master")
+assert(ns.lastAlert == "alarm", "the picked sound, through the shared player")
+do
+    local was = db.sound
+    db.sound = "whisper"
+    ns.BuffReminders.PlayAlert(true)
+    assert(ns.lastAlert == "whisper", "Whisper too: heard while the game's own is muted")
+    db.sound, ns.lastAlert = "off", nil
+    ns.BuffReminders.PlayAlert(true)
+    assert(ns.lastAlert == nil, "Off: nothing")
+    db.sound = was
+end
 -- never the plain unit: the game would make it the mouseover unit
 assert(fort:GetAttribute("unit") == nil)
 assert(not iconFor("innerFire"))
@@ -192,9 +206,33 @@ assert(fort:GetAlpha() == 1 and env.GameTooltip.spell == 1243)
 card:Show()
 assert(not card:IsShown(), "TRP3's card hides over the reminder's tooltip")
 fort:RunScript("OnLeave")
-card:Show()
-assert(card:IsShown(), "and shows again once the mouse leaves")
-card:Hide()
+env.GameTooltip:Hide()
+do
+    local wasUnit, wasType, wasEnum = env.UnitIsUnit, env.GameTooltip.IsTooltipType, env.Enum
+    env.Enum = { TooltipDataType = { Unit = 2 } }
+    local unitTip = false
+    env.UnitIsUnit = function(a, b) return a == b or a == "mouseover" end
+    env.GameTooltip.IsTooltipType = function() return unitTip end
+    for _, unit in ipairs({ "player", "mouseover" }) do
+        card.targetType = unit
+        card:Show()
+        assert(not card:IsShown(), "your own card doesn't follow the mouse off a reminder")
+    end
+    card.targetType = "target"
+    card:Show()
+    assert(card:IsShown(), "somebody else's card shows")
+    card:Hide()
+    card.targetType, unitTip = "player", true
+    env.GameTooltip:Show()
+    card:Show()
+    assert(card:IsShown(), "pointing at your character shows your card")
+    card:Hide()
+    env.GameTooltip:Hide()
+    card:Show()
+    assert(card:IsShown(), "and from there it's Total RP 3's own again")
+    card:Hide()
+    env.UnitIsUnit, env.GameTooltip.IsTooltipType, env.Enum = wasUnit, wasType, wasEnum
+end
 env.TRP3_CharacterTooltip = nil
 ui:flushTimers()
 assert(fort:GetAlpha() == 0)

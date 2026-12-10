@@ -879,13 +879,22 @@ end
 
 local function EnchantButton(holder, i)
     holder.enchants = holder.enchants or {}
+    -- Growth Centre hangs the icons from the aura container, which takes only frames made with Blizzard's template
+    -- for it; those can't own a tooltip. So there are two sets, and every other growth keeps plain frames.
+    local hung = holder.enchantsHung and true or false
     local b = holder.enchants[i]
-    if b then return b end
-    b = CreateFrame("Frame", nil, holder)
+    if b and b.FlareUI_Hung == hung then return b end
+    holder.enchantSets = holder.enchantSets or { [true] = {}, [false] = {} }
+    if b then b.enchant = nil b:Hide() end
+    b = holder.enchantSets[hung][i]
+    if b then holder.enchants[i] = b return b end
+    b = hung and ns.AuraPolicy.LayoutFrame("Frame", holder) or CreateFrame("Frame", nil, holder)
+    b.FlareUI_Hung = hung
+    holder.enchantSets[hung][i] = b
     b:EnableMouse(true)
     b:SetScript("OnEnter", function(self)
         if not self.enchant then return end
-        ns.OwnGameTooltip(self, "ANCHOR_BOTTOMLEFT")
+        if hung then ns.OwnGameTooltip(UIParent, "ANCHOR_CURSOR") else ns.OwnGameTooltip(self, "ANCHOR_BOTTOMLEFT") end
         GameTooltip:SetInventoryItem("player", self.enchant.weapon.inv)
         GameTooltip:Show()
     end)
@@ -996,21 +1005,20 @@ function AU.PlaceEnchants(holder, kdb)
     -- centred: at the start of the container's row, in the room the lead group keeps (only anchored to it:
     -- its size is never read)
     local from = AU.Centred(kdb) and holder.container or holder
-    -- in a fight the game refuses anchoring to Blizzard's aura container
-    -- ("Anchoring disallowed ... UntrustedLayoutScriptExecution"): an icon already in its spot stays,
-    -- any other waits for the fight to end (the Buffs frame's PLAYER_REGEN_ENABLED)
-    local locked = from ~= holder and InCombatLockdown and InCombatLockdown()
+    -- the container takes the icons in a fight too (EnchantButton's template). Should the game refuse one all the
+    -- same, it waits at the frame's corner and is tried again after the next fight (PLAYER_REGEN_ENABLED)
     local n = 0
     for _, b in ipairs(buttons) do
         if b.enchant then
             local spot = corner .. (n * step)
             if b.FlareUI_Spot ~= spot or b.FlareUI_From ~= from then
-                if locked then
-                    holder.enchantsPending = true
-                else
-                    b:ClearAllPoints()
-                    b:SetPoint(corner, from, corner, n * step, 0)
+                b:ClearAllPoints()
+                if pcall(b.SetPoint, b, corner, from, corner, n * step, 0) then
                     b.FlareUI_Spot, b.FlareUI_From = spot, from
+                else
+                    b:SetPoint(corner, holder, corner, n * step, 0)
+                    b.FlareUI_Spot, b.FlareUI_From = nil, nil
+                    holder.enchantsPending = true
                 end
             end
             n = n + 1
@@ -1052,6 +1060,7 @@ local function UpdateEnchants(kind)
     local holder, kdb = frames[kind], KindDb(kind)
     if not (holder and kdb) or KINDS[kind].isDebuff then return end
     local list = Previewing() and {} or ActiveEnchants()
+    holder.enchantsHung = AU.Centred(kdb)
     AU.ShowEnchants(holder, list, Look(kind))
     AU.PlaceEnchants(holder, kdb)
     -- the buffs make room (combat included)
@@ -1420,7 +1429,7 @@ function AU:Init()
             UpdateEnchants("buffs")
             return
         end
-        -- enchant icons that couldn't move in the fight (AU.PlaceEnchants)
+        -- enchant icons the game refused to place (AU.PlaceEnchants)
         local buffs = frames.buffs
         if buffs and buffs.enchantsPending then
             buffs.enchantsPending = nil

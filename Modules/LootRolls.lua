@@ -61,7 +61,9 @@ local BUTTON_ATLAS = { [0] = "pass", [1] = "need", [2] = "greed", [4] = "transmo
 local RANK = { [1] = 1, [4] = 2, [2] = 3, [0] = 4 }
 
 local sessions, order = {}, {}   -- rollID -> session; sessions by start
-local bound = {}                  -- "encounter:lootListKey" -> session, or true once forgotten
+local bound = {}                  -- DropKey -> session, or true once forgotten
+local sharedKeys = {}             -- "encounter:lootListKey" -> true once two drops were seen under it
+local ended = {}                  -- rollID -> true once the game ended your part of it (Recover leaves it alone)
 local guard, scroll, hold = 0, 0, 0
 local holder, win, more, queued
 local Refresh, BindAll, FitHolder
@@ -222,6 +224,7 @@ local function Close(s)
     if s.pending and s.asked and not s.confirmed and GetTime() >= s.t0 + s.duration - 1 then
         s.pending = nil   -- the "will bind to you" question was never answered
     end
+    s.assumed = not (s.choice or s.pending)   -- (the loot history can still know better)
     s.choice = s.choice or s.pending or 0   -- no click: timed out, a pass
     s.pending = nil
     StaticPopup_Hide("CONFIRM_LOOT_ROLL", s.rollID)
@@ -295,12 +298,57 @@ local function StartRoll(rollID, rollTimeMs, resumed)
             C_Timer.After(5, CloseLate)
             return
         end
+        ended[rollID] = true
         Close(s)
         Refresh()
     end
     C_Timer.After(math_max(0, s.t0 + s.duration - GetTime()) + 5, CloseLate)
     ReadItem(s)
     Refresh()
+end
+
+-- An auto-roll can answer a roll inside its own START_LOOT_ROLL handler, before this file's has run: the roll, its
+-- "will bind to you" question and even its CANCEL_LOOT_ROLL then come while there is no card yet. They are kept
+-- here by roll ID and given to the card when it is made (only within EARLY_TIME: the game uses the numbers again).
+LR.early = {}
+LR.EARLY_TIME = 1
+function LR.Early(rollID)
+    local e = LR.early[rollID]
+    if not e or GetTime() - e.t > LR.EARLY_TIME then
+        e = {}
+        LR.early[rollID] = e
+    end
+    e.t = GetTime()
+    return e
+end
+
+function LR.TakeEarly(s)
+    local e = LR.early[s.rollID]
+    LR.early[s.rollID] = nil
+    if not e or GetTime() - e.t > LR.EARLY_TIME or s.status ~= "rolling" then return end
+    s.pending, s.confirmed = e.choice, e.confirmed
+    if e.over then
+        ended[s.rollID] = true
+        Close(s)
+    elseif e.asked and s.pending and not s.confirmed then
+        LR.WatchConfirm(s)
+    end
+    Refresh()
+end
+
+-- Every roll the game still waits on you for has a card: one whose start was missed, or whose card went too
+-- early, comes back without a /reload (run on each loot event)
+local function Recover()
+    for _, rollID in ipairs(GetActiveLootRollIDs and GetActiveLootRollIDs() or {}) do
+        local s = sessions[rollID]
+        if not ended[rollID] and not (s and s.status == "rolling") then
+            if s then
+                RemoveQuiet(s)
+                if s.key then bound[s.key] = nil end
+            end
+            StartRoll(rollID, nil, true)
+        end
+    end
 end
 
 local function TimeLeft(s)
@@ -347,30 +395,41 @@ local function WatchConfirm(s)
         waited = waited + 0.1
     end)
 end
+LR.WatchConfirm = WatchConfirm
 
 --------------------------------------------------
 -- 3. LOOT HISTORY (the game's)
 --------------------------------------------------
 -- an exact link beats a bare item ID; copies of one item bind only by your choice
 -- (every value from the game's loot history goes through Safe before it indexes or is compared)
+local function Finished(drop)
+    return (Safe(drop.winner) or Safe(drop.allPassed)) and true or false
+end
+
+-- the game still waits for your choice on it: no drop that ended, or that you chose on, can be this roll's
+local function Unanswered(s)
+    return s.status == "rolling" and not s.pending and not s.sample and StillOpen(s.rollID)
+end
+
 local function Pick(drop)
+    local over = Finished(drop)
     local link = Safe(drop.itemHyperlink)
     if type(link) ~= "string" then link = nil end
     local start = Safe(drop.startTime)
     if type(start) ~= "number" then start = nil end
+    -- the history's clock: milliseconds, told by the roll's length
+    local length = Safe(drop.duration)
+    local slack = type(length) == "number" and length > 1000 and 5000 or 5
     local mine, id = StateType(drop.playerRollState), ItemID(link)
     local exact, loose = {}, {}
     for _, s in pairs(sessions) do
-        if not s.key and not s.sample and s.loaded and not (s.since and start and start < s.since - 5) then
-            if link and s.link == link then
-                exact[#exact + 1] = s
-            elseif id and id == ItemID(s.link) then
-                loose[#loose + 1] = s
-            end
+        if not s.key and not s.sample and s.loaded and not (s.since and start and start < s.since - slack) then
+            local pool = link and s.link == link and exact or id and id == ItemID(s.link) and loose
+            if pool and not (over and Unanswered(s)) then pool[#pool + 1] = s end
         end
     end
     local pool = #exact > 0 and exact or loose
-    if #pool == 1 and (not mine or not pool[1].choice or pool[1].choice == mine) then return pool[1] end
+    if #pool == 1 and (not mine or not pool[1].choice or pool[1].assumed or pool[1].choice == mine) then return pool[1] end
     local best
     for _, s in ipairs(pool) do
         if mine and s.choice == mine and (not best or s.rollID < best.rollID) then best = s end
@@ -378,12 +437,31 @@ local function Pick(drop)
     return best
 end
 
--- "encounter:lootListKey", or nil when either can't be read
+-- "encounter:lootListKey:item", or nil when one can't be read. The item is part of it: the game files two
+-- drops under one encounter and list key (two corpses of one trash encounter), and by the key alone the end
+-- of one closed the other's card while you could still roll on it.
 local function DropKey(encounterID, drop)
     encounterID, drop = Safe(encounterID), Safe(drop)
     local listKey = type(drop) == "table" and Safe(drop.lootListKey) or nil
     if encounterID == nil or listKey == nil then return nil end
-    return encounterID .. ":" .. listKey
+    return encounterID .. ":" .. listKey .. ":" .. (ItemID(Safe(drop.itemHyperlink)) or "?")
+end
+
+-- Two copies of one item are paired by the order they come in, a guess. A drop that ended, or that you chose
+-- on, while its roll still waits for you was paired the wrong way round: it changes places with the copy you
+-- answered. Returns that copy's session, or nil.
+local function SwapCopy(s)
+    local id = ItemID(s.link)
+    for _, t in ipairs(order) do
+        if t ~= s and t.key and not t.sample and id and ItemID(t.link) == id and not Unanswered(t)
+            and not (t.drop and (Finished(t.drop) or StateType(t.drop.playerRollState))) then
+            s.key, t.key = t.key, s.key
+            s.drop, t.drop = t.drop, s.drop
+            bound[s.key], bound[t.key] = s, t
+            s.choice = nil
+            return t
+        end
+    end
 end
 
 local function OnDrop(encounterID, drop)
@@ -391,15 +469,37 @@ local function OnDrop(encounterID, drop)
     if not key then return end
     local s = bound[key]
     if s == true then return end
+    local mine, over = StateType(drop.playerRollState), Finished(drop)
+    if s and (mine or over) and Unanswered(s) then
+        local other = SwapCopy(s)
+        if other then
+            s = other
+        elseif over then
+            -- an older drop: this roll waits for its own
+            s.key, s.drop, bound[key] = nil, nil, nil
+            s = nil
+        else
+            mine = nil
+        end
+    end
     if not s then
         s = Pick(drop)
         if not s then return end
         s.key, bound[key] = key, s
+        if mine and Unanswered(s) then mine = nil end
     end
     s.drop = drop
-    local mine = StateType(drop.playerRollState)
-    if mine then s.choice, s.pending = mine, nil end
-    if Safe(drop.winner) or Safe(drop.allPassed) then
+    if mine then
+        local answered = s.pending == mine or not StillOpen(s.rollID)
+        s.choice, s.pending, s.assumed = mine, nil, nil
+        -- the history has your choice and the game no longer waits for one: the buttons go, also when the roll's
+        -- CANCEL_LOOT_ROLL was missed
+        if answered and not over then
+            ended[s.rollID] = true
+            Close(s)
+        end
+    end
+    if over then
         Close(s)
         s.unknown = nil
         Finish(s)
@@ -420,11 +520,33 @@ function BindAll(encounterID)
     for _, e in ipairs(list) do
         local id = Safe(e.encounterID)
         if id ~= nil then
+            local seen = {}
             for _, drop in ipairs(C_LootHistory.GetSortedDropsForEncounter(id) or {}) do
                 local key = DropKey(id, drop)
+                local listKey = key and Safe(drop.lootListKey)
+                if listKey then
+                    if seen[listKey] then sharedKeys[id .. ":" .. listKey] = true end
+                    seen[listKey] = true
+                end
                 if key and bound[key] == nil then OnDrop(id, drop) end
             end
         end
+    end
+end
+
+-- A drop changed. Its key can hold two drops and the game hands over the first one only: with a key known
+-- to be shared, or a roll still without its drop, every drop under it is read.
+local function DropChanged(encounterID, listKey)
+    encounterID, listKey = Safe(encounterID), Safe(listKey)
+    if encounterID == nil or listKey == nil or #order == 0 then return end
+    local drop = C_LootHistory.GetSortedInfoForDrop(encounterID, listKey)
+    if drop then OnDrop(encounterID, drop) end
+    if not C_LootHistory.GetSortedDropsForEncounter then return end
+    local key = DropKey(encounterID, drop)
+    if type(key and bound[key]) ~= "table" then BindAll(encounterID) end   -- (reads only while a roll has no drop)
+    if not sharedKeys[encounterID .. ":" .. listKey] then return end
+    for _, other in ipairs(C_LootHistory.GetSortedDropsForEncounter(encounterID) or {}) do
+        if Safe(other.lootListKey) == listKey then OnDrop(encounterID, other) end
     end
 end
 
@@ -1565,15 +1687,22 @@ function LR:Init()
     MuteBlizzardRolls()
     -- OK on the "will bind to you" question (Blizzard's dialog, or Skip Loot Confirmations)
     hooksecurefunc("ConfirmLootRoll", function(rollID)
-        local s = sessions[Safe(rollID) or false]
+        rollID = Safe(rollID) or false
+        local s = sessions[rollID]
         if s then s.confirmed = true end
+        if LR.early[rollID] then LR.early[rollID].confirmed = true end
     end)
     -- a roll made elsewhere (another addon's auto-roll, a macro) counts as the player's choice, as a click
     -- here does: without it the card kept its buttons open and the roll closed as a pass
     hooksecurefunc("RollOnLoot", function(rollID, rollType)
-        local s = sessions[Safe(rollID) or false]
-        rollType = Safe(rollType)
-        if not (s and s.status == "rolling" and not s.sample and type(rollType) == "number") then return end
+        rollID, rollType = Safe(rollID) or false, Safe(rollType)
+        local s = sessions[rollID]
+        if not rollID or type(rollType) ~= "number" then return end
+        if not s or s.status ~= "rolling" then
+            LR.Early(rollID).choice = rollType
+            return
+        end
+        if s.sample then return end
         if s.pending == rollType or s.choice then return end
         s.pending, s.asked, s.confirmed = rollType, nil, nil
         Refresh()
@@ -1684,35 +1813,57 @@ function LR:Init()
     end
     events:SetScript("OnEvent", function(_, event, a, b)
         if event == "START_LOOT_ROLL" then
+            -- an ended roll of the same number still on show gives way
+            ended[a] = nil
+            local old = sessions[a]
+            if old and old.status ~= "rolling" then RemoveQuiet(old) end
             StartRoll(a, b)
+            if sessions[a] then LR.TakeEarly(sessions[a]) end
+            Recover()
         elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
             LR.inCombat = event == "PLAYER_REGEN_DISABLED"
             LR.UpdateFade()
         elseif event == "CONFIRM_LOOT_ROLL" then
             local s = sessions[a]
-            if s and s.status == "rolling" then WatchConfirm(s) end
+            if s and s.status == "rolling" then
+                WatchConfirm(s)
+            elseif LR.early[a] then
+                LR.Early(a).asked = true
+            end
         elseif event == "CANCEL_LOOT_ROLL" then
+            ended[a] = true
             local s = sessions[a]
+            if not s or s.status ~= "rolling" then LR.Early(a).over = true end
             if s then
                 Close(s)
                 Refresh()
             end
         elseif event == "CANCEL_ALL_LOOT_ROLLS" then
             for _, s in ipairs(order) do
-                if not s.sample then Close(s) end
+                if not s.sample then
+                    ended[s.rollID] = true
+                    Close(s)
+                end
             end
             Refresh()
         elseif event == "LOOT_HISTORY_UPDATE_DROP" then
-            OnDrop(a, C_LootHistory.GetSortedInfoForDrop(a, b))
+            Recover()
+            DropChanged(a, b)
         elseif event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
+            Recover()
             BindAll(a)
         elseif event == "LOOT_HISTORY_CLEAR_HISTORY" then
             wipe(bound)
+            wipe(sharedKeys)
         elseif event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
             -- into or out of the Gamepad UI: the window steps back or returns (Refresh), once the style is set
             C_Timer.After(0, Refresh)
         elseif event == "PLAYER_ENTERING_WORLD" then
-            for _, rollID in ipairs(GetActiveLootRollIDs and GetActiveLootRollIDs() or {}) do StartRoll(rollID, nil, true) end
+            wipe(LR.early)
+            for rollID in pairs(ended) do
+                if not sessions[rollID] then ended[rollID] = nil end
+            end
+            Recover()
         end
     end)
 end

@@ -1154,11 +1154,7 @@ local function AuraItems(get, set, d, view)
         -- (the shared Hide Buffs, as on every other frame)
         K.HideBuffsSetting("OFF", get("hideBuffs", "OFF"), set("hideBuffs")),
         K.HideDebuffsSetting("OFF", get("hideDebuffs", "OFF"), set("hideDebuffs")),
-        { name = L["Dispel Highlight"], kind = LEM.SettingType.Dropdown, default = d.dispelHighlight or "mine",
-          values = { { text = L["Off"], value = "off", isRadio = true }, { text = L["Dispellable by Me"], value = "mine", isRadio = true },
-                     { text = L["Dispellable by the Group"], value = "all", isRadio = true } },
-          desc = L["A dispellable debuff makes the frame's border pulse in its type's colour."],
-          get = get("dispelHighlight", "mine"), set = set("dispelHighlight") },
+        ns.PartyFrames.DispelHighlightSetting(d.dispelHighlight or "mine", get("dispelHighlight", "mine"), set("dispelHighlight")),
         { name = L["Dispel Icons"], kind = LEM.SettingType.Dropdown, default = d.dispels, values = RAID_PLACES, generator = Place("dispels"),
           get = get("dispels"), set = set("dispels"),
           desc = L["The symbol of each debuff type you can dispel (Magic, Curse, Disease, Poison)."] },

@@ -1269,16 +1269,13 @@ end
 -- Post-hooks on UpdateUsable and ActionButton_UpdateRangeIndicator reuse the values Blizzard passed,
 -- so nothing is polled; a repeated colour writes nothing.
 --------------------------------------------------
--- Disabled: no tint at all, not even the game's blue for no mana and grey
--- for unusable (ActionButton.lua UpdateUsable paints them; this paints over them). Out of range still reddens the
--- keybind, as on Blizzard's buttons. (FlareUI_InPaint: an own button's icon hook leaves it alone.)
-function ActionBars.ClearTint(button)
-    local icon = button.icon
-    if not icon then return end
-    button.FlareUI_InPaint = true
-    icon:SetVertexColor(1, 1, 1, 1)
-    button.FlareUI_InPaint = nil
-end
+-- what Blizzard's UpdateUsable paints (ActionButton.lua), for switching the colours off: Disabled keeps the
+-- game's blue for no mana and grey for unusable
+local BLIZZARD_TINT = {
+    normal   = { 1, 1, 1 },
+    mana     = { 0.5, 0.5, 1 },
+    unusable = { 0.4, 0.4, 0.4 },
+}
 
 -- Dimming on cooldown (section 8b) adds to the desaturation: button.FlareUI_OnCD is set while a real
 -- cooldown runs. Part of Status Colouring.
@@ -1423,7 +1420,8 @@ local function RefreshButtonColor(button)
         -- switched off: Blizzard's own look until its next update
         if button.FlareUI_ColorState then
             if button.FlareUI_ColorState ~= "locked" and button.icon then
-                ActionBars.ClearTint(button)
+                local tint = BLIZZARD_TINT[button.FlareUI_Usable] or BLIZZARD_TINT.normal
+                button.icon:SetVertexColor(tint[1], tint[2], tint[3], 1)
                 ActionBars.PaintCooldownGrey(button.icon, CooldownDims(button))
             end
             button.FlareUI_ColorState = nil
@@ -1572,7 +1570,6 @@ OnUpdateUsable = function(button, action, isUsable, notEnoughMana)
         local db = GetBarConfig()
         if not db or not db.colors or not db.colors.enableRange then
             button.FlareUI_UsableSkipped = true
-            if db and db.enabled then ActionBars.ClearTint(button) end
             return
         end
     end
@@ -2729,12 +2726,7 @@ function ActionBars.OwnButtonUpdated(button)
         button.FlareUI_OwnTintHooked = true
         hooksecurefunc(button.icon, "SetVertexColor", function()
             if button.FlareUI_InPaint then return end
-            if not button.FlareUI_ColorState then
-                -- (Disabled: LibActionButton's grey and blue painted over too)
-                local cfg = GetBarConfig()
-                if cfg and cfg.enabled and not (cfg.colors and cfg.colors.enableRange) then ActionBars.ClearTint(button) end
-                return
-            end
+            if not button.FlareUI_ColorState then return end   -- (Disabled keeps LibActionButton's grey and blue)
             button.FlareUI_ColorState = nil
             OnUpdateUsable(button)
         end)
@@ -2759,17 +2751,12 @@ function ActionBars.OwnButtonColors()
     local range = on and ActionBars.StatusColor("range") or ActionBars.STATUS_PALETTES.blizzard.range
     local mana = on and ActionBars.StatusColor("mana") or ActionBars.STATUS_PALETTES.blizzard.mana
     if not (range[1] and mana[1]) then return end
-    -- Status Colours off: out of range reddens only the keybind, as on Blizzard's buttons; the
-    -- whole icon turns red only with them on
-    local coloring = on and "button" or "hotkey"
     for _, button in ipairs(buttons) do
         local config = button.config
         local colors = config and config.colors
         if colors and (colors.range[1] ~= range[1] or colors.range[2] ~= range[2] or colors.range[3] ~= range[3]
-            or colors.mana[1] ~= mana[1] or colors.mana[2] ~= mana[2] or colors.mana[3] ~= mana[3]
-            or config.outOfRangeColoring ~= coloring) then
+            or colors.mana[1] ~= mana[1] or colors.mana[2] ~= mana[2] or colors.mana[3] ~= mana[3]) then
             config.colors = { range = { range[1], range[2], range[3] }, mana = { mana[1], mana[2], mana[3] } }
-            config.outOfRangeColoring = coloring
             button:UpdateConfig(config)
         end
     end

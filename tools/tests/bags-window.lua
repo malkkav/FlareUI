@@ -211,10 +211,11 @@ local weapon, junk, empty = overlay(1), overlay(2), overlay(5)
 assert(weapon.ilvl:GetText() == "39" and weapon.ilvl:IsShown() and weapon.eye:IsShown() and weapon.boe:IsShown())
 -- Equipment Set Icon: the shield on the item in a set only
 assert(weapon.set:IsShown() and not junk.set:IsShown() and not empty.set:IsShown())
--- the padlock: a little bigger and red, easier to see on dark items
+-- the padlock: FlareUI's own white one with a black outline
 do
     local w, h = weapon.set:GetSize()
-    assert(w == 14 and h == 16, "a little bigger (its red tint needs the game)")
+    assert(w == 16 and h == 16, "16 px")
+    assert(tostring(weapon.set:GetTexture()):find("SetLock", 1, true), "the white padlock")
 end
 -- Reverse Bag Fill in a category section: the rows turned round, the short one at the bottom, left to right
 do

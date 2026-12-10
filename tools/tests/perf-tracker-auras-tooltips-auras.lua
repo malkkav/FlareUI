@@ -57,6 +57,7 @@ env.C_UnitAuras = {
 }
 H.loadCore(env, ns)
 ns.AuraPolicy = { PlayerListLane = function(debuff) return { filter = debuff and "HARMFUL" or "HELPFUL" } end }
+ns.AuraPolicy.LayoutFrame = function(kind, parent) return env.CreateFrame(kind, nil, parent) end
 
 local Widget = getmetatable(env.UIParent)
 function Widget:SetDrawSwipe(value) self.drawSwipe = value end

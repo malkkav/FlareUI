@@ -947,8 +947,7 @@ function R.bags(c)
         if i == 3 then c:Text('bagStack', '5', x + size * 0.55, y + size * 0.5, size * 0.45, { size = math.max(8, size * 0.4) }) end
         -- Equipment Set Icon: the padlock, top left
         if i == 2 and Get('tweaks.bagSetIcon') then
-            local shield = c:Texture('bagSet', nil, x + 2, y + 2, size * 0.32, size * 0.38, true)
-            if C_Texture.GetAtlasInfo('QuestSharing-Padlock') then shield:SetAtlas('QuestSharing-Padlock') end
+            c:Texture('bagSet', P.MEDIA .. 'Icons\\SetLock.tga', x + 1, y + 2, size * 0.38, size * 0.38, true)
         end
         if i == 1 and Get('tweaks.bagJunkIcon') then c:Texture('junk', P.MEDIA .. 'Previews\\Coin.tga', x, y, size * 0.5, size * 0.5, true) end
         -- the sword's marks, where the bags put them: item level bottom left in its quality

@@ -456,9 +456,38 @@ do
     -- Boss Whisper: Classic's boss warning; the modern whisper kit (37666) plays nothing on Forever
     assert(ns.Settings.ALERT_SOUNDS.bosswhisper == "RAID_BOSS_EMOTE_WARNING")
     -- One alert sound list for Whisper Sound and Pull Warning Sound: Off first, each previewed
-    local whisperChoices, pullChoices = row("ch.whisperSound").choices, row("dm.pullSound").choices
+    local whisperChoices, pullChoices = row("ch.sounds").choices, row("dm.pullSound").choices
     assert(whisperChoices == pullChoices and whisperChoices[1] == "off", "the same list, Off first")
     for i = 2, #whisperChoices do assert(S.ALERT_SOUNDS[whisperChoices[i]], "previewed: " .. whisperChoices[i]) end
+    -- Chat Sounds: one pick per kind of message, the same list in each; the box names the kinds with a sound
+    do
+        local sounds, played, mutes = row("ch.sounds"), {}, 0
+        ns.PlayAlertSound = function(pick) played[#played + 1] = pick end
+        ns.Chat.ApplyWhisperMute = function() mutes = mutes + 1 end
+        local before = sounds:ResetValue()
+        assert(before == "whisper=whisper;guild=off;leader=off", before)
+        sounds:Set(before)
+        assert(sounds.boxText() == ns.L["Whispers"], sounds.boxText())
+        played = {}
+        sounds:Set(sounds.slotToggle("guild", "toast"))
+        sounds:Set(sounds.slotToggle("leader", "raidwarning"))
+        assert(setting("chat.guildSound") == "toast" and setting("chat.raidLeaderSound") == "raidwarning")
+        assert(setting("chat.whisperSound") ~= "toast", "the whisper sound is left alone")
+        assert(sounds.slotTicked("guild", "toast") and not sounds.slotTicked("guild", "off") and not sounds.slotTicked("leader", "toast"))
+        assert(#played == 2 and played[1] == "toast" and played[2] == "raidwarning", "a pick plays, once")
+        sounds:Set(sounds.slotToggle("guild", "toast"))
+        assert(#played == 2, "the same pick again: nothing")
+        assert(sounds.boxText() == "Whispers, Guild, Raid Leader", sounds.boxText())
+        sounds:Set("whisper=off;guild=off;leader=off")
+        assert(sounds.boxText() == ns.L["Off"] and mutes >= 3)
+        sounds:Set(before)
+        assert(sounds:Get() == before)
+        -- the speaker buttons of every sound list go the same way
+        played = {}
+        for _, key in ipairs({ "ch.sounds", "dm.pullSound", "br.sound" }) do row(key).soundPreview("whisper") end
+        assert(#played == 3 and played[2] == "whisper", "one player for all three")
+        ns.PlayAlertSound, ns.Chat.ApplyWhisperMute = nil, nil
+    end
     set("dm.autoReset", "group")
     assert(setting("damagemeter.resetOnInstance") == false and setting("damagemeter.resetOnGroupLeave") == true)
     set("ch.names", "npc,level")

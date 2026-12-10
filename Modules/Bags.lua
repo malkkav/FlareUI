@@ -1709,16 +1709,12 @@ local function GetOverlay(button)
     ov.boe:SetPoint("TOPLEFT", 2, -2)
     ov.boe:SetText(L["BoE"])
     ov.boe:Hide()
-    -- Equipment Set Icon: Blizzard's small padlock (a marker only: the item still sells), top left too
-    -- (set items are never grey and never unbound)
+    -- Equipment Set Icon: a white padlock with a black outline, easy to see on any item (a marker only: the item
+    -- still sells; tools/panelart.js), top left too (set items are never grey and never unbound)
     ov.set = ov:CreateTexture(nil, "OVERLAY", nil, 7)
-    ov.set:SetAtlas("QuestSharing-Padlock")
-    -- easy to miss on dark items: a little bigger, and red (greyed first, so the
-    -- tint is a clean red rather than orange over the gold)
-    ov.set:SetSize(14, 16)
-    ov.set:SetDesaturated(true)
-    ov.set:SetVertexColor(1, 0.25, 0.25)
-    ov.set:SetPoint("TOPLEFT", 2, -2)
+    ov.set:SetTexture("Interface\\AddOns\\FlareUI\\Media\\Icons\\SetLock.tga")
+    ov.set:SetSize(16, 16)
+    ov.set:SetPoint("TOPLEFT", 1, -2)
     ov.set:Hide()
     -- on the button itself, just over the bag's picture (EmptyBagIcon, ARTWORK): on the overlay it would
     -- cover the button's mouseover highlight and the bag bar's BagIndicator (OVERLAY)

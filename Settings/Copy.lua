@@ -370,7 +370,7 @@ ns.Copy = {
             label = L["Status Colours"],
             section = "ab.buttonAppearance",
             tags = { "status colouring colors range mana unusable red blue tint opacity" },
-            tip = L["Pick the Disabled palette to keep your icons in their normal colours. Lower a colour's opacity for a softer tint."],
+            tip = L["Pick the Disabled palette to keep the game's colours. Lower a colour's opacity for a softer tint."],
         },
         ["ab.xpBar"] = {
             choices = { L["Off"], L["Single"], L["Split"], L["Double"] },
@@ -1323,6 +1323,14 @@ ns.Copy = {
             label = L["Background Opacity"],
             section = "ch.frame",
         },
+        ["ch.sounds"] = {
+            choices = { L["Off"], L["Whisper"], L["Map Ping"], L["Toast"], L["Invite"], L["Ready Check"], L["Boss Emote"], L["Alarm"], L["Raid Warning"] },
+            desc = L["Plays a sound for new whispers, guild messages and what your raid leader says. Picking one plays it."],
+            label = L["Chat Sounds"],
+            section = "ch.notifications",
+            tags = { "whisper sound", "whisper alert", "tell sound", "message sound", "blizzard whisper sound", "alert sound", "guild sound", "guild chat sound", "raid leader sound", "notification" },
+            tip = L["Whisper is the game's own whisper sound. For whispers, Off or another sound mutes it."],
+        },
         ["ch.tabChannel"] = {
             desc = L["Makes you type in Guild, Party or another chat when you click a tab that shows only that chat."],
             label = L["Tab Sets Channel"],
@@ -1347,13 +1355,6 @@ ns.Copy = {
             desc = L["Puts a green \">\" before whispers you get and a red \"<\" before ones you send, instead of \"whispers:\" and \"To\"."],
             label = L["Whisper Markers"],
             section = "ch.formatting",
-        },
-        ["ch.whisperSound"] = {
-            choices = { L["Off"], L["Whisper"], L["Map Ping"], L["Toast"], L["Invite"], L["Ready Check"], L["Boss Emote"], L["Alarm"], L["Raid Warning"] },
-            desc = L["The sound when someone whispers you. Picking one plays it.\n* Whisper: the game's own whisper sound\n* Off or another sound: mutes the game's sound"],
-            label = L["Whisper Sound"],
-            section = "ch.notifications",
-            tags = { "whisper alert", "tell sound", "message sound", "blizzard whisper sound", "alert sound" },
         },
         ["dm.autoReset"] = {
             choices = { L["None"], L["Each Fight"], L["Entering a Dungeon"], L["Leaving a Group"] },
@@ -3451,8 +3452,8 @@ ns.Copy = {
             label = L["Debuffs"],
         },
         ["uf.party.dispel"] = {
-            choices = { L["Off"], L["Dispellable by Me"], L["Dispellable by the Group"] },
-            desc = L["Outlines a member with a debuff that can be removed:\n* Dispellable by Me: what you can remove\n* Dispellable by the Group: what anyone can remove"],
+            choices = { L["Off"], L["Border"], L["Health Bar"], L["Dispellable by Me"], L["Dispellable by the Group"] },
+            desc = L["Colours a member's frame by the type of a debuff that can be removed:\n* Border: a pulsing outline\n* Health Bar: the filled part of the bar\n* Dispellable by Me: what you can remove\n* Dispellable by the Group: what anyone can remove"],
             label = L["Dispel Highlight"],
         },
         ["uf.party.dispelIcons"] = {

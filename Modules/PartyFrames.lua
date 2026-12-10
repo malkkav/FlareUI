@@ -175,7 +175,8 @@ local PREVIEW_CLASS_RGB = {
 local PREVIEW_POWER = { WARRIOR = "RAGE", PRIEST = "MANA", WARLOCK = "MANA", HUNTER = "MANA", ROGUE = "ENERGY" }
 local PREVIEW_POWER_RGB = { MANA = { 0, 0, 1 }, RAGE = { 1, 0, 0 }, ENERGY = { 1, 1, 0 } }
 local DISPEL_TYPES = { "Magic", "Curse", "Poison", "Disease" }
-local DISPEL_RGB = { Magic = { 0.20, 0.60, 1.00 }, Curse = { 0.60, 0.00, 1.00 }, Poison = { 0.00, 0.60, 0.00 }, Disease = { 0.60, 0.40, 0.00 } }
+-- vivid, and as far from the class colours as each type's own colour goes: a whole health bar can wear them
+local DISPEL_RGB = { Magic = { 0.10, 0.10, 1.00 }, Curse = { 0.88, 0.00, 1.00 }, Poison = { 0.44, 1.00, 0.00 }, Disease = { 0.63, 0.25, 0.00 } }
 -- sample auras for tiles without aura containers (the raid frames' Edit Mode samples)
 local SAMPLE_BUFF_ICONS = { "Interface\\Icons\\Spell_Holy_Renew", "Interface\\Icons\\Spell_Nature_Rejuvenation", "Interface\\Icons\\Spell_Holy_PowerWordShield" }
 local SAMPLE_DEBUFF_ICONS = { "Interface\\Icons\\Spell_Shadow_ShadowWordPain", "Interface\\Icons\\Spell_Fire_Immolation", "Interface\\Icons\\Ability_Creature_Poison_02" }
@@ -1907,7 +1908,84 @@ local function ConfigureDispelHighlight(f)
     PF.DispelHighlight(f, st.dispelHighlight or "mine", OnPlate(f), PF.TileBorder(f, st.border), st.height)
 end
 
--- setting: off | mine | all; plate: the frame sits on Forever Style's plate; border: the frame's
+-- The saved choice: where it shows (border, bar), and whose dispels count (mine, all), joined by commas.
+-- The border alone is saved as plain "mine" or "all", as before the bar came. Off keeps "all" ("off,all"),
+-- so unticking the last place and ticking the other doesn't lose it.
+-- Returns border, bar, scope.
+function PF.DispelParts(value)
+    local has = ns.Conditions.Set(value)
+    local scope = has.all and "all" or "mine"
+    if has.off then return false, false, scope end
+    return has.border or not has.bar, has.bar or false, scope
+end
+-- the saved choice after a click in the dropdown
+function PF.DispelToggled(value, choice)
+    local border, bar, scope = PF.DispelParts(value)
+    if choice == "off" then border, bar = false, false
+    elseif choice == "border" then border = not border
+    elseif choice == "bar" then bar = not bar
+    else
+        scope = choice
+        if not (border or bar) then border = true end
+    end
+    if bar then return (border and "border," or "") .. "bar," .. scope end
+    if border then return scope end
+    return scope == "all" and "off,all" or "off"
+end
+-- the Edit Mode row, the same on every frame. get(): the saved value; set(layout, value)
+function PF.DispelHighlightSetting(default, get, set)
+    return { name = L["Dispel Highlight"], kind = LEM.SettingType.Dropdown, multiple = true, default = default,
+        values = { { text = L["Off"], value = "off" }, { text = L["Border"], value = "border" }, { text = L["Health Bar"], value = "bar" },
+                   { isDivider = true },
+                   { text = L["Dispellable by Me"], value = "mine" }, { text = L["Dispellable by the Group"], value = "all" } },
+        desc = L["Colours the frame's border, its health bar or both by the type of a debuff that can be dispelled."],
+        get = function()
+            local border, bar, scope = PF.DispelParts(get() or default)
+            if not (border or bar) then return { "off" } end
+            local on = {}
+            if border then on[1] = "border" end
+            if bar then on[#on + 1] = "bar" end
+            on[#on + 1] = scope
+            return on
+        end,
+        set = function(layoutName, value, fromReset)
+            set(layoutName, fromReset and value or PF.DispelToggled(get() or default, value))
+        end }
+end
+
+-- how Blizzard shows a piece: only for a dispellable debuff, in FlareUI's colour for its type (a type
+-- without one keeps Blizzard's)
+function PF.DispelTextureOptions()
+    if not PF.dispelColorMap then
+        PF.dispelColorMap = {}
+        for kind, c in pairs(DISPEL_RGB) do PF.dispelColorMap[kind] = CreateColor(c[1], c[2], c[3], 1) end
+    end
+    return { style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset, showWhenHarmful = true, showWhenHelpful = false,
+             customDispelColorMap = PF.dispelColorMap }
+end
+
+-- The filled part of the health bar in the debuff type's colour: over the fill, under the incoming heals,
+-- rims and texts. Flat white, as the bar textures are grey and would dull the colour. It doesn't pulse: a
+-- whole raid of flashing bars is hard to read. parent: the highlight's button, or Edit Mode's sample.
+function PF.DispelBar(f, parent)
+    local holder = parent.FlareUI_DispelBar
+    if not holder then
+        holder = CreateFrame("Frame", nil, parent)
+        holder.Tex = holder:CreateTexture(nil, "ARTWORK")
+        holder.Tex:SetTexture("Interface\\Buttons\\WHITE8X8")
+        -- (the round hole the ring styles cut in the bars)
+        if ns.UFRing and ns.UFRing.SabHole then holder.Tex:AddMaskTexture(ns.UFRing.SabHole(f)) end
+        parent.FlareUI_DispelBar = holder
+    end
+    holder:SetAllPoints(f.Health)
+    holder:SetFrameLevel(f.Health:GetFrameLevel() + 2)   -- (+1: Smooth Animated Bars, ns.SAB.LEVEL)
+    holder.Tex:ClearAllPoints()
+    holder.Tex:SetAllPoints(f.Health:GetStatusBarTexture())
+    holder:Show()
+    return holder.Tex
+end
+
+-- setting: the saved choice (PF.DispelParts); plate: the frame sits on Forever Style's plate; border: the frame's
 -- border name; height: the frame's height (the copy's edge shrinks under 22)
 function PF.DispelHighlight(f, setting, plate, border, height)
     local hlEntry = f.AuraHighlight
@@ -1922,11 +2000,12 @@ function PF.DispelHighlight(f, setting, plate, border, height)
     -- slots can't be removed and their button is styled once: one slot per look, reused when that
     -- look comes back; the filter (mine / all) changes in place
     for _, key in pairs(hlEntry.keys) do pcall(hlContainer.SetAuraSlotEnabled, hlContainer, key, false) end
-    local highlight = setting or "mine"
+    local onBorder, onBar, scope = PF.DispelParts(setting or "mine")
     local styles = Enum.CustomAuraButtonDispelTypeTextureStyle
-    local lookSig = Signature(plate, border, (height and height < 22 and height or 22), ringed)
-    if highlight ~= "off" and styles then
-        local filter = highlight == "all" and "HARMFUL|RAID_PLAYER_DISPELLABLE" or "HARMFUL|RAID"
+    local lookSig = Signature(plate, border, (height and height < 22 and height or 22), ringed, onBorder, onBar)
+    if (onBorder or onBar) and styles then
+        local options = PF.DispelTextureOptions()
+        local filter = scope == "all" and "HARMFUL|RAID_PLAYER_DISPELLABLE" or "HARMFUL|RAID"
         local reused = hlEntry.keys[lookSig]
         if reused then
             pcall(hlContainer.SetAuraSlotFilterString, hlContainer, reused, filter)
@@ -1939,9 +2018,7 @@ function PF.DispelHighlight(f, setting, plate, border, height)
             local tint = ns.UFRing and ns.UFRing.DispelTint and ns.UFRing.DispelTint(f, button)
             if not tint then return end
             tint:Hide()   -- until Blizzard shows it for a dispellable debuff
-            pcall(button.AddDispelTypeTexture, button, tint, {
-                style = styles.PreserveAsset, showWhenHarmful = true, showWhenHelpful = false,
-            })
+            pcall(button.AddDispelTypeTexture, button, tint, options)
             PF.DispelPulse(button.FlareUI_RingDispel, f, true)
         end
         local ok = not reused and pcall(hlContainer.AddAuraSlot, hlContainer, key, filter, {
@@ -1950,6 +2027,16 @@ function PF.DispelHighlight(f, setting, plate, border, height)
             initializeFrame = function(button)
                 button:ClearAllPoints()
                 if button.EnableMouse then pcall(button.EnableMouse, button, false) end
+                pcall(button.ClearDispelTypeTextures, button)
+                if onBar then
+                    local fill = PF.DispelBar(f, button)
+                    fill:Hide()   -- until Blizzard shows it for a dispellable debuff
+                    pcall(button.AddDispelTypeTexture, button, fill, options)
+                end
+                if not onBorder then
+                    button:SetAllPoints(f.Health)
+                    return
+                end
                 -- Forever Style's plate: the name box's glow, in the debuff type's colour
                 local strip = plate and f.PlateFrame and f.PlateFrame.Strip
                 if strip then
@@ -1968,18 +2055,13 @@ function PF.DispelHighlight(f, setting, plate, border, height)
                     button.FlareUI_StripHolder:Show()
                     pcall(glow.SetAtlas, glow, ns.UFRing.STRIP_ATLAS, false)
                     if button.FlareUI_HighlightBorder then button.FlareUI_HighlightBorder:Hide() end
-                    pcall(button.ClearDispelTypeTextures, button)
                     glow:Hide()   -- until Blizzard shows it for a dispellable debuff
-                    pcall(button.AddDispelTypeTexture, button, glow, {
-                        style = styles.PreserveAsset, showWhenHarmful = true, showWhenHelpful = false,
-                    })
+                    pcall(button.AddDispelTypeTexture, button, glow, options)
                     -- the plate's bronze border lights up in the same colour
                     local lit = ns.UFRing.DispelPlate and ns.UFRing.DispelPlate(f, button.FlareUI_StripHolder)
                     for _, tex in ipairs(lit or {}) do
                         tex:Hide()   -- until Blizzard shows it for a dispellable debuff
-                        pcall(button.AddDispelTypeTexture, button, tex, {
-                            style = styles.PreserveAsset, showWhenHarmful = true, showWhenHelpful = false,
-                        })
+                        pcall(button.AddDispelTypeTexture, button, tex, options)
                     end
                     AddPortraitDispel(button)
                     -- the name box glow and the lit border pulse with the portrait ring
@@ -1996,13 +2078,10 @@ function PF.DispelHighlight(f, setting, plate, border, height)
                     button.FlareUI_HighlightBorder = ring
                 end
                 ring:SetBackdrop(PF.EdgeBackdrop(f))
-                pcall(button.ClearDispelTypeTextures, button)
                 for _, region in ipairs({ ring:GetRegions() }) do
                     if region:IsObjectType("Texture") then
                         region:Hide()   -- until Blizzard shows it for a dispellable debuff
-                        pcall(button.AddDispelTypeTexture, button, region, {
-                            style = styles.PreserveAsset, showWhenHarmful = true, showWhenHelpful = false,
-                        })
+                        pcall(button.AddDispelTypeTexture, button, region, options)
                     end
                 end
                 AddPortraitDispel(button)
@@ -3182,6 +3261,7 @@ HidePreviewExtras = function(f)
     if f.previewBits then for _, b in ipairs(f.previewBits) do b:Hide() end end
     if f.previewAuras then for _, b in ipairs(f.previewAuras) do b:Hide() end end
     if f.HighlightSample then f.HighlightSample:Hide() end
+    if f.FlareUI_DispelBar then f.FlareUI_DispelBar:Hide() end
 end
 
 local function ApplyPreviewExtras(f, data)
@@ -3256,7 +3336,12 @@ local function ApplyPreviewExtras(f, data)
         end
     end
     -- the dispel highlight, on one sample member
-    if data.highlight and (st.dispelHighlight or "mine") ~= "off" then
+    local onBorder, onBar = PF.DispelParts(st.dispelHighlight or "mine")
+    if data.highlight and onBar then
+        local c = DISPEL_RGB[data.highlight] or DISPEL_RGB.Magic
+        PF.DispelBar(f, f):SetVertexColor(c[1], c[2], c[3], 1)
+    end
+    if data.highlight and onBorder then
         -- the frame's border again, in the debuff type's colour (as the real one)
         local hl = f.HighlightSample
         if not hl then
@@ -4201,11 +4286,7 @@ local function BuildSettings()
           desc = L["Debuffs as Blizzard's raid frames pick them: boss and role debuffs, priority debuffs, and the ones you can dispel."] },
         K.HideBuffsSetting("OFF", function() return getS("hideBuffs")() or "OFF" end, setS("hideBuffs")),
         K.HideDebuffsSetting("OFF", function() return getS("hideDebuffs")() or "OFF" end, setS("hideDebuffs")),
-        { name = L["Dispel Highlight"], kind = LEM.SettingType.Dropdown, default = D.dispelHighlight,
-          values = { { text = L["Off"], value = "off", isRadio = true }, { text = L["Dispellable by Me"], value = "mine", isRadio = true },
-                     { text = L["Dispellable by the Group"], value = "all", isRadio = true } },
-          desc = L["A dispellable debuff makes the frame's border pulse in its type's colour. In the ring styles the portrait's ring pulses too."],
-          get = getS("dispelHighlight"), set = setS("dispelHighlight") },
+        PF.DispelHighlightSetting(D.dispelHighlight, getS("dispelHighlight"), setS("dispelHighlight")),
         { name = L["Buff Size"], kind = LEM.SettingType.Slider, default = D.auraSize, minValue = 8, maxValue = 48, valueStep = 1,
           get = function() return ns.AuraSize(S(), false, D.auraSize) end, set = setS("buffSize") },
         { name = L["Debuff Size"], kind = LEM.SettingType.Slider, default = D.auraSize, minValue = 8, maxValue = 48, valueStep = 1,

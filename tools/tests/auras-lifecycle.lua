@@ -54,8 +54,22 @@ env.C_UnitAuras = {
 }
 H.loadCore(env, ns)
 ns.AuraPolicy = { PlayerListLane = function(debuff) return { filter = debuff and "HARMFUL" or "HELPFUL" } end }
+-- as in game: an aura container takes only frames made with Blizzard's layout template, in a fight or not
+local layoutFrames, refuseAll = {}, false
+ns.AuraPolicy.LayoutFrame = function(kind, parent)
+    local frame = env.CreateFrame(kind, nil, parent)
+    layoutFrames[frame] = true
+    return frame
+end
 
 local Widget = getmetatable(env.UIParent)
+local setPoint = Widget.SetPoint
+function Widget:SetPoint(point, rel, ...)
+    if type(rel) == "table" and rel.groups and (refuseAll or not layoutFrames[self]) then
+        error("Anchoring disallowed as dependent object would inherit forbidden aspects")
+    end
+    return setPoint(self, point, rel, ...)
+end
 function Widget:SetDrawSwipe(value) self.drawSwipe = value end
 function Widget:SetDrawEdge(value) self.drawEdge = value end
 function Widget:SetUseCircularEdge(value) self.circular = value end
@@ -247,8 +261,26 @@ do
     assert(c.corner[1] == "TOPLEFT" and c.growth[1] == env.AnchorUtil.FlowDirection.Right, "fills to the right")
     local ePoint, eRel, ePointTo, ex = buffs.enchants[1]:GetPoint()
     assert(ePoint == "TOPLEFT" and eRel == c and ePointTo == "TOPLEFT" and ex == 0, "the enchant starts the row")
-    -- in a fight the container can't be anchored to: an icon in its spot stays, a new
-    -- one waits for the fight to end
+    -- the game refuses such an icon as a tooltip's owner: its tooltip is the screen's, at the mouse
+    local owner, own = nil, ns.OwnGameTooltip
+    ns.OwnGameTooltip = function(frame, anchor) owner = { frame, anchor } end
+    env.GameTooltip = env.GameTooltip or env.CreateFrame("GameTooltip", "GameTooltip", env.UIParent)
+    env.GameTooltip.SetInventoryItem = env.GameTooltip.SetInventoryItem or noop
+    local hung = buffs.enchants[1]
+    hung:GetScript("OnEnter")(hung)
+    assert(owner[1] == env.UIParent and owner[2] == "ANCHOR_CURSOR", "Centre: the tooltip at the mouse")
+    growth.set(nil, "LEFT")
+    ui:emit("UNIT_INVENTORY_CHANGED", "player")
+    local plain = buffs.enchants[1]
+    assert(plain ~= hung and not layoutFrames[plain] and plain:IsShown() and not hung:IsShown(), "other growths: plain icons")
+    plain:GetScript("OnEnter")(plain)
+    assert(owner[1] == plain and owner[2] == "ANCHOR_BOTTOMLEFT", "their tooltip beside them")
+    growth.set(nil, "CENTER")
+    ui:emit("UNIT_INVENTORY_CHANGED", "player")
+    assert(buffs.enchants[1] == hung and hung:IsShown() and not plain:IsShown(), "back to the first set")
+    ns.OwnGameTooltip = own
+    -- in a fight too: an icon in its spot stays, a new one is placed at once; one the game refuses
+    -- waits at the frame's corner, without an error, and is placed after the fight
     do
         local getInfo = env.C_Item.GetWeaponEnchantInfo
         env.C_Item.GetWeaponEnchantInfo = function(slot) return slot == 0 and { weapon, weapon } or {} end
@@ -259,8 +291,11 @@ do
         first.ClearAllPoints = function(self) cleared = cleared + 1 return clear(self) end
         ui:emit("UNIT_INVENTORY_CHANGED", "player")
         assert(cleared == 0, "the first icon, already in place, isn't touched in the fight")
-        assert(buffs.enchantsPending and select(2, buffs.enchants[2]:GetPoint()) ~= c, "the second waits")
-        ui.combat = false
+        assert(not buffs.enchantsPending and select(2, buffs.enchants[2]:GetPoint()) == c, "the second is placed in the fight")
+        refuseAll, buffs.enchants[2].FlareUI_Spot = true, nil
+        ui:emit("UNIT_INVENTORY_CHANGED", "player")
+        assert(buffs.enchantsPending and select(2, buffs.enchants[2]:GetPoint()) == buffs, "refused: at the frame's corner")
+        refuseAll, ui.combat = false, false
         ui:emit("PLAYER_REGEN_ENABLED")
         local _, rel2, _, x2 = buffs.enchants[2]:GetPoint()
         assert(not buffs.enchantsPending and rel2 == c and x2 == (db.buffs.size or 30) + (db.buffs.spacing or 6),

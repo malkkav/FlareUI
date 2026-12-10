@@ -3462,7 +3462,7 @@ local function ConfigureAuraCorner(f, corner, lanes, alone)
 end
 
 -- DISPEL HIGHLIGHT on the player frame (Auras > Dispel Highlight, off): the party frames' (PartyFrames.lua
--- PF.DispelHighlight), a dispellable debuff on you pulsing the border, and the ring, in its type's colour
+-- PF.DispelHighlight), a dispellable debuff on you in its type's colour: the border and the ring, the health bar
 function UF.LayoutDispelHighlight(f)
     local PF = ns.PartyFrames
     -- (target and focus too, for a friendly target you dispel)
@@ -3470,7 +3470,8 @@ function UF.LayoutDispelHighlight(f)
     if not (unit == "player" or unit == "target" or unit == "focus") or not (PF and PF.DispelHighlight) then return end
     local udb = GetUnitDb(unit)
     local setting = udb and udb.dispelHighlight or "off"
-    if setting == "off" and not f.AuraHighlight then return end
+    local onBorder, onBar = PF.DispelParts(setting)
+    if not (onBorder or onBar or f.AuraHighlight) then return end
     if not PF.NewDispelHighlight(f) then return end
     local plate = ns.UFRing and ns.UFRing.Plate and ns.UFRing.Plate(f) or false
     PF.DispelHighlight(f, setting, plate and true or false, udb and udb.border, udb and udb.height)
@@ -6810,8 +6811,8 @@ function UF.GetPlayerCastHolder() return playerCastHolder end
 local function CreatePlayerCastBar()
     if playerCastHolder then return playerCastHolder end
     local holder = CreateFrame("Frame", "FlareUI_UF_PlayerCastBar", UIParent)
-    holder:SetFrameStrata("MEDIUM")
-    -- above the resource bars (and their swing bar), which stack at levels 10-114 in MEDIUM
+    -- Blizzard's cast bar's strata (PlayerCastingBarFrameTemplate): above every action bar and the resource bars
+    holder:SetFrameStrata("HIGH")
     holder:SetFrameLevel(130)
     holder:SetClampedToScreen(true)
     holder.fuiUnit = "playercastbar"
@@ -7652,7 +7653,7 @@ local function BuildSettings(unit)
             function() local u = GetUnitDb(unit); return u and u.hideBuffs or "OFF" end, set("hideBuffs")))
         table.insert(auraItems, 4, UF.HideDebuffsSetting("OFF",
             function() local u = GetUnitDb(unit); return u and u.hideDebuffs or "OFF" end, set("hideDebuffs")))
-        -- the player: Only My Buffs, after the sizes, and the party frames' Dispel Highlight
+        -- the player: Only My Buffs, after the sizes
         if unit == "player" then
             auraItems[#auraItems + 1] = { name = L["Only My Buffs"], kind = LEM.SettingType.Checkbox, default = false,
                 get = function() local u = GetUnitDb(unit); return u and u.onlyMyBuffs or false end, set = set("onlyMyBuffs"),
@@ -7660,19 +7661,11 @@ local function BuildSettings(unit)
             auraItems[#auraItems + 1] = { name = L["Weapon Enchants"], search = L["Show Weapon Enchants"], kind = LEM.SettingType.Checkbox, default = true,
                 get = function() local u = GetUnitDb(unit); return not (u and u.showEnchants == false) end, set = set("showEnchants"),
                 desc = L["Poisons, sharpening stones, oils and shaman weapon spells, at the start of the buffs. They follow Filter Buffs too."] }
-            auraItems[#auraItems + 1] = { name = L["Dispel Highlight"], kind = LEM.SettingType.Dropdown, default = "off",
-                values = { { text = L["Off"], value = "off", isRadio = true }, { text = L["Dispellable by Me"], value = "mine", isRadio = true },
-                           { text = L["Dispellable by the Group"], value = "all", isRadio = true } },
-                desc = L["A dispellable debuff on you makes the frame's border pulse in its type's colour. In the ring styles the portrait's ring pulses too."],
-                get = function() local u = GetUnitDb(unit); return u and u.dispelHighlight or "off" end, set = set("dispelHighlight") }
         end
-        -- target and focus: the same Dispel Highlight, for a friendly unit you dispel (off)
-        if unit == "target" or unit == "focus" then
-            auraItems[#auraItems + 1] = { name = L["Dispel Highlight"], kind = LEM.SettingType.Dropdown, default = "off",
-                values = { { text = L["Off"], value = "off", isRadio = true }, { text = L["Dispellable by Me"], value = "mine", isRadio = true },
-                           { text = L["Dispellable by the Group"], value = "all", isRadio = true } },
-                desc = L["A dispellable debuff on a friendly unit makes the frame's border pulse in its type's colour."],
-                get = function() local u = GetUnitDb(unit); return u and u.dispelHighlight or "off" end, set = set("dispelHighlight") }
+        -- the player, and target and focus for a friendly unit you dispel: the party frames' Dispel Highlight (off)
+        if (unit == "player" or unit == "target" or unit == "focus") and ns.PartyFrames and ns.PartyFrames.DispelHighlightSetting then
+            auraItems[#auraItems + 1] = ns.PartyFrames.DispelHighlightSetting("off",
+                function() local u = GetUnitDb(unit); return u and u.dispelHighlight end, set("dispelHighlight"))
         end
         -- every debuff on yourself is yours to see: other units only (not the pet: you almost never
         -- debuff your own pet, so it would only empty the list)

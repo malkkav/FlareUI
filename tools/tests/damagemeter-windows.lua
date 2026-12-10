@@ -253,6 +253,21 @@ assert(damageRow:GetValue():GetText() == "1920000")
 meterUI.DrawSample(sample, "threat")
 assert(sample.ThreatView.frame:IsShown() and not sample.DamageView.frame:IsShown())
 assert(sample.ThreatView.rows[1]:GetValue():GetText():find("  104%", 1, true), "the tank's percent is its threat against second place")
+-- Pull Warning Sound: the pick goes to the shared player (Modules/Chat.lua), once as you near the pull
+do
+    local played, wasCombat = {}, ui.combat
+    ns.ALERT_SOUNDS = { raidwarning = "RAID_WARNING", whisper = "TELL_MESSAGE" }
+    ns.PlayAlertSound = function(pick) played[#played + 1] = pick end
+    ui.combat, db.threatPullSound = true, true
+    for _, case in ipairs({ { "whisper", "whisper" }, { nil, "raidwarning" }, { "gone", "raidwarning" } }) do
+        db.threatPullSoundKit, meterUI.pullWarned = case[1], nil
+        local n = #played
+        meterUI.DrawSample(sample, "threat")
+        meterUI.DrawSample(sample, "threat")
+        assert(#played == n + 1 and played[#played] == case[2], "once: " .. tostring(played[#played]))
+    end
+    ui.combat, db.threatPullSound, db.threatPullSoundKit, meterUI.pullWarned = wasCombat, nil, nil, nil
+end
 db.threatTankLead = false
 meterUI.DrawSample(sample, "threat")
 assert(sample.ThreatView.rows[1]:GetValue():GetText():find("  100%", 1, true))
