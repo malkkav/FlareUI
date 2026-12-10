@@ -299,9 +299,9 @@ S:FontRows{ module = "bl", tab = "fonts", section = "bl.fonts", fonts = {
     -- (the loot window's item levels take the Item Level font too)
     if ns.LootWindow and ns.LootWindow.ApplyFont then ns.LootWindow:ApplyFont() end
 end }
--- the loot roll window (and the loot window, which takes its font) and the loot feed in a section of
--- their own (Loot Rolls)
+-- the loot window, the loot roll window and the loot feed in a section of their own
 S:FontRows{ module = "bl", tab = "fonts", section = "bl.fontsLoot", fonts = {
+    { key = "lootWindow", path = "tweaks.lootWindowFont" },
     { key = "lootRolls", path = "tweaks.lootRollFont" },
     { key = "lootFeed", path = "tweaks.lootFeedFont" },
 }, apply = function()

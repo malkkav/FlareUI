@@ -619,16 +619,16 @@ local function Layout(def, layoutName)
     holder.layoutSettings = s
     -- Blizzard's slot art: bar 1 with its art, the others plain (UpdateButtonArt reads bar.hideBarArt)
     local flyout = OB.FlyoutDirection(holder, s)
-    local grid = (s.alwaysShow ~= false) or OB.editing or false
+    local showEmpty = (s.alwaysShow ~= false) or OB.editing or false
     for _, button in ipairs(OB.buttons[def.key]) do
         if button.UpdateButtonArt then button:UpdateButtonArt() end
         OB.ApplyButtonOptions(button)
         local config = button.config
-        if config and (config.showGrid ~= grid or config.flyoutDirection ~= flyout) then
-            config.showGrid, config.flyoutDirection = grid, flyout
+        if config and (config.showGrid ~= showEmpty or config.flyoutDirection ~= flyout) then
+            config.showGrid, config.flyoutDirection = showEmpty, flyout
             button:UpdateConfig(config)
         end
-        button:SetAttribute("flare-grid", grid or nil)
+        button:SetAttribute("flare-grid", showEmpty or nil)
     end
     OB.RefreshMouse()
     OB.MainArt(holder, s, scale)
@@ -1465,6 +1465,33 @@ function OB.Activate(layoutName)
     OB.UpdateVisibilityAll()
 end
 
+-- A slot's kind: empty, or what it holds. A macro with a mouseover condition fires ACTIONBAR_SLOT_CHANGED each time
+-- the mouse moves on or off a unit (its icon is drawn again) with the slot's kind the same; going over every button's
+-- mouse in the secure code on each of those slowed the game down while the mouse swept a crowd. So only a slot that
+-- was filled, emptied or given another kind counts. Slot 0 (or none) is every slot.
+OB.slotKinds = {}
+function OB.SlotKindChanged(slot)
+    if not canaccessvalue(slot) or type(slot) ~= "number" or slot == 0 then
+        wipe(OB.slotKinds)
+        return true
+    end
+    local has, kind = C_ActionBar.HasAction(slot), (GetActionInfo(slot))
+    if not (canaccessvalue(has) and canaccessvalue(kind)) then
+        OB.slotKinds[slot] = nil
+        return true
+    end
+    local now = has and (kind or "action") or kind or "empty"
+    if OB.slotKinds[slot] == now then return false end
+    OB.slotKinds[slot] = now
+    return true
+end
+-- one pass a frame, however many slots changed in it
+function OB.QueueMouse()
+    if OB.mouseQueued then return end
+    OB.mouseQueued = true
+    C_Timer.After(0, function() OB.mouseQueued = nil OB.RefreshMouse() end)
+end
+
 local events = CreateFrame("Frame")
 OB.FLYOUT_EVENTS = { ACTIONBAR_SLOT_CHANGED = true, UPDATE_BINDINGS = true, ACTIONBAR_PAGE_CHANGED = true,
     UPDATE_BONUS_ACTIONBAR = true, UPDATE_SHAPESHIFT_FORM = true, SPELLS_CHANGED = true }
@@ -1484,9 +1511,12 @@ events:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
         OB.SetDrag(event == "ACTIONBAR_SHOWGRID")
     elseif OB.FLYOUT_EVENTS[event] then
-        if OB.built then OB.QueueFlyoutKeys() end
-        -- (a slot filled or emptied: its mouse follows)
-        if event == "ACTIONBAR_SLOT_CHANGED" and OB.built then OB.RefreshMouse() end
+        if not OB.built then return end
+        if event == "ACTIONBAR_SLOT_CHANGED" then
+            if not OB.SlotKindChanged(arg1) then return end
+            OB.QueueMouse()   -- (a slot filled or emptied: its mouse follows)
+        end
+        OB.QueueFlyoutKeys()
     elseif event == "CVAR_UPDATE" then
         if arg1 == "lockActionBars" then OB.UpdateLock() end
     elseif event == "ADDON_LOADED" then

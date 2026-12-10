@@ -92,18 +92,21 @@ end
 
 function LW:ShouldLoad()
     local db = GetDb()
+    -- (at every login, so Fonts > Loot Window holds the copy even while the window is off)
+    ns.SeedFont(db, "lootRollFont", "lootWindowFont", "lootWindowFontSeeded")
     return db and ns.BagModuleOn() and db.lootWindow and _G.LootFrame and not ns.IsGamepadUI() and true or false
 end
 
 --------------------------------------------------
 -- THE WINDOW AND ITS ROWS
 -- Built on first use. Rows are pooled by position; a looted row leaves and the ones below move up
--- without moving. Names in the loot roll window's font (tweaks.lootRollFont, small lines two sizes
--- smaller), the title in the Damage Meter's header font, as on the loot roll window.
+-- without moving. Names in the window's own font (tweaks.lootWindowFont, small lines two sizes
+-- smaller; it starts as a copy of the loot roll window's, which it had before: ShouldLoad), the title in the
+-- Damage Meter's header font, as on the loot roll window.
 --------------------------------------------------
 local function StyleText(fs, small)
     local db = GetDb()
-    local font = db and db.lootRollFont or {}
+    local font = db and db.lootWindowFont or {}
     local size = font.size or 12
     if small then size = math.max(6, size - 2) end
     local flags = font.flags or ""
@@ -702,7 +705,7 @@ function LW:Refresh()
     if current then Render() end
 end
 
--- the window's font (the loot roll window's) and the item levels' (tweaks.bagItemLevelFont), live
+-- the window's font (Fonts > Loot Window) and the item levels' (tweaks.bagItemLevelFont), live
 function LW:ApplyFont()
     for fs, small in pairs(texts) do StyleText(fs, small) end
     StyleTitle()

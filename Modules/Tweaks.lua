@@ -1271,6 +1271,7 @@ Tweaks.FORCED_KEYS = {
     cityFriendly = "nameplateShowFriendlyPlayers",     -- Hide Friendly Players in Cities (holds the players switch)
     compare = "alwaysCompareItems",   -- the Tooltips module's Compare with Shift
     keyDown = "ActionButtonUseKeyDown",   -- Cast on Key Press
+    combatText = "enableFloatingCombatText",   -- Scrolling Combat Text (ScrollingText.lua ST.ApplySwitch)
 }
 
 function Tweaks.SavedPerCharacter(cvar)
@@ -1725,12 +1726,19 @@ end
 -- Shift holds both back. Repeatable quests are never touched: accepting and turning them in by
 -- themselves would spend every item they take. A choice of rewards, a gold cost and a PvP quest's
 -- confirmation still wait for the player. Off in the Gamepad UI: its quest windows are Blizzard's own.
+-- Both options are on the Quest Tracker page and follow its switch; Skip Gossip and Open Flight Map at
+-- Once follow Quality of Life's. So this starts with either one off.
 --------------------------------------------------
+local QUEST_OPTION = { autoAcceptQuests = true, autoTurnInQuests = true }
 local function InitAutoQuests()
+    if Tweaks.autoQuestsStarted then return end
+    Tweaks.autoQuestsStarted = true
     -- checked on every event, so a switch to the Gamepad UI after login counts too
     local function On(key)
         local db = GetDb()
-        return db and db[key] and not IsShiftKeyDown() and not ns.IsGamepadUI()
+        if not db then return false end
+        local owner = QUEST_OPTION[key] and ns.db.profile.objectivetracker or db
+        return owner.enabled ~= false and db[key] and not IsShiftKeyDown() and not ns.IsGamepadUI()
     end
     -- what the offer itself says (repeatable, daily, weekly) counts first: the quest log answers
     -- from cached quest data, which may not know a quest it hasn't seen yet
@@ -3062,6 +3070,13 @@ end
 -- With the module off, Init never runs: CVars FlareUI forced go back here (Core asks before the switch)
 function Tweaks:ShouldLoad()
     local tweaks = ns.db and ns.db.profile and ns.db.profile.tweaks
+    -- the quest options left this module for the Quest Tracker page: with Quality of Life off they did
+    -- nothing, so they don't start now. Once per profile
+    if tweaks and not tweaks.questsMoved then
+        if tweaks.enabled == false then tweaks.autoAcceptQuests, tweaks.autoTurnInQuests = false, false end
+        tweaks.questsMoved = true
+    end
+    if tweaks and tweaks.enabled == false then InitAutoQuests() end
     if tweaks and tweaks.enabled == false and ns.db.global then
         -- (put back once the game has loaded its own settings, or the saved value would win)
         ns.AfterSettingsLoaded(function()

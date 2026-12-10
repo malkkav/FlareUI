@@ -1,3 +1,40 @@
+# FlareUI 7.3.6
+
+Combat text you can move, every phrase translated in all 12 languages, and fixes for freezes and lag from your reports.
+
+## Heads up
+- **Restart the game fully after updating.** There is a new file.
+- **Auto Accept Quests** and **Auto Turn-In Quests** moved to **Quest Tracker > Behaviour > Quests**. Your settings carry over, but they now need FlareUI's Quest Tracker on. With the tracker off, they stop.
+
+## New
+- **Quality of Life > Gameplay:** **Scrolling Combat Text** (off). Splits Blizzard's combat text about you into three boxes you can move in Edit Mode:
+  - **Damage Taken**
+  - **Healing Received**
+  - **Other Messages**
+- **Scrolling Combat Text:** each box has its own options in Edit Mode:
+  - **Alignment** (Centre) and **Font Size** (20)
+  - **Line Gap** (0) and **Max Lines** (9)
+  - **Direction** (Up)
+  - **Line Time** (1.9 seconds) and **Fade Time** (0.6 seconds)
+  - **Drifting Lines** (off)
+- **Quality of Life > Fonts:** a font for **Scrolling Combat Text** (Default, Blizzard's font).
+- **Unit frames:** **Mirror Portrait** (on) in Edit Mode, for frames with the portrait on the right. Turn it off to see the portrait the way the game draws it.
+- **Bags & Looting > Fonts:** **Loot Window** has its own font. It starts as a copy of your Loot Rolls font.
+
+## Changed
+- **Action Bars:** in Status Colours, Disabled is now called **Range Check Off**. Out of range, only the keybind turns red. Icons still turn blue without enough mana and grey when you can't use the spell.
+- **Unit frames and nameplates:** unfriendly units are now orange, as in Blizzard's UI. Hostile units stay red.
+- **Quality of Life > Gameplay:** new order: Convenience, Map & Mail, Combat. **Skip Gossip** and **Train All Skills** are now in Convenience.
+- **Translations:** every phrase is now translated in all 12 languages. French by Brainc3ll (#305).
+
+## Fixed
+- **Party and raid frames:** the game no longer freezes at the first pull after a reload (#302).
+- **Action Bars:** no more lag when you sweep the mouse over a crowd with mouseover macros on your bars.
+- **Nameplates:** quest marks no longer go missing on enemies that only drop a quest item.
+- **Chat:** your tab order stays the same after you log in again.
+- **Setup tour:** it now names the right Nameplates heading, **Plate Types**.
+- **German and Korean:** corrected a few wrong option names.
+
 # FlareUI 7.3.5
 
 Dispel colours on the health bar, a totem bar you can turn, chat sounds for guild and raid leader, and fixes from your reports.
@@ -175,13 +212,3 @@ Paging for FlareUI's own action bars, smaller Edit Mode windows, and fixes from 
 - **Compatibility:** FlareUI no longer steps aside for EnhanceQoL, ClassicUIForever or ElvUI unless their own bags or bars are turned on. It now also steps aside for ElvUI's bags and chat, and for EUIStandaloneNameplates.
 - **Nameplates:** Does It Die Advanced's marker now shows on FlareUI's plates. Does It Die Plus finds the plates' health bars straight away.
 - **French:** new phrases translated, by Brainc3ll (#294).
-
-# FlareUI 7.3.1
-
-A quick fix for a crash in 7.3.
-
-## Fixed
-- **Windows:** opening the Character panel with Professions or the spellbook no longer crashes the game.
-
-## Changed
-- **Windows:** a window you scaled with Ctrl+scroll is placed as it was before 7.2.11.

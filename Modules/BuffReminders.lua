@@ -3231,8 +3231,8 @@ local function ApplyPosition(layoutName)
     if not holder or InCombatLockdown() then return end
     local store = GetLayoutStore(layoutName)
     local pos = (store and store.point) and store or DEFAULTS
-    local w, h, sized = holder:GetSize()
-    sized = BR.sizeKnown
+    local w, h = holder:GetSize()
+    local sized = BR.sizeKnown
     holder:ClearAllPoints()
     -- the size the frame had when this spot was saved, so BR.Resized keeps its starting edge from there
     if store and store.w and store.h then

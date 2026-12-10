@@ -83,5 +83,18 @@ for _, unit in ipairs({ "targettarget", "focustarget" }) do
     row.set("Modern", "class")
     assert(db.units[unit].portrait == "class" and row.get() == "class")
 end
+-- Mirror Portrait: offered while the portrait is on the right (Flip Portrait), on until switched off
+for _, unit in ipairs({ "targettarget", "focustarget" }) do
+    local row
+    for _, item in ipairs(settings[UF:GetUnitButton(unit)]) do if item.name == "Mirror Portrait" then row = item end end
+    assert(row and row.get() == true and not row.ownHidden(), unit .. ": on by default")
+    row.set("Modern", false)
+    assert(db.units[unit].mirrorPortrait == false and row.get() == false)
+    row.set("Modern", true)
+    assert(db.units[unit].mirrorPortrait == nil and row.get() == true)
+    db.units[unit].portraitRight = false
+    assert(row.ownHidden(), unit .. ": a portrait on the left is never turned")
+    db.units[unit].portraitRight = nil
+end
 assert(not portrait("pet"), "the styled pet keeps its own portrait")
 print("PASS: styled target of target and target of focus offer Portrait (2D, Class Icon)")

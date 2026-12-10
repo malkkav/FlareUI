@@ -115,11 +115,11 @@ local KINDS = {
         palette = function() return ns.ActionBars.StatusPalette() end,
         base = function() return ns.db.profile.actionbars.colors.customBase end,
         setPalette = function(p, base)
-            -- (a colour changed while Disabled: Custom from FlareUI's)
+            -- (a colour changed with Range Check Off: Custom from FlareUI's)
             if base == "disabled" then base = "flareui" end
             ns.ActionBars.SetStatusPalette(p, base)
         end,
-        -- Disabled: FlareUI leaves the buttons' colours alone (the old switch off)
+        -- Range Check Off: FlareUI leaves the buttons' colours alone (the old switch off)
         palettes = { "flareui", "blizzard", "disabled", "custom" },
         apply = function()
             ns.ActionBars.RepaintStatus()
@@ -558,7 +558,7 @@ end
 -- window opened with.
 local PALETTES = { "flareui", "blizzard", "custom" }
 local function PaletteText(p)
-    return p == "blizzard" and L["Blizzard"] or p == "custom" and L["Custom"] or p == "disabled" and L["Disabled"] or L["FlareUI"]
+    return p == "blizzard" and L["Blizzard"] or p == "custom" and L["Custom"] or p == "disabled" and L["Range Check Off"] or L["FlareUI"]
 end
 -- the palette in use for the open window (none yet while it is being built: the dropdown builds its
 -- menu as it is set up)

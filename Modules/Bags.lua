@@ -672,7 +672,6 @@ local function SyncBackpackExtras()
     if InCombatLockdown() or not backpack then return end
     local active = backpack:IsShown() and ns.BagModuleOn() and Bags:IsCombined() and LayoutWanted()
     if not active then return end
-    local folded = CategoryRows(GetDb()) and GetCollapsedSections()
     local bags = ExtraBags()
     for i = #bags, 1, -1 do
         local id = bags[i]

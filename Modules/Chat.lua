@@ -2519,6 +2519,22 @@ local function UpdateTabMarker(scrollFrame)
     marker:Show()
 end
 
+-- THE SAVED ORDER. At login the game docks the windows by ID, each at its saved place in a list that does not hold
+-- the later IDs yet, so an order with a high ID in front of a low one came back changed. Each window's saved place is
+-- therefore the one it must be put in at that moment: behind the windows with a lower ID that stand in front of it.
+-- After every save of the game's (FCF_SaveDock) and once as the chat loads.
+function Chat.SaveDockOrder()
+    local list = GeneralDockManager and GeneralDockManager.DOCKED_CHAT_FRAMES
+    if not (list and SetChatWindowDocked) then return end
+    for i = 1, #list do
+        local id, place = list[i]:GetID(), 1
+        for j = 1, i - 1 do
+            if list[j]:GetID() < id then place = place + 1 end
+        end
+        if place ~= i then SetChatWindowDocked(id, place) end
+    end
+end
+
 -- Moves a docked window in front of `before` (or to the end) and saves the new order
 local function MoveDockedWindow(frame, before)
     local dock = GeneralDockManager
@@ -5193,6 +5209,8 @@ function Chat:Init()
         -- a window docked or undocked by Blizzard (at login, Reset Chat Windows) or by Pop Out / Dock
         local function RefreshSoon() C_Timer.After(0, function() Chat:RefreshWindows() end) end
         Chat:SecureHook("FCF_DockFrame", RefreshSoon)
+        Chat:SecureHook("FCF_SaveDock", Chat.SaveDockOrder)
+        Chat.SaveDockOrder()
         Chat:SecureHook("FCF_UnDockFrame", RefreshSoon)
 
         Chat:SecureHook("FCF_Close", function(frame, fallback)

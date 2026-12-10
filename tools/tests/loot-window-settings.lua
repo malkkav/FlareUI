@@ -79,7 +79,8 @@ for key in pairs(rows) do
 end
 assert(#others == 0, 'no other loot window rows: ' .. table.concat(others, ', '))
 assert(rows['bl.lootRollsOpacity'] == nil, 'no loot roll Background Opacity')
-assert(fonts.lootWindow == nil, 'the loot window takes the loot roll font')
+assert(fonts.lootWindow and fonts.lootWindow.path == 'tweaks.lootWindowFont' and fonts.lootRolls.path == 'tweaks.lootRollFont',
+    'the loot window and the loot rolls each have their font')
 
 -- Settings/Copy.lua
 local copyNs = { L = L }

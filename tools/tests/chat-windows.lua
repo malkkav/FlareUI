@@ -110,6 +110,9 @@ env.FCF_DockFrame = function(frame, at)
     frame.isDocked = true
     table.insert(dock.DOCKED_CHAT_FRAMES, at, frame)
 end
+local savedDock = {}
+env.SetChatWindowDocked = function(id, place) savedDock[id] = place end
+env.FCF_SaveDock = function() for i, frame in ipairs(dock.DOCKED_CHAT_FRAMES) do env.SetChatWindowDocked(frame:GetID(), i) end end
 env.FCF_SetLocked = function(frame, locked) frame.isLocked = locked end
 env.FCF_SavePositionAndDimensions = function(frame) frame.savedPosition = { frame:GetPoint() } end
 env.FCF_CheckShowChatFrame = function(frame) frame:Show() end
@@ -769,6 +772,36 @@ chat.ApplyLineFade()
 assert(general.FontStringContainer.ignoreParentAlpha == false, "off: they fade with the frame")
 assert(not bar.buttons[1].FlareUI_UnreadGlow:IsShown())
 ns.DamageMeter = nil
+
+-- The tab order comes back at login as it was left: the game docks the windows by ID, each at its saved place, and
+-- saves again after each one
+do
+    local kept = dock.DOCKED_CHAT_FRAMES
+    local function Fake(id) return { GetID = function() return id end } end
+    local function Login()
+        local restored, ids = {}, {}
+        for id in pairs(savedDock) do ids[#ids + 1] = id end
+        table.sort(ids)
+        dock.DOCKED_CHAT_FRAMES = restored
+        for _, id in ipairs(ids) do
+            local place = savedDock[id]
+            if place <= #restored + 1 then table.insert(restored, place, Fake(id)) else restored[#restored + 1] = Fake(id) end
+            env.FCF_SaveDock()
+        end
+        local order = {}
+        for i, frame in ipairs(restored) do order[i] = frame:GetID() end
+        return table.concat(order, " ")
+    end
+    for _, order in ipairs({ { 1, 4, 5, 3, 2 }, { 1, 5, 4, 3, 2 }, { 1, 2, 3, 4, 5 }, { 1, 3, 2, 12, 4 } }) do
+        savedDock = {}
+        dock.DOCKED_CHAT_FRAMES = {}
+        for i, id in ipairs(order) do dock.DOCKED_CHAT_FRAMES[i] = Fake(id) end
+        env.FCF_SaveDock()
+        local want = table.concat(order, " ")
+        assert(Login() == want and Login() == want, "the order survives two logins: " .. want)
+    end
+    dock.DOCKED_CHAT_FRAMES = kept
+end
 
 -- A popped window's own message hold does not keep the dock bright.
 local popup = window(4, "Whisper")

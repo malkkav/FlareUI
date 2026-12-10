@@ -169,7 +169,7 @@ local ns = {
         Apply = function(icon, path) icon:SetTexture(path); icon.FlareUI_Light = icon.FlareUI_Light or icon:GetParent():CreateTexture() end,
         Paint = function(icon) icon.bronzePainted = true end,
     },
-    modules = { Tweaks = { initialized = true } },
+    modules = {},   -- (the "!" and "?" need no Quality of Life)
     db = { profile = { objectivetracker = db, tweaks = tweaks } },
     PALETTE = { bronze4 = { 0.7, 0.4, 0.2 }, bronze5 = { 0.8, 0.6, 0.3 } },
     BORDER_COLOR = env.CreateColor(0.7, 0.4, 0.2, 1),
@@ -310,7 +310,7 @@ header.sort:Click("RightButton")
 assert(db.zoneFirst and not db.zoneLevel and lineContains("Westfall"))
 
 header.autoAccept:Click()
-assert(tweaks.autoAcceptQuests and header.autoAccept.active)
+assert(tweaks.autoAcceptQuests and tweaks.questsMoved and header.autoAccept.active)
 header.autoTurnIn:Click()
 assert(tweaks.autoTurnInQuests and header.autoTurnIn.active)
 header.autoAccept:RunScript("OnLeave")

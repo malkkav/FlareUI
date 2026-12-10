@@ -41,6 +41,29 @@ local _, debuffGroup = next(debuffLane.groups)
 local auraButton = env.CreateFrame("Frame", nil, debuffLane)
 debuffGroup.opts.initializeFrame(auraButton)
 assert(ns.auraTipKind[auraButton] == "group" and auraButton.propagate and auraButton.mouseMotion)
+-- (GitHub #302) the first fight after a reload: the buttons already have the answer, none is touched
+do
+    tooltipSettings.visibility.groupAuras = "always"
+    pf.auraMouseOn = nil
+    debuffGroup.opts.initializeFrame(auraButton)
+    local calls, set = 0, auraButton.SetMouseMotionEnabled
+    auraButton.SetMouseMotionEnabled = function(self, on) calls = calls + 1 return set(self, on) end
+    ui:emit("PLAYER_REGEN_DISABLED")
+    assert(calls == 0, "the first fight's start leaves every aura button alone")
+    ui:emit("PLAYER_REGEN_ENABLED")
+    -- Hide in Combat with the buttons locked (secret auras): one refusal ends the pass, the next event tries again
+    tooltipSettings.visibility.groupAuras = "combat"
+    auraButton.SetMouseMotionEnabled = function() calls = calls + 1 error("locked") end
+    local second = env.CreateFrame("Frame", nil, debuffLane)
+    second.SetMouseMotionEnabled = auraButton.SetMouseMotionEnabled
+    debuffGroup.opts.initializeFrame(second)
+    calls = 0
+    ui:emit("PLAYER_REGEN_DISABLED")
+    assert(calls == 1 and pf.auraMouseStale, "locked: one refused call, not one per button")
+    auraButton.SetMouseMotionEnabled, second.SetMouseMotionEnabled = set, set
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(auraButton.mouseMotion and second.mouseMotion and not pf.auraMouseStale, "unlocked: set on the next try")
+end
 ui:emit("PLAYER_REGEN_DISABLED")
 assert(not auraButton.mouseMotion)
 ui:emit("PLAYER_REGEN_ENABLED")

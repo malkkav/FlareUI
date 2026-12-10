@@ -32,7 +32,7 @@ local ns = {
     modules = {},
     db = { profile = { tweaks = tweaks } },
     BORDER_COLOR = { r = 1, g = 1, b = 1, a = 1 },
-    SetFontFamily = function() end, SetFont = function() end, ApplyShadow = function() end,
+    SetFontFamily = function() end, SeedFont = function() end, SetFont = function() end, ApplyShadow = function() end,
     GetFontPath = function() return 'font' end, BorderEdgeSize = function() return 8 end,
     GLOBAL_FONT = 'font',
     IsGamepadUI = function() return false end, IsMasterLooter = function() return false end,

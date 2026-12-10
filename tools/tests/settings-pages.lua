@@ -583,10 +583,18 @@ do
     assert(setting("minimap.infoBarBelow") == false and row("mm.barBelow"):Get() == "map")
     set("mm.barBelow", saved and "below" or "map")
 end
--- Quest Tracker > Quests: order | order, Show | Show, Collapse Completed | Keep Quest Focus
+-- Quest Tracker > Quests: order | order, Show | Show, Collapse Completed | Keep Quest Focus, then the
+-- quest helpers (from Quality of Life, same saved values): greyed in the Gamepad UI
 do
     local got = PageOrder("qt", "behaviour", "^qt%.", "qt.quests")
-    assert(got == "qt.sort qt.completedLast| qt.focusedFirst| qt.untracked| qt.hideFinished| qt.collapseCompleted| qt.keepFocus|", got)
+    assert(got == "qt.sort qt.completedLast| qt.focusedFirst| qt.untracked| qt.hideFinished| qt.collapseCompleted| qt.keepFocus| qt.autoAcceptQuests| qt.autoTurnInQuests|", got)
+    assert(S.rows["qol.autoAcceptQuests"] == nil and S.rows["qt.autoAcceptQuests"].path == "tweaks.autoAcceptQuests")
+    ui.gamepad = true
+    assert(row("qt.autoTurnInQuests"):IsDisabled())
+    ui.gamepad = false
+    set("qt.autoAcceptQuests", true)
+    assert(setting("tweaks.autoAcceptQuests") and setting("tweaks.questsMoved"), "picked here: the login check keeps it")
+    set("qt.autoAcceptQuests", false)
 end
 -- Meters > Tweaks: Combat Timer before Match Chat Size
 do
@@ -651,13 +659,31 @@ end
 -- Quality of Life > Convenience: Alert Sounds before Double Click to Fish, Fishing Sounds after it
 do
     local got = PageOrder("qol", "gameplay", "^qol%.", "qol.other")
-    -- the movers, then accepting for you at the bottom
-    assert(got:find("qol.keyDown| qol.alerts| qol.fishCast| qol.fishSound| qol.moveLootToasts| qol.moveObjectives| qol.acceptRes| qol.acceptSummon|", 1, true), got)
+    -- the movers, the NPC helpers, then accepting for you at the bottom
+    assert(got:find("qol.keyDown| qol.alerts| qol.fishCast| qol.fishSound| qol.moveLootToasts| qol.moveObjectives| qol.skipGossip| qol.trainAll| qol.acceptRes| qol.acceptSummon|", 1, true), got)
 end
 -- Quality of Life > Hide Clutter: messages, group frames, screen announcements
 do
     local got = PageOrder("qol", "interface", "%.", "qol.hideClutter")
     assert(got == "qol.hideErrors| qol.hideTips| ab.hideRaidManager| qol.hideFrameNumbers| qol.hideZoneText| qol.hideLootAlerts|", got)
+end
+-- Quality of Life > Gameplay: Convenience, Map & Mail, Combat
+do
+    local got = {}
+    for _, section in ipairs(S.modules.qol:Sections("gameplay")) do got[#got + 1] = section.key end
+    assert(table.concat(got, " ") == "qol.other qol.mapMail qol.combat", table.concat(got, " "))
+end
+-- Quality of Life > Gameplay > Combat: Scrolling Combat Text, off at first, asking for a reload; its font
+-- greys while it is off, and has no size (each box has its own, in Edit Mode)
+do
+    local got = PageOrder("qol", "gameplay", "%.", "qol.combat")
+    assert(got == "qol.scrollingText", got)
+    local text = row("qol.scrollingText")
+    assert(text.path == "tweaks.scrollingText" and text.reload and not text:Get())
+    assert(row("qol.font.scrollingText.face"):IsDisabled() and S.rows["qol.font.scrollingText.size"] == nil)
+    S:SetPath("tweaks.scrollingText", true)
+    assert(not row("qol.font.scrollingText.face"):IsDisabled())
+    S:SetPath("tweaks.scrollingText", false)
 end
 -- Unit Frames > Frames: Target of Target | Target of Focus on the bottom line
 do

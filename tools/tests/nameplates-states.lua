@@ -1560,6 +1560,28 @@ do
     tooltipLine.leftText = "Spider fangs: 3/8"
     assert(plates.QuestProgress(token) == "3/8" and reads.tooltip == 2, "your quest log changed: read again")
     assert(plates.QuestProgress(token) == "3/8" and reads.tooltip == 3, "a quest mob is never remembered")
+    -- the answer "nothing" holds for a while only: at login or on accepting, the tooltip can get the quest late
+    tooltipLine.leftText = "Spider fangs: 8/8"
+    local clock, at = env.GetTime, env.GetTime()
+    env.GetTime = function() return at end
+    for k in pairs(plates.questNone) do plates.questNone[k] = nil end
+    assert(plates.QuestProgress(token) == nil)
+    tooltipLine.leftText = "Spider fangs: 3/8"
+    assert(plates.QuestProgress(token) == nil, "still remembered")
+    at = at + plates.QUEST_NONE_TIME + 1
+    assert(plates.QuestProgress(token) == "3/8", "read again a little later")
+    -- an empty quest log (not loaded yet) is never remembered; the log filling reads them again
+    tooltipLine.leftText = "Spider fangs: 8/8"
+    assert(plates.QuestProgress(token) == nil and next(plates.questNone))
+    local entries = env.C_QuestLog.GetNumQuestLogEntries
+    env.C_QuestLog.GetNumQuestLogEntries = function() return 0, 0 end
+    send("QUEST_LOG_UPDATE")
+    assert(next(plates.questNone) == nil, "another number of quests: forgotten")
+    assert(plates.QuestProgress(token) == nil and next(plates.questNone) == nil, "an empty log: not remembered")
+    env.C_QuestLog.GetNumQuestLogEntries = entries
+    tooltipLine.leftText = "Spider fangs: 3/8"
+    assert(plates.QuestProgress(token) == "3/8", "the log is there: marked")
+    env.GetTime = clock
     tooltipLine.leftText = "Spider fangs: 8/8"
     env.UnitGUID = guid
     for k in pairs(plates.questNone) do plates.questNone[k] = nil end
@@ -2236,6 +2258,17 @@ do
     live.tdb.nameClassColor, live.tdb.healthColor = false, "class"
     plates.UpdateBarName(live)
     assert(set[1] == 1 and set[2] == 1)
+    -- Reaction: unfriendly is orange, between the hostile red and the neutral yellow
+    do
+        local reaction = env.UnitReaction
+        live.tdb.nameColor = "reaction"
+        env.UnitReaction = function() return 3 end
+        plates.UpdateBarName(live)
+        local want = plates.Color("unfriendly")
+        assert(set[1] == want[1] and set[2] == want[2] and want[2] > plates.Color("hostile")[2]
+            and want[2] < plates.Color("neutral")[2], "unfriendly: orange")
+        env.UnitReaction = reaction
+    end
     -- Name Colour: Same as Bar follows the bar's colour as it changes, lighter inside it
     live.tdb.nameColor = "bar"
     plates.BarColor(live, 0, 1, 0)

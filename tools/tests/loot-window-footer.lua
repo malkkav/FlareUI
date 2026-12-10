@@ -35,7 +35,7 @@ local ns = {
     modules = {},
     db = { profile = { tweaks = tweaks } },
     BORDER_COLOR = { r = 1, g = 1, b = 1, a = 1 },
-    SetFontFamily = function() end, SetFont = function() end, ApplyShadow = function() end,
+    SetFontFamily = function() end, SeedFont = function() end, SetFont = function() end, ApplyShadow = function() end,
     GetFontPath = function() return 'font' end, BorderEdgeSize = function() return 8 end,
     GLOBAL_FONT = 'font',
 }
@@ -125,5 +125,20 @@ setFreeSlots(false)
 LW:Scroll(1)
 LW:Scroll(-1)
 assert(shownSlots() == '1,2,3,4', 'off: nothing to scroll: ' .. shownSlots())
+
+-- the window's own font (Fonts > Loot Window), not the loot roll window's
+do
+    local sizes, seeded = {}, nil
+    ns.SetFontFamily = function(_, _, size) sizes[size] = true end
+    ns.SeedFont = function(_, from, to) seeded = from .. '>' .. to end
+    tweaks.lootRollFont, tweaks.lootWindowFont = { size = 9 }, { size = 17 }
+    LW:ApplyFont()
+    assert(sizes[17] and sizes[15] and not sizes[9], 'item names at the size, the small lines two smaller')
+    assert(not seeded, 'drawing the window never copies')
+    local on, bags = tweaks.lootWindow, ns.BagModuleOn
+    tweaks.lootWindow, ns.BagModuleOn = false, function() return true end
+    assert(not LW:ShouldLoad() and seeded == 'lootRollFont>lootWindowFont', 'starts as a copy of the loot roll font, with the window off too')
+    tweaks.lootWindow, ns.BagModuleOn = on, bags
+end
 
 print('PASS: loot window footer')

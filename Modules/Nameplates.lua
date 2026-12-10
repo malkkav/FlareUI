@@ -86,6 +86,7 @@ local C = {
     -- colour, unless Threat Effects > Safe Colour is on.
     COLORS = {
         hostile = { 0.87, 0.27, 0.27 }, neutral = { 0.93, 0.78, 0.25 }, friendly = { 0.30, 0.78, 0.30 },
+        unfriendly = { 0.92, 0.47, 0.18 },   -- orange, as Blizzard's (no colour of its own in the picker)
         tapped = { 0.55, 0.55, 0.55 },
         holding = { 0.29, 0.69, 0.42 },   -- tank: you hold it
         losing  = { 0.95, 0.62, 0.20 },   -- tank: someone is close
@@ -576,7 +577,7 @@ end
 local function ReactionRGB(unit)
     local reaction = UnitReaction(unit, "player")
     if not canaccessvalue(reaction) or type(reaction) ~= "number" then return nil end
-    local c = NP.Color(reaction <= 3 and "hostile" or reaction == 4 and "neutral" or "friendly")
+    local c = NP.Color(reaction <= 2 and "hostile" or reaction == 3 and "unfriendly" or reaction == 4 and "neutral" or "friendly")
     return c[1], c[2], c[3]
 end
 
@@ -1354,7 +1355,7 @@ function NP.PlaceSides(p, iconOn, textOn)
     p.sideLeft, p.sideRight, p.sidePad = outer.left, outer.right, pad
     local arrows = p.arrows
     if arrows then
-        local left, right, top = arrows.left, arrows.right, arrows.top
+        local left, right = arrows.left, arrows.right
         left:ClearAllPoints()
         left:SetPoint("RIGHT", leftOf, "LEFT", -1, 0)
         right:ClearAllPoints()
@@ -3381,7 +3382,10 @@ end
 -- An NPC kind with no open objective of yours is remembered (by its NPC ID) until your own quest
 -- log changes (a quest taken, dropped or handed in), so the tooltip isn't read again for every such plate on each
 -- quest update. Plates that are quest mobs are always read afresh: their count moves.
+-- Remembered for QUEST_NONE_TIME only, and never with an empty quest log: at login the log and the item names in
+-- the tooltips come after the first plates, and an accepted quest can reach the tooltip after its event.
 NP.questNone = {}
+NP.QUEST_NONE_TIME = 15
 function NP.NpcKey(unit)
     local guid = UnitGUID(unit)
     if not (canaccessvalue(guid) and type(guid) == "string") then return nil end
@@ -3389,18 +3393,26 @@ function NP.NpcKey(unit)
 end
 function NP.QuestLines(unit, strict)
     local key = strict and NP.NpcKey(unit)
-    if key and NP.questNone[key] then return nil end
+    local till = key and NP.questNone[key]
+    if till and GetTime() < till then return nil end
     local result, kind = NP.ReadQuestLines(unit, strict)
-    if key and result == nil then NP.questNone[key] = true end
+    if key then
+        local none = result == nil and NP.QuestCount() ~= 0
+        NP.questNone[key] = none and GetTime() + NP.QUEST_NONE_TIME or nil
+    end
     return result, kind
+end
+-- the quests in your log (nil when it can't be read)
+function NP.QuestCount()
+    local count = C_QuestLog.GetNumQuestLogEntries and select(2, C_QuestLog.GetNumQuestLogEntries())
+    if canaccessvalue(count) then return count end
 end
 function NP.ReadQuestLines(unit, strict)
     if strict then
         if IsInInstance() then return nil end
         local isPlayer = UnitIsPlayer(unit)
         if not canaccessvalue(isPlayer) or isPlayer then return nil end
-        local count = C_QuestLog.GetNumQuestLogEntries and select(2, C_QuestLog.GetNumQuestLogEntries())
-        if canaccessvalue(count) and count == 0 then return nil end
+        if NP.QuestCount() == 0 then return nil end
     end
     local tips = C_TooltipInfo
     local ok, data = false, nil
@@ -3417,7 +3429,9 @@ function NP.ReadQuestLines(unit, strict)
             if line.type == T.QuestTitle then
                 mine, title = true, text
             elseif line.type == T.QuestPlayer then
-                mine = text == me
+                -- (in a group: whose lines follow, by GUID; the name alone can be shown in full)
+                local guid = line.guid
+                if canaccessvalue(guid) and type(guid) == "string" then mine = guid == UnitGUID("player") else mine = text == me end
             elseif line.type == T.QuestObjective and mine then
                 objectives = objectives + 1
                 local cur, goal = text:match("(%d+)%s*/%s*(%d+)")
@@ -4669,7 +4683,13 @@ function NP:OnEvent(event, unit)
         NP.Sync()
     elseif event == "QUEST_LOG_UPDATE" or event == "UNIT_QUEST_LOG_CHANGED" then
         -- (your own quest log changed: NPC kinds with no objective of yours are read again)
-        if event == "UNIT_QUEST_LOG_CHANGED" and unit == "player" then wipe(NP.questNone) NP.questIDs = nil end
+        -- (the log can fill after that event, at login or on accepting: a new number of quests counts too)
+        local count = NP.QuestCount()
+        if (event == "UNIT_QUEST_LOG_CHANGED" and unit == "player") or count ~= state.questCount then
+            state.questCount = count
+            wipe(NP.questNone)
+            NP.questIDs = nil
+        end
         -- Once scheduled, finish the pass even if quest marks were turned off:
         -- UpdateQuest also removes marks that are already on screen.
         if band(queue.world, D.QUEST) == 0 and NP.QuestOn() then QueueWorld(D.QUEST) end

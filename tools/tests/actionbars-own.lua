@@ -107,6 +107,7 @@ for _, name in ipairs({ "HasAction", "IsUsableAction", "GetActionTexture", "IsAc
     env[name] = noop
 end
 env.HasAction = function(slot) return filled[slot] == true end
+env.canaccessvalue = env.canaccessvalue or function() return true end
 env.GetActionInfo = function(slot) if flyoutSlot[slot] then return "flyout", 1 end end
 local bindings = { ACTIONBUTTON4 = { "4" }, ACTIONBUTTON7 = { "7", "SHIFT-7" }, ACTIONBUTTON9 = { "MOUSEWHEELUP" } }
 env.GetBindingKey = function(command) return unpack(bindings[command] or {}) end
@@ -119,7 +120,8 @@ env.GetScreenWidth, env.GetScreenHeight = function() return 1920 end, function()
 env.GetCursorInfo = function() return nil end
 local lockSetting = true
 env.Settings = { GetValue = function(key) if key == "lockActionBars" then return lockSetting end end, SetOnValueChangedCallback = noop }
-env.C_ActionBar = { GetActionLossOfControlCooldownInfo = function(slot) return slot == 5 and { startTime = 10 } or nil end }
+env.C_ActionBar = { HasAction = function(slot) return env.HasAction(slot) end,
+    GetActionLossOfControlCooldownInfo = function(slot) return slot == 5 and { startTime = 10 } or nil end }
 local glowing = {}
 env.GlowingBars = { RegisterButton = function(button, bar) glowing[#glowing + 1] = { button, bar } end }
 local manaRise = {}
@@ -1045,6 +1047,28 @@ do
     env.GetCursorInfo = function() return nil end
     ui:emit("PLAYER_REGEN_ENABLED")
     assert(not b:IsMouseEnabled(), "the fight's end clears a drag the cursor no longer holds")
+    -- a mouseover macro redraws its slot each time the mouse moves on or off a unit: no pass over the buttons
+    -- while the slot holds the same kind, and one a frame when slots fill or empty
+    do
+        ui:flushTimers()
+        local refresh, passes = OB.RefreshMouse, 0
+        OB.RefreshMouse = function() passes = passes + 1 return refresh() end
+        filled[3] = true
+        ui:emit("ACTIONBAR_SLOT_CHANGED", 3)
+        ui:emit("ACTIONBAR_SLOT_CHANGED", 4)
+        ui:flushTimers()
+        assert(passes == 1 and b:IsMouseEnabled(), "filled: one pass, its mouse on")
+        for _ = 1, 50 do ui:emit("ACTIONBAR_SLOT_CHANGED", 3) ui:flushTimers() end
+        assert(passes == 1 and not OB.flyoutQueued, "redrawn: nothing to do")
+        filled[3] = nil
+        ui:emit("ACTIONBAR_SLOT_CHANGED", 3)
+        ui:flushTimers()
+        assert(passes == 2 and not b:IsMouseEnabled(), "emptied: its mouse off")
+        ui:emit("ACTIONBAR_SLOT_CHANGED", 0)
+        ui:flushTimers()
+        assert(passes == 3 and next(OB.slotKinds) == nil, "slot 0: every slot")
+        OB.RefreshMouse = refresh
+    end
     -- Quick Keybind Mode and Always Show Buttons: empty slots take clicks
     b:SetAttribute("flare-bind", true); OB.RefreshMouse()
     assert(b:IsMouseEnabled(), "Quick Keybind Mode binds empty slots")

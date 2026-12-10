@@ -1909,7 +1909,7 @@ local function BuildLower(host, height, width)
     host.LayoutCategories = function()
         local room = rightX - (catX + 4 + catalogTitle:GetStringWidth() + 6)
         local face, size, flags = slashes[1]:GetFont()   -- (a slash keeps the font at its full size)
-        local scale, slashW = 1, SLASH_MAX
+        local scale, slashW = 1, nil
         local function Links()
             local sum = 0
             for _, link in ipairs(links) do

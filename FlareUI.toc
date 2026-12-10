@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: FlareUI
-## Version: 7.3.5
+## Version: 7.3.6
 ## Author: Malkkav
 ## X-Curse-Project-ID: 1718307
 ## X-Wago-ID: O67bb0N3
@@ -102,6 +102,7 @@ Modules\Fishing.lua
 Modules\Bags.lua
 Modules\Movers.lua
 Modules\LootFeed.lua
+Modules\ScrollingText.lua
 Modules\LootRolls.lua
 Modules\LootWindow.lua
 Modules\ZoneText.lua

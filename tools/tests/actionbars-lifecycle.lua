@@ -698,12 +698,13 @@ do
     bars.SetStatusPalette("disabled")
     bars.OwnButtonColors()
     assert(own.config.colors.range[1] == 0.8 and own.config.colors.mana[1] == 0.5 and updates == 1, "off: Blizzard's colours")
-    assert(own.config.outOfRangeColoring == "button", "out of range still colours the whole icon")
+    assert(own.config.outOfRangeColoring == "hotkey", "off: out of range reddens only the keybind")
     bars.OwnButtonColors()
     assert(updates == 1, "nothing changed: no update")
     bars.SetStatusPalette("flareui")
     bars.OwnButtonColors()
     assert(own.config.colors.range[1] == 1 and own.config.colors.mana[1] == 0.25 and updates == 2, "on: FlareUI's colours")
+    assert(own.config.outOfRangeColoring == "button", "on: the whole icon")
     ns.OwnBars = savedOwn
 end
 

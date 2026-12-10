@@ -741,7 +741,7 @@ function BuildPage.finish(page)
         for _, row in pairs(rows) do row:SetShown(any and true or false) end
         nothing:SetShown(not any)
         local lines = { L["Press |cffffd100Esc|r, then |cffffd100Edit Mode|r, and drag things where you want them"] }
-        if c.np then lines[#lines + 1] = L["Open |cffffd100/fui|r, Nameplates, and pick each unit's look under Plate Setup"] end
+        if c.np then lines[#lines + 1] = L["Open |cffffd100/fui|r, Nameplates, and pick each unit's look under Plate Types"] end
         if c.rm then lines[#lines + 1] = L["Choose a key for your Radial Menu (the page opens after the reload)"] end
         lines[#lines + 1] = L["Type |cffffd100/fui|r whenever you want to change something"]
         tips:SetText(Bullets(lines))

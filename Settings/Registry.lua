@@ -50,13 +50,16 @@ Settings.NEW = {
     ["ab.cooldownFlash"] = "7.3",
     ["ab.font.cooldown"] = "7.3",
     ["ab.spells"] = "7.3",
+    ["bl.font.lootWindow"] = "7.3",
     ["ch.sounds"] = "7.3",
     ["np.classIcon"] = "7.3",
     ["np.font.auras"] = "7.3",
     ["qol.charEnchants"] = "7.3",
+    ["qol.font.scrollingText"] = "7.3",
     ["qol.moveLootToasts"] = "7.3",
     ["qol.moveObjectives"] = "7.3",
     ["qol.plateLevel"] = "7.3",
+    ["qol.scrollingText"] = "7.3",
 }
 
 --------------------------------------------------
@@ -319,7 +322,7 @@ Settings.GAMEPAD_OFF = {
     ["bl.bagView"] = true,
     ["bl.bankColumns"] = true, ["bl.bankGaps"] = true, ["bl.bankTight"] = true,
     ["dm.chatTab"] = true, ["dm.chatTabIgnoreFade"] = true, ["tt.mouseover"] = true,
-    ["qol.autoAcceptQuests"] = true, ["qol.autoTurnInQuests"] = true, ["qol.mailBook"] = true,
+    ["qt.autoAcceptQuests"] = true, ["qt.autoTurnInQuests"] = true, ["qol.mailBook"] = true,
     ["qol.bulkBuy"] = true, ["qol.merchantWide"] = true, ["qol.fishCast"] = true, ["qol.cameraZoomSpeed"] = true,
     ["qol.move"] = true, ["qol.skipGossip"] = true, ["qol.taxiMap"] = true,
 }

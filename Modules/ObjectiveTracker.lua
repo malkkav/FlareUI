@@ -3587,15 +3587,13 @@ function Build.IconButton(parent, size)
     return b
 end
 
--- Auto Quest Buttons: with the switch on and Quality of Life running; not in the Gamepad UI, where
--- the auto quests stand aside. Left of the sort button, "!" then "?"
+-- Auto Quest Buttons: with the switch on; not in the Gamepad UI, where the auto quests stand aside. Left of the sort button, "!" then "?"
 function OT.TweaksDb() return ns.db and ns.db.profile and ns.db.profile.tweaks end
 
 function Build.LayoutAutoButtons(head, db)
     local accept, turnIn = head.autoAccept, head.autoTurnIn
     if not (accept and turnIn) then return end
-    local tweaksModule = ns.modules and ns.modules["Tweaks"]
-    local can = tweaksModule and tweaksModule.initialized and not ns.IsGamepadUI() or false
+    local can = not ns.IsGamepadUI()
     -- each its own switch; a setup from before the split keeps its shared autoButtons
     local function On(key)
         local v = db[key]
@@ -3659,7 +3657,7 @@ function Build.Header(window)
     sort.glyph = Build.GLYPHS.sort
     sort:Layout()
     head.sort = sort
-    -- Auto Quest Buttons: "!" Auto Accept, "?" Auto Turn-In (Quality of Life's switches), gold while on
+    -- Auto Quest Buttons: "!" Auto Accept, "?" Auto Turn-In (Behaviour > Quests), gold while on
     for _, def in ipairs({ { "autoAccept", "exclaim", "autoAcceptQuests" }, { "autoTurnIn", "question", "autoTurnInQuests" } }) do
         local b = Build.IconButton(head, C.BOX)
         b.glyph, b.key = Build.GLYPHS[def[2]], def[3]
@@ -3751,12 +3749,12 @@ local function CreateFrames()
         GameTooltip:Hide()
     end)
 
-    -- Auto Quest Buttons: a click switches Quality of Life's setting
+    -- Auto Quest Buttons: a click switches the setting
     for _, b in ipairs({ header.autoAccept, header.autoTurnIn }) do
         b:SetScript("OnClick", function(self)
             local tweaks = OT.TweaksDb()
             if not tweaks then return end
-            tweaks[self.key] = not tweaks[self.key]
+            tweaks[self.key], tweaks.questsMoved = not tweaks[self.key], true   -- (picked here: Tweaks:ShouldLoad keeps it)
             PlaySound(tweaks[self.key] and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
             self.active = tweaks[self.key] or nil
             self:Paint(true)

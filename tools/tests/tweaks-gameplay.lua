@@ -566,6 +566,35 @@ ui:emit("QUEST_COMPLETE")
 choices = 1
 ui:emit("QUEST_COMPLETE")
 assert(table.concat(picked, " ") == "active:2 available:5 option:11 option:11 accepted completed reward:1")
+-- the quest options follow the Quest Tracker's switch, Skip Gossip follows Quality of Life's
+do
+    picked = {}
+    db.enabled, ns.db.profile.objectivetracker = false, { enabled = true }
+    ui:emit("QUEST_DETAIL")
+    ui:emit("GOSSIP_CLOSED")
+    ui:emit("GOSSIP_SHOW")
+    assert(table.concat(picked, " ") == "accepted", "Quality of Life off: quests only")
+    db.enabled, ns.db.profile.objectivetracker.enabled = true, false
+    ui:emit("QUEST_DETAIL")
+    ui:emit("GOSSIP_SHOW")
+    assert(table.concat(picked, " ") == "accepted option:11", "tracker off: Skip Gossip only")
+    ns.db.profile.objectivetracker.enabled = true
+    -- saved on while Quality of Life was off: they did nothing, so they don't start; asked once
+    assert(db.questsMoved and db.autoAcceptQuests, "with Quality of Life on they stay")
+    db.enabled, db.questsMoved = false, nil
+    local started, global = tweaks.accountStarted, ns.db.global
+    tweaks.accountStarted, ns.db.global = true, { forcedCVars = {} }
+    tweaks:ShouldLoad()
+    assert(db.autoAcceptQuests == false and db.autoTurnInQuests == false and db.questsMoved)
+    db.autoAcceptQuests = true
+    tweaks:ShouldLoad()
+    assert(db.autoAcceptQuests, "picked since: kept")
+    picked = {}
+    ui:emit("QUEST_DETAIL")
+    assert(#picked == 1, "one listener, however often it starts: " .. table.concat(picked, " "))
+    db.enabled, ns.db.profile.objectivetracker = true, nil
+    tweaks.accountStarted, ns.db.global = started, global
+end
 
 -- An unchanged source snapshot keeps its original timestamp. A recipient applies changed fields once.
 db.enabled, db.syncUI = false, true

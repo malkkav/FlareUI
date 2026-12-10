@@ -1227,6 +1227,9 @@ local defaults = {
             lootFeedOwned = true,       -- how many you own, on each item icon
             lootFeedTime = 3,           -- Line Time: seconds a line takes to rise through the feed
             lootFeedFont = { face = "__global", size = 14, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
+            scrollingText = false,      -- Scrolling Combat Text in three boxes (ScrollingText.lua); on and off need a reload
+            -- its font: face "" keeps Blizzard's; each box has its own size (scrollingTextBoxes, Edit Mode)
+            scrollingTextFont = { face = "", flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
             zoneTextFont = { face = "" },  -- Zone Text font (ZoneText.lua): "" keeps Blizzard's; face only
             -- Bags & Looting (its own module, Settings/Pages/BagsLooting.lua): its switch
             -- (ns.BagModuleOn); all off leaves Blizzard's bag windows alone
@@ -1273,6 +1276,7 @@ local defaults = {
             lootRolls = true,          -- Loot Roll Window: FlareUI's loot roll window in place of Blizzard's roll frames (LootRolls.lua); on and off need a reload
             lootRollGrowth = "down",   -- Loot Roll Window growth: "down" (the top edge at the Edit Mode spot) or "up" (the bottom edge)
             lootRollFont = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },   -- Fonts > Loot Rolls: the item names; the small lines two smaller
+            lootWindowFont = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },   -- Fonts > Loot Window: the same; starts as a copy of Loot Rolls (ns.SeedFont)
             lootWindow = true,         -- Loot Window: FlareUI's loot window in place of Blizzard's (LootWindow.lua); on and off need a reload
             lootWindowFreeSlots = false, -- Show Free Bag Slots at the loot window's foot
             lootWindowGrowth = "down",  -- Growth: "down" (the top edge at the Edit Mode spot) or "up" (the bottom edge)
@@ -3091,7 +3095,7 @@ end
 do
     local CANON = {
         -- dropdowns
-        "Style", "Party Style", "Icon Shape", "Raid Size", "Orientation", "Groups", "Growth", "Wrap", "Group Order", "Sort By", "Anchor", "Pets", "Party Targets", "Tank Targets",
+        "Style", "Party Style", "Icon Shape", "Raid Size", "Orientation", "Groups", "Growth", "Direction", "Alignment", "Wrap", "Group Order", "Sort By", "Anchor", "Pets", "Party Targets", "Tank Targets",
         -- a Fade Group decides the rows after it (Fading: Fade Group, Visibility, Show Speed, Hide Speed)
         "Fade Group", "Visibility", "Hide", "Show Speed", "Hide Speed", "Portrait", "Health Text", "Power Text", "Druid Mana Text", "Name Above Frames", "Text",
         "Tint Health", "Combo Points",
@@ -3104,7 +3108,7 @@ do
         -- Bar Effects and Icons last of Look's dropdowns
         "Show", "Kick Ready", "Bar Effects", "Colours & Glows", "Icons", "Pet Happiness",
         -- sliders
-        "Scale", "Map Size", "Size", "Width", "Height", "Portrait Scale", "Max Height", "Power Height",
+        "Scale", "Map Size", "Size", "Font Size", "Line Gap", "Max Lines", "Line Time", "Fade Time", "Width", "Height", "Portrait Scale", "Max Height", "Power Height",
         "Pet Frame Width", "Pet Frame Height", "Target Frame Width", "Target Frame Height",
         "# of Rows", "# of Icons", "Icon Size", "Icon Padding", "Icon Scale", "Icons per Row", "Totems per Row", "Groups per Line", "Max Icons", "Max Bars", "Frame Gap", "Group Gap", "Spacing", "Quest Spacing",
         "Background", "@Cast Bar Background", "@Cast Bar Height", "Level Disc Scale",
@@ -3118,7 +3122,7 @@ do
         "Bar Text", "Show Timer",
         "Range Check", "Show Name", "Show Level", "Show Combat Text", "Threat Text", "Values on Mouseover", "Two-Line Text",
         "Sort by Role", "Show Player", "Show When Solo", "Show Player Frame in a Party", "Group Numbers", "Main Tank Frames", "Show Player Frame in a Raid", "Show Target Markers",
-        "Combo Points@switch", "Flip Portrait", "Mirror Bars", "Portrait@switch", "Only Mana Power Bars",
+        "Combo Points@switch", "Flip Portrait", "Mirror Portrait", "Mirror Bars", "Portrait@switch", "Only Mana Power Bars",
         "Five-Second Rule", "GCD Spark", "Mana on Shapeshift", "Stand-Still Zone", "Queued Attack Colour", "Waiting State",
         "Show Icon", "Show Spell Timer", "Center Spell Name", "Edge Glow", "Show Latency", "Show Spell Pushback", "Show Channel Ticks", "Show Craft Batch",
         "Class Colours", "Threat Glow", "Combat Glow", "Class Colour Name Box", "Bar Animations", "Bar Edge Glow", "Damage Trail",
@@ -3557,7 +3561,7 @@ do
     local PARTS = {
         size = { "Scale", "Map Size", "Width", "Height", "Portrait Scale", "Power Height", "Size", "Only Mana Power Bars" },
         -- the frame's look picks: first in its Look section (ns.EditSections takes them there)
-        look = { "Portrait", "Flip Portrait", "Mirror Bars", "Combo Points" },
+        look = { "Portrait", "Flip Portrait", "Mirror Portrait", "Mirror Bars", "Combo Points" },
         text = { "Health Text", "Power Text", "Druid Mana Text", "Name Above Frames", "Text", "Show Name", "Show Level", "Show Combat Text",
                  "Threat Text", "Bar Text", "Show Timer", "Show Icon", "Level Disc Scale", "Values on Mouseover", "Two-Line Text" },
     }

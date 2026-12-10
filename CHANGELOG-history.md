@@ -1,6 +1,16 @@
 # FlareUI changelog history
 
-Versions 7.3 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.1 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.1
+
+A quick fix for a crash in 7.3.
+
+## Fixed
+- **Windows:** opening the Character panel with Professions or the spellbook no longer crashes the game.
+
+## Changed
+- **Windows:** a window you scaled with Ctrl+scroll is placed as it was before 7.2.11.
 
 # FlareUI 7.3
 

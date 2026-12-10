@@ -6,7 +6,7 @@ local slots = {}
 local ilvls = {}
 
 local ns = {
-    L = {},
+    L = {}, SeedFont = function() end,
     modules = {},
     Bags = { ItemLevelOf = function(link) return ilvls[link] end },
 }

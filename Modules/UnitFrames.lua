@@ -70,7 +70,7 @@ local OFFLINE_TEXT  = _G.PLAYER_OFFLINE or "Offline"
 local REACTION = {
     [1] = { 0.87, 0.27, 0.27 },  -- hated
     [2] = { 0.87, 0.27, 0.27 },  -- hostile
-    [3] = { 0.87, 0.27, 0.27 },  -- unfriendly
+    [3] = { 0.92, 0.47, 0.18 },  -- unfriendly
     [4] = { 0.93, 0.78, 0.25 },  -- neutral
     [5] = { 0.30, 0.78, 0.30 },  -- friendly
     [6] = { 0.30, 0.78, 0.30 },
@@ -90,6 +90,7 @@ UF.PALETTES = {
     flareui = {
         health = { 0.15, 0.82, 0.15 }, mana = { 0.18, 0.48, 1.00 }, grey = { 0.55, 0.55, 0.55 },
         hostile = { 0.87, 0.27, 0.27 }, neutral = { 0.93, 0.78, 0.25 }, friendly = { 0.30, 0.78, 0.30 },
+        unfriendly = { 0.92, 0.47, 0.18 },   -- orange, as Blizzard's (no colour of its own in the picker)
         cast = { 0.80, 0.60, 0.36 }, castNoInterrupt = { 0.55, 0.55, 0.55 }, castChannel = { 0.30, 0.65, 0.90 },
         playerCast = { 0.36, 0.56, 0.78 }, playerChannel = { 0.50, 0.75, 0.88 },
         interrupted = { 0.85, 0.12, 0.10 }, latency = { 1, 0.15, 0.1 }, kickReady = { 0.30, 0.72, 0.36 },
@@ -100,7 +101,7 @@ UF.PALETTES = {
     -- Blizzard's own colours (the player's cast bar the same as everyone's)
     blizzard = {
         health = { 0, 1, 0 }, mana = { 0, 0, 1 }, grey = { 0.5, 0.5, 0.5 },
-        hostile = { 1, 0, 0 }, neutral = { 1, 1, 0 }, friendly = { 0, 1, 0 },
+        hostile = { 1, 0, 0 }, neutral = { 1, 1, 0 }, friendly = { 0, 1, 0 }, unfriendly = { 1, 0.5, 0 },
         cast = { 1, 0.7, 0 }, castNoInterrupt = { 0.7, 0.7, 0.7 }, castChannel = { 0, 1, 0 },
         playerCast = { 1, 0.7, 0 }, playerChannel = { 0, 1, 0 },
         interrupted = { 0.85, 0.12, 0.10 }, latency = { 1, 0.15, 0.1 }, kickReady = { 0.30, 0.72, 0.36 },
@@ -170,7 +171,7 @@ function UF.ApplyPalette()
     set(ns.MANA_BLUE, C("mana"))
     set(GREY, C("grey"))
     for reaction = 1, 8 do
-        set(REACTION[reaction], reaction <= 3 and C("hostile") or reaction == 4 and C("neutral") or C("friendly"))
+        set(REACTION[reaction], reaction <= 2 and C("hostile") or reaction == 3 and C("unfriendly") or reaction == 4 and C("neutral") or C("friendly"))
     end
     set(CAST_COLOR, C("cast"))
     set(CAST_NOINTERRUPT, C("castNoInterrupt"))
@@ -2970,7 +2971,8 @@ local function UpdatePortrait(f)
     else
         SetPortraitTexture(tex, unit, true)
         local udb = GetUnitDb(f.fuiUnit)
-        local flip = udb and UF.LayoutMirrored(f) and PortraitFacesRight(unit) or false
+        -- (Mirror Portrait off: as the game draws it)
+        local flip = udb and udb.mirrorPortrait ~= false and UF.LayoutMirrored(f) and PortraitFacesRight(unit) or false
         if flip then
             tex:SetTexCoord(1, 0, 0, 1)
             portrait.flipUntil = GetTime() + 1
@@ -5317,7 +5319,6 @@ function UF.UpdateThreatPercent(f)
     local laid = ring and "ring" or (mirrored and "mirror" or "plain")
     if f.threatLaid ~= laid then
         f.threatLaid = laid
-        local db = GetDb()
         text:ClearAllPoints()
         if ring then
             ApplyFont(text, UF.Font(f.fuiUnit, "health"), UF.THREAT_RING_SIZE)
@@ -6537,7 +6538,7 @@ local function CreateUnitFrame(unit)
     f:SetFrameLevel(10 + (10 - (info.order or 9)) * 20)
 
     BuildBody(f)
-    local level, overlay = f:GetFrameLevel(), f.Overlay
+    local overlay = f.Overlay
 
     if unit == "player" and PlayerClass() == "DRUID" then UF.CreateShiftMana(f) end
 
@@ -7352,6 +7353,23 @@ local function BuildSettings(unit)
         settings[#settings + 1] = { name = L["Mirror Bars"], kind = LEM.SettingType.Checkbox, default = defaults.mirror or false, get = function() local u = GetUnitDb(unit); return u and u.mirror or false end,
             set = function(_, value) local u = GetUnitDb(unit); if not u then return end; u.mirror = value; local f = frames[unit]; if f then UF.Redraw(f); AttachExtras(f) end end,
             desc = L["The bars fill from the other side and their texts swap sides, so the frame faces the other way."] }
+    end
+    -- Mirror Portrait: the picture turned round on a frame laid out as the target frame; off, as the game draws it
+    if info.mirrorable or info.mirrorOption or (ns.UFRing and ns.UFRing.FLIP_UNITS[unit]) then
+        settings[#settings + 1] = { name = L["Mirror Portrait"], kind = LEM.SettingType.Checkbox, default = true,
+            desc = L["Turns the portrait to face the bars. Off: it faces the way the game draws it."],
+            get = function() local u = GetUnitDb(unit); return not (u and u.mirrorPortrait == false) end,
+            set = function(_, value)
+                local u = GetUnitDb(unit)
+                if not u then return end
+                if value then u.mirrorPortrait = nil else u.mirrorPortrait = false end
+                local f = frames[unit]
+                if f then UF.Redraw(f) end
+            end,
+            hidden = function()
+                local f = frames[unit]
+                return not (f and UF.LayoutMirrored(f) and PortraitMode(f) ~= "none")
+            end }
     end
     if unit == "player" then
         settings[#settings + 1] = { name = L["Five-Second Rule"], kind = LEM.SettingType.Checkbox, default = false,

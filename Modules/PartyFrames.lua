@@ -1400,7 +1400,10 @@ local function NoAuraTooltip(f, button)
     if f and f.ctx and f.ctx.hostile then return end
     groupAuraButtons[button] = true
     ns.MarkAuraTooltip(button, "group")
-    if button.SetMouseMotionEnabled then pcall(button.SetMouseMotionEnabled, button, GroupAuraMouse()) end
+    local on = GroupAuraMouse()
+    -- (the answer the buttons start with, so the first fight's start finds nothing to change)
+    if PF.auraMouseOn == nil then PF.auraMouseOn = on end
+    if button.SetMouseMotionEnabled then pcall(button.SetMouseMotionEnabled, button, on) end
 end
 
 -- force: every button again (a setting changed); otherwise only when the answer changed. A fight's start
@@ -1408,10 +1411,15 @@ end
 -- took about 750 ms there (GitHub #302).
 function PF.ApplyAuraMouse(force)
     local on = GroupAuraMouse()
-    if not force and PF.auraMouseOn == on then return end
-    PF.auraMouseOn = on
+    if not force and not PF.auraMouseStale and PF.auraMouseOn == on then return end
+    PF.auraMouseOn, PF.auraMouseStale = on, nil
     for button in pairs(groupAuraButtons) do
-        if button.SetMouseMotionEnabled then pcall(button.SetMouseMotionEnabled, button, on) end
+        -- (where auras are secret the game locks these buttons and each refused call is slow: the first refusal
+        -- ends the pass, and the next fight's start or end tries again)
+        if button.SetMouseMotionEnabled and not pcall(button.SetMouseMotionEnabled, button, on) then
+            PF.auraMouseStale = true
+            return
+        end
     end
 end
 
@@ -1421,7 +1429,7 @@ do
     fight:RegisterEvent("PLAYER_REGEN_ENABLED")
     fight:SetScript("OnEvent", function(_, event)
         inFight = event == "PLAYER_REGEN_DISABLED"
-        if next(groupAuraButtons) then PF.ApplyAuraMouse() end
+        PF.ApplyAuraMouse()
     end)
 end
 

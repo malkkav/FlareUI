@@ -1269,7 +1269,7 @@ end
 -- Post-hooks on UpdateUsable and ActionButton_UpdateRangeIndicator reuse the values Blizzard passed,
 -- so nothing is polled; a repeated colour writes nothing.
 --------------------------------------------------
--- what Blizzard's UpdateUsable paints (ActionButton.lua), for switching the colours off: Disabled keeps the
+-- what Blizzard's UpdateUsable paints (ActionButton.lua), for switching the colours off: Range Check Off keeps the
 -- game's blue for no mana and grey for unusable
 local BLIZZARD_TINT = {
     normal   = { 1, 1, 1 },
@@ -1315,7 +1315,7 @@ ActionBars.STATUS_PALETTES = {
     blizzard = { range = { 0.8, 0.1, 0.1, 1 }, mana = { 0.5, 0.5, 1, 1 }, unusable = { 0.4, 0.4, 0.4, 1 },
                  cooldown = { 1, 1, 1, 0 } },
 }
--- Disabled leaves the buttons' colours to Blizzard: it is saved as colors.enableRange false (the
+-- Range Check Off ("disabled") leaves the buttons' colours to Blizzard: it is saved as colors.enableRange false (the
 -- older Status Colouring switch off), which a setup from before the palettes reads as
 function ActionBars.StatusPalette()
     local db = GetBarConfig()
@@ -1325,7 +1325,7 @@ function ActionBars.StatusPalette()
     if colors and colors.enableRange == false then return "disabled" end
     return "flareui"
 end
--- picks a palette: the colours paint on any but Disabled
+-- picks a palette: the colours paint on any but Range Check Off
 function ActionBars.SetStatusPalette(p, base)
     local db = GetBarConfig()
     if not db then return end
@@ -2726,7 +2726,7 @@ function ActionBars.OwnButtonUpdated(button)
         button.FlareUI_OwnTintHooked = true
         hooksecurefunc(button.icon, "SetVertexColor", function()
             if button.FlareUI_InPaint then return end
-            if not button.FlareUI_ColorState then return end   -- (Disabled keeps LibActionButton's grey and blue)
+            if not button.FlareUI_ColorState then return end   -- (Range Check Off keeps LibActionButton's grey and blue)
             button.FlareUI_ColorState = nil
             OnUpdateUsable(button)
         end)
@@ -2751,12 +2751,17 @@ function ActionBars.OwnButtonColors()
     local range = on and ActionBars.StatusColor("range") or ActionBars.STATUS_PALETTES.blizzard.range
     local mana = on and ActionBars.StatusColor("mana") or ActionBars.STATUS_PALETTES.blizzard.mana
     if not (range[1] and mana[1]) then return end
+    -- Range Check Off: out of range reddens only the keybind, as on Blizzard's buttons; the whole icon only with
+    -- a palette
+    local coloring = on and "button" or "hotkey"
     for _, button in ipairs(buttons) do
         local config = button.config
         local colors = config and config.colors
         if colors and (colors.range[1] ~= range[1] or colors.range[2] ~= range[2] or colors.range[3] ~= range[3]
-            or colors.mana[1] ~= mana[1] or colors.mana[2] ~= mana[2] or colors.mana[3] ~= mana[3]) then
+            or colors.mana[1] ~= mana[1] or colors.mana[2] ~= mana[2] or colors.mana[3] ~= mana[3]
+            or config.outOfRangeColoring ~= coloring) then
             config.colors = { range = { range[1], range[2], range[3] }, mana = { mana[1], mana[2], mana[3] } }
+            config.outOfRangeColoring = coloring
             button:UpdateConfig(config)
         end
     end

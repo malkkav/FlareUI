@@ -1237,4 +1237,25 @@ do
     for _, name in ipairs(UF.FLAREUI_BARS) do listed[name] = true end
     assert(listed["FlareUI Shield"] and listed["FlareUI Striped"])
 end
+-- Mirror Portrait (on by default): a portrait on the right is turned to face the bars; off, as the game draws it
+do
+    local target = env.FlareUI_UnitFramesAPI:GetFrame("target")
+    local was, mirror, reaction = targetDb.portrait, targetDb.mirror, env.UnitReaction
+    targetDb.portrait, targetDb.mirror = "3d", true
+    env.UnitReaction = function() return 5 end
+    UF.Redraw(target)
+    assert(UF.LayoutMirrored(target) and target.Portrait.Tex:GetTexCoord() == 1, "on: turned")
+    targetDb.mirrorPortrait = false
+    UF.Redraw(target)
+    assert(target.Portrait.Tex:GetTexCoord() == 0, "off: as the game draws it")
+    -- an unfriendly unit is orange, between the hostile red and the neutral yellow
+    local hr, hg = UF.Color("hostile")[1], UF.Color("hostile")[2]
+    env.UnitReaction = function() return 3 end
+    local r, g = UF.Kit.GetHealthColor("target", true)
+    env.UnitReaction = function() return 2 end
+    local r2, g2 = UF.Kit.GetHealthColor("target", true)
+    assert(r2 == hr and g2 == hg and r > hr and g > hg and g < UF.Color("neutral")[2], "unfriendly: orange")
+    targetDb.portrait, targetDb.mirror, targetDb.mirrorPortrait, env.UnitReaction = was, mirror, nil, reaction
+    UF.Redraw(target)
+end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")

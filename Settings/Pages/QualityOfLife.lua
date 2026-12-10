@@ -23,23 +23,9 @@ S:Module{
 
 
 -- GAMEPLAY ---------------------------------------
--- three sections, in pairs: Quests & NPCs, Map & Mail, Convenience; a section shows where its first row registers, so keep this order
-S:Row{ key = "qol.autoAcceptQuests", half = true, tab = "gameplay", path = "tweaks.autoAcceptQuests" }
-S:Row{ key = "qol.autoTurnInQuests", half = true, tab = "gameplay", path = "tweaks.autoTurnInQuests" }
--- the lone banker / vendor / trainer option, and room for loot when the bags are full
-S:Row{ key = "qol.skipGossip", half = true, tab = "gameplay", path = "tweaks.skipGossip" }
-S:Row{ key = "qol.trainAll", half = true, tab = "gameplay", path = "tweaks.trainAll", apply = Refresh }
--- Map & Mail, above Convenience
-S:Row{ key = "qol.way", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.way", reload = true, disabled = WayTaken }
-S:Row{ key = "qol.mapFade", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mapFade", apply = Refresh }
-S:Row{ key = "qol.mailBook", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mailBook", apply = Refresh }
-S:Row{ key = "qol.zoneLevels", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.zoneLevels" }
--- the flight list (by parchinskiy)
-S:Row{ key = "qol.flightDestinations", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.flightDestinations",
-    apply = function() if ns.FlightDestinations then ns.FlightDestinations:Refresh() end end }
--- Open Flight Map at Once last, beside the flight list
-S:Row{ key = "qol.taxiMap", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.taxiMap" }
--- Convenience, in pairs: casting and alert sounds, fishing, the movers, then accepting for you. Nameplate
+-- three sections, in pairs: Convenience, Map & Mail, Combat; a section shows where its first row registers, so keep this order
+-- (Auto Accept and Auto Turn-In Quests are on the Quest Tracker page)
+-- Convenience, in pairs: casting and alert sounds, fishing, the movers, NPCs, then accepting for you. Nameplate
 -- Combo Points stays last: it shows alone, only with the Nameplates module off
 S:Row{ key = "qol.keyDown", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.keyDown", apply = Refresh }
 S:Row{ key = "qol.alerts", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.alertSounds" }
@@ -49,7 +35,10 @@ S:Row{ key = "qol.fishSound", half = true, tab = "gameplay", section = "qol.othe
 -- (Movers.lua), on by default as before; each can be turned off
 S:Row{ key = "qol.moveLootToasts", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.moveLootToasts", reload = true }
 S:Row{ key = "qol.moveObjectives", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.moveObjectives", reload = true }
--- accepting for you at the bottom, under the movers
+-- NPCs: the lone banker / vendor / trainer option, and learning everything at once
+S:Row{ key = "qol.skipGossip", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.skipGossip" }
+S:Row{ key = "qol.trainAll", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.trainAll", apply = Refresh }
+-- accepting for you at the bottom
 S:Row{ key = "qol.acceptRes", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.acceptRes" }
 S:Row{ key = "qol.acceptSummon", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.acceptSummon" }
 -- each worn item's enchant beside its slot on the character sheet (CharacterEnchants.lua). A toggle
@@ -82,6 +71,18 @@ S:Row{ key = "qol.plateLevel", half = true, tab = "gameplay", section = "qol.oth
     end,
     hidden = function() return S:GetPath("nameplates.enabled") and true or false end,
     disabled = function() return ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon() and true or false end }
+-- Map & Mail
+S:Row{ key = "qol.way", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.way", reload = true, disabled = WayTaken }
+S:Row{ key = "qol.mapFade", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mapFade", apply = Refresh }
+S:Row{ key = "qol.mailBook", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mailBook", apply = Refresh }
+S:Row{ key = "qol.zoneLevels", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.zoneLevels" }
+-- the flight list (by parchinskiy)
+S:Row{ key = "qol.flightDestinations", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.flightDestinations",
+    apply = function() if ns.FlightDestinations then ns.FlightDestinations:Refresh() end end }
+-- Open Flight Map at Once last, beside the flight list
+S:Row{ key = "qol.taxiMap", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.taxiMap" }
+-- Combat: Scrolling Combat Text (ScrollingText.lua); where it goes and its sizes are in Edit Mode
+S:Row{ key = "qol.scrollingText", tab = "gameplay", section = "qol.combat", path = "tweaks.scrollingText", reload = true }
 -- EXTRAS (tab key "interface"): Hide Clutter, then Camera and Controller
 -- the raid manager, which works with Quality of Life off (ignoreModule).
 local function BarsRefresh()
@@ -115,11 +116,15 @@ for n = 10, 26 do ZOOM_CHOICES[#ZOOM_CHOICES + 1] = { n / 10, ("%.1f"):format(n 
 for n = 5, 50, 5 do SPEED_CHOICES[#SPEED_CHOICES + 1] = { n, tostring(n) } end
 CameraSlider("qol.cameraMaxZoom", "tweaks.cameraMaxZoom", "cameraDistanceMaxZoomFactor", ZOOM_CHOICES)
 CameraSlider("qol.cameraZoomSpeed", "tweaks.cameraZoomSpeed", "cameraZoomSpeed", SPEED_CHOICES)
--- FONTS: Zone Text (the bag and loot feed fonts went with Bags & Looting)
+-- FONTS: Zone Text and Scrolling Combat Text (the bag and loot feed fonts went with Bags & Looting)
 S:FontRows{ module = "qol", tab = "fonts", section = "qol.fonts", fonts = {
     { key = "zoneText", path = "tweaks.zoneTextFont", faceOnly = true },
+    -- no size here: each box has its own, in Edit Mode
+    { key = "scrollingText", path = "tweaks.scrollingTextFont", optional = true, noSize = true,
+      disabled = function() return not S:GetPath("tweaks.scrollingText") end },
 }, apply = function()
     if ns.ZoneText then ns.ZoneText:Apply() end
+    if ns.ScrollingText then ns.ScrollingText:ApplyFont() end
 end }
 
 -- Controller: the Gamepad mode prompt and rumble (GamepadMode.lua)

@@ -93,7 +93,7 @@ ns.Copy = {
         },
         qol = {
             desc = L["Small helpers that save you clicks."],
-            offCard = L["* Auto quests and Skip Gossip\n* Camera, map, flight and mail helpers\n* Hides clutter like error and zone text"],
+            offCard = L["* Skip Gossip and Train All Skills\n* Camera, map, flight and mail helpers\n* Hides clutter like error and zone text"],
             tabs = { L["Gameplay"], L["Extras"], L["Fonts"] },
             title = L["Quality of Life"],
         },
@@ -369,8 +369,8 @@ ns.Copy = {
             desc = L["Pick the colours your buttons turn when they are:\n* Out of Range\n* Out of Mana\n* Unusable\n* On Cooldown (not the global cooldown)"],
             label = L["Status Colours"],
             section = "ab.buttonAppearance",
-            tags = { "status colouring colors range mana unusable red blue tint opacity" },
-            tip = L["Pick the Disabled palette to keep the game's colours. Lower a colour's opacity for a softer tint."],
+            tags = { "status colouring colors range mana unusable red blue tint opacity disabled" },
+            tip = L["Pick Range Check Off to keep the game's colours. Lower a colour's opacity for a softer tint."],
         },
         ["ab.xpBar"] = {
             choices = { L["Off"], L["Single"], L["Split"], L["Double"] },
@@ -803,8 +803,13 @@ ns.Copy = {
             section = "bl.fontsLoot",
         },
         ["bl.font.lootRolls"] = {
-            desc = L["The text in the loot roll window and the loot window. Size sets the item names. The other lines are 2 sizes smaller."],
+            desc = L["The text in the loot roll window. Size sets the item names. The other lines are 2 sizes smaller."],
             label = L["Loot Rolls"],
+            section = "bl.fontsLoot",
+        },
+        ["bl.font.lootWindow"] = {
+            desc = L["The text in the loot window. Size sets the item names. The other lines are 2 sizes smaller."],
+            label = L["Loot Window"],
             section = "bl.fontsLoot",
         },
         ["bl.font.money"] = {
@@ -2342,20 +2347,6 @@ ns.Copy = {
             section = "qol.other",
             tip = L["Heard even with sound effects off."],
         },
-        ["qol.autoAcceptQuests"] = {
-            desc = L["Accepts new quests when you talk to the NPC. Grey, repeatable and daily quests wait for you."],
-            label = L["Auto Accept Quests"],
-            section = "qol.questsNpcs",
-            tags = { "auto accept quests", "accept quests", "quest automation" },
-            tip = L["Hold Shift as you talk to the NPC to read the quest first."],
-        },
-        ["qol.autoTurnInQuests"] = {
-            desc = L["Turns in finished quests when you talk to the NPC. These wait for you:\n* Repeatable and daily quests\n* A reward to choose\n* A gold cost or battleground marks"],
-            label = L["Auto Turn-In Quests"],
-            section = "qol.questsNpcs",
-            tags = { "auto turn in", "auto complete", "complete quests", "quest automation" },
-            tip = L["Hold Shift as you talk to the NPC to turn it in yourself."],
-        },
         ["qol.bulkBuy"] = {
             desc = L["Shift-click a vendor item to buy many at once, even items that don't stack:\n* Stack: fills in one stack\n* MAX: fills in the most you can buy"],
             label = L["Enhanced Vendor Purchases"],
@@ -2408,6 +2399,12 @@ ns.Copy = {
             section = "qol.mapMail",
             tags = { "flight master", "taxi", "flight path", "destinations", "search flights" },
             tip = L["Starred stops stay at the top of the list, for each character."],
+        },
+        ["qol.font.scrollingText"] = {
+            desc = L["The damage, heals and messages about you. Default keeps Blizzard's font."],
+            label = L["Scrolling Combat Text"],
+            section = "qol.fonts",
+            tip = L["Set each box's font size in Edit Mode."],
         },
         ["qol.font.zoneText"] = {
             desc = L["The zone name that appears as you enter a new area. Default keeps Blizzard's font. The size stays the same."],
@@ -2541,6 +2538,14 @@ ns.Copy = {
             tags = { "rumble on alerts", "rumble on procs", "rumble on stun", "rumble on whisper", "loss of control", "vibration", "controller" },
             tip = L["Only while you play with the controller."],
         },
+        ["qol.scrollingText"] = {
+            desc = L["Splits Blizzard's scrolling combat text into three boxes you can move in Edit Mode:\n* Damage Taken: hits on you, dodges, parries and blocks\n* Healing Received: heals and shields on you\n* Other Messages: power gains, procs, buffs, reputation and more"],
+            label = L["Scrolling Combat Text"],
+            reload = true,
+            section = "qol.combat",
+            tags = { "scrolling combat text", "sct", "floating combat text", "incoming damage", "incoming heals", "damage taken", "healing received", "combat" },
+            tip = L["Pick which messages show in Blizzard's Options, under Combat. In Edit Mode, each box has its own size, gap, fade and direction."],
+        },
         ["qol.sellJunk"] = {
             desc = L["Sells your grey items when you open a vendor."],
             label = L["Auto Sell Junk"],
@@ -2549,7 +2554,7 @@ ns.Copy = {
         ["qol.skipGossip"] = {
             desc = L["Bankers, vendors, trainers, innkeepers and flight masters open their window right away when they have nothing else to say."],
             label = L["Skip Gossip"],
-            section = "qol.questsNpcs",
+            section = "qol.other",
             tip = L["Hold Shift as you talk to the NPC to see what they say. Not in instances."],
         },
         ["qol.source"] = {
@@ -2580,7 +2585,7 @@ ns.Copy = {
         ["qol.trainAll"] = {
             desc = L["Adds a Train All button at class and profession trainers."],
             label = L["Train All Skills"],
-            section = "qol.questsNpcs",
+            section = "qol.other",
             tip = L["Point at the button to see how many skills it learns and what they cost."],
         },
         ["qol.uiScale"] = {
@@ -2610,12 +2615,26 @@ ns.Copy = {
             tags = { "zone levels", "level range", "world map levels" },
             tip = L["Cities and battlegrounds have no range."],
         },
+        ["qt.autoAcceptQuests"] = {
+            desc = L["Accepts new quests when you talk to the NPC. Grey, repeatable and daily quests wait for you."],
+            label = L["Auto Accept Quests"],
+            section = "qt.quests",
+            tags = { "auto accept quests", "accept quests", "quest automation" },
+            tip = L["Hold Shift as you talk to the NPC to read the quest first."],
+        },
         ["qt.autoMinimize"] = {
             choices = { L["None"], L["In Instances"], L["In Combat"], L["On Flight Paths"] },
             desc = L["When the tracker minimizes itself:\n* In Instances: dungeons, raids, battlegrounds and arenas\n* In Combat: during fights\n* On Flight Paths: while you fly a flight path\nIt opens again when that ends."],
             label = L["Auto Minimize"],
             section = "qt.minimizeIn",
             tags = { "auto-minimize", "instances", "combat", "taxi", "flight path", "flying" },
+        },
+        ["qt.autoTurnInQuests"] = {
+            desc = L["Turns in finished quests when you talk to the NPC. These wait for you:\n* Repeatable and daily quests\n* A reward to choose\n* A gold cost or battleground marks"],
+            label = L["Auto Turn-In Quests"],
+            section = "qt.quests",
+            tags = { "auto turn in", "auto complete", "complete quests", "quest automation" },
+            tip = L["Hold Shift as you talk to the NPC to turn it in yourself."],
         },
         ["qt.border"] = {
             desc = L["The border around the tracker. None hides it."],
@@ -3620,12 +3639,12 @@ ns.Copy = {
         ["np.which"] = L["Plates"],
         ["np.worldNames"] = L["World Names"],
         ["qol.camera"] = L["Camera"],
+        ["qol.combat"] = L["Combat"],
         ["qol.controller"] = L["Controller"],
         ["qol.fonts"] = L["Screen Text"],
         ["qol.hideClutter"] = L["Hide Clutter"],
         ["qol.mapMail"] = L["Map & Mail"],
         ["qol.other"] = L["Convenience"],
-        ["qol.questsNpcs"] = L["Quests & NPCs"],
         ["qol.scale"] = L["Interface Scale"],
         ["qol.syncBlizzUi"] = L["Sync Blizzard UI"],
         ["qol.vendor"] = L["Vendor"],
