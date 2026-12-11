@@ -1011,6 +1011,36 @@ do
     db.inCombat = nil
     class, known = wasClass, wasKnown
     br.Resolve()
+    -- a pet reminder in that row: gone once the pet is back, and not back with the row in the next fight
+    -- (its picture hangs on the row's root, which Your Buffs keeps shown)
+    class, known, pet = "HUNTER", { [883] = true, [13165] = true }, false
+    br.Resolve()
+    br.petSettleAt = nil
+    db.inCombat = "self,pet"
+    br.Update()
+    secret = true
+    fight()
+    local petState = assert(br.native.states["plain:pet"], "the pet's piece in the containers' row")
+    assert(petState.on and petState.visual:IsShown() and br.native.root:IsShown(), "no pet: its icon shows")
+    pet = true
+    ui:emit("UNIT_PET", "player")
+    br.petSettleAt = nil
+    br.CombatUpdate()
+    assert(br.native.root:IsShown() and not petState.on and not petState.visual:IsShown(), "the pet back: its icon is gone")
+    secret = false
+    peace()
+    secret = true
+    fight()
+    assert(br.native.root:IsShown() and not petState.visual:IsShown(), "the next fight: still gone")
+    pet = false
+    br.CombatUpdate()
+    assert(petState.on and petState.visual:IsShown(), "gone again: it shows again")
+    pet = true
+    secret = false
+    peace()
+    db.inCombat = nil
+    class, known = wasClass, wasKnown
+    br.Resolve()
 -- a Custom Reminder with a spell ID counts as one of Your Buffs in a fight (Edvard's Touch of Weakness);
 -- one with only items doesn't (it can't be read there)
     local wasClass, wasKnown, wasCustom = class, known, db.custom

@@ -2952,6 +2952,9 @@ function BR.NativeRelease(st)
     if st.gate then BR.NativeOff(st.gate) end
     st.host:Hide()
     if st.clip then st.clip:Hide() end
+    -- (a weapon's or the pet's picture hangs on the root, not on its host: left shown, it came back with the
+    -- root in every later fight)
+    st.visual:Hide()
     st.visual.pulse:Stop()
     st.visual.glowPulse:Stop()
 end
