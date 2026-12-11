@@ -2734,7 +2734,7 @@ function ActionBars.OwnButtonUpdated(button)
     OnUpdateAction(button)
     OnUpdateUsable(button)
     OnUpdateCooldown(button)
-    UpdateHotkeyText(button)
+    if not button.flareSameMacro then UpdateHotkeyText(button) end   -- (ActionBarsOwn.lua, WatchSlot)
     if ActionBars.PaintEquipped then ActionBars.PaintEquipped(button) end
 end
 

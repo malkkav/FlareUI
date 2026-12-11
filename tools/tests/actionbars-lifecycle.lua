@@ -273,6 +273,17 @@ bars.OwnButtonUpdated(a)
 local tint = a.icon.color
 a.icon:SetVertexColor(0.4, 0.4, 0.4)
 assert(a.FlareUI_ColorState == "mana" and a.icon.color[1] == tint[1] and a.icon.color[2] == tint[2], "repainted")
+-- a mouseover macro's redraw (ActionBarsOwn.lua, WatchSlot) leaves the key text as it is
+do
+    local key = a.HotKey:GetText()
+    a.HotKey:SetText("kept")
+    a.flareSameMacro = true
+    bars.OwnButtonUpdated(a)
+    assert(a.HotKey:GetText() == "kept")
+    a.flareSameMacro = nil
+    bars.OwnButtonUpdated(a)
+    assert(a.HotKey:GetText() == key)
+end
 slot[1].usable, slot[1].noMana = true, false
 a:UpdateUsable()
 -- (7.3-beta1 report) an own bar's button out of range: LibActionButton's own range answer (button.outOfRange) and

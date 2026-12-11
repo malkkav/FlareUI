@@ -486,6 +486,7 @@ local function MakeBar(def)
         button.flareIndex = i
         button.bar = holder          -- (UpdateButtonArt reads bar.hideBarArt)
         button.UpdateButtonArt = OB.UpdateButtonArt
+        OB.WatchSlot(button)
         local twin = BlizzardButton(def, i)
         button.commandName = twin and twin.commandName or nil
         button.flareTwin = twin
@@ -1484,6 +1485,28 @@ function OB.SlotKindChanged(slot)
     if OB.slotKinds[slot] == now then return false end
     OB.slotKinds[slot] = now
     return true
+end
+-- The same event redraws the slot's button, and out of a fight LibActionButton then runs the button's OnStateChanged in
+-- the secure code as well: a full secure run for every mouseover macro on the bars, on each unit the mouse crosses. That
+-- snippet only sets the empty slot's mouse, which a macro followed by a macro in the same slot never changes: the button
+-- is drawn again without it (its header stands aside for the redraw) and without setting its key text again.
+OB.NO_HEADER = { SetFrameRef = function() end, Execute = function() end }
+function OB.WatchSlot(button)
+    local redraw = button.OnActionBarSlotChanged
+    if not redraw then return end
+    button.OnActionBarSlotChanged = function(self)
+        local slot = self._state_type == "action" and self._state_action or nil
+        local kind = slot and (GetActionInfo(slot))
+        if not canaccessvalue(kind) then kind = nil end
+        local same = kind == "macro" and self.flareMacroSlot == slot
+        self.flareMacroSlot = kind == "macro" and slot or nil
+        if not same then return redraw(self) end
+        local header = self.header
+        self.header, self.flareSameMacro = OB.NO_HEADER, true
+        local ok, err = pcall(redraw, self)
+        self.header, self.flareSameMacro = header, nil
+        if not ok then geterrorhandler()(err) end
+    end
 end
 -- one pass a frame, however many slots changed in it
 function OB.QueueMouse()

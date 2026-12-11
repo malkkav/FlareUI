@@ -51,6 +51,13 @@ function LAB:CreateButton(id, name, header, config)
     button.id, button.config, button.states, button.configUpdates = id, config, {}, 0
     function button:SetState(state, kind, action) self.states[state] = { kind, action } end
     function button:SetStateFromHandlerInsecure(state, kind, action) self.states[state] = { kind, action } end
+    button.header = header
+    -- (its slot changed: the redraw, the secure run on its header, then the callback, as the library does)
+    function button:OnActionBarSlotChanged()
+        self.redraws = (self.redraws or 0) + 1
+        self.header:Execute("self:GetName()")
+        LAB.callbacks.OnButtonUpdate[2](nil, self)
+    end
     function button:UpdateConfig(c) self.config = c; self.configUpdates = self.configUpdates + 1 end
     function button:SetButtonState(state) self.buttonState = state end
     -- the template's frame and slot textures
@@ -1068,6 +1075,43 @@ do
         ui:flushTimers()
         assert(passes == 3 and next(OB.slotKinds) == nil, "slot 0: every slot")
         OB.RefreshMouse = refresh
+    end
+    -- the same event on the button itself: a macro followed by a macro is drawn again without the secure run
+    do
+        local button, kinds, oldInfo = OB.Buttons("bar1")[5], {}, env.GetActionInfo
+        env.GetActionInfo = function(slot) return kinds[slot] end
+        local header, runs, marks = button.header, 0, {}
+        local execute, looks = header.Execute, ns.ActionBars.OwnButtonUpdated
+        header.Execute = function() runs = runs + 1 end
+        ns.ActionBars.OwnButtonUpdated = function(b) marks[#marks + 1] = b.flareSameMacro or false end
+        button._state_type, button._state_action, button.redraws = "action", 5, 0
+        local function Changed(kind) kinds[5] = kind button:OnActionBarSlotChanged() end
+        Changed("macro")
+        assert(runs == 1 and marks[1] == false, "a macro put in the slot: the full update")
+        for _ = 1, 20 do Changed("macro") end
+        assert(runs == 1 and button.redraws == 21 and marks[21] == true, "a mouseover: drawn again, no secure run")
+        assert(button.header == header and not button.flareSameMacro, "its header is back")
+        Changed(nil)
+        assert(runs == 2 and marks[22] == false, "emptied: the full update")
+        Changed("macro")
+        Changed("spell")
+        Changed("spell")
+        assert(runs == 5, "a spell: the full update each time")
+        kinds[17] = "macro"
+        Changed("macro")
+        button._state_action = 17
+        button:OnActionBarSlotChanged()
+        assert(runs == 7, "another page's macro: the full update")
+        -- an error in the redraw is reported and leaves the header in place
+        local reported
+        local oldHandler = env.geterrorhandler
+        env.geterrorhandler = function() return function(e) reported = e end end
+        ns.ActionBars.OwnButtonUpdated = function() error("redraw") end
+        button:OnActionBarSlotChanged()
+        assert(reported and reported:find("redraw") and button.header == header and not button.flareSameMacro)
+        env.geterrorhandler = oldHandler
+        header.Execute, ns.ActionBars.OwnButtonUpdated, env.GetActionInfo = execute, looks, oldInfo
+        button._state_type, button._state_action, button.flareMacroSlot = nil, nil, nil
     end
     -- Quick Keybind Mode and Always Show Buttons: empty slots take clicks
     b:SetAttribute("flare-bind", true); OB.RefreshMouse()
