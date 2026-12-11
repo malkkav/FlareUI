@@ -1,6 +1,47 @@
 # FlareUI changelog history
 
-Versions 7.3.1 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.2 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.2
+
+Paging for FlareUI's own action bars, smaller Edit Mode windows, and fixes from your reports.
+
+## Heads up
+- **Restart the game fully** after updating. There are new files.
+- **Meters:** **Pin Your Bar** is gone. Your own bar now stays in its place in the list, because the pinned bar could cover a row you could still see, or show twice while scrolling.
+- **Unit Frames, party and boss frames:** if you changed **Max Buffs** but never **Max Debuffs**, your debuff count goes back to its default. Max Debuffs had been using the Max Buffs number by mistake.
+- **DruidActionBarPager and ActionBarPaging:** FlareUI's new **Paging** replaces them on FlareUI's own bars. It brings over your pages from both addons once, for each class.
+
+## New
+- **Action Bars, in each bar's Edit Mode:** a **Paging** section that switches a bar to another page:
+  - **Held Keys**: while you hold Shift, Ctrl, Alt or a mix of them.
+  - **Target**: when your target is friendly or hostile.
+  - **Stances and Forms**: in a stance, form, Stealth or Shadowform.
+- **Unit Frames, in the Auras section of Edit Mode:** **Buffs per Row** and **Debuffs per Row** for the player, target, focus, pet, party and boss frames. They start at as many as fit, so nothing changes until you move them.
+- **Quality of Life > Convenience:** **Character Sheet Enchants** (Off). Tick **Show Enchants** for each item's enchant beside its slot on the Character sheet, and **Show Missing** to mark gear that could take an enchant but has none.
+- **Action Bars:** FlareUI's own bars work with ManaRise.
+
+## Changed
+- **Collapsible Micro Menu:** the arrow now folds the menu into the Game Menu button, the way the bags fold into the backpack.
+- **Collapsible Micro Menu:** the arrow's side follows the menu's **Order** in Edit Mode, as the bag arrow follows **Direction**. On the left edge of the screen, set Order to Reverse.
+- **Unit Frames:** **Max Buffs** and **Max Debuffs** on the player, target and focus frames now go up to three full rows.
+- **Edit Mode, Auras section:**
+  - **Sort By** now holds Reverse Order and Your Auras First.
+  - **Filter Buffs** holds Only My Buffs and Weapon Enchants.
+  - **Filter Debuffs** holds Only My Debuffs and Only Dispellable Debuffs.
+- **Edit Mode:** size sliders now sit two to a row: Width and Height, the buff and debuff sizes, the Max and per-row sliders.
+- **Edit Mode, Look section:** Class Colours, Class Colour Name Box, Threat Glow and Combat Glow are now one **Colours & Glows** dropdown.
+- **Player Cast Bar:** **Show Icon**, **Show Latency** and **Show Channel Ticks** moved from Behaviour to the Look section's Show dropdown.
+- **Action Bars:** **Icon Padding** now works with **Bar Frame Art** on, from 2 to 10, as on Blizzard's bars.
+- **Edit Mode:** the "Tooltips show here" box drops its title while Blizzard's blue boxes are showing, so the name isn't written twice.
+- **Action Bars and Nameplates pages:** when another addon runs that part, the page names it.
+
+## Fixed
+- **Action Bars:** dragging food or another item off a button no longer uses it.
+- **Collapsible Micro Menu:** the arrow no longer hides under FlareUI's action bar 1 when the menu sits beside it.
+- **Compatibility:** FlareUI no longer steps aside for EnhanceQoL, ClassicUIForever or ElvUI unless their own bags or bars are turned on. It now also steps aside for ElvUI's bags and chat, and for EUIStandaloneNameplates.
+- **Nameplates:** Does It Die Advanced's marker now shows on FlareUI's plates. Does It Die Plus finds the plates' health bars straight away.
+- **French:** new phrases translated, by Brainc3ll (#294).
 
 # FlareUI 7.3.1
 
