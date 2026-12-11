@@ -1041,6 +1041,37 @@ do
     db.inCombat = nil
     class, known = wasClass, wasKnown
     br.Resolve()
+    -- the same with a shaman's weapon buff (Windfury put on in the fight, perobutcher's report)
+    do
+        local wasEnchants = env.C_Item.GetWeaponEnchantInfo
+        local on = false
+        class, known = "SHAMAN", { [8024] = true, [324] = true }
+        env.C_Item.GetWeaponEnchantInfo = function()
+            return on and { { hasEnchant = true, enchantType = 3, enchantID = 5, timeLeft = 1800000 } } or {}
+        end
+        br.Resolve()
+        db.inCombat = "self,weapon"
+        br.Update()
+        secret = true
+        fight()
+        local weapon = assert(br.native.states["plain:imbue"], "the weapon's piece in the containers' row")
+        assert(weapon.visual:IsShown() and br.native.root:IsShown(), "bare: its icon shows")
+        on = true
+        ui:emit("WEAPON_ENCHANT_CHANGED")
+        br.CombatUpdate()
+        assert(not weapon.visual:IsShown(), "put on: gone")
+        secret = false
+        peace()
+        secret = true
+        fight()
+        assert(br.native.root:IsShown() and not weapon.visual:IsShown(), "the next fight: still gone")
+        secret = false
+        peace()
+        db.inCombat = nil
+        env.C_Item.GetWeaponEnchantInfo = wasEnchants
+        class, known = wasClass, wasKnown
+        br.Resolve()
+    end
 -- a Custom Reminder with a spell ID counts as one of Your Buffs in a fight (Edvard's Touch of Weakness);
 -- one with only items doesn't (it can't be read there)
     local wasClass, wasKnown, wasCustom = class, known, db.custom
