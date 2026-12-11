@@ -209,8 +209,9 @@ function PGT.ShowHighlight(index)
     end
     hl.owner = f
     hl:ClearAllPoints()
-    hl:SetPoint("TOPLEFT", f, "TOPLEFT", -1, 1)
-    hl:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 1, -1)
+    local box = f.Body or f   -- (a party pet's button is taller than what shows: PartyFrames.lua PF.SlideBody)
+    hl:SetPoint("TOPLEFT", box, "TOPLEFT", -1, 1)
+    hl:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 1, -1)
     hl:SetFrameLevel(f:GetFrameLevel() + 30)
     hl:Show()
 end

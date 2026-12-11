@@ -403,7 +403,7 @@ party.raid.targetMarkers = true
 pf:Refresh()
 assert(targetTile.RaidIcon:IsShown() and targetTile.RaidIcon.raidMark == 8)
 local point2, anchor2, relative2, offX = targetTile.RaidIcon:GetPoint()
-assert(point2 == "CENTER" and anchor2 == targetTile and relative2 == "RIGHT" and offX == 0, "half over the right border")
+assert(point2 == "CENTER" and anchor2 == targetTile.Body and relative2 == "RIGHT" and offX == 0, "half over the right border")
 local nameEnd = select(4, targetTile.Name:GetPoint(2))
 unit[token].mark = nil
 ui:emit("RAID_TARGET_UPDATE")
@@ -427,6 +427,51 @@ do   -- Left of the Frame: both beside the frame on its left, target on top, the
     party.targetPlace, party.petPlace = nil, nil
     pf:Refresh()
     assert(select(3, targetTile.RaidIcon:GetPoint()) == "RIGHT", "back on the right")
+end
+do   -- Below the frame: the pet and the target right under it, and down while the owner's cast bar shows
+    local style = party[party.style]
+    local wasPosition, wasCast = style.castbarPosition, style.castbar
+    party.petPlace, party.targetPlace = "BOTTOM", "BOTTOM"
+    style.castbarPosition, style.castbar = "BOTTOM", true
+    a.Cast:Hide()
+    pf:Refresh()
+    local function Drop(f) return select(5, f.Body:GetPoint()) end
+    local room = pet:GetHeight() - pet.Body:GetHeight()
+    local top = select(5, pet:GetPoint())
+    assert(room >= style.castHeight and Drop(pet) == 0 and Drop(targetTile) == 0, "no cast: right under the frame")
+    assert(select(2, pet.Health:GetPoint()) == pet.Body and pet.Body:GetWidth() == pet:GetWidth(), "what shows hangs on the body")
+    -- in a fight: only the body moves, the secure buttons stay
+    ui.combat = true
+    local moved = 0
+    local petSet, targetSet = pet.SetPoint, targetTile.SetPoint
+    pet.SetPoint = function(...) moved = moved + 1 return petSet(...) end
+    targetTile.SetPoint = function(...) moved = moved + 1 return targetSet(...) end
+    local height = pet:GetHeight()
+    a.Cast:Show()
+    assert(Drop(pet) == -room and Drop(targetTile) == -room, "a cast: both below its bar")
+    assert(Drop(env.FlareUI_PartyPet2) == 0, "another member's pet stays")
+    a.Cast:Hide()
+    assert(Drop(pet) == 0 and Drop(targetTile) == 0, "the cast over: back up")
+    assert(moved == 0 and pet:GetHeight() == height and select(5, pet:GetPoint()) == top, "the buttons never moved")
+    ui.combat = false
+    pet.SetPoint, targetTile.SetPoint = nil, nil
+    -- a layout during a cast keeps them down
+    a.Cast:Show()
+    pf:Refresh()
+    if a.Cast:IsShown() then assert(Drop(pet) == -room) else assert(Drop(pet) == 0) end
+    a.Cast:Hide()
+    -- Above, beside the frame or without the cast bar: no room, nothing moves
+    for _, case in ipairs({ { "TOP", true, "BOTTOM" }, { "BOTTOM", false, "BOTTOM" }, { "BOTTOM", true, "RIGHT" } }) do
+        style.castbarPosition, style.castbar, party.petPlace = case[1], case[2], case[3]
+        pf:Refresh()
+        assert(pet:GetHeight() == pet.Body:GetHeight(), "no room kept for a cast bar")
+        a.Cast:Show()
+        assert(Drop(pet) == 0)
+        a.Cast:Hide()
+    end
+    style.castbarPosition, style.castbar = wasPosition, wasCast
+    party.petPlace, party.targetPlace = nil, nil
+    pf:Refresh()
 end
 
 ui.editing = true

@@ -2548,17 +2548,17 @@ function PF.LayoutPetHappiness(f)
     -- than the small pet frame
     local gap = 4
     local place = UFM.PetHappinessPlace and UFM.PetHappinessPlace() or "RIGHT"
-    local height = p:GetHeight() or 0
+    local height = p.Body:GetHeight() or 0
     local size = place == "CENTER" and math_max(12, math_min(20, height + 4))
         or math_max(20, p.Health:GetHeight() or 0)   -- beside it: as tall as the health bar
     face:ClearAllPoints()
     face:SetSize(size, size)
     if place == "LEFT" then
-        face:SetPoint("RIGHT", p, "LEFT", -gap, 0)
+        face:SetPoint("RIGHT", p.Body, "LEFT", -gap, 0)
     elseif place == "CENTER" then
         face:SetPoint("CENTER", p.Health, "CENTER", 0, 0)
     else
-        face:SetPoint("LEFT", p, "RIGHT", gap, 0)
+        face:SetPoint("LEFT", p.Body, "RIGHT", gap, 0)
     end
     face:RegisterEvent("UNIT_HAPPINESS")
     face:RegisterEvent("UNIT_PET")
@@ -2749,6 +2749,7 @@ local function LayoutMember(f)
                 end
             end
             PF.PlaceStackedAuras(f)
+            PF.SlideRow(f)
         end
     end
     ConfigureAuras(f)
@@ -2760,15 +2761,39 @@ local function LayoutMember(f)
     PF.SyncTileEvents(f)
 end
 
--- Pets and party targets. The bottom row sits below the frame's auras and cast bar (room reserved:
--- secure frames cannot move in combat). The right side sits past the right-hand auras; both there
+-- Pets and party targets. The bottom row sits below the frame's auras; a cast bar on that side pushes it down while
+-- it shows (PF.SlideRow). The right side sits past the right-hand auras; both there
 -- stack, target on top, together no taller than the frame.
 local SIDE = { STACK_GAP = 2 }
-function SIDE.BottomY(st, owner)
-    local y = -PET_GAP - LanesExtent(st, BELOW_PLACES)
-    -- (a cast bar Above leaves the bottom row where it is)
-    if owner.Cast and owner.Cast.isEnabled() and st.castbarPosition ~= "TOP" then y = y - (st.castHeight or 16) - K.CAST_GAP - K.INSET end
-    return y
+function SIDE.BottomY(st) return -PET_GAP - LanesExtent(st, BELOW_PLACES) end
+-- how far a member's cast bar pushes the bottom row down (0: no cast bar there; Above leaves the row alone)
+function SIDE.CastRoom(st, owner, place)
+    if place ~= "BOTTOM" or st.castbarPosition == "TOP" then return 0 end
+    if not (owner.Cast and owner.Cast.isEnabled()) then return 0 end
+    return (st.castHeight or 16) + K.CAST_GAP + K.INSET
+end
+-- A secure frame can't move in a fight, when most casts happen: the button covers both places (its clicks work in
+-- either), and all that shows hangs on its Body, a plain frame that moves between them.
+function PF.SlideBody(f)
+    local y = 0
+    if f.castRoom > 0 and f.owner.Cast:IsShown() then y = -f.castRoom end
+    if f.slidTo == y then return end
+    f.slidTo = y
+    f.Body:ClearAllPoints()
+    f.Body:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y)
+end
+function PF.SizeBody(f, width, height, room)
+    f:SetSize(width, height + room)
+    f.Body:SetSize(width, height)
+    f.castRoom, f.slidTo = room, nil
+    PF.SlideBody(f)
+end
+-- the member's cast bar came or went
+function PF.SlideRow(owner)
+    if owner.ctx or owner.fuiSample then return end
+    local p, t = pets[owner.index], targets[owner.index]
+    if p and p.castRoom then PF.SlideBody(p) end
+    if t and t.castRoom then PF.SlideBody(t) end
 end
 -- Right of the Frame or Left of the Frame (the left side: anzisar's ask; no auras go there)
 function SIDE.Beside(place) return place == "RIGHT" or place == "LEFT" end
@@ -2834,7 +2859,7 @@ local function LayoutPet(p)
     local place = PetPlace()
     local outer = SIDE.Height(st, SIDE.PetOuter(st), place)
     local height = outer - 2 * PADDING
-    p:SetSize(st.petWidth or 120, outer)
+    PF.SizeBody(p, st.petWidth or 120, outer, SIDE.CastRoom(st, owner, place))
     K.ApplyBorderStyle(p.Border, K.GetBorderFile(st.petBorder or "FlareUI Thin"), outer)
     if p.index == 0 then PF.LayoutPetHappiness(members[0]) end
     local texture = K.GetBarTexture(st.texture)
@@ -2842,8 +2867,8 @@ local function LayoutPet(p)
     p.Health.bg:SetTexture(texture)
     K.SetBarBackground(p.Health, st.bgOpacity)
     p.Health:ClearAllPoints()
-    p.Health:SetPoint("TOPLEFT", p, "TOPLEFT", PADDING, -PADDING)
-    p.Health:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -PADDING, PADDING)
+    p.Health:SetPoint("TOPLEFT", p.Body, "TOPLEFT", PADDING, -PADDING)
+    p.Health:SetPoint("BOTTOMRIGHT", p.Body, "BOTTOMRIGHT", -PADDING, PADDING)
     local names = K.Font("party", "names")
     K.ApplyFont(p.Name, ScaledFont(names, math_max(8, math_min(names.size or 12, height - 4))))
     p.Name:ClearAllPoints()
@@ -2855,7 +2880,7 @@ local function LayoutPet(p)
         SIDE.Place(p, owner, st, place, false)
     else
         -- the bottom row, right edges lined up
-        p:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, SIDE.BottomY(st, owner))
+        p:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, SIDE.BottomY(st))
     end
 end
 
@@ -2873,15 +2898,15 @@ local function LayoutTarget(t)
     if place == "BOTTOM" and PetPlace() == "BOTTOM" then
         width = math_max(30, math_min(width, (st.width or 200) - (st.petWidth or 120) - TARGET_GAP))
     end
-    t:SetSize(width, height)
+    PF.SizeBody(t, width, height, SIDE.CastRoom(st, owner, place))
     K.ApplyBorderStyle(t.Border, K.GetBorderFile(st.targetBorder or "FlareUI Thin"), height)
     local texture = K.GetBarTexture(st.texture)
     t.Health:SetStatusBarTexture(texture)
     t.Health.bg:SetTexture(texture)
     K.SetBarBackground(t.Health, st.bgOpacity)
     t.Health:ClearAllPoints()
-    t.Health:SetPoint("TOPLEFT", t, "TOPLEFT", PADDING, -PADDING)
-    t.Health:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -PADDING, PADDING)
+    t.Health:SetPoint("TOPLEFT", t.Body, "TOPLEFT", PADDING, -PADDING)
+    t.Health:SetPoint("BOTTOMRIGHT", t.Body, "BOTTOMRIGHT", -PADDING, PADDING)
     local names = K.Font("party", "names")
     K.ApplyFont(t.Name, ScaledFont(names, math_max(8, math_min(names.size or 12, height - 2 * PADDING - 4))))
     t.Name:ClearAllPoints()
@@ -2891,13 +2916,13 @@ local function LayoutTarget(t)
     local markerRoom = math_max(K.TEXT_INSET, marker / 2 - PADDING + 2)
     t.RaidIcon:ClearAllPoints()
     t.RaidIcon:SetSize(math_max(1, marker), math_max(1, marker))
-    t.RaidIcon:SetPoint("CENTER", t, outer, 0, 0)
+    t.RaidIcon:SetPoint("CENTER", t.Body, outer, 0, 0)
     if marker == 0 then t.RaidIcon:Hide() end
     t.Name:SetPoint("LEFT", t.Health, "LEFT", outer == "LEFT" and markerRoom or K.TEXT_INSET, 0)
     t.Name:SetPoint("RIGHT", t.Health, "RIGHT", -(outer == "RIGHT" and markerRoom or K.TEXT_INSET), 0)
     t:ClearAllPoints()
     if place == "BOTTOM" then
-        t:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, SIDE.BottomY(st, owner))
+        t:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, SIDE.BottomY(st))
     else
         SIDE.Place(t, owner, st, place, true)
     end
@@ -3849,7 +3874,8 @@ local function CreatePet(index)
     local level = p:GetFrameLevel()
     p.Health = K.CreateBar(p, level + 1)
     p.Border = CreateFrame("Frame", nil, p, "BackdropTemplate")
-    p.Border:SetAllPoints()
+    p.Body = CreateFrame("Frame", nil, p)   -- (PF.SlideBody)
+    p.Border:SetAllPoints(p.Body)
     p.Border:SetFrameLevel(level + 4)
     local overlay = CreateFrame("Frame", nil, p)
     overlay:SetAllPoints()
@@ -3888,7 +3914,8 @@ local function CreatePartyTarget(index)
     local level = t:GetFrameLevel()
     t.Health = K.CreateBar(t, level + 1)
     t.Border = CreateFrame("Frame", nil, t, "BackdropTemplate")
-    t.Border:SetAllPoints()
+    t.Body = CreateFrame("Frame", nil, t)   -- (PF.SlideBody)
+    t.Border:SetAllPoints(t.Body)
     t.Border:SetFrameLevel(level + 4)
     local overlay = CreateFrame("Frame", nil, t)
     overlay:SetAllPoints()
