@@ -6817,7 +6817,7 @@ local function CreatePlayerCastBar()
     holder:SetFrameLevel(130)
     holder:SetClampedToScreen(true)
     holder.fuiUnit = "playercastbar"
-    holder.editModeName = "FlareUI Player Cast Bar"
+    holder.editModeName = "FlareUI " .. L["Player Cast Bar"]
     holder.Cast = CreateCastBar(holder, "player")
     holder.Cast.standalone = true
     -- Cinematic fades this holder between fights, as the game's cast bar: the bar itself stays up, so

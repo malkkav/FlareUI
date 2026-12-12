@@ -636,11 +636,11 @@ function BF:Init()
     holder:SetFrameStrata("LOW")
     holder:SetClampedToScreen(true)
     holder:SetSize(200, 300)
-    holder.editModeName = "FlareUI Boss Frames"
+    holder.editModeName = "FlareUI " .. L["Boss Frames"]
     for i = 1, MAX_BOSSES do CreateTile(i) end
     CreateStacker()
 
-    LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, "FlareUI Boss Frames")
+    LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, holder.editModeName)
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)
     HideBlizzardBoss()
 

@@ -513,11 +513,11 @@ function FC:Init()
     holder:SetFrameLevel(HOLDER_LEVEL)   -- before the tiles: their parts are levelled from it
     holder:SetClampedToScreen(true)
     holder:SetSize(180, 100)
-    holder.editModeName = "FlareUI Flag Carriers"
+    holder.editModeName = "FlareUI " .. L["Flag Carriers"]
     for i = 1, CARRIERS do CreateTile(i) end
 
     RefillDefault()
-    LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, "FlareUI Flag Carriers")
+    LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, holder.editModeName)
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)
 
     -- Blizzard hands its container back to its column on every show: parked again each time
