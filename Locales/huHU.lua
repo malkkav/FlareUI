@@ -2783,3 +2783,8 @@ L["How many seconds a line takes to fade out. 0 hides it at once."] = "Hány má
 L["Lines keep moving until they're gone. Off, they wait in a list."] = "A sorok eltûnésükig mozognak. Kikapcsolva listában várnak."
 L["Pick which messages show in Blizzard's Options, under Combat. In Edit Mode, each box has its own size, gap, fade and direction."] = "A megjelenõ üzeneteket a Blizzard Opcióiban, a Harc alatt választhatod ki. A Szerkesztõ módban minden doboznak saját mérete, sorköze, elhalványulása és iránya van."
 L["Middle-Click the Tab to Close"] = "Fül bezárása középsõ kattintással"
+
+L["Rested XP Style"] = "Pihenési bónusz stílusa"
+L["Original Fill"] = "Eredeti kitöltés"
+L["Stripes + Highlight"] = "Csíkok + kiemelés"
+L["Stripes show the rested bonus. A bright line marks your current XP."] = "A csíkok a pihenési bónuszt mutatják. Egy világos vonal jelzi a jelenlegi TP-det."

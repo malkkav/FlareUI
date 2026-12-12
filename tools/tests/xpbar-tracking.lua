@@ -161,6 +161,20 @@ assert(point == "BOTTOM" and x == 18 and y == 24)
 local sample = bar.CreateSample(env.UIParent)
 local width = bar.DrawSample(sample)
 assert(width == 248 and not sample.Left:IsMouseEnabled())
+-- The sample has 60% XP, 10% quest XP and 20% rested bonus.
+do
+    db.questXP, db.restStyle = true, "stripes"
+    bar.DrawSample(sample)
+    local section = sample.Left
+    local w = section:GetWidth()
+    assert(section.RestBand:IsShown() and section.XPEdge:IsShown() and not section.Rested:IsShown())
+    assert(math.abs(select(4, section.XPEdge:GetPoint()) - w * 0.6) < 0.001)
+    assert(math.abs(select(4, section.RestBand:GetPoint()) - w * 0.7) < 0.001)
+    assert(math.abs(section.RestBand:GetWidth() - w * 0.2) < 0.001)
+    db.restStyle = "original"
+    bar.DrawSample(sample)
+    assert(section.Rested:IsShown() and not section.RestBand:IsShown() and not section.XPEdge:IsShown())
+end
 -- Edit Mode snapping: flush on or under the action bars (in their own scale), or on the screen's edges
 do
     local xpf = env.CreateFrame("Frame", nil, env.UIParent)
