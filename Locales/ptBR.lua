@@ -2784,3 +2784,8 @@ L["your summoner"] = "seu invocador"
 L["Your target's plate stays at the edge of the screen when the unit moves off it."] = "A placa do seu alvo fica na borda da tela quando a unidade sai dela."
 L["Zone Levels on the World Map"] = "Níveis das zonas no mapa-múndi"
 L["Zoom Speed"] = "Vel. do zoom"
+
+L["Rested XP Style"] = "Estilo do bônus de descanso"
+L["Original Fill"] = "Preenchimento original"
+L["Stripes + Highlight"] = "Listras + destaque"
+L["Stripes show the rested bonus. A bright line marks your current XP."] = "As listras mostram o bônus de descanso. Uma linha brilhante indica sua EXP atual."

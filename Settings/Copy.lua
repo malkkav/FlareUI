@@ -386,6 +386,13 @@ ns.Copy = {
             section = "ab.xpLook",
             tags = { "xp bar border", "experience bar frame" },
         },
+        ["ab.xpRestStyle"] = {
+            choices = { L["Original Fill"], L["Stripes + Highlight"] },
+            label = L["Rested XP Style"],
+            desc = L["Stripes show the rested bonus. A bright line marks your current XP."],
+            section = "ab.xpLook",
+            tags = { "rested xp", "rest bonus", "stripes" },
+        },
         ["ab.xpBubbles"] = {
             choices = { L["Off"], L["10"], L["20"] },
             desc = L["Splits the XP bar into equal parts with lines, like the classic bar:\n* 10: every 10%\n* 20: every 5%"],

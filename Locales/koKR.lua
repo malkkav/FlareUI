@@ -2782,3 +2782,8 @@ L["Your action target's plate always gets a lighter version of your target's bor
 L["Your Buffs"] = "내 강화 효과"
 L["Your interface reloads when this fight ends."] = "이 전투가 끝나면 인터페이스를 다시 불러옵니다."
 L["Your name box in your class colour, as on the target and party frames. In a fight, Combat Glow's red shows instead."] = "대상 및 파티 프레임처럼 내 이름 상자를 직업 색상으로 표시합니다. 전투 중에는 전투 발광 효과의 빨간색이 대신 표시됩니다."
+
+L["Rested XP Style"] = "휴식 경험치 표시 방식"
+L["Original Fill"] = "기본 채우기"
+L["Stripes + Highlight"] = "빗금 + 강조선"
+L["Stripes show the rested bonus. A bright line marks your current XP."] = "빗금은 휴식 보너스를 나타냅니다. 밝은 선은 현재 경험치를 표시합니다."

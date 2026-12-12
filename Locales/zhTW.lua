@@ -2780,3 +2780,8 @@ L["Your action target's plate always gets a lighter version of your target's bor
 L["Your Buffs"] = "你的增益"
 L["Your interface reloads when this fight ends."] = "本場戰鬥結束後將重新載入介面。"
 L["Your name box in your class colour, as on the target and party frames. In a fight, Combat Glow's red shows instead."] = "以職業顏色顯示你的姓名框，與目標和小隊框架一致。戰鬥中改為顯示戰鬥發光的紅色。"
+
+L["Rested XP Style"] = "休息經驗樣式"
+L["Original Fill"] = "原版填色"
+L["Stripes + Highlight"] = "斜紋＋高光"
+L["Stripes show the rested bonus. A bright line marks your current XP."] = "斜紋表示休息加成，亮線標出目前經驗值。"

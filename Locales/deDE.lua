@@ -2784,3 +2784,8 @@ L["Your interface reloads when this fight ends."] = "Deine Benutzeroberfläche w
 L["Your name box in your class colour, as on the target and party frames. In a fight, Combat Glow's red shows instead."] = "Dein Namensfeld in deiner Klassenfarbe, wie bei den Ziel- und Gruppenfenstern. In einem Kampf erscheint stattdessen das Rot von Kampfleuchteffekt."
 L["Your other characters copy their settings from this one."] = "Deine anderen Charaktere kopieren ihre Einstellungen von diesem."
 L["Your profiles:"] = "Deine Profile:"
+
+L["Rested XP Style"] = "Erholungsanzeige"
+L["Original Fill"] = "Standardfüllung"
+L["Stripes + Highlight"] = "Streifen + Markierung"
+L["Stripes show the rested bonus. A bright line marks your current XP."] = "Streifen zeigen den Erholungsbonus. Eine helle Linie markiert deine aktuellen EP."
