@@ -4642,7 +4642,7 @@ function PF:Init()
     holder:SetFrameStrata("LOW")
     holder:SetClampedToScreen(true)
     holder:SetSize(200, 200)
-    holder.editModeName = "FlareUI Party Frames"
+    holder.editModeName = "FlareUI " .. L["Party Frames"]
     -- roster and pet changes while hidden skip the layout (OnGlobalEvent): it catches up here
     -- (after combat when it shows in one: LayoutHolder defers to Refresh)
     holder:HookScript("OnShow", function(self)
@@ -4655,7 +4655,7 @@ function PF:Init()
     for i = 0, MAX_MEMBERS do CreatePet(i) end
     for i = 0, MAX_MEMBERS do CreatePartyTarget(i) end
 
-    LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, "FlareUI Party Frames")
+    LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, holder.editModeName)
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)
     HideBlizzardParty()
 
