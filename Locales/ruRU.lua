@@ -2454,6 +2454,7 @@ L["The text on your buttons:\n* Keybind: the key in short form, like SM4 for Shi
 L["Group, Tanks First"] = "Группа, танки первыми"
 
 L["Out of Combat"] = "Вне боя"
+L["Casting"] = "При произнесении"
 L["Hide Level Box"] = "Скрыть плашку уровня"
 L["Hides the level box beside Blizzard's own nameplates. The level shows before the name instead, in its colour."] = "Скрывает плашку уровня рядом с индикаторами здоровья Blizzard. Уровень показывается перед именем, своим цветом."
 L["Turning it off needs a reload to give the health bars their old width."] = "После отключения нужна перезагрузка, чтобы полосы здоровья вернули прежнюю ширину."

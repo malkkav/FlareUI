@@ -180,10 +180,10 @@ ns.Copy = {
             tags = { "target paging", "heal bar" },
         },
         ["ab.bar.show"] = {
-            choices = { L["Never"], L["Always"], L["Mouseover"], L["In Combat"], L["Out of Combat"], L["Has a Target"], L["Attackable Target"], L["In a Group"], L["In an Instance"], L["In a Battleground"], L["Not Mounted"], L["In a Capital City"], L["Not in a Capital City"] },
+            choices = { L["Never"], L["Always"], L["Mouseover"], L["In Combat"], L["Out of Combat"], L["Casting"], L["Has a Target"], L["Attackable Target"], L["In a Group"], L["In an Instance"], L["In a Battleground"], L["Not Mounted"], L["In a Capital City"], L["Not in a Capital City"] },
             desc = L["When it shows. Any ticked condition shows it: tick In Combat and Mouseover to see it in fights and when you point at it. Always clears the others."],
             label = L["Visibility"],
-            tags = { "show condition", "show", "view conditions", "show when", "battleground", "pvp", "arena", "out of combat", "hide in combat" },
+            tags = { "show condition", "show", "view conditions", "show when", "battleground", "pvp", "arena", "out of combat", "hide in combat", "casting", "while casting" },
             tip = L["To hide a bar in combat, tick Out of Combat. Opening your spellbook always shows it."],
         },
         ["ab.borderlessMenu"] = {
@@ -267,7 +267,7 @@ ns.Copy = {
             tip = L["`/fui cm` does the same. Click again, or reload, to end it."],
         },
         ["ab.fcmShow"] = {
-            choices = { L["Always"], L["Mouseover"], L["In Combat"], L["Out of Combat"], L["Has a Target"], L["Attackable Target"], L["In a Group"], L["In an Instance"], L["In a Battleground"], L["Not Mounted"], L["In a Capital City"], L["Not in a Capital City"] },
+            choices = { L["Always"], L["Mouseover"], L["In Combat"], L["Out of Combat"], L["Casting"], L["Has a Target"], L["Attackable Target"], L["In a Group"], L["In an Instance"], L["In a Battleground"], L["Not Mounted"], L["In a Capital City"], L["Not in a Capital City"] },
             desc = L["When the Fake Cooldown Manager bars show. Any ticked condition shows them."],
             label = L["Visibility"],
             section = "ab.fakeCooldownManager",
@@ -2811,7 +2811,7 @@ ns.Copy = {
             label = L["Height"],
         },
         ["rb.*.show"] = {
-            choices = { L["Always"], L["In Combat"], L["Out of Combat"], L["Has a Target"], L["Attackable Target"], L["In a Group"], L["In an Instance"], L["In a Battleground"], L["Not Mounted"], L["In a Capital City"], L["Not in a Capital City"] },
+            choices = { L["Always"], L["In Combat"], L["Out of Combat"], L["Casting"], L["Has a Target"], L["Attackable Target"], L["In a Group"], L["In an Instance"], L["In a Battleground"], L["Not Mounted"], L["In a Capital City"], L["Not in a Capital City"] },
             desc = L["When the bar shows. Any ticked condition shows it."],
             label = L["Visibility"],
             tags = { "show condition", "show", "view conditions", "show when" },

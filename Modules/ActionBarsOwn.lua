@@ -1490,10 +1490,18 @@ end
 -- the secure code as well: a full secure run for every mouseover macro on the bars, on each unit the mouse crosses. That
 -- snippet only sets the empty slot's mouse, which a macro followed by a macro in the same slot never changes: the button
 -- is drawn again without it (its header stands aside for the redraw) and without setting its key text again.
+-- Over a crowd the same macro is drawn again many times a second. When it still casts the same spell (Shared.lua,
+-- ns.MacroRedraw), the first redraw goes at once and those within REDRAW_GAP of it make one more at its end, so the
+-- button always ends drawn as the slot is. Its usable and range tints have their own events meanwhile.
 OB.NO_HEADER = { SetFrameRef = function() end, Execute = function() end }
+OB.REDRAW_GAP = 0.25
 function OB.WatchSlot(button)
     local redraw = button.OnActionBarSlotChanged
     if not redraw then return end
+    local function later()
+        button.flareRedrawQueued, button.flareRedrawAt = nil, nil
+        button:OnActionBarSlotChanged()
+    end
     button.OnActionBarSlotChanged = function(self)
         local slot = self._state_type == "action" and self._state_action or nil
         local kind = slot and (GetActionInfo(slot))
@@ -1501,6 +1509,17 @@ function OB.WatchSlot(button)
         local same = kind == "macro" and self.flareMacroSlot == slot
         self.flareMacroSlot = kind == "macro" and slot or nil
         if not same then return redraw(self) end
+        if ns.MacroRedraw(slot) then
+            local now, at = GetTime(), self.flareRedrawAt
+            if at and now < at then
+                if not self.flareRedrawQueued then
+                    self.flareRedrawQueued = true
+                    C_Timer.After(at - now, later)
+                end
+                return
+            end
+            self.flareRedrawAt = now + OB.REDRAW_GAP
+        end
         local header = self.header
         self.header, self.flareSameMacro = OB.NO_HEADER, true
         local ok, err = pcall(redraw, self)

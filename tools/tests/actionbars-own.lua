@@ -259,6 +259,7 @@ local leave = env.CreateFrame("Button", "MainMenuBarVehicleLeaveButton", main)
 
 -- the copy doc's hover texts (Settings/Copy.lua): each row reads its own entry
 ns.Settings = { Text = function(_, key, field) return field == "desc" and ("desc:" .. key) or nil end }
+ui:load("Shared.lua", ns)   -- (ns.MacroRedraw)
 ui:load("Modules/ActionBarsOwn.lua", ns)
 ui:load("Modules/ActionBarsPaging.lua", ns)
 local OB = ns.OwnBars
@@ -1112,6 +1113,34 @@ do
         env.geterrorhandler = oldHandler
         header.Execute, ns.ActionBars.OwnButtonUpdated, env.GetActionInfo = execute, looks, oldInfo
         button._state_type, button._state_action, button.flareMacroSlot = nil, nil, nil
+    end
+    -- a mouseover macro still casting the same spell over a crowd: one redraw at once, the rest inside the gap
+    -- make one more at its end; another spell under the macro is drawn at once
+    do
+        local button, oldInfo, spell = OB.Buttons("bar1")[6], env.GetActionInfo, 17962
+        env.GetActionInfo = function(slot) if slot == 6 then return "macro", spell, "spell" end end
+        local looks = ns.ActionBars.OwnButtonUpdated
+        ns.ActionBars.OwnButtonUpdated = function() end
+        local oldTime = ui.time
+        ui.time = 500
+        ui:flushTimers()
+        button._state_type, button._state_action, button.redraws = "action", 6, 0
+        local function Hover() ui.time = ui.time + 0.01 button:OnActionBarSlotChanged() end
+        Hover()                                -- put in the slot
+        Hover()                                -- first seen as the same macro spell
+        Hover()                                -- a redraw: at once
+        assert(button.redraws == 3, "the first redraws go at once")
+        for _ = 1, 10 do Hover() end
+        assert(button.redraws == 3 and button.flareRedrawQueued, "the rest wait for one redraw at the gap's end")
+        assert(#ui.timers == 1, "one redraw queued, not one per event")
+        ui.time = ui.time + OB.REDRAW_GAP
+        ui:flushTimers()
+        assert(button.redraws == 4 and not button.flareRedrawQueued, "the queued redraw draws the slot as it is")
+        spell = 585
+        Hover()
+        assert(button.redraws == 5, "another spell under the macro: drawn at once")
+        ns.ActionBars.OwnButtonUpdated, env.GetActionInfo, ui.time = looks, oldInfo, oldTime
+        button._state_type, button._state_action, button.flareMacroSlot, button.flareRedrawAt = nil, nil, nil, nil
     end
     -- Quick Keybind Mode and Always Show Buttons: empty slots take clicks
     b:SetAttribute("flare-bind", true); OB.RefreshMouse()

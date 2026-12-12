@@ -907,6 +907,29 @@ local function Riding()
     return form ~= nil and TRAVEL_FORMS[form] == true
 end
 
+-- Casting: a cast or channel of yours under way. Its values can be secret, so only whether there are any is read.
+function Visibility.Casting()
+    return select("#", UnitCastingInfo("player")) > 0 or select("#", UnitChannelInfo("player")) > 0
+end
+-- its events only while some frame has Casting ticked (Refresh: Fader.watchesCasting)
+Visibility.CAST_EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
+    "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
+    "UNIT_SPELLCAST_EMPOWER_START", "UNIT_SPELLCAST_EMPOWER_STOP" }
+function Visibility.WatchCasts(on)
+    local watch = Visibility.castWatch
+    if not watch then
+        if not on then return end
+        watch = CreateFrame("Frame")
+        watch:SetScript("OnEvent", function() Visibility.MarkAllDirty() end)
+        Visibility.castWatch = watch
+    end
+    if on == watch.on then return end
+    watch.on = on
+    for _, event in ipairs(Visibility.CAST_EVENTS) do
+        if on then pcall(watch.RegisterUnitEvent, watch, event, "player") else pcall(watch.UnregisterEvent, watch, event) end
+    end
+end
+
 -- In a Capital City: the six capitals' maps (the uiMapIDs Forever's addons use: Stormwind 1453 to
 -- Undercity 1458). The map can't be asked in some places: then not in a city.
 Visibility.CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
@@ -991,6 +1014,7 @@ local function EvaluateShowRule(show)
     if set.combat and fighting then return true end
     -- Out of Combat: the reverse, for a bar that should go away in fights
     if set.nocombat and not fighting then return true end
+    if set.casting and Visibility.Casting() then return true end
     if set.hastarget and UnitExists("target") then return true end
     if set.attackable and TargetIsHostile() then return true end
     if set.ingroup and IsInGroup() then return true end
@@ -1069,6 +1093,7 @@ local function MarkAllDirty()
         end
     end
 end
+Visibility.MarkAllDirty = MarkAllDirty   -- (for listeners defined above it: Visibility.WatchCasts)
 
 local CHECK_INTERVAL = 0.05  -- seconds between condition checks
 Fader.SAFETY = 0.2
@@ -1203,7 +1228,7 @@ end
 -- 7. EDIT MODE SETTINGS
 --------------------------------------------------
 -- Always clears the rest; the conditions after the line (Mouseover first) are toggles
-local SHOW_VALUES = { "always", "mouseover", "combat", "nocombat", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }
+local SHOW_VALUES = { "always", "mouseover", "combat", "nocombat", "casting", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }
 local GROUP_VALUES = { 0, 1, 2, 3, 4, 5 }
 
 -- skip: choices the copy doc lists ahead of the list (Visibility's Never, which the dialog adds itself)
@@ -1866,6 +1891,8 @@ local function AddMember(groupName, data)
     table_insert(Fader.groups[groupName], data)
     Fader.groupOf[data.key] = groupName
     if data.delay and data.delay > (Fader.groupDelay[groupName] or 0) then Fader.groupDelay[groupName] = data.delay end
+    -- Casting is told by events (Visibility.WatchCasts)
+    if type(data.show) == "string" and data.show:find("casting", 1, true) then Fader.watchesCasting = true end
 end
 
 -- Whether the element is wanted now: its Visibility, or its fade group's (any member's reason, and the
@@ -1952,6 +1979,7 @@ function Visibility:Refresh()
     Fader.counting = {}
     Fader.settled = {}
     Fader.watchesMouseover = false
+    Fader.watchesCasting = false
     Fader.fading = false
     healthMembers = {}
     local watchMana = false
@@ -2120,6 +2148,7 @@ function Visibility:Refresh()
 
     Visibility.RestoreBarMouse(clickRules)
     WatchHealth(#healthMembers > 0, watchMana)
+    Visibility.WatchCasts(Fader.watchesCasting)
     MarkAllDirty()
 end
 

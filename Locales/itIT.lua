@@ -1373,6 +1373,7 @@ L["Group, Tanks First"] = "Gruppo, difensori prima"
 L["Equipped Item Border"] = "Bordo oggetto equipaggiato"
 
 L["Out of Combat"] = "Fuori combattimento"
+L["Casting"] = "Durante un lancio"
 L["Hide Level Box"] = "Nascondi box liv."
 L["Hides the level box beside Blizzard's own nameplates. The level shows before the name instead, in its colour."] = "Nasconde il box del livello accanto alle barre nome di Blizzard. Il livello appare prima del nome, nel suo colore."
 L["Turning it off needs a reload to give the health bars their old width."] = "Disattivarlo richiede un reload per ridare alle barre della salute la larghezza di prima."

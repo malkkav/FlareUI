@@ -2702,6 +2702,7 @@ L["On the same side as the level box or disc, the icon sits past it."] = "레벨
 L["Only Flagged for PvP"] = "PvP 상태인 플레이어만"
 L["Only Items in Your Bags"] = "가방에 있는 아이템만"
 L["Out of Combat"] = "비전투 중"
+L["Casting"] = "시전 중"
 L["Owned Count"] = "보유 개수"
 L["Paging"] = "페이지 전환"
 L["Pet XP"] = "소환수 경험치"

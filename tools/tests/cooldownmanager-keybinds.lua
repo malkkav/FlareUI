@@ -52,7 +52,7 @@ CreateFrame = function()
         self.text = FontString()
         return self.text
     end
-    function frame:SetScript() end
+    function frame:SetScript(kind, fn) self.scripts = self.scripts or {} self.scripts[kind] = fn end
     function frame:RegisterEvent() end
     function frame:UnregisterAllEvents() end
     return frame
@@ -113,6 +113,27 @@ assert(key(3) == nil, "only the two spells on a bar get a key")
 bound.ActionButton1 = nil
 ns.CooldownManager:Refresh()
 assert(key(1).text == "X", "the second bar's key once the first has none: " .. tostring(key(1).text))
+
+-- (12-12) a mouseover macro drawn again (the same spell in its slot): the keys aren't built again
+do
+    local queued, now = {}, 50
+    C_Timer = { After = function(_, fn) queued[#queued + 1] = fn end }
+    GetTime = function() return now end
+    local watch
+    for _, frame in ipairs(created) do if frame.scripts and frame.scripts.OnEvent then watch = frame end end
+    assert(watch, "the bar events' listener")
+    local function event(slot) now = now + 0.01 watch.scripts.OnEvent(watch, "ACTIONBAR_SLOT_CHANGED", slot) end
+    event(2)
+    assert(#queued == 1, "a macro first seen in its slot: the keys are built again")
+    queued[1]()
+    event(2)
+    assert(#queued == 1, "drawn again: no new pass")
+    slots[2] = { "macro", 100, "spell" }
+    event(2)
+    assert(#queued == 2, "the macro casting another spell: a new pass")
+    slots[2] = { "macro", 200, "spell" }
+    queued[2]()
+end
 
 -- off: the texts go
 db.keybinds = false

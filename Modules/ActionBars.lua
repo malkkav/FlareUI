@@ -293,6 +293,18 @@ function ActionBars.FitButtonScale(button)
     button:SetScale(scale)
 end
 
+-- One backdrop table per border file and size. Blizzard's SetBackdrop skips its work only for the table it already
+-- holds (Backdrop.lua HasBackdropInfo), so a new table each time rebuilt all nine pieces of the border.
+ActionBars.backdrops = {}
+function ActionBars.BorderBackdrop(file, edge)
+    local size = ns.BorderEdgeSize(file, edge)
+    local byFile = ActionBars.backdrops[file]
+    if not byFile then byFile = {} ActionBars.backdrops[file] = byFile end
+    local info = byFile[size]
+    if not info then info = { edgeFile = file, edgeSize = size } byFile[size] = info end
+    return info
+end
+
 local function SkinBorder(button, on)
     if on and ActionBars.KeepsBronze(button) then on = false end
     local icon = button.icon or button.Icon
@@ -300,6 +312,19 @@ local function SkinBorder(button, on)
     local petBar = _G.PetActionBar
     local id = button.GetID and button:GetID()
     local isPet = petBar and petBar.actionButtons and id and petBar.actionButtons[id] == button
+    -- Already bordered, at the same icon size and level: the art update that called this (each redraw of an own bar's
+    -- button, many a second while mouseover macros sit on the bars) only reset Blizzard's frame and the hover and
+    -- checked art. Those go back; the border, its anchors and levels stay as they are.
+    local b = button.FlareUI_Border
+    if on and not isPet and button.FlareUI_Bordered and b and b.fuiIconW then
+        local iw, ih
+        if icon.GetSize then iw, ih = icon:GetSize() end
+        if iw == b.fuiIconW and ih == b.fuiIconH and button:GetFrameLevel() == b.fuiLevel then
+            button.NormalTexture:SetAlpha(0)
+            ActionBars.FitStateArt(button, true)
+            return
+        end
+    end
     -- A pet's checked indicator is created outside combat, then follows Blizzard's SetChecked.
     if on and isPet and not button.FlareUI_PetChecked and InCombatLockdown() then
         ActionBars._pendingRefresh = true
@@ -329,11 +354,14 @@ local function SkinBorder(button, on)
         local LSM = LibStub("LibSharedMedia-3.0")
         -- FlareUI Frames, the chat and meter windows' border (FlareUI Thin is too faint here)
         local file = LSM:Fetch("border", "FlareUI Frames")
-        b:SetBackdrop({ edgeFile = file, edgeSize = ns.BorderEdgeSize(file, edge) })
+        b:SetBackdrop(ActionBars.BorderBackdrop(file, edge))
         local c = ns.BORDER_COLOR
         b:SetBackdropBorderColor(c.r, c.g, c.b, c.a or 1)
         -- over the cooldown swipe, under the texts' frame
         b:SetFrameLevel(button:GetFrameLevel() + 2)
+        -- (what the quick path above compares; the icon's size as read here, before any fallback)
+        if icon.GetSize then b.fuiIconW, b.fuiIconH = icon:GetSize() end
+        b.fuiLevel = button:GetFrameLevel()
         b:Show()
         if isPet then
             -- Keep the native checked texture on its button: Blizzard needs GetCheckedTexture().
@@ -563,7 +591,7 @@ local function UpdateActive(button, state)
     if button.FlareUI_Bordered then
         local LSM = LibStub("LibSharedMedia-3.0")
         local file = LSM:Fetch("border", "FlareUI Frames")
-        ov:SetBackdrop({ edgeFile = file, edgeSize = ns.BorderEdgeSize(file, button.FlareUI_Border.fuiEdge or FLARE_BORDER_EDGE) })
+        ov:SetBackdrop(ActionBars.BorderBackdrop(file, button.FlareUI_Border.fuiEdge or FLARE_BORDER_EDGE))
         ov:SetBackdropBorderColor(c[1], c[2], c[3], 1)
         ov.frame:Hide()
     else
@@ -607,8 +635,10 @@ local ACTIVE_EVENTS = { "ACTIONBAR_UPDATE_STATE", "ACTIONBAR_SLOT_CHANGED", "ACT
 local ACTIVE_UNIT_EVENTS = { "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
     "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED_QUIET" }
 local activeEvents, activeLater, activeQueued
-local function OnActiveEvent()
+local function OnActiveEvent(_, event, slot)
     -- (the SetChecked hooks stay after the option is switched off, which already put every light out)
+    -- a mouseover macro drawn again changes no checked state (Shared.lua)
+    if event == "ACTIONBAR_SLOT_CHANGED" and ns.MacroRedraw(slot) then return end
     local db = GetBarConfig()
     if not (db and db.enabled and db.activeHighlight) then return end
     if not activeQueued then
@@ -630,6 +660,8 @@ local function UpdateActiveAll()
             -- queues the shared pass, which reads the form once for all. The stance and pet bars (no
             -- action slot) follow Blizzard's checked state, read at once.
             hooksecurefunc(button, "SetChecked", function(self, checked)
+                -- (an own bar's button drawn again for a mouseover macro sets the same state again: ActionBarsOwn.lua, WatchSlot)
+                if self.flareSameMacro then return end
                 if type(self.action) == "number" then OnActiveEvent() else UpdateActive(self, checked) end
             end)
             activeButtons[button] = true
@@ -689,7 +721,7 @@ function ActionBars.PetAutoCastEdge(overlay)
     edge:SetAllPoints(border)
     local LSM = LibStub("LibSharedMedia-3.0")
     local file = LSM:Fetch("border", "FlareUI Frames")
-    edge:SetBackdrop({ edgeFile = file, edgeSize = ns.BorderEdgeSize(file, border.fuiEdge or FLARE_BORDER_EDGE) })
+    edge:SetBackdrop(ActionBars.BorderBackdrop(file, border.fuiEdge or FLARE_BORDER_EDGE))
     edge:SetBackdropBorderColor(c[1], c[2], c[3], 1)
     edge.frame:Hide()
     edge:Show()
@@ -1544,7 +1576,10 @@ do
         queued = false
         ActionBars.PaintEquippedAll()
     end
-    watch:SetScript("OnEvent", function(_, event)
+    watch:SetScript("OnEvent", function(_, event, slot)
+        -- (a mouseover macro drawn again: the same thing in the slot, worn or not as before. Asked first, at every
+        -- slot event, with any option: Shared.lua's ns.MacroRedraw relies on this listener to see them all)
+        if event == "ACTIONBAR_SLOT_CHANGED" and ns.MacroRedraw(slot) then return end
         local db = GetBarConfig()
         -- (nothing to paint while the border is off: turning it off clears the glows itself, and a burst of
         -- slot changes doesn't walk ~100 buttons for nothing)
@@ -1730,7 +1765,6 @@ end
 --------------------------------------------------
 local fcmButtons = {}        -- button -> on a Fake CM bar (Refresh)
 local burstQuietUntil = 0    -- no bursts just after a loading screen: every cooldown is read anew
-local GCD_SPAN = 1.5         -- a shorter arm span is a global cooldown read as a real one
 
 -- Dim on Cooldown never dims for the global cooldown (or every wand shot would grey the whole bar).
 -- isOnGCD alone misses it (Blizzard: only trustworthy inside the cooldown event, and a wand shot's
@@ -1818,10 +1852,13 @@ local function OwnsButton(button)
 end
 
 -- the shortest cooldown that flashes as it ends: longer than a global cooldown, and Flash When Ready's
--- Minimum Cooldown on the bars (the Fake Cooldown Manager's buttons always flash)
+-- Minimum Cooldown on the bars (the Fake Cooldown Manager's buttons always flash). The span is timed here, from
+-- the cooldown seen to its end seen, so it runs a little over: an item in a fight (secret times, and no isOnGCD
+-- as spells have) sat through a bear's flat 1.5 s global cooldown and was timed past 1.5 s, flashing every GCD
+-- (12-12). The same 2 s line as Dim on Cooldown's (ActionBars.GCD_LOCK).
 function ActionBars.FlashSpan(button, db)
-    if fcmButtons[button] then return GCD_SPAN end
-    return math.max(GCD_SPAN, tonumber(db and db.flashMinimum) or 0)
+    if fcmButtons[button] then return ActionBars.GCD_LOCK end
+    return math.max(ActionBars.GCD_LOCK, tonumber(db and db.flashMinimum) or 0)
 end
 
 local function OnUpdateCooldown(button)

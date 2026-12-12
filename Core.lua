@@ -3702,7 +3702,7 @@ do
 
     -- The conditions of the bars, the faded elements and Fake CM: Mouseover is a condition ticked with
     -- the others; In an Instance under In a Group, In a Capital City last, under Not Mounted
-    C.MOUSE_TOKENS = { "mouseover", "combat", "nocombat", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }
+    C.MOUSE_TOKENS = { "mouseover", "combat", "nocombat", "casting", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }
     -- the single choices from before the toggles each meant "in combat, or ..."
     C.BAR_LEGACY = { target = "combat,hastarget", harm = "combat,attackable", nomount = "combat,unmounted", group = "combat,ingroup" }
 end

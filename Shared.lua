@@ -49,3 +49,28 @@ function ns.SlotSpell(slot)
     end
     return nil, kind
 end
+-- A macro with a mouseover condition fires ACTIONBAR_SLOT_CHANGED for its slot each time the mouse goes on or off a
+-- unit (dozens a second over a crowd), with the same macro in the slot: only its icon is drawn again. Whether a slot
+-- event is such a redraw: the slot held this same macro at its last event, and holds it still. Every listener asks
+-- within the event, so the answer is kept for the frame (all of them get the same one). Action Bars' Equipped Item
+-- Border listener, registered as ActionBars.lua loads, asks at every event before anything else, so no event goes
+-- unseen. Slot 0, an empty slot or an unreadable one is never a redraw.
+ns.slotMacros, ns.slotRedraws = {}, {}
+function ns.MacroRedraw(slot)
+    if not (canaccessvalue(slot) and type(slot) == "number") then return false end
+    if slot <= 0 then
+        wipe(ns.slotMacros)
+        wipe(ns.slotRedraws)
+        return false
+    end
+    local now = GetTime()
+    local seen = ns.slotRedraws[slot]
+    if seen and seen.at == now then return seen.same end
+    local ok, kind, id = pcall(GetActionInfo, slot)
+    local macro = ok and canaccessvalue(kind) and canaccessvalue(id) and kind == "macro" and id or false
+    local same = macro ~= false and ns.slotMacros[slot] == macro
+    ns.slotMacros[slot] = macro
+    if not seen then seen = {} ns.slotRedraws[slot] = seen end
+    seen.at, seen.same = now, same
+    return same
+end

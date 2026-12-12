@@ -545,10 +545,34 @@ local function gameOnly()
     assert(not lit(own[1]) and not t.registered("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW"))
 end
 
+-- (12-12) a mouseover macro drawn again, the same spell in its slot: no pass over the buttons. The macro's spell
+-- changing still brings one.
+local function macroRedraw()
+    local kind = { { "spell", 6573 }, { "macro", 6573, "spell" } }
+    local t = setup("WARRIOR", kind)
+    t.enable(true)
+    local function reads()
+        local n = 0
+        for _, count in pairs(t.facts.reads) do n = n + count end
+        return n
+    end
+    t.send("ACTIONBAR_SLOT_CHANGED", 2)
+    t.advance(0.1)
+    local before = reads()
+    t.send("ACTIONBAR_SLOT_CHANGED", 2)
+    t.advance(0.1)
+    assert(reads() == before + 1, "only the redraw check reads the slot")
+    kind[2] = { "macro", 6572, "spell" }
+    t.send("ACTIONBAR_SLOT_CHANGED", 2)
+    t.advance(0.1)
+    assert(reads() > before + 2, "another spell under the macro: the buttons are read again")
+end
+
 revenge()
 gameOnly()
 mage()
 hotStreak()
 stormstrike()
 maelstrom()
+macroRedraw()
 print("PASS: reactive action glows, cooldowns, buff expiry and combat Cooldown Manager tracking")

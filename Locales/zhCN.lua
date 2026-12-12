@@ -2701,6 +2701,7 @@ L["On the same side as the level box or disc, the icon sits past it."] = "与等
 L["Only Flagged for PvP"] = "仅开启 PvP 的玩家"
 L["Only Items in Your Bags"] = "仅背包中的物品"
 L["Out of Combat"] = "非战斗中"
+L["Casting"] = "施法中"
 L["Owned Count"] = "拥有数量"
 L["Paging"] = "翻页"
 L["Pet XP"] = "宠物经验值"

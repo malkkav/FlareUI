@@ -1,6 +1,41 @@
 # FlareUI changelog history
 
-Versions 7.3.2 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.3 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.3
+
+Nameplate class icons, a Friendly Minions plate type, and steadier controller play.
+
+## New
+- **Nameplates:** **Class Icon** (Off). Shows a round class icon beside a player's plate, on the **Left** or **Right**.
+- **Nameplates:** a new plate type, **Friendly Minions**, for friendly pets, totems and guardians. It starts with your current minion settings.
+- **Quality of Life > Controller:** **Rumble** has two new choices, both off:
+  - **Loss of Control**: when you are stunned, feared, silenced or rooted.
+  - **Whispers**: when a player or Battle.net friend whispers you.
+
+## Changed
+- **Nameplates:** **Level** is now one dropdown. Pick **Box**, **Disc** or **Follow Name**, then **Left** or **Right**. Follow Name with Right puts the level after the name. Your setting carries over.
+- **Nameplates:** Minion NPC is now called **Enemy Minions**, and Minor NPC is now **Minor**. Your settings stay the same.
+- **Nameplates, Icons section:**
+  - **Elite & Rare** shows only on NPC plates.
+  - **Quest Marks** no longer shows on minions.
+  - Friendly NPCs show quest marks as **Exclamation Mark** or **Progress**.
+- **Controller, LB + D-pad group targeting:**
+  - Party pets are included.
+  - The first press in a fight starts at the top-left frame.
+- **Controller:** **Pick Your Colours** opens a list of class colours instead of Blizzard's colour picker.
+- **Controller:** rumble stays off while another controller addon is loaded, so the two don't cut each other off.
+- **Action Bars page:** in Gamepad Mode it says that the game's controller bars replace FlareUI's.
+
+## Fixed
+- **Action Bars:** empty slots on FlareUI's bars no longer catch clicks (#298).
+- **Collapsible Micro Menu:** folding no longer moves the Game Menu button.
+- **Edit Mode:** FlareUI's action bar windows have the **Quick Keybind Mode** button again.
+- **Nameplates:** the Live Preview in Name Only Mode no longer shows sample auras. Name Only plates no longer play **Aggro Flash**.
+- **Controller:** fewer "Interface action failed" errors and stuck buttons. FlareUI no longer changes Blizzard's quest tracker, chat windows or loot window in a way that blocks the controller.
+- **Controller:** the FlareUI button in the Escape menu now works during a fight.
+- **Controller:** less stutter when you press LT or RT with a radial menu on a stick.
+- **French:** new phrases translated, by Brainc3ll (#299).
 
 # FlareUI 7.3.2
 

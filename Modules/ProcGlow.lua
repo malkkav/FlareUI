@@ -747,6 +747,8 @@ local function SyncFlagged()
 end
 
 local function OnEvent(_, event, a1, a2, a3)
+    -- a mouseover macro drawn again, the same spell in its slot: no glow changes (Shared.lua)
+    if event == "ACTIONBAR_SLOT_CHANGED" and ns.MacroRedraw(a1) then return end
     if event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
         local name = SpellName(a1)
         if name then flagged[name] = event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" and a1 or nil end

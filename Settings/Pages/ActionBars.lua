@@ -271,7 +271,7 @@ S:Row{
     -- toggles as on the bars (ns.Conditions), Mouseover one of them: nothing ticked is Always
     key = "ab.fcmShow", kind = "dropdown", tab = "fcm", path = "fcm.show", section = "ab.fakeCooldownManager",
     -- (the same order as the bars' list: In an Instance after In a Group)
-    choices = { "always", { divider = true }, "mouseover", "combat", "nocombat", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }, apply = Refresh,
+    choices = { "always", { divider = true }, "mouseover", "combat", "nocombat", "casting", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }, apply = Refresh,
     toggles = { exclusive = { "always" }, tokens = ns.Conditions.MOUSE_TOKENS, legacy = ns.Conditions.BAR_LEGACY, empty = "always" },
     -- greyed with no bar picked, as Setup Mode
     disabled = function() return not ns.FCMActive() end,

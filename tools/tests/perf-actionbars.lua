@@ -120,6 +120,28 @@ assert(formReads == 0 and scans == 0 and #timers == before + 1, "SetChecked queu
 timers[before + 1].fn()
 assert(formReads == 1 and lit(1) and lit(2), "the pass lights both buttons")
 
+-- (12-12) a mouseover macro drawn again (the same macro spell in its slot): no pass, and the SetChecked of an own
+-- bar's button drawn again for it (flareSameMacro) queues none either
+do
+    for _, entry in ipairs(timers) do entry.fn() end
+    timers = {}
+    local info = env.GetActionInfo
+    env.GetActionInfo = function() return "macro", 5487, "spell" end
+    ui.time = 300
+    driver:RunScript("OnEvent", "ACTIONBAR_SLOT_CHANGED", 1)
+    assert(#timers == 2, "a macro first seen in its slot: the passes as before")
+    for _, entry in ipairs(timers) do entry.fn() end
+    timers = {}
+    ui.time = 300.01
+    driver:RunScript("OnEvent", "ACTIONBAR_SLOT_CHANGED", 1)
+    assert(#timers == 0, "drawn again: no pass")
+    buttons[1].flareSameMacro = true
+    buttons[1]:SetChecked(true)
+    buttons[1].flareSameMacro = nil
+    assert(#timers == 0, "its SetChecked during that redraw: no pass")
+    env.GetActionInfo, ui.time = info, nil
+end
+
 -- Switched off: the lights go out, and the SetChecked hooks that stay queue nothing more.
 db.activeHighlight = false
 bars:Refresh()

@@ -2009,6 +2009,7 @@ L["The text on your buttons:\n* Keybind: the key in short form, like SM4 for Shi
 L["Group, Tanks First"] = "Gruppe, Tanks zuerst"
 
 L["Out of Combat"] = "Außerhalb des Kampfes"
+L["Casting"] = "Beim Zaubern"
 L["Hide Level Box"] = "Levelbox ausblenden"
 L["Hides the level box beside Blizzard's own nameplates. The level shows before the name instead, in its colour."] = "Blendet die Levelbox neben Blizzards Namensplaketten aus. Das Level steht stattdessen vor dem Namen, in seiner Farbe."
 L["Turning it off needs a reload to give the health bars their old width."] = "Zum Ausschalten ist ein Reload nötig, damit die Lebensbalken ihre alte Breite zurückbekommen."

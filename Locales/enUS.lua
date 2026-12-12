@@ -433,6 +433,7 @@ L["Cast Name"] = true
 L["Cast on Key Press"] = true
 L["Cast Target"] = true
 L["Caster"] = true
+L["Casting"] = true
 L["Casting Animations"] = true
 L["Casts action bar spells when you press the key, not when you let go."] = true
 L["Casts Blizzard marks as important get a bright, pulsing gold border with a soft glow round it."] = true

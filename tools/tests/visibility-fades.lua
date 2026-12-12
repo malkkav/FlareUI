@@ -287,6 +287,33 @@ do
     assert(vis.ShowRule("combat,nocombat"), "both ticked: shows in and out of fights")
     ui.combat = false
 end
+-- (12-12) Casting: shows while a cast or channel is under way, read by the count of values (they can be secret)
+do
+    local SECRET = {}
+    local casting, channel = nil, nil
+    env.UnitCastingInfo = function() if casting then return casting end end
+    env.UnitChannelInfo = function() if channel then return channel end end
+    assert(not vis.ShowRule("casting"), "nothing cast: hidden")
+    casting = SECRET
+    assert(vis.ShowRule("casting"), "a cast with secret values: shown")
+    casting, channel = nil, SECRET
+    assert(vis.ShowRule("casting"), "a channel: shown")
+    channel = nil
+    -- its events only while some frame has it ticked, each one checks the frames again
+    vis.WatchCasts(true)
+    local watch = vis.castWatch
+    assert(watch.events.UNIT_SPELLCAST_START and watch.events.UNIT_SPELLCAST_CHANNEL_STOP, "the cast events")
+    local marked = false
+    local mark = vis.MarkAllDirty
+    vis.MarkAllDirty = function() marked = true end
+    watch:RunScript("OnEvent", "UNIT_SPELLCAST_START", "player")
+    assert(marked, "a cast starting checks the frames again")
+    vis.MarkAllDirty = mark
+    vis.WatchCasts(false)
+    assert(not watch.events.UNIT_SPELLCAST_START, "none ticked: no cast events")
+    local toks = ns.Conditions.MOUSE_TOKENS
+    for i, t in ipairs(toks) do if t == "casting" then assert(toks[i - 1] == "nocombat", "Casting follows Out of Combat") end end
+end
 -- the Edit Mode and panel lists offer it right after In Combat
 do
     local toks = ns.Conditions.MOUSE_TOKENS

@@ -209,6 +209,26 @@ main.hideBarArt = true
 a:UpdateButtonArt()
 assert(a.FlareUI_Bordered and a.FlareUI_Border:IsShown() and a.NormalTexture:GetAlpha() == 0, "Hide Bar Art: the border again")
 assert(a:GetScale() == 1.2, "and Button Scale again")
+-- (12-12) an art update with the border already on (an own bar's button drawn again for a mouseover macro, many a
+-- second): the border keeps its anchors and backdrop; Blizzard's frame, which the redraw showed, goes again
+do
+    local border = a.FlareUI_Border
+    local info, anchors, clear = border.backdrop, 0, border.ClearAllPoints
+    border.ClearAllPoints = function(self) anchors = anchors + 1 return clear(self) end
+    a.NormalTexture:SetAlpha(1)
+    a:UpdateButtonArt()
+    assert(anchors == 0 and border.backdrop == info and a.NormalTexture:GetAlpha() == 0, "nothing laid out again")
+    local w, h = a.icon:GetSize()
+    a.icon:SetSize(w - 10, h - 10)
+    a:UpdateButtonArt()
+    assert(anchors == 1, "a new icon size: laid out again")
+    a.icon:SetSize(w, h)
+    a:UpdateButtonArt()
+    assert(anchors == 2 and border.backdrop == info, "back at its size: the same backdrop table as before")
+    border.ClearAllPoints = clear
+end
+assert(bars.BorderBackdrop("x", 16) == bars.BorderBackdrop("x", 16) and bars.BorderBackdrop("x", 16) ~= bars.BorderBackdrop("x", 8),
+    "one backdrop table per border file and size (SetBackdrop skips the one it holds)")
 assert(bars.KeepsBronze({ bar = { hideBarArt = false, def = { main = true } } }), "FlareUI's own bar 1 too")
 assert(bars.KeepsBronze({ bar = { hideBarArt = false, def = { main = false } } }), "(12-07) any own bar with its art")
 assert(not bars.KeepsBronze({ bar = { hideBarArt = true, def = {} } }) and not bars.KeepsBronze({}))
@@ -647,6 +667,25 @@ do
     slot[1].cooldown, ui.time = nil, 402
     a.cooldown:RunScript("OnCooldownDone")
     assert(not a.FlareUI_ReadyBurst:IsShown(), "never for the global cooldown")
+    -- (12-12) an item in a fight: secret times and no isOnGCD, so only the timed span tells. A bear's flat 1.5 s
+    -- global cooldown, seen ending a moment late, is no cooldown; one just over 2 s is
+    local SECRET_TIME = setmetatable({}, { __index = function() error("secret") end })
+    local access = env.canaccessvalue
+    env.canaccessvalue = function(v) return v ~= SECRET_TIME and access(v) end
+    local function itemGCD(start, seen)
+        slot[1].cooldown = { isActive = true, duration = SECRET_TIME, startTime = SECRET_TIME }
+        ui.time = start
+        env.ActionButton_UpdateCooldown(a)
+        assert(a.FlareUI_OnCD, "a secret cooldown is watched")
+        slot[1].cooldown, ui.time = nil, start + seen
+        a.cooldown:RunScript("OnCooldownDone")
+    end
+    itemGCD(450, 1.6)
+    assert(not a.FlareUI_ReadyBurst:IsShown(), "a global cooldown timed a little long: no flash")
+    itemGCD(460, 2.1)
+    assert(a.FlareUI_ReadyBurst.ProcStartAnim:IsPlaying(), "over 2 s: a real cooldown, it flashes")
+    a.FlareUI_ReadyBurst.ProcStartAnim:RunScript("OnFinished")
+    env.canaccessvalue = access
     -- Minimum Cooldown: an 8 s cooldown stays quiet at 10 s, flashes again at Any
     db.flashMinimum = "10"
     a.FlareUI_ReadyBurst.ProcStartAnim:Stop()

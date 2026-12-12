@@ -841,7 +841,9 @@ local function WatchKeys()
                 for name in pairs(ABILITY_VIEWERS) do UpdateKeys(name) end
             end
         end
-        keyWatch:SetScript("OnEvent", function()
+        keyWatch:SetScript("OnEvent", function(_, event, slot)
+            -- a mouseover macro drawn again: the same spell on the same key (Shared.lua)
+            if event == "ACTIONBAR_SLOT_CHANGED" and ns.MacroRedraw(slot) then return end
             keysStale = true
             if keysQueued then return end
             keysQueued = true

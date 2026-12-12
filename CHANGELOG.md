@@ -1,3 +1,14 @@
+# FlareUI 7.3.8
+
+A new Casting choice for Visibility, and two action bar fixes from your reports.
+
+## New
+- **Visibility:** a new choice, **Casting**, on every Visibility list except the chat's. Tick it to show a frame while you cast or channel a spell.
+
+## Fixed
+- **Action Bars:** much less lag from mouseover macros when you move the mouse over a crowd. 7.3.7 fixed only part of it.
+- **Action Bars:** **Cooldown Flash** on **Any Length** no longer flashes an item at the end of every global cooldown, as it did in bear form.
+
 # FlareUI 7.3.7
 
 Party pets move closer to their owners, and two fixes from your reports.
@@ -149,38 +160,3 @@ Revert Changes in Edit Mode, clearer settings, smoother play in battlegrounds, a
 - **Welcome tour:** dragging the window on its last page no longer leaves the Reload button behind.
 - **Settings:** wrong descriptions and tips on several rows. Loot Window, Loot Feed and Minimap Icons showed the wrong default, and Minimap Icons' Reset turned 3 icons off.
 - **French:** new phrases translated, by Brainc3ll (#300).
-
-# FlareUI 7.3.3
-
-Nameplate class icons, a Friendly Minions plate type, and steadier controller play.
-
-## New
-- **Nameplates:** **Class Icon** (Off). Shows a round class icon beside a player's plate, on the **Left** or **Right**.
-- **Nameplates:** a new plate type, **Friendly Minions**, for friendly pets, totems and guardians. It starts with your current minion settings.
-- **Quality of Life > Controller:** **Rumble** has two new choices, both off:
-  - **Loss of Control**: when you are stunned, feared, silenced or rooted.
-  - **Whispers**: when a player or Battle.net friend whispers you.
-
-## Changed
-- **Nameplates:** **Level** is now one dropdown. Pick **Box**, **Disc** or **Follow Name**, then **Left** or **Right**. Follow Name with Right puts the level after the name. Your setting carries over.
-- **Nameplates:** Minion NPC is now called **Enemy Minions**, and Minor NPC is now **Minor**. Your settings stay the same.
-- **Nameplates, Icons section:**
-  - **Elite & Rare** shows only on NPC plates.
-  - **Quest Marks** no longer shows on minions.
-  - Friendly NPCs show quest marks as **Exclamation Mark** or **Progress**.
-- **Controller, LB + D-pad group targeting:**
-  - Party pets are included.
-  - The first press in a fight starts at the top-left frame.
-- **Controller:** **Pick Your Colours** opens a list of class colours instead of Blizzard's colour picker.
-- **Controller:** rumble stays off while another controller addon is loaded, so the two don't cut each other off.
-- **Action Bars page:** in Gamepad Mode it says that the game's controller bars replace FlareUI's.
-
-## Fixed
-- **Action Bars:** empty slots on FlareUI's bars no longer catch clicks (#298).
-- **Collapsible Micro Menu:** folding no longer moves the Game Menu button.
-- **Edit Mode:** FlareUI's action bar windows have the **Quick Keybind Mode** button again.
-- **Nameplates:** the Live Preview in Name Only Mode no longer shows sample auras. Name Only plates no longer play **Aggro Flash**.
-- **Controller:** fewer "Interface action failed" errors and stuck buttons. FlareUI no longer changes Blizzard's quest tracker, chat windows or loot window in a way that blocks the controller.
-- **Controller:** the FlareUI button in the Escape menu now works during a fight.
-- **Controller:** less stutter when you press LT or RT with a radial menu on a stick.
-- **French:** new phrases translated, by Brainc3ll (#299).
