@@ -607,6 +607,19 @@ do
     assert(not iconFor("manaGem"))
 end
 
+-- Low Supplies follows the highest learned rank of Gift of the Wild.
+do
+    class, known, db.supplies = "DRUID", { [21849] = true }, true
+    br.Resolve()
+    br.Update()
+    assert(iconFor("supply17021") and not iconFor("supply17026"), "rank 1 needs only Wild Berries")
+    known[21850] = true
+    br.Resolve()
+    br.Update()
+    assert(iconFor("supply17026") and not iconFor("supply17021"), "rank 2 replaces berries with Wild Thornroot")
+    db.supplies = nil
+end
+
 class = "ROGUE"
 gear[16], gear[17], bag[8928], bag[8985], known = 100, 200, 2, 3, { [2842] = true }
 br.Resolve()
