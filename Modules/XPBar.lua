@@ -507,9 +507,13 @@ local function CreateSection(parent)
     for i = 1, BUBBLES - 1 do
         local dark = section:CreateTexture(nil, "OVERLAY", nil, 1)
         dark:SetColorTexture(0, 0, 0, BUBBLE_DARK)
+        dark:SetSnapToPixelGrid(false)
+        dark:SetTexelSnappingBias(0)
         dark:Hide()
         local light = section:CreateTexture(nil, "OVERLAY", nil, 1)
         light:SetColorTexture(1, 1, 1, BUBBLE_LIGHT)
+        light:SetSnapToPixelGrid(false)
+        light:SetTexelSnappingBias(0)
         light:Hide()
         section.Bubbles[i] = { dark, light }
     end
@@ -525,8 +529,7 @@ local function BubbleCount(value)
     return 0
 end
 
--- The dividers on whole screen pixels, one pixel each side of every bubble's edge; laid out again only
--- when the width, the UI scale or the count changes
+-- Snap each boundary in screen space: the section's left edge can be between pixels.
 local function LayoutBubbles(section, width)
     local db = GetDb()
     local count = BubbleCount(db and db.bubbles)
@@ -534,15 +537,17 @@ local function LayoutBubbles(section, width)
     local spec = section:GetParent().fuiSample and ns.SettingsPreview and ns.SettingsPreview.activeSpec
     if spec and spec.key == "ab.xpBubbles" and spec.value ~= nil then count = BubbleCount(spec.value) end
     local px = ns.PixelSize(section)
-    local key = count > 0 and (count .. ":" .. width .. ":" .. px) or "off"
+    local left = (section:GetLeft() or 0) / px
+    local phase = left - math.floor(left)
+    local key = count > 0 and (count .. ":" .. width .. ":" .. px .. ":" .. phase) or "off"
     if section.ftBubbles == key then return end
     section.ftBubbles = key
-    local total = math.floor(width / px + 0.5)
+    local total = width / px
     for i, pair in ipairs(section.Bubbles) do
         local dark, light = pair[1], pair[2]
         local on = i < count
         if on then
-            local x = math.floor(total * i / count + 0.5) * px
+            local x = (math.floor(phase + total * i / count + 0.5) - phase) * px
             dark:ClearAllPoints()
             dark:SetPoint("TOPLEFT", section, "TOPLEFT", x - px, 0)
             dark:SetPoint("BOTTOMLEFT", section, "BOTTOMLEFT", x - px, 0)
