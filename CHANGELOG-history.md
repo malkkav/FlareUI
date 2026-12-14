@@ -1,6 +1,44 @@
 # FlareUI changelog history
 
-Versions 7.3.4 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.5 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.5
+
+Dispel colours on the health bar, a totem bar you can turn, chat sounds for guild and raid leader, and fixes from your reports.
+
+## Heads up
+- **Restart the game fully after updating.** The set item lock in your bags is a new picture.
+- **Status Colours > Disabled:** works as it did before 7.3.4. Icons turn blue without enough mana, grey when you can't use the spell and red out of range.
+- **Dispel Highlight:** new, stronger colours, on the border too:
+  - Magic: blue
+  - Curse: purple
+  - Disease: brown
+  - Poison: bright green
+
+## New
+- **Unit, party and raid frames:** **Dispel Highlight** can now colour the **Health Bar**, the **Border** or both. Your current setting carries over.
+- **Totem bar:** two new options in Edit Mode:
+  - **Orientation** (Horizontal)
+  - **Growth** (Right): Right or Left, or Down or Up when the bar is vertical
+- **Chat:** Whisper Sound is now **Chat Sounds**, with a sound for each. Your whisper sound carries over.
+  - **Whispers** (Whisper)
+  - **Guild** (Off)
+  - **Raid Leader** (Off)
+
+## Changed
+- **Cast bar:** FlareUI's player cast bar always shows above the action bars.
+- **Bags:** the lock on equipment set items is now white with a black outline.
+
+## Fixed
+- **Loot Rolls:** a roll you could still answer no longer disappears when another item's roll ends.
+- **Loot Rolls:** the buttons no longer stay up when a WeakAura rolls for you the moment the roll starts.
+- **Buffs:** weapon enchant icons show again with **Growth** on **Centre**, in fights too.
+- **Buff Reminders:** your own Total RP 3 card no longer pops up when you move the mouse off a reminder.
+- **Party and raid frames:** **Weakened Soul** no longer lands in the buff row when buffs and debuffs share a place.
+- **Resource Bars:** the off-hand bar no longer shows "Waiting" when you have no off-hand weapon.
+- **Chat:** **Close Whisper Window** no longer gives an error when the game hides the other player's name. Middle-click the tab to close those windows (#304).
+- **Sounds:** **Pull Warning Sound** and the Buff Reminders **Sound** now play when set to Whisper, even if your whisper sound is different or off.
+- **Hungarian:** new phrases translated, by Xentinus (#303).
 
 # FlareUI 7.3.4
 

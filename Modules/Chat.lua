@@ -3494,7 +3494,7 @@ end
 -- A tab picked while the box is open: the push moves to the window now shown
 function EditExtras.FollowDock()
     local eb = _G.ACTIVE_CHAT_EDIT_BOX
-    if eb and eb.FlareUI_EditExtras and eb:HasFocus() then EditExtras.PushFor(eb) end
+    if eb and eb.FlareUI_EditExtras and Chat.BoxFocused(eb) then EditExtras.PushFor(eb) end
 end
 
 function EditExtras.Setup(eb)
@@ -3690,7 +3690,7 @@ end
 
 -- the idle box's own window keeps its lines up while IM Inside holds it; else they come back down
 function Chat.IdlePush(eb, db)
-    if eb.HasFocus and eb:HasFocus() then return end   -- (an open box: EditExtras.PushFor's)
+    if eb.HasFocus and Chat.BoxFocused(eb) then return end   -- (an open box: EditExtras.PushFor's)
     local frame = eb.chatFrame
     if Chat.IMKeepsPush(db) and not eb.isGM and frame then
         if eb.FlareUI_PushedFrame and eb.FlareUI_PushedFrame ~= frame then EditExtras.Push(eb.FlareUI_PushedFrame, 0) end

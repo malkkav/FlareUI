@@ -593,6 +593,28 @@ do
     db.buttonSpots.LFGForeverMinimapButton = nil
     own:Hide()
 end
+-- Whisper Messenger's button is adopted too (rudy.txt 12-14)
+do
+    local whisper = env.CreateFrame("Button", "WhisperMessengerMinimapIcon", map)
+    whisper:SetSize(31, 31)
+    whisper:SetScript("OnClick", noop)
+    whisper:SetPoint("CENTER", map, "CENTER", 0, 126.5)
+    minimap.AdoptOwnButtons()
+    local _, _, _, _, y = whisper:GetPoint(1)
+    assert(y < -100, "Whisper Messenger's button: in the packed row")
+    whisper:Hide()
+end
+-- Wardrobe Forever's button is adopted too (rudy.txt 12-14)
+do
+    local wardrobe = env.CreateFrame("Button", "WardrobeMinimapButton", map)
+    wardrobe:SetSize(31, 31)
+    wardrobe:SetScript("OnClick", noop)
+    wardrobe:SetPoint("CENTER", map, "CENTER", math.cos(math.rad(200)) * 76, math.sin(math.rad(200)) * 76)
+    minimap.AdoptOwnButtons()
+    local _, _, _, _, y = wardrobe:GetPoint(1)
+    assert(y < -100, "Wardrobe Forever's button: in the packed row")
+    wardrobe:Hide()
+end
 
 local flare = assert(minimap.flareButton)
 flare:Click()

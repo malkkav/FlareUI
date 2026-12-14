@@ -402,6 +402,22 @@ do
     assert(chat.BoxFocused(box))
     env.canaccessvalue, env.ChatFrameUtil = access, util
 end
+-- the idle box after a send in a raid: a hidden focus answer is never tested raw (howardapplebaum 12-14:
+-- the error broke sending), it goes through BoxFocused and the idle box still holds its window's lines up
+do
+    local access, util, has, cvar = env.canaccessvalue, env.ChatFrameUtil, general.editBox.HasFocus, env.C_CVar.GetCVar
+    local eb = general.editBox
+    eb.chatFrame = eb.chatFrame or general
+    eb.FlareUI_PushedFrame = nil
+    env.canaccessvalue = function(value) return value ~= "secret" end
+    env.ChatFrameUtil = { GetActiveWindow = function() end }
+    eb.HasFocus = function() return "secret" end
+    env.C_CVar.GetCVar = function(name) if name == "chatStyle" then return "im" end return cvar(name) end
+    chat.IdlePush(eb, { editBoxPosition = "inside" })
+    assert(eb.FlareUI_PushedFrame == eb.chatFrame, "a hidden focus answer: the idle box still holds the lines up")
+    chat.IdlePush(eb, { editBoxPosition = "below" })
+    env.canaccessvalue, env.ChatFrameUtil, eb.HasFocus, env.C_CVar.GetCVar = access, util, has, cvar
+end
 -- typing, from the frame with the keyboard: no window is asked unless something has it
 do
     local focus, util, has = env.GetCurrentKeyBoardFocus, env.ChatFrameUtil, general.editBox.HasFocus

@@ -1138,8 +1138,12 @@ do
         assert(button.redraws == 3, "the first redraws go in full")
         texture = 135924
         for _ = 1, 10 do Hover() end
-        assert(button.redraws == 3 and cooldowns == 10 and dims == 10, "the rest: icon, count and cooldown only")
+        assert(button.redraws == 3 and cooldowns == 1 and dims == 1, "the rest: icon, count and cooldown, once per new icon")
         assert(button.icon:GetTexture() == 135924, "the icon follows the macro's spell at once")
+        texture = 136197
+        Hover()
+        assert(cooldowns == 2 and button.icon:GetTexture() == 136197, "the macro switched spells: drawn again")
+        assert(OB.Sweeping(), "a light redraw just now: the mouse is sweeping")
         assert(#ui.timers == 1 and button.flareRedrawQueued, "one full redraw queued, not one per event")
         ui.time = ui.time + OB.REDRAW_GAP
         ui:flushTimers()
@@ -1157,6 +1161,46 @@ do
         ns.ActionBars.OwnButtonUpdated, ns.ActionBars.OnUpdateCooldown = looks, dim
         env.GetActionInfo, env.GetActionTexture, ui.time, button.icon, button.UpdateAlpha = oldInfo, oldTexture, oldTime, icon, nil
         button._state_type, button._state_action, button.flareMacroSlot, button.flareStormStart = nil, nil, nil, nil
+    end
+    -- the library's own events: a slot change goes only to that slot's buttons; cooldown passes while the mouse
+    -- sweeps come at most each COOLDOWN_GAP, with one more after the last; a newer library's handler is left alone
+    do
+        local frame, passes, slots = env.CreateFrame("Frame"), {}, {}
+        frame:SetScript("OnEvent", function(_, event, arg1) passes[#passes + 1] = event .. ":" .. tostring(arg1) end)
+        local function Btn(slot)
+            local b = { _state_type = "action", _state_action = slot }
+            function b:OnActionBarSlotChanged() slots[#slots + 1] = slot end
+            return b
+        end
+        local five, alsoFive, six = Btn(5), Btn(5), Btn(6)
+        local lib = { eventFrame = frame, buttonsByAction = { [5] = { [five] = true, [alsoFive] = true }, [6] = { [six] = true } } }
+        OB.WrapLibraryEvents(lib)
+        local wrapped = frame:GetScript("OnEvent")
+        OB.WrapLibraryEvents(lib)
+        assert(frame:GetScript("OnEvent") == wrapped, "wrapped once")
+        wrapped(frame, "ACTIONBAR_SLOT_CHANGED", 5)
+        assert(#slots == 2 and slots[1] == 5 and slots[2] == 5 and #passes == 0, "slot 5: its two buttons, no walk over all")
+        wrapped(frame, "ACTIONBAR_SLOT_CHANGED", 0)
+        assert(#passes == 1 and passes[1] == "ACTIONBAR_SLOT_CHANGED:0", "slot 0: the library's own walk")
+        local oldTime = ui.time
+        ui.time, OB.lastLight, OB.cooldownAt = 900, nil, nil
+        ui:flushTimers()
+        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
+        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
+        assert(#passes == 3, "not sweeping: every cooldown event")
+        OB.lastLight = ui.time
+        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
+        assert(#passes == 4, "sweeping: the first goes at once")
+        for _ = 1, 5 do ui.time = ui.time + 0.01 OB.lastLight = ui.time wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN") end
+        assert(#passes == 4 and OB.cooldownQueued and #ui.timers == 1, "the rest wait for one pass")
+        ui.time = ui.time + OB.COOLDOWN_GAP
+        ui:flushTimers()
+        assert(#passes == 5 and passes[5] == "ACTIONBAR_UPDATE_COOLDOWN:nil" and not OB.cooldownQueued, "and one after the last")
+        wrapped(frame, "SPELL_UPDATE_COOLDOWN")
+        assert(#passes == 6, "other events pass")
+        frame:SetScript("OnEvent", function() end)   -- (a newer copy of the library sets its handler again)
+        assert(frame:GetScript("OnEvent") ~= wrapped)
+        ui.time, OB.lastLight, OB.cooldownAt = oldTime, nil, nil
     end
     -- Quick Keybind Mode and Always Show Buttons: empty slots take clicks
     b:SetAttribute("flare-bind", true); OB.RefreshMouse()

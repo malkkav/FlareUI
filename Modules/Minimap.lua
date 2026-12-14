@@ -2729,7 +2729,8 @@ end
 -- map, so on the square map they sat apart from the row. Adopted like LibDBIcon's:
 -- in the packed row, dragged along the square edge, the spot saved under the frame's name. Their own
 -- placing still runs (a SetPoint), and the hook puts them back on the square.
-MM.OWN_BUTTONS = { "HappyCamperMinimapButton", "LoreForeverMinimapButton", "LFGForeverMinimapButton" }
+MM.OWN_BUTTONS = { "HappyCamperMinimapButton", "LoreForeverMinimapButton", "LFGForeverMinimapButton",
+    "WhisperMessengerMinimapIcon", "WardrobeMinimapButton" }
 function MM.AdoptOwnButtons()
     local added = false
     for _, name in ipairs(MM.OWN_BUTTONS) do
