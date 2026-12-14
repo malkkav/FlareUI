@@ -288,6 +288,25 @@ callbacks[kinds.Item](tip, { id = secret, lines = { { type = env.Enum.TooltipDat
 assert(#tip.lines == 0, "a native item level line is not duplicated")
 callbacks[kinds.Spell](tip, { id = 168 })
 assert(tip.lines[1] == " Spell ID 168")
+-- another addon's own tooltip (a hidden scanner, as #308's): no added lines, no colours; the item link
+-- tooltip players open still gets them (12-14 research, T1)
+do
+    local scan = env.CreateFrame("GameTooltip", "SomeAddonScanTooltip", env.UIParent)
+    scan.lines, scan.NineSlice = {}, tip.NineSlice
+    local colours = tip.NineSlice.borderColor
+    scan.AddLine = function(self, text) self.lines[#self.lines + 1] = text end
+    scan.AddDoubleLine = scan.AddLine
+    tip.NineSlice.borderColor = nil
+    callbacks[kinds.Item](scan, { id = 128, lines = {} })
+    callbacks[kinds.Spell](scan, { id = 168 })
+    callbacks[kinds.UnitAura](scan, { id = 168 })
+    assert(#scan.lines == 0, "a scanner gets no Item Level / ID lines")
+    assert(tip.NineSlice.borderColor == nil, "nor FlareUI's colours")
+    assert(ns.Tooltips.IsShownTip(tip), "GameTooltip is one players read")
+    if env.ItemRefTooltip then assert(ns.Tooltips.IsShownTip(env.ItemRefTooltip), "and the item link tooltip") end
+    assert(not ns.Tooltips.IsShownTip(scan), "the scanner is not")
+    tip.NineSlice.borderColor = colours
+end
 -- Hold Shift for Details: the IDs and the item level wait for Shift, as the
 -- comparison does, and the open tooltip is built again as Shift goes down or up
 do

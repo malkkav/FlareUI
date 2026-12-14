@@ -50,6 +50,7 @@ Settings.NEW = {
     ["ab.cooldownFlash"] = "7.3",
     ["ab.font.cooldown"] = "7.3",
     ["ab.spells"] = "7.3",
+    ["ab.xpRestStyle"] = "7.3",
     ["bl.font.lootWindow"] = "7.3",
     ["ch.sounds"] = "7.3",
     ["np.classIcon"] = "7.3",
@@ -60,6 +61,7 @@ Settings.NEW = {
     ["qol.moveObjectives"] = "7.3",
     ["qol.plateLevel"] = "7.3",
     ["qol.scrollingText"] = "7.3",
+    ["qt.completeSound"] = "7.3",
 }
 
 --------------------------------------------------

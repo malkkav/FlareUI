@@ -1113,6 +1113,7 @@ local function LayoutKind(kind)
     local key, err = ns.AuraGroups.Add(container, holder.auraGroups, kind, ns.AuraGroups.Sig(look), lane.filter, {
         maxFrameCount = AU.BuffRoom(holder, kdb),
         candidateFilters = lane.candidates,   -- Hide Auras
+        styleAll = true,   -- (its maximum follows the weapon enchants, set outside ns.AuraGroups.Add)
         -- Aura Ordering (Order Applied by default); the container compares, never addon code
         sortMethod = sortMethod, sortDirection = sortDirection,
         initializeFrame = function(button)

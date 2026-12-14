@@ -353,6 +353,7 @@ local raidCtx = {
     ReadyHold = function() return readyHold end,
     fontKey = "raid",   -- the raid frames' fonts (PartyFrames.lua PF.FontKey)
     TextDb = RawDb,     -- where Health / Power Text are kept (PartyFrames.lua PF.MidDb): the raid table itself
+    QueueDraw = function(f) RF.QueueTile(f, "draw") end,   -- a new unit: drawn a few tiles a frame
 }
 local tankCtx = {
     Settings = function() return RF.CurrentCopy(tankCopy) end,
@@ -360,6 +361,7 @@ local tankCtx = {
     ReadyHold = function() return readyHold end,
     fontKey = "raid",
     TextDb = RawDb,
+    QueueDraw = function(f) RF.QueueTile(f, "draw") end,
 }
 -- for the settings previews' sample tiles: the raid's, reading the view itself (drawn right after a
 -- panel change, which need not pass through Refresh)
@@ -1065,6 +1067,9 @@ end
 -- 7. REFRESH
 --------------------------------------------------
 local function Refresh()
+    -- RF.sliceNext: the tiles' layout and drawing go to RF.QueueTile (a new raid size), else all of it now
+    local sliced = RF.sliceNext
+    RF.sliceNext = nil
     -- the tiles' settings copies first: whatever called this may have changed a setting
     RF.ForgetSettings()
     -- (a Reset Settings in Edit Mode runs this once, after its last setting: LEM:Defer)
@@ -1087,6 +1092,8 @@ local function Refresh()
             local header = f:GetParent()
             if header and not header:IsShown() then
                 if f.fuiUnit then Tile.SetUnit(f, nil) end
+            elseif sliced then
+                RF.QueueTile(f, "layout")
             else
                 local unit = f:GetAttribute("unit")
                 if f.fuiUnit ~= unit then Tile.SetUnit(f, unit) end
@@ -1111,7 +1118,9 @@ local function Refresh()
                 end
             end
         end
-    else
+    elseif not sliced then
+        -- (everything was just done: queued work would only repeat it)
+        RF.ClearTileJobs()
         for _, f in ipairs(tiles) do
             if f:IsVisible() and f.fuiUnit then Tile.UpdateAll(f); Tile.UpdateRange(f) end
         end
@@ -1446,6 +1455,67 @@ local function ForTiles(fn)
     end
 end
 
+-- TILE WORK SPREAD OVER FRAMES: a new raid size (leaving a battleground) laid out and drew 40 tiles in one
+-- script, and the roster pass after a loading screen drew them all again: the game cut the script off ("script
+-- ran too long") and tiles kept their old bars until a /reload (BearAE 12-14). Those passes queue each tile
+-- instead, and RF.TILES_PER_FRAME of them run a frame. A tile is queued once, with its biggest job:
+-- layout (unit, size, drawn in full) > draw (drawn in full) > roster (RF.RosterTile).
+RF.TILES_PER_FRAME = 5
+RF.JOB_RANK = { roster = 1, draw = 2, layout = 3 }
+RF.jobs, RF.jobOrder = {}, {}
+function RF.ClearTileJobs()
+    wipe(RF.jobs)
+    wipe(RF.jobOrder)
+end
+function RF.QueueTile(f, kind, burstStart)
+    local job = RF.jobs[f]
+    if job then
+        if RF.JOB_RANK[kind] > RF.JOB_RANK[job.kind] then job.kind = kind end
+        return
+    end
+    RF.jobs[f] = { kind = kind, burst = burstStart }
+    RF.jobOrder[#RF.jobOrder + 1] = f
+    if not RF.jobsRunning then
+        RF.jobsRunning = true
+        C_Timer.After(0, RF.RunTileJobs)
+    end
+end
+function RF.RunTileJob(f, job)
+    if job.kind == "layout" then
+        -- (a fight holds layouts back: the whole Refresh runs again after it)
+        if InCombatLockdown() then pendingLayout = true return end
+        local header = f:GetParent()
+        if header and not header:IsShown() then
+            if f.fuiUnit then Tile.SetUnit(f, nil) end
+            return
+        end
+        local unit = f:GetAttribute("unit")
+        if f.fuiUnit ~= unit then Tile.SetUnit(f, unit) end
+        local ok, err = pcall(Tile.Layout, f)
+        if not ok then geterrorhandler()(err) end
+        if f:IsVisible() and f.fuiUnit then Tile.UpdateAll(f); Tile.UpdateRange(f) end
+        RF.jobs[f] = nil   -- (a new unit just queued its drawing: done above)
+    elseif f.fuiUnit and f:IsVisible() then
+        if job.kind == "draw" then Tile.UpdateAll(f) else RF.RosterTile(f, job.burst, false) end
+    end
+end
+function RF.RunTileJobs()
+    -- Edit Mode lays out its samples and hides the live tiles: their work goes
+    if IsEditing() then RF.ClearTileJobs() end
+    local order, done = RF.jobOrder, 0
+    while #order > 0 and done < RF.TILES_PER_FRAME do
+        local f = table.remove(order, 1)
+        local job = RF.jobs[f]
+        RF.jobs[f] = nil
+        if job then
+            done = done + 1
+            local ok, err = pcall(RF.RunTileJob, f, job)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+    if #order > 0 then C_Timer.After(0, RF.RunTileJobs) else RF.jobsRunning = false end
+end
+
 -- The roster pass for one tile. Another player behind its unit (or one whose GUID can't be read, or a
 -- tile never drawn for anyone): drawn in full. The same player: only what a roster change can bring
 -- them (leader or assistant, role, and the threat flash and power bar that follow the role); the rest
@@ -1465,7 +1535,8 @@ end
 
 function RF:OnGlobalEvent(event, ...)
     if event == "PLAYER_REGEN_ENABLED" then
-        if pendingLayout then Refresh() end
+        -- (the layout a fight held back is never urgent: a few tiles a frame)
+        if pendingLayout then RF.sliceNext = true; Refresh() end
         if RF.stackPending then RF.StackGroupFrames() end
         return
     end
@@ -1478,7 +1549,7 @@ function RF:OnGlobalEvent(event, ...)
             RF.ForgetSettings()   -- (the copies hold the last size's values)
             local db = GetDb()
             -- (the first size seen too: at login the group may not be known yet when the frames are laid out)
-            if db and db.sizes and next(db.sizes) then Refresh() end
+            if db and db.sizes and next(db.sizes) then RF.sliceNext = true; Refresh() end
         end
         -- a loading screen: every tile drawn in full in the pass
         if event == "PLAYER_ENTERING_WORLD" then RF.rosterFull = true end
@@ -1491,7 +1562,8 @@ function RF:OnGlobalEvent(event, ...)
                 local full = RF.rosterFull
                 RF.rosterFull = nil
                 if IsEditing() then return end
-                ForTiles(function(f) RF.RosterTile(f, burstStart, full) end)
+                -- (a few tiles a frame: after a loading screen every one is drawn in full)
+                ForTiles(function(f) RF.QueueTile(f, full and "draw" or "roster", burstStart) end)
             end)
         end
         return
@@ -1648,6 +1720,7 @@ function RF:Init()
     local function EndPreview()
         HideSamples()
         StackGroupFrames()
+        RF.sliceNext = true
         Refresh()
     end
     LEM:RegisterCallback("exit", EndPreview)
@@ -1656,7 +1729,8 @@ function RF:Init()
     end)
 
     StartRangeTicker()
-    C_Timer.After(0, Refresh)
+    -- (again once everything has loaded, a few tiles a frame)
+    C_Timer.After(0, function() RF.sliceNext = true; Refresh() end)
 end
 
 -- Total RP 3 sent new data: the names again (Core.lua ns.RP)

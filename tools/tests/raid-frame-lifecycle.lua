@@ -99,7 +99,8 @@ group1[2]:SetAttribute("unit", "raid3")
 group1[2]:Show()
 assert(group1[2].Name:GetText() == "Pell" and group1[2].paintedGUID == "GUID-raid3")
 unit.raid3.name, unit.raid3.guid = "Quill", "GUID-other"
-ui:flushTimers()
+-- (tile work runs a few tiles a frame: RF.QueueTile)
+while #ui.timers > 0 do ui:flushTimers() end
 assert(group1[2].Name:GetText() == "Quill")
 -- a ready check's answer goes with its unit, and with the next check
 unit.raid3.ready = "ready"

@@ -179,4 +179,25 @@ do
     assert(row:GetAlpha() == 0.6, "its history bound: the leader beats you, so it shows lost")
     row.close:Click()
 end
+-- (#311) a roll whose end was missed (a loading screen) still shows rolling when the game starts a new item
+-- under its number: the new item gets its card at once, not after a /reload
+do
+    local itemInfo = env.GetLootRollItemInfo
+    ui.time = 2000
+    ui:emit("START_LOOT_ROLL", 900, 30000)
+    assert(find(900, true), "the first roll's card")
+    -- (no CANCEL_LOOT_ROLL: missed) the same number, a new item, 40 s on
+    env.GetLootRollItemInfo = function(id) return id + 1000, "New Item", 1, 3, false, true, true end
+    ui.time = 2040
+    ui:emit("START_LOOT_ROLL", 900, 30000)
+    local card = assert(find(900, true), "a card for the new roll")
+    assert(card.session.name == "New Item" and card.session.t0 == 2040, "the new item, timed from now")
+    -- a start found a moment before by Recover is the same roll: kept
+    local same = card.session
+    ui.time = 2041
+    ui:emit("START_LOOT_ROLL", 900, 30000)
+    assert(find(900, true).session == same, "the same roll: one card, kept")
+    env.GetLootRollItemInfo = itemInfo
+    ui:emit("CANCEL_LOOT_ROLL", 900)
+end
 print("PASS: loot roll rows know a lost roll and a decided win before the roll ends")

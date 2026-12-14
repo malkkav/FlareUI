@@ -64,6 +64,9 @@ local C = {
     UNTRACKED_ALPHA = 0.55, -- Show Untracked Quests: how bright an untracked quest's text is
     -- Quest animations: px a quest slides, seconds for it to move, leave, and for a sheen to cross
     SLIDE = 24, MOVE_TIME = 0.25, LEAVE_TIME = 0.3, SHEEN_TIME = 0.6, SHEEN_WIDTH = 36,
+    -- Quest Complete Sound: seconds after zoning in or accepting a quest in which a quest turning complete
+    -- is only noted (the log may still be filling in)
+    SOUND_GRACE = 5,
     -- the header, zone headings and quest titles in Blizzard's yellow (NORMAL_FONT_COLOR):
     -- not the tracker's darker title gold (OBJECTIVE_TRACKER_BLOCK_HEADER_COLOR), it looked dull
     HEADING = { 1, 0.82, 0 },
@@ -153,6 +156,9 @@ local state = {
     arriving = {}, seen = {}, tops = {}, sheens = {}, pass = 0,   -- pass: renders so far (state.seen)
     zoneCounts = {}, fonts = {},   -- reused by every render
     voicePlayed = {},              -- quests whose voice line has played or been stopped this session
+    onMap = {},                    -- by questID: IsOnMap as last read on the player's own map (OT.OnPlayerMap)
+    -- Quest Complete Sound (OT.CompleteSound), by questID: complete as last read, the sound played, accepted when
+    complete = {}, sounded = {}, acceptedAt = {},
 }
 -- builders shared by the tracker and the settings preview's sample (OT.CreateSample)
 local Build = {}
@@ -372,6 +378,24 @@ function OT.SortsByDistance(db)
     return db and db.sortByDistance and not db.zoneFirst or false
 end
 
+-- C_QuestLog.IsOnMap answers for the map the quest system is set to, and Blizzard's quest log sets it
+-- to the world map's (QuestLogMixin:SyncQuestSystemWithCurrentMap). A click on a quest opens the map on
+-- that quest's zone, which moved "here" there: the list jumped and Current Zone Only dropped quests.
+-- Read only while the quest system is on the player's map; otherwise each quest keeps its last answer.
+function OT.QuestMapIsPlayers()
+    local poi = C_QuestLog.GetMapForQuestPOIs and C_QuestLog.GetMapForQuestPOIs()
+    local player = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    return not (poi and player) or poi == player
+end
+
+function OT.OnPlayerMap(questID, trusted)
+    if not trusted then return state.onMap[questID] or false end
+    local onMap = C_QuestLog.IsOnMap(questID)
+    onMap = (canaccessvalue(onMap) and onMap) and true or false
+    state.onMap[questID] = onMap
+    return onMap
+end
+
 local function Distance(questID)
     local distSq, onContinent = C_QuestLog.GetDistanceSqToQuest(questID)
     return (distSq and onContinent) and distSq or math_huge
@@ -404,6 +428,32 @@ end
 local function QuestCount()
     local max = C_QuestLog.GetMaxNumQuestsCanAccept and C_QuestLog.GetMaxNumQuestsCanAccept() or nil
     return state.logCount, max
+end
+
+-- Quest Complete Sound: one sound when a quest in the log turns complete (every objective done), from the
+-- walk ReadLog just made. A quest is noted the first time it is seen, so none sounds at login, on a reload or
+-- for a quest already complete when you accept it; none while the log fills in after zoning in or an accept
+-- (C.SOUND_GRACE); and never twice for one quest until it leaves the log. Off forgets all, so turning it on
+-- later starts afresh.
+function OT.CompleteSound(db)
+    local was, sounded = state.complete, state.sounded
+    local pick = db and db.completeSound or "off"
+    if pick == "off" then wipe(was) return end
+    local now = GetTime()
+    local settling = now - (state.enteredAt or 0) < C.SOUND_GRACE
+    local play
+    for _, info in ipairs(logBuf) do
+        local id = info.questID
+        if id and id > 0 and not (info.isHeader or info.isHidden or info.isTask or info.isBounty) then
+            local complete = C_QuestLog.IsComplete(id) and true or false
+            if complete and was[id] == false and not settling and not sounded[id]
+                and now - (state.acceptedAt[id] or 0) >= C.SOUND_GRACE then
+                sounded[id], play = true, true
+            end
+            was[id] = complete
+        end
+    end
+    if play and ns.PlayAlertSound then ns.PlayAlertSound(pick) end
 end
 
 local function ByOrder(a, b)
@@ -510,6 +560,7 @@ local function CollectQuests(db)
     -- (dimmed, after the tracked ones; with no zone headings, after every tracked quest). Tracking is never changed here
     local showUntracked = db.showUntracked
     local byDistance = OT.SortsByDistance(db)
+    local trusted = OT.QuestMapIsPlayers()
     state.untrackedShown = false
     for _, info in ipairs(logBuf) do
         local questID = info.questID
@@ -517,8 +568,7 @@ local function CollectQuests(db)
             and not info.isTask and not info.isBounty and canaccessvalue(questID) and type(questID) == "number" and questID > 0
         local here
         if loose then
-            local onMap = C_QuestLog.IsOnMap(questID)
-            here = (header and zoneNames[header]) or (canaccessvalue(onMap) and onMap)
+            here = (header and zoneNames[header]) or OT.OnPlayerMap(questID, trusted)
             loose = here and true or false
         end
         if info.isHeader then
@@ -530,7 +580,7 @@ local function CollectQuests(db)
                 watched = watched + 1
                 sortIDs[watched], sortDist[watched] = info.questID, distance
             end
-            if here == nil then here = (header and zoneNames[header]) or C_QuestLog.IsOnMap(info.questID) end
+            if here == nil then here = (header and zoneNames[header]) or OT.OnPlayerMap(info.questID, trusted) end
             -- a running timer stays listed outside its zone
             if here or not db.zoneOnly or questTimers[info.questID] then
                 info.ftUntracked = loose and true or false
@@ -2430,6 +2480,7 @@ function OT:Render()
 
     -- header
     ReadLog()   -- the one walk of the quest log this render reads
+    OT.CompleteSound(db)
     local count, max = QuestCount()
     Build.LayoutHeader(header, db, count, max, minimized)
 
@@ -3866,6 +3917,7 @@ end
 function OT:Init()
     if self.initialized then return end
     self.initialized = true
+    state.enteredAt = GetTime()   -- (Quest Complete Sound: no sound while the first log reads come in)
     local db = GetDb()
     -- Quest Icon and Focus Button both focus a quest: one of them, the icon if both were saved
     if db and db.questIcons and db.focusButtons then db.focusButtons = false end
@@ -3896,6 +3948,7 @@ function OT:Init()
     OT.KeepFocusChanged()   -- Keep Quest Focus: note the focus we start with
     events:SetScript("OnEvent", function(_, event, arg1)
         if event == "PLAYER_ENTERING_WORLD" then
+            state.enteredAt = GetTime()   -- (Quest Complete Sound: the log may still be filling in)
             ParkBlizzardTracker()
             OT:CheckContext()
             -- once more a moment later: the first layout can come before the fonts are ready
@@ -3942,8 +3995,11 @@ function OT:Init()
             Char().collapsedQuests[arg1] = nil
             Char().pinned[arg1] = nil
             state.seen[arg1] = nil
+            state.onMap[arg1] = nil
             state.voicePlayed[arg1] = nil
+            state.complete[arg1], state.sounded[arg1], state.acceptedAt[arg1] = nil, nil, nil
         elseif event == "QUEST_ACCEPTED" then
+            if arg1 then state.acceptedAt[arg1] = GetTime() end
             OT:QuestAccepted(arg1)
             OT.KeepFocusAccepted(arg1)
         elseif event == "SUPER_TRACKING_CHANGED" then

@@ -60,6 +60,11 @@ S:Row{
         S:SetPath("objectivetracker.sortByDistance", mode == "distance")
     end,
 }
+-- Quest Complete Sound: the shared alert list (Chat page), Off first; picking one plays it
+-- (ObjectiveTracker.lua OT.CompleteSound)
+S:Row{ key = "qt.completeSound", kind = "choice", path = "objectivetracker.completeSound", choices = S.ALERT_SOUND_CHOICES,
+    tab = "behaviour", section = "qt.quests",
+    soundPreview = function(v) S:PlayAlertSound(v) end, apply = function(v) S:PlayAlertSound(v) end }
 
 -- invert: a Show switch over a saved "hide" value (Show Quest Level)
 local function Display(key, path, invert, disabled)

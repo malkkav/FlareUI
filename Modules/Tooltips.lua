@@ -747,7 +747,26 @@ end
 -- quality -> muted border colour, one table per quality (item tooltips refresh several times a second)
 local qualityBorder = {}
 
+-- The tooltips players read: the main one and its satellites. Other addons' own tooltips (most are
+-- hidden scanners that read an item's lines, as #308's) get no colours and no added lines: one table read.
+-- Keyed by frame, filled as the globals exist.
+TIP.shown, TIP.notShown = {}, setmetatable({}, { __mode = "k" })
+function TIP.IsShownTip(tip)
+    local shown = TIP.shown
+    if shown[tip] then return true end
+    if TIP.notShown[tip] then return false end
+    if tip == GameTooltip then shown[tip] = true return true end
+    for _, name in ipairs(SATELLITES) do
+        local frame = _G[name]
+        if frame then shown[frame] = true end
+    end
+    if shown[tip] then return true end
+    TIP.notShown[tip] = true
+    return false
+end
+
 local function OnTooltipSetItem(tip, data)
+    if not TIP.IsShownTip(tip) then return end
     if not SafeToColor(tip) then return end   -- (colours and added lines only: no width read, see SafeToColor)
 
     local db = GetDb()
@@ -774,12 +793,14 @@ local function OnTooltipSetItem(tip, data)
 end
 
 local function OnTooltipSetSpell(tip, data)
+    if not TIP.IsShownTip(tip) then return end
     if not SafeToColor(tip) then return end
     ApplyColors(tip, nil)
     AddIdLine(tip, "showSpellID", L["Spell ID"], data)
 end
 
 local function OnTooltipSetAura(tip, data)
+    if not TIP.IsShownTip(tip) then return end
     if tip == GameTooltip and not tip:IsForbidden() and HideIfNeeded(tip, CAT_AURA) then return end
     if not SafeToColor(tip) then return end
     ApplyColors(tip, nil)
@@ -798,6 +819,204 @@ local function OnTooltipShow(tip)
     -- Blizzard shows a tooltip after its post-calls: an item keeps the quality border just set
     if not tip:IsTooltipType(Enum.TooltipDataType.Item) then ApplyColors(tip, nil) end
     HideHealthBar(false)
+end
+
+--------------------------------------------------
+-- 9b. GATHERING NODES
+--------------------------------------------------
+-- A herb or ore node's tooltip gets the skill it asks after the game's own profession line
+-- ("Requires Herbalism: 125"), and "Your skill: 18" when you have that profession. Always on with the
+-- module. The node is found by the game object entry in its GUID, the same in every client language.
+-- [skill line] = { [required skill] = { game object entries } } (classic node data; each comment
+-- names the nodes)
+TIP.GATHER_NODES = {
+    [182] = {   -- Herbalism
+        [1] = { 1617, 1618, 3724, 3725 },   -- Silverleaf, Peacebloom
+        [15] = { 1619, 3726 },   -- Earthroot
+        [50] = { 1620, 3727 },   -- Mageroyal
+        [70] = { 1621, 3729 },   -- Briarthorn
+        [85] = { 2045 },   -- Stranglekelp
+        [100] = { 1622, 3730 },   -- Bruiseweed
+        [115] = { 1623 },   -- Wild Steelbloom
+        [120] = { 1628 },   -- Grave Moss
+        [125] = { 1624 },   -- Kingsblood
+        [150] = { 2041 },   -- Liferoot
+        [160] = { 2042 },   -- Fadeleaf
+        [170] = { 2046 },   -- Goldthorn
+        [185] = { 2043 },   -- Khadgar's Whisker
+        [195] = { 2044 },   -- Wintersbite
+        [205] = { 2866 },   -- Firebloom
+        [210] = { 142140, 180165 },   -- Purple Lotus
+        [220] = { 142141, 176642 },   -- Arthas' Tears
+        [230] = { 142142, 176636, 180164 },   -- Sungrass
+        [235] = { 142143, 183046 },   -- Blindweed
+        [245] = { 142144 },   -- Ghost Mushroom
+        [250] = { 142145, 176637 },   -- Gromsblood
+        [260] = { 176583, 176638, 180167 },   -- Golden Sansam
+        [270] = { 176584, 176639, 180168 },   -- Dreamfoil
+        [280] = { 176586, 176640, 180166 },   -- Mountain Silversage
+        [285] = { 176587, 176641 },   -- Plaguebloom
+        [290] = { 176588 },   -- Icecap
+        [300] = { 176589 },   -- Black Lotus
+    },
+    [186] = {   -- Mining
+        [1] = { 1731, 2055, 3763, 103713, 181248 },   -- Copper Vein
+        [65] = { 1610, 1667, 1732, 2054, 3764, 103711, 181249 },   -- Incendicite Mineral Vein, Tin Vein
+        [75] = { 1733, 2653, 73940, 105569 },   -- Silver Vein, Lesser Bloodstone Deposit, Ooze Covered Silver Vein
+        [125] = { 1735, 73939 },   -- Iron Deposit
+        [150] = { 19903 },   -- Indurium Mineral Vein
+        [155] = { 1734, 73941, 150080, 181109 },   -- Gold Vein, Ooze Covered Gold Vein
+        [175] = { 2040, 123310, 150079, 176645 },   -- Mithril Deposit, Ooze Covered Mithril Deposit
+        [230] = { 2047, 123309, 150081, 165658, 181108 },   -- Truesilver Deposit, Ooze Covered Truesilver Deposit, Dark Iron Deposit
+        [245] = { 324, 123848, 150082, 176643 },   -- Small Thorium Vein, Ooze Covered Thorium Vein
+        [275] = { 175404, 177388, 180215 },   -- Rich Thorium Vein, Ooze Covered Rich Thorium Vein, Hakkari Thorium Vein
+        [305] = { 181068, 181069 },   -- Small Obsidian Chunk, Large Obsidian Chunk
+    },
+}
+-- English names, for a node whose entry is not in the list above (a node new to Forever) on an English
+-- client: [name] = { skill line, required skill }
+TIP.GATHER_NAMES = {
+    ["Peacebloom"] = { 182, 1 }, ["Silverleaf"] = { 182, 1 }, ["Wilted Peacebloom"] = { 182, 1 },
+    ["Stunted Silverleaf"] = { 182, 1 }, ["Earthroot"] = { 182, 15 }, ["Mageroyal"] = { 182, 50 },
+    ["Briarthorn"] = { 182, 70 }, ["Stranglekelp"] = { 182, 85 }, ["Bruiseweed"] = { 182, 100 },
+    ["Wild Steelbloom"] = { 182, 115 }, ["Grave Moss"] = { 182, 120 }, ["Kingsblood"] = { 182, 125 },
+    ["Liferoot"] = { 182, 150 }, ["Fadeleaf"] = { 182, 160 }, ["Goldthorn"] = { 182, 170 },
+    ["Khadgar's Whisker"] = { 182, 185 }, ["Wintersbite"] = { 182, 195 }, ["Firebloom"] = { 182, 205 },
+    ["Purple Lotus"] = { 182, 210 }, ["Arthas' Tears"] = { 182, 220 }, ["Sungrass"] = { 182, 230 },
+    ["Blindweed"] = { 182, 235 }, ["Ghost Mushroom"] = { 182, 245 }, ["Gromsblood"] = { 182, 250 },
+    ["Golden Sansam"] = { 182, 260 }, ["Dreamfoil"] = { 182, 270 }, ["Mountain Silversage"] = { 182, 280 },
+    ["Plaguebloom"] = { 182, 285 }, ["Icecap"] = { 182, 290 }, ["Black Lotus"] = { 182, 300 },
+    ["Copper Vein"] = { 186, 1 }, ["Poor Copper Vein"] = { 186, 1 }, ["Tin Vein"] = { 186, 65 },
+    ["Incendicite Mineral Vein"] = { 186, 65 }, ["Silver Vein"] = { 186, 75 },
+    ["Lesser Bloodstone Deposit"] = { 186, 75 }, ["Ooze Covered Silver Vein"] = { 186, 75 },
+    ["Iron Deposit"] = { 186, 125 }, ["Indurium Mineral Vein"] = { 186, 150 }, ["Gold Vein"] = { 186, 155 },
+    ["Ooze Covered Gold Vein"] = { 186, 155 }, ["Mithril Deposit"] = { 186, 175 },
+    ["Ooze Covered Mithril Deposit"] = { 186, 175 }, ["Truesilver Deposit"] = { 186, 230 },
+    ["Ooze Covered Truesilver Deposit"] = { 186, 230 }, ["Dark Iron Deposit"] = { 186, 230 },
+    ["Small Thorium Vein"] = { 186, 245 }, ["Ooze Covered Thorium Vein"] = { 186, 245 },
+    ["Rich Thorium Vein"] = { 186, 275 }, ["Ooze Covered Rich Thorium Vein"] = { 186, 275 },
+    ["Hakkari Thorium Vein"] = { 186, 275 }, ["Small Obsidian Chunk"] = { 186, 305 },
+    ["Large Obsidian Chunk"] = { 186, 305 },
+}
+-- The game's gathering colours: red (too low), then orange for 25 points past the requirement (a
+-- skill-up every time), yellow for 25 more, green up to 100 past it, grey after
+TIP.GATHER_COLORS = {
+    red = { 1, 0.1, 0.1 }, orange = { 1, 0.5, 0.25 }, yellow = { 1, 1, 0 },
+    green = { 0.25, 0.75, 0.25 }, grey = { 0.5, 0.5, 0.5 },
+}
+
+-- [entry] = { skill line, required skill }, built once from GATHER_NODES
+function TIP.GatherEntry(entry)
+    local map = TIP.gatherEntries
+    if not map then
+        map = {}
+        for skillLine, byRequired in pairs(TIP.GATHER_NODES) do
+            for required, entries in pairs(byRequired) do
+                for _, id in ipairs(entries) do map[id] = { skillLine, required } end
+            end
+        end
+        TIP.gatherEntries = map
+    end
+    return map[entry]
+end
+
+-- The colour key for your skill against a requirement. rank is your own skill, effective adds gear and
+-- buffs: those let you gather a node above your rank, skill-ups still go by the rank.
+function TIP.GatherColor(required, rank, effective)
+    if (effective or rank) < required then return "red" end
+    local past = rank - required
+    if past < 25 then return "orange" end
+    if past < 50 then return "yellow" end
+    if past < 100 then return "green" end
+    return "grey"
+end
+
+-- Your profession on a skill line: name, rank, effective skill; nil when you don't have it or it can't
+-- be read
+function TIP.GatherSkill(skillLine)
+    local get = C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID
+    if not get then return nil end
+    local ok, info = pcall(get, skillLine)
+    if not (ok and canaccessvalue(info) and type(info) == "table") then return nil end
+    local name, rank, modifier = info.name, info.rank, info.modifier
+    if not (canaccessvalue(name) and canaccessvalue(rank) and canaccessvalue(modifier)) then return nil end
+    if type(rank) ~= "number" or rank <= 0 then return nil end
+    if type(name) == "string" and name ~= "" then
+        TIP.gatherNames = TIP.gatherNames or {}
+        TIP.gatherNames[skillLine] = name
+    end
+    return name, rank, rank + (type(modifier) == "number" and modifier > 0 and modifier or 0)
+end
+
+-- The profession's name in the client's language without having it: the last one read, else the game's
+-- display name
+function TIP.GatherProfessionName(skillLine)
+    local known = TIP.gatherNames and TIP.gatherNames[skillLine]
+    if known then return known end
+    local get = C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillDisplayName
+    if not get then return nil end
+    local ok, name = pcall(get, skillLine)
+    if ok and canaccessvalue(name) and type(name) == "string" and name ~= "" then return name end
+    return nil
+end
+
+-- The node a world object tooltip shows: { skill line, required skill }, or nil
+function TIP.GatherNode(data)
+    local guid = type(data) == "table" and Readable(data.guid)
+    local entry = type(guid) == "string" and tonumber(guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
+    local node = entry and TIP.GatherEntry(entry)
+    if node then return node end
+    local locale = GetLocale()
+    if locale ~= "enUS" and locale ~= "enGB" then return nil end
+    local title = LeftLine(1)
+    local name = title and Readable(title:GetText())
+    return type(name) == "string" and TIP.GATHER_NAMES[name] or nil
+end
+
+function TIP.OnTooltipSetObject(tip, data)
+    if tip ~= GameTooltip or not SafeToColor(tip) then return end
+    local db = GetDb()
+    if not (db and db.enabled) then return end
+    local node = TIP.GatherNode(data)
+    if not node then return end
+    local skillLine, required = node[1], node[2]
+    local name, rank, effective = TIP.GatherSkill(skillLine)
+    name = name or TIP.GatherProfessionName(skillLine)
+    local color = rank and TIP.GATHER_COLORS[TIP.GatherColor(required, rank, effective)]
+    local suffix = ": " .. required
+
+    -- the game's own line names the profession ("Herbalism" / "Requires Herbalism"); without a name,
+    -- the line under the node's name (a node always shows its requirement there)
+    local count = Readable(tip:NumLines()) or 0
+    local line
+    for i = 2, count do
+        local fs = LeftLine(i)
+        local text = fs and Readable(fs:GetText())
+        if type(text) == "string" and ((name and text:find(name, 1, true)) or (not name and i == 2)) then
+            line = fs
+            break
+        end
+    end
+    if line then
+        local text = line:GetText()
+        if text:sub(-#suffix) ~= suffix and text:sub(-#suffix - 2) ~= suffix .. "|r" then
+            if color then
+                -- coloured by your skill: the game's own colour codes go
+                line:SetText((text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) .. suffix)
+            else
+                local body = text:match("^(.-)|r$")
+                line:SetText(body and (body .. suffix .. "|r") or (text .. suffix))
+            end
+        end
+        if color then line:SetTextColor(color[1], color[2], color[3]) end
+    elseif name then
+        local c = color or TIP.GATHER_COLORS.red
+        tip:AddLine(name .. suffix, c[1], c[2], c[3])
+    else
+        return
+    end
+    if rank then tip:AddLine(L["Your skill: %d"]:format(rank), 1, 1, 1) end
+    -- (no Show: Blizzard shows the tooltip after every post-call ran, as for the item level line)
 end
 
 --------------------------------------------------
@@ -1011,6 +1230,7 @@ function TIP:Init()
     add(Enum.TooltipDataType.Item, OnTooltipSetItem)
     add(Enum.TooltipDataType.Spell, OnTooltipSetSpell)
     add(Enum.TooltipDataType.UnitAura, OnTooltipSetAura)
+    if Enum.TooltipDataType.Object then add(Enum.TooltipDataType.Object, TIP.OnTooltipSetObject) end
     add(TooltipDataProcessor.AllTypes, OnTooltipSetAny)
 
     -- "Show threat" off: a line pre-call returning true drops the threat line without a gap

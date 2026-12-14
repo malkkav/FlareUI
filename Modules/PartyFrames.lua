@@ -196,11 +196,13 @@ end
 
 -- The edge the highlights copy: the tile's border, or with None a thin one (the dispel highlight and
 -- the target glow still need a shape)
+-- (the border's own shared table, not GetBackdrop's fresh copy: the highlights skip the rebuild when
+-- the border hasn't changed; nothing may write to it)
 function PF.EdgeBackdrop(f)
-    local backdrop = f.Border:GetBackdrop()
-    if backdrop then return backdrop end
+    local backdrop = f.Border.backdropInfo
+    if backdrop and backdrop.edgeFile then return ns.EdgeBackdropOf(backdrop.edgeFile, backdrop.edgeSize) end
     local file = K.GetBorderFile("FlareUI Thin")
-    return { edgeFile = file, edgeSize = ns.BorderEdgeSize(file, K.BORDER_SIZE or 16) }
+    return ns.EdgeBackdropOf(file, ns.BorderEdgeSize(file, K.BORDER_SIZE or 16))
 end
 
 -- The settings of the style in use
@@ -1995,6 +1997,19 @@ end
 
 -- setting: the saved choice (PF.DispelParts); plate: the frame sits on Forever Style's plate; border: the frame's
 -- border name; height: the frame's height (the copy's edge shrinks under 22)
+-- The highlight on a target or focus you can't help (an enemy, a mind-controlled friend): off. Its filters
+-- (RAID: what you can dispel) also match an enemy's magic debuffs, so an enemy lit up (david_ziloth 12-12).
+-- The slot goes off as a whole: a button holding an aura can't be touched in a fight.
+function PF.DispelHighlightSide(f, enemy)
+    local hlEntry = f and f.AuraHighlight
+    if not hlEntry then return end
+    enemy = enemy and true or false
+    if hlEntry.enemy == enemy then return end
+    hlEntry.enemy = enemy
+    local key = hlEntry.current
+    if key then pcall(hlEntry.container.SetAuraSlotEnabled, hlEntry.container, key, not enemy) end
+end
+
 function PF.DispelHighlight(f, setting, plate, border, height)
     local hlEntry = f.AuraHighlight
     if not hlEntry then return end
@@ -2008,6 +2023,7 @@ function PF.DispelHighlight(f, setting, plate, border, height)
     -- slots can't be removed and their button is styled once: one slot per look, reused when that
     -- look comes back; the filter (mine / all) changes in place
     for _, key in pairs(hlEntry.keys) do pcall(hlContainer.SetAuraSlotEnabled, hlContainer, key, false) end
+    hlEntry.current = nil
     local onBorder, onBar, scope = PF.DispelParts(setting or "mine")
     local styles = Enum.CustomAuraButtonDispelTypeTextureStyle
     local lookSig = Signature(plate, border, (height and height < 22 and height or 22), ringed, onBorder, onBar)
@@ -2017,7 +2033,8 @@ function PF.DispelHighlight(f, setting, plate, border, height)
         local reused = hlEntry.keys[lookSig]
         if reused then
             pcall(hlContainer.SetAuraSlotFilterString, hlContainer, reused, filter)
-            pcall(hlContainer.SetAuraSlotEnabled, hlContainer, reused, true)
+            pcall(hlContainer.SetAuraSlotEnabled, hlContainer, reused, not hlEntry.enemy)
+            hlEntry.current = reused
         end
         hlEntry.generation = hlEntry.generation + 1
         local key = "dispelhl" .. hlEntry.generation
@@ -2096,7 +2113,11 @@ function PF.DispelHighlight(f, setting, plate, border, height)
                 PF.DispelPulse(ring, f, true)
             end,
         })
-        if ok then hlEntry.keys[lookSig] = key end
+        if ok then
+            hlEntry.keys[lookSig] = key
+            hlEntry.current = key
+            if hlEntry.enemy then pcall(hlContainer.SetAuraSlotEnabled, hlContainer, key, false) end
+        end
     end
     hlContainer:Show()
     pcall(hlContainer.SetEditModePreviewEnabled, hlContainer, false)
@@ -2689,7 +2710,7 @@ local function LayoutMember(f)
         f.Border:Hide()
     else
         f:SetSize(st.width or 200, st.height or 46)
-        f:SetBackdrop({ bgFile = K.BACKDROP_FILE, insets = { left = PADDING, right = PADDING, top = PADDING, bottom = PADDING } })
+        f:SetBackdrop(ns.FillBackdropOf(K.BACKDROP_FILE, PADDING))
         f:SetBackdropColor(0, 0, 0, K.BG_OPACITY)
         K.ApplyBorderStyle(f.Border, K.GetBorderFile(st.border), st.height or 46)
         f.Border:Show()
@@ -3852,7 +3873,11 @@ local function SetTileUnit(f, unit)
         end
     end
     if f.AuraHighlight then pcall(f.AuraHighlight.container.SetUnit, f.AuraHighlight.container, token) end
-    if unit and f:IsVisible() then UpdateAll(f) end
+    -- a raid header hands out most of 40 units in one script: its tiles are drawn a few a frame (ctx.QueueDraw)
+    if unit and f:IsVisible() then
+        local queue = f.ctx and f.ctx.QueueDraw
+        if queue then queue(f) else UpdateAll(f) end
+    end
 end
 
 local function CreateMember(index)

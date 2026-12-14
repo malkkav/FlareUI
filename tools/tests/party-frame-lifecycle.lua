@@ -94,6 +94,23 @@ assert(highlightSlot.filter == "HARMFUL|RAID" and highlightSlot.enabled)
 party.classic.dispelHighlight = "all"
 pf:Refresh()
 assert(highlight.auraSlots[highlightKey].enabled and highlightSlot.filter == "HARMFUL|RAID_PLAYER_DISPELLABLE")
+-- (david_ziloth 12-12) a unit you can't help (an enemy target, a mind-controlled friend): the slot goes off,
+-- back on when you can help it again; a look built while it is an enemy starts off
+do
+    local side = pf.DispelHighlightSide
+    side(a, true)
+    assert(not highlight.auraSlots[highlightKey].enabled, "an enemy: no highlight")
+    side(a, true)
+    assert(not highlight.auraSlots[highlightKey].enabled)
+    pf.DispelHighlight(a, "mine", false, nil, 30)   -- (a new look while it is an enemy)
+    for _, slot in pairs(highlight.auraSlots) do assert(not slot.enabled, "built for an enemy: off") end
+    side(a, false)
+    local on = 0
+    for _, slot in pairs(highlight.auraSlots) do if slot.enabled then on = on + 1 end end
+    assert(on == 1, "a friend again: the current look on")
+    party.classic.dispelHighlight = "all"
+    pf:Refresh()
+end
 -- Dispel Highlight's places: Border, Health Bar or both, each look a slot of its own, coloured by Blizzard
 do
     local classic = party.classic

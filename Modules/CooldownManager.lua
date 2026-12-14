@@ -785,13 +785,15 @@ local function BuildKeys()
     keysStale = false
     local AB = ns.ActionBars
     if not (AB and AB.BindingKey and AB.ShortenKey) then return end
+    -- (short as on the buttons: Button Text's Clean Keybinds)
+    local text = AB.KeyText or AB.ShortenKey
     -- the first bar with the spell wins
     for _, prefix in ipairs(KEY_BARS) do
         for i = 1, 12 do
             local button = _G[prefix .. i]
             local key = button and AB.BindingKey(button)
             local id = key and key ~= "" and ButtonSpell(button)
-            if id then NoteSpell(keys, id, AB.ShortenKey(key)) end
+            if id then NoteSpell(keys, id, text(key)) end
         end
     end
 end

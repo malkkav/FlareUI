@@ -231,6 +231,11 @@ local function Healer(name)
     if not (SwitchOn(HEALER_SWITCH) and Came(name)) then return nil end
     local mine = UnitName(unit)
     if canaccessvalue(name) and canaccessvalue(mine) and name == mine then return nil end
+    -- Only First Names (Healing Received, Behaviour): "Anna Smith" as "Anna". A name the game keeps
+    -- hidden from addons stays whole
+    if BoxDb("healing").firstName and canaccessvalue(name) and type(name) == "string" then
+        return name:match("^(%S+)") or name
+    end
     return name
 end
 
@@ -527,6 +532,9 @@ local function BoxSettings(key)
         { name = L["Drifting Lines"], kind = LEM.SettingType.Checkbox, default = false,
           desc = L["Lines keep moving until they're gone. Off, they wait in a list."],
           get = get("drift", false), set = set("drift", false) },
+        key == "healing" and { name = L["Only First Names"], kind = LEM.SettingType.Checkbox, default = false,
+          desc = L["Shows only a healer's first name, so long names take less room."],
+          get = get("firstName", false), set = set("firstName", false) } or nil,
     })
     return settings
 end

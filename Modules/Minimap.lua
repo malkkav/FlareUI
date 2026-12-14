@@ -351,8 +351,23 @@ end
 --------------------------------------------------
 -- 5. THE SQUARE MAP
 --------------------------------------------------
--- Other addons' minimap buttons read the GetMinimapShape global
-local function MinimapShape() return "SQUARE" end
+-- Other addons' minimap buttons read the GetMinimapShape global. Set when this file loads, not in Init
+-- (PLAYER_LOGIN): addons place their button at their own ADDON_LOADED, or in an EventUtil login callback,
+-- which runs before FlareUI's PLAYER_LOGIN; they read no shape (round) and kept it until dragged. Until
+-- Init it answers from the saved settings (there from FlareUI's ADDON_LOADED); a round or switched-off
+-- map leaves the answer to whatever was there before.
+MM.priorShape = _G.GetMinimapShape
+local function MinimapShape()
+    local square = squareStyle
+    if not MM.initialized then
+        local db = GetDb()
+        square = db ~= nil and db.enabled ~= false and db.style ~= "round"
+    end
+    if square then return "SQUARE" end
+    if MM.priorShape then return MM.priorShape() end
+    return "ROUND"
+end
+_G.GetMinimapShape = MinimapShape
 
 local function SquareHybridMinimap()
     local hybrid = _G.HybridMinimap
@@ -2657,10 +2672,12 @@ local function PlaceButton(button)
         -- FlareUI's own button being dragged: the pointer's angle, on the square
         x, y = EdgePoint(button.FlareUI_DragAngle, half, halfY)
     elseif button:GetScript("OnUpdate") then
-        -- being dragged: LibDBIcon's angle, on the square
+        -- being dragged: LibDBIcon's angle, on the square (kept for the drop: an addon that places its
+        -- button once more as it lets go must not save the spot this puts it on)
         local _, _, _, px, py = button:GetPoint(1)
         if not (px and py) or (px == 0 and py == 0) then return end
-        x, y = EdgePoint(math.deg(math.atan2(py, px)), half, halfY)
+        button.FlareUI_DropAngle = math.deg(math.atan2(py, px))
+        x, y = EdgePoint(button.FlareUI_DropAngle, half, halfY)
     elseif Spots()[name] then
         x, y = EdgePoint(Spots()[name], half, halfY)
     else
@@ -2687,10 +2704,16 @@ end
 -- a drop saves the spot (the angle of where it was let go)
 local function SaveSpot(button)
     local name = buttonName[button]
-    local _, _, _, px, py = button:GetPoint(1)
-    if name and px and py and not (px == 0 and py == 0) then
+    local angle = button.FlareUI_DropAngle
+    button.FlareUI_DropAngle = nil
+    if not angle then
+        local _, _, _, px, py = button:GetPoint(1)
+        if not (px and py) or (px == 0 and py == 0) then return end
         py = py - MM.TitleRoom() / 2   -- (from the middle of the box the spots lie on: PlaceButton)
-        Spots()[name] = math.deg(math.atan2(py, px)) % 360
+        angle = math.deg(math.atan2(py, px))
+    end
+    if name then
+        Spots()[name] = angle % 360
         MM.PlaceAllButtons()
     end
 end
@@ -2706,7 +2729,7 @@ end
 -- map, so on the square map they sat apart from the row. Adopted like LibDBIcon's:
 -- in the packed row, dragged along the square edge, the spot saved under the frame's name. Their own
 -- placing still runs (a SetPoint), and the hook puts them back on the square.
-MM.OWN_BUTTONS = { "HappyCamperMinimapButton", "LoreForeverMinimapButton" }
+MM.OWN_BUTTONS = { "HappyCamperMinimapButton", "LoreForeverMinimapButton", "LFGForeverMinimapButton" }
 function MM.AdoptOwnButtons()
     local added = false
     for _, name in ipairs(MM.OWN_BUTTONS) do

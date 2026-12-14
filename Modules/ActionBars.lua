@@ -164,34 +164,42 @@ local function IsBarAtlas(tex)
 end
 -- a button's frame and its pressed frame (hidden under FlareUI's border when that is on)
 function ActionBars.TintButtonFrame(button)
-    for _, tex in ipairs({ button.NormalTexture, button.PushedTexture }) do
-        if IsBarAtlas(tex) then ActionBars.TintArt(tex) end
-    end
+    if IsBarAtlas(button.NormalTexture) then ActionBars.TintArt(button.NormalTexture) end
+    if IsBarAtlas(button.PushedTexture) then ActionBars.TintArt(button.PushedTexture) end
 end
--- Blizzard's own bar 1 (FlareUI's bars off): its frame and the dividers it draws again on each change
+-- Blizzard's own bar 1 (FlareUI's bars off): its frame and the dividers it draws again on each change.
+-- With FlareUI's bars on it is parked out of sight, yet still draws its dividers on every slot change
+-- (each [@mouseover] macro redraw): no tint for a bar nobody sees.
+function ActionBars.OwnBarsOn()
+    return ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() or false
+end
 function ActionBars.TintMainBar()
     local bar = _G.MainActionBar
     if not bar then return end
+    if bar.UpdateDividers and not bar.FlareUI_TintHooked then
+        bar.FlareUI_TintHooked = true
+        hooksecurefunc(bar, "UpdateDividers", function()
+            if ActionBars.OwnBarsOn() then return end
+            local db = GetBarConfig()
+            if db and db.enabled then ActionBars.TintMainBar() end
+        end)
+    end
+    if ActionBars.OwnBarsOn() then return end
     ActionBars.TintArt(bar.BorderArt)
     for _, pool in ipairs({ bar.HorizontalDividersPool or false, bar.VerticalDividersPool or false }) do
         if pool and pool.EnumerateActive then
             for divider in pool:EnumerateActive() do ActionBars.TintRegions(divider) end
         end
     end
-    if bar.UpdateDividers and not bar.FlareUI_TintHooked then
-        bar.FlareUI_TintHooked = true
-        hooksecurefunc(bar, "UpdateDividers", function()
-            local db = GetBarConfig()
-            if db and db.enabled then ActionBars.TintMainBar() end
-        end)
-    end
 end
 
-local function ApplyButtonArt(button)
+-- fromHook: run after a button's UpdateButtonArt; FlareUI's own buttons' (OB.UpdateButtonArt) has just tinted
+-- the frame itself
+local function ApplyButtonArt(button, fromHook)
     local db = GetBarConfig()
     if not (db and db.enabled) then return end
     if not button then return end
-    ActionBars.TintButtonFrame(button)
+    if not (fromHook == true and button.flareBar) then ActionBars.TintButtonFrame(button) end
     if not (button.SlotArt and button.SlotBackground) then return end
     local on = db.buttonArt and true or false
     button.SlotArt:SetShown(on)
@@ -457,7 +465,7 @@ local function UpdateButtonArtAll()
     for _, button in ipairs(GetAllArtButtons()) do
         if not button.FlareUI_ArtHooked and button.UpdateButtonArt then
             button.FlareUI_ArtHooked = true
-            hooksecurefunc(button, "UpdateButtonArt", ApplyButtonArt)
+            hooksecurefunc(button, "UpdateButtonArt", function(b) ApplyButtonArt(b, true) end)
             -- (the totem bar keeps its own Size: no Button Scale on it)
             local name = button.GetName and button:GetName() or ""
             if not name:find("^MultiCast") then hooksecurefunc(button, "UpdateButtonArt", ActionBars.FitButtonScale) end
@@ -1131,6 +1139,12 @@ local function GetBindingKeyForButton(button)
 end
 -- (CooldownManager.lua's Show Keybinds)
 ActionBars.ShortenKey, ActionBars.BindingKey = ShortenKey, GetBindingKeyForButton
+-- a key as the buttons show it: short with Clean Keybinds (Button Text), Blizzard's own text without
+function ActionBars.KeyText(key)
+    local db = GetBarConfig()
+    if db and db.cleanHotkeys == false then return GetBindingText(key, 1) end
+    return ShortenKey(key)
+end
 
 -- Blizzard's range dot: the "●" a button without a key shows while you have a target, red out of
 -- range. Status Colouring on: no dot, the button's own red says it. Off: Blizzard's dot, in Arial
@@ -1183,10 +1197,23 @@ local function UpdateHotkeyText(button)
         hotkey:Hide()
         return
     end
-    -- short key names, always; a controller button keeps Blizzard's icon
+    -- Clean Keybinds: short key names; a controller button keeps Blizzard's icon. Off: the text the game
+    -- or another keybind addon wrote stays. Only a short name of ours, or LibActionButton's raw key on
+    -- FlareUI's own bars ("SHIFT-R"), goes back to Blizzard's own text, which such an addon rewrites again
     local pad = IsBindingForGamePad and IsBindingForGamePad(key)
-    local clean = not pad
-    if clean then hotkey:SetText(ShortenKey(key)) else hotkey:SetText(GetBindingText(key, 1)) end
+    local clean = not pad and db.cleanHotkeys ~= false
+    if clean then
+        local short = ShortenKey(key)
+        hotkey.fuiShortKey = short
+        hotkey:SetText(short)
+    elseif pad and db.cleanHotkeys ~= false then
+        hotkey.fuiShortKey = nil
+        hotkey:SetText(GetBindingText(key, 1))
+    else
+        local text = hotkey:GetText()
+        if text == key or (hotkey.fuiShortKey and text == hotkey.fuiShortKey) then hotkey:SetText(GetBindingText(key, 1)) end
+        hotkey.fuiShortKey = nil
+    end
     hotkey:Show()
     hotkey:ClearAllPoints()
     hotkey:SetPoint("TOPRIGHT", button, "TOPRIGHT", HOTKEY_X, HOTKEY_Y)
@@ -1861,9 +1888,50 @@ function ActionBars.FlashSpan(button, db)
     return math.max(ActionBars.GCD_LOCK, tonumber(db and db.flashMinimum) or 0)
 end
 
+-- Back-to-back global cooldowns (Kelvan 12-12, still 1 in 5 after the 2 s line): an item's lock runs on through
+-- them as one cooldown, long past 2 s, and ends as the last global cooldown ends. The global cooldown's own
+-- times can be read in a fight: when each one ends is kept (one read per cooldown event), and a cooldown
+-- ending within GCD_END of it is no flash. A real cooldown ending in that same moment loses its flash.
+ActionBars.GCD_END = 0.2
+function ActionBars.NoteGcd()
+    local ok, info = pcall(C_Spell.GetSpellCooldown, ns.GCD_SPELL)
+    if not (ok and info) then return end
+    local start, duration = info.startTime, info.duration
+    if canaccessvalue(start) and canaccessvalue(duration) and type(start) == "number" and type(duration) == "number"
+        and duration > 0 then
+        ActionBars.gcdEndAt = start + duration
+    end
+end
+function ActionBars.EndsWithGcd(now)
+    local gcdEnd = ActionBars.gcdEndAt
+    return gcdEnd ~= nil and math.abs(now - gcdEnd) <= ActionBars.GCD_END
+end
+function ActionBars.WatchGcd()
+    if ActionBars.gcdWatch then return end
+    ActionBars.gcdWatch = CreateFrame("Frame")
+    ActionBars.gcdWatch:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+    ActionBars.gcdWatch:SetScript("OnEvent", ActionBars.NoteGcd)
+end
+
+-- Blizzard's bars 1-8 while FlareUI's own bars are on: parked out of sight, yet the global cooldown hook
+-- still ran on all 96 of them on every cooldown and slot event. The extra, override, vehicle and totem
+-- buttons have other names and keep it.
+ActionBars.twinCD = setmetatable({}, { __mode = "k" })
+function ActionBars.IsParkedTwin(button)
+    if button.flareBar or not ActionBars.OwnBarsOn() then return false end
+    local twin = ActionBars.twinCD[button]
+    if twin == nil then
+        local name = button.GetName and button:GetName()
+        twin = type(name) == "string" and (name:find("^ActionButton%d+$") or name:find("^MultiBar%w+Button%d+$")) and true or false
+        ActionBars.twinCD[button] = twin
+    end
+    return twin
+end
+
 local function OnUpdateCooldown(button)
     local slot = button.action
     if not (button.icon and OwnsButton(button) and canaccessvalue(slot) and type(slot) == "number") then return end
+    if ActionBars.IsParkedTwin(button) then return end
     local db = GetBarConfig()
     local watch = db and db.enabled and (fcmButtons[button] or DimsOnCooldown(db) or db.flashReady)
     if not watch and not button.FlareUI_OnCD then return end
@@ -1888,13 +1956,16 @@ local function OnUpdateCooldown(button)
     elseif armedAt then
         button.FlareUI_OnCD = nil
         -- (Flash When Ready, off: the same burst on every bar's buttons)
-        if same and (fcmButtons[button] or db.flashReady) and now - armedAt >= ActionBars.FlashSpan(button, db) and now >= burstQuietUntil then
+        if same and (fcmButtons[button] or db.flashReady) and now - armedAt >= ActionBars.FlashSpan(button, db) and now >= burstQuietUntil
+            and not ActionBars.EndsWithGcd(now) then
             PlayBurst(button)
         end
     end
     PaintDim(button)
     ActionBars.PaintReady(button)
 end
+
+ActionBars.OnUpdateCooldown = OnUpdateCooldown   -- (the global hook's handler, for the tests)
 
 -- the cooldown frame reaches its end a moment before the client may report it over
 local function OnCooldownDone(cooldown)
@@ -1906,6 +1977,7 @@ end
 local function SetupCooldowns()
     if ActionBars.CooldownHooked then return end
     ActionBars.CooldownHooked = true
+    ActionBars.WatchGcd()
     if _G.ActionButton_UpdateCooldown then
         ActionBars:SecureHook("ActionButton_UpdateCooldown", OnUpdateCooldown)
     end
@@ -2562,9 +2634,13 @@ function ActionBars:Refresh(event)
         self._pendingRefresh = true
         return
     end
+    -- (a /reload: the loading screen ends in the very frame the bars started in, which refreshed them all;
+    -- a second pass is ~60 ms for nothing. Zoning has no start in that frame and refreshes.)
+    if event == "PLAYER_ENTERING_WORLD" and self._refreshedAt == GetTime() then return end
     self._pendingRefresh = nil
     local db = GetBarConfig()
     if not db or not db.enabled then return end
+    self._refreshedAt = GetTime()
 
     UpdateAutoPushSpells(db)
     ApplyClassPaging()
@@ -2766,10 +2842,14 @@ function ActionBars.OwnButtonUpdated(button)
             if not button.FlareUI_ColorState then return end   -- (Range Check Off keeps LibActionButton's grey and blue)
             button.FlareUI_ColorState = nil
             OnUpdateUsable(button)
+            button.FlareUI_UsablePaintedAt = GetTime()
         end)
     end
     OnUpdateAction(button)
-    OnUpdateUsable(button)
+    -- LibActionButton's update of a filled slot sets the icon's colour, and the hook above repainted it in this
+    -- same frame: once is enough. An empty slot, or Range Check Off (no repaint there), gets it here.
+    if button.FlareUI_UsablePaintedAt ~= GetTime() then OnUpdateUsable(button) end
+    button.FlareUI_UsablePaintedAt = nil
     OnUpdateCooldown(button)
     if not button.flareSameMacro then UpdateHotkeyText(button) end   -- (ActionBarsOwn.lua, WatchSlot)
     if ActionBars.PaintEquipped then ActionBars.PaintEquipped(button) end

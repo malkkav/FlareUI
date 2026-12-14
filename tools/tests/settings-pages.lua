@@ -161,6 +161,17 @@ set("ab.buttonTextShow", "none")
 assert(setting("actionbars.hideHotkeys") == true and setting("actionbars.hideMacroText") == true and setting("actionbars.showSpellRank") == false)
 set("ab.buttonTextShow", row("ab.buttonTextShow").resetValue())
 assert(row("ab.buttonTextShow"):Get() == textWas and setting("actionbars.hideHotkeys") == false, "back to the defaults")
+-- Clean Keybinds (Core.lua's default on: core-profile-lifecycle.lua): ticked next to Keybind; unticked it
+-- is saved off; a save from before the pick existed (no value) reads as ticked, so nobody's keys change
+ns.defaults.profile.actionbars = { cleanHotkeys = true }
+set("ab.buttonTextShow", "keybind,clean")
+assert(setting("actionbars.cleanHotkeys") == true and row("ab.buttonTextShow"):Get() == "keybind,clean")
+set("ab.buttonTextShow", "keybind")
+assert(setting("actionbars.cleanHotkeys") == false and setting("actionbars.hideHotkeys") == false)
+assert(row("ab.buttonTextShow"):Get() == "keybind")
+S:SetPath("actionbars.cleanHotkeys", nil)
+assert(row("ab.buttonTextShow"):Get() == "keybind,clean", row("ab.buttonTextShow"):Get())
+ns.defaults.profile.actionbars = nil
 for _, key in ipairs({ "procGlow", "activeHighlight", "castAnimations" }) do S:SetPath("actionbars." .. key, true) end
 S:SetPath("actionbars.equippedBorder", false)
 assert(row("ab.buttonEffects"):Get() == "procGlow,activeHighlight,castAnimations", row("ab.buttonEffects"):Get())
@@ -291,6 +302,16 @@ enableMeter()
 assert(getBool("damageMeterEnabled") and calls.meter == 1)
 set("dm.chatTab", "group,login")
 assert(row("dm.chatTab"):Get() == "group,login" and row("dm.matchChat"):IsDisabled() and calls["meter visibility"] == 1)
+-- the Header font restyles the loot window and loot roll titles too, live
+do
+    local meter = calls.meter or 0
+    ns.LootWindow, ns.LootRolls = { ApplyFont = record("loot window font") }, { StyleTitle = record("loot roll title") }
+    set("dm.font.header.size", 15)
+    assert(calls.meter == meter + 1 and calls["loot window font"] == 1 and calls["loot roll title"] == 1)
+    ns.LootWindow, ns.LootRolls = nil, nil
+    set("dm.font.header.size", 12)
+    assert(calls.meter == meter + 2)
+end
 set("dm.threatMode", "window")
 assert(calls["threat placement"] == 1 and row("dm.threatMode"):Get() == "window" and not setting("damagemeter.autoThreat"))
 -- Beside the Meter: the separate window, glued; its width starts again as the meter's
@@ -545,7 +566,7 @@ assert(table.concat(row("ab.spells").choices, " ", 3) == "stopAutoAdd autoRanks 
 
 do
     local got = PageOrder("ab", "xp", "^ab%.xp")
-    assert(got == "ab.xpBar ab.xpColors ab.xpTexture ab.xpBorder ab.xpRestStyle ab.xpBubbles ab.xpQuest ab.xpPet ab.xpText ab.xpTooltip", got)
+    assert(got == "ab.xpBar ab.xpColors ab.xpTexture ab.xpBorder ab.xpBubbles ab.xpQuest ab.xpRestStyle ab.xpPet ab.xpText ab.xpTooltip", got)
     local keys = {}
     for _, section in ipairs(S.modules.ab:Sections("xp")) do keys[#keys + 1] = section.key end
     assert(table.concat(keys, " ") == "ab.xpLook ab.xpContent ab.xpInfo", table.concat(keys, " "))
@@ -592,7 +613,18 @@ end
 -- quest helpers (from Quality of Life, same saved values): greyed in the Gamepad UI
 do
     local got = PageOrder("qt", "behaviour", "^qt%.", "qt.quests")
-    assert(got == "qt.sort qt.completedLast| qt.focusedFirst| qt.untracked| qt.hideFinished| qt.collapseCompleted| qt.keepFocus| qt.autoAcceptQuests| qt.autoTurnInQuests|", got)
+    assert(got == "qt.sort qt.completeSound qt.completedLast| qt.focusedFirst| qt.untracked| qt.hideFinished| qt.collapseCompleted| qt.keepFocus| qt.autoAcceptQuests| qt.autoTurnInQuests|", got)
+    -- Quest Complete Sound: the chat's alert list (Off first); a pick and the speaker play it (default: core-profile-lifecycle)
+    do
+        local sound, played = row("qt.completeSound"), {}
+        assert(sound.choices == row("ch.sounds").choices and sound.choices[1] == "off", "the shared list, Off first")
+        ns.PlayAlertSound = function(pick) played[#played + 1] = pick end
+        set("qt.completeSound", "toast")
+        sound.soundPreview("readycheck")
+        assert(setting("objectivetracker.completeSound") == "toast" and played[1] == "toast" and played[2] == "readycheck")
+        set("qt.completeSound", "off")
+        ns.PlayAlertSound = nil
+    end
     assert(S.rows["qol.autoAcceptQuests"] == nil and S.rows["qt.autoAcceptQuests"].path == "tweaks.autoAcceptQuests")
     ui.gamepad = true
     assert(row("qt.autoTurnInQuests"):IsDisabled())

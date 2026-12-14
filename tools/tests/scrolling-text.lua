@@ -199,6 +199,23 @@ is("healing", "+300 [Pal]", "HEAL_CRIT", secret("Pal"), secret(300))
 is("healing", "+300 [Pal] (40 absorbed)", "HEAL_ABSORB", secret("Pal"), secret(300), secret(40))
 is("healing", "+300", "PERIODIC_HEAL", secret("Pal"), secret(300))
 is("healing", "+80 (Absorb) [Pal]", "ABSORB_ADDED", secret("Pal"), secret(80))
+-- Only First Names (Healing Received's Behaviour, off by default): the first word; a hidden name stays whole
+do
+    local heal = {}
+    for _, item in ipairs(rows[box.healing]) do heal[item.name] = item end
+    local first = assert(heal["Only First Names"], "Healing Received has Only First Names")
+    assert(first.section == "Behaviour" and first.get() == false)
+    local damageHas = false
+    for _, item in ipairs(rows[box.damage]) do if item.name == "Only First Names" then damageHas = true end end
+    assert(not damageHas, "only the healing box has it")
+    is("healing", "+300 [Anna Smith]", "HEAL", "Anna Smith", 300)
+    first.set("Modern", true)
+    is("healing", "+300 [Anna]", "HEAL", "Anna Smith", 300)
+    is("healing", "+300 [Pal]", "HEAL", "Pal", 300)
+    is("healing", "+300 [Anna Smith]", "HEAL", secret("Anna Smith"), 300)
+    first.set("Modern", false)
+    is("healing", "+300 [Anna Smith]", "HEAL", "Anna Smith", 300)
+end
 shows.floatingCombatTextFriendlyHealers_v2 = nil
 -- message types off in Blizzard's Options: nothing, and a partial hit as plain damage
 shows[MISS], shows[REDUCE] = nil, nil

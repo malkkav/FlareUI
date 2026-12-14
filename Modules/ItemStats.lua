@@ -178,11 +178,16 @@ local lineNames = setmetatable({}, { __index = function(t, name)
     return names
 end })
 
+-- Only the tooltips players read. Other addons read item stats through hidden tooltips of their own
+-- (Pawn's PawnPrivateTooltip1): rewritten, they misread the stats (#308), and each one cost a pass for nothing.
+local SHOWN = { GameTooltip = true, ItemRefTooltip = true, ShoppingTooltip1 = true, ShoppingTooltip2 = true,
+                ItemRefShoppingTooltip1 = true, ItemRefShoppingTooltip2 = true }
+
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tip)
     local mode = Mode()
     if not (tip and tip.GetName and tip.NumLines) or not mode then return end
     local name = tip:GetName()
-    if not name then return end
+    if not (name and SHOWN[name]) then return end
     if not rules then BuildRules() end
     if #rules == 0 and #healRules == 0 then return end
     local names = lineNames[name]

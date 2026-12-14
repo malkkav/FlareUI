@@ -1583,8 +1583,9 @@ local function AuraLook(size, isDebuff, db, big)
     local look = ns.AuraLook and ns.AuraLook.ForUnit(size, isDebuff, false, style or "square", nil,
         timer or "none", "target", { swipe = swipe or "both", timerColor = db.auraTimerColor ~= false,
         font = big and db.ccFont or db.auraFont })
-    -- the debuff's type icon is for what you could dispel: not on an enemy's plate
-    if look and not C.FRIENDLY[db.kind] then look.noTypeIcon = true end
+    -- the debuff's type icon is for what you could dispel: not on an enemy's plate (debuffs only: buffs have
+    -- none, and the mark split their look by side for nothing, so plates rebuilt their buff rows)
+    if look and isDebuff and not C.FRIENDLY[db.kind] then look.noTypeIcon = true end
     -- (Blizzard plate timers: bare seconds, none on an aura longer than a minute)
     if look then look.timerKind = "plate" end
     return look
@@ -1729,66 +1730,74 @@ local function LayoutAuras(p, db)
     for place, entry in pairs(p.auras) do
         local container = entry.container
         local list = byPlace[place]
-        ns.AuraGroups.Begin(entry)
-        local size = (place == "cc" or place == "defensives") and db.ccSize or (place == "buffs" and db.buffSize or db.debuffSize)
-        local max = (place == "cc" and 1) or (place == "defensives" and 2) or NP.AuraCount(p, db, size, place == "buffs" and db.buffMax or db.debuffMax)
-        for index, lane in ipairs(list) do
-            local look = AuraLook(size, lane.isDebuff, db, place == "cc" or place == "defensives")
-            if look and lane.stealable then look.stealable = true end
-            local key
-            for _, filter in ipairs(lane.filters) do
-                key = ns.AuraGroups.Add(container, entry, lane.key, ns.AuraGroups.Sig(size, lane.isDebuff, look, filter, lane.hiddenStamp,
-                        lane.candidates and lane.candidates.maxDuration), filter, {
-                    maxFrameCount = max,
-                    candidateFilters = lane.candidates,
-                    sortMethod = sortMethod, sortDirection = sortDirection,
-                    initializeFrame = function(button)
-                        button.FlareUI_AuraOwner = p.root   -- (its side hides the dispel type icons: NP.DispelSide)
-                        K.InitAuraButton(button, size, lane.isDebuff, "target", nil, false, look)
-                        -- no tooltips and no mouse, as Blizzard's plates: pointing or
-                        -- clicking through a crowd reaches the plate, not the icons on it
-                        if button.SetMouseMotionEnabled then pcall(button.SetMouseMotionEnabled, button, false) end
-                        if button.SetMouseClickEnabled then pcall(button.SetMouseClickEnabled, button, false) end
-                    end,
-                    layout = {
-                        elementWidth = size, elementHeight = look and look.cellHeight or size,
-                        elementSpacing = C.AURA_GAP, lineSpacing = C.AURA_GAP,
-                        -- (groupSpacing 0: on top of the gap after each icon it put the icons after two
-                        -- groups' join a gap over)
-                        groupSpacing = 0, groupLineSpacing = C.AURA_GAP,
-                        layoutIndex = index, forceNewLine = false,
-                    },
-                })
-                if key then break end   -- (a filter word this client doesn't know: the plainer one)
+        if p.nameOnly then
+            -- Name Only: no auras, crowd control or defensives. Its groups aren't built (10 buttons a look,
+            -- ~0.5 ms each: a fight start with a crowd of friendly Name Only plates built them all in one frame),
+            -- and the rows listen to no unit (NP.SetAuraUnits). A whole plate later builds them as it is laid out.
+            entry.used = false
+            pcall(container.SetEnabled, container, false)
+            container:SetShown(false)
+        else
+            ns.AuraGroups.Begin(entry)
+            local size = (place == "cc" or place == "defensives") and db.ccSize or (place == "buffs" and db.buffSize or db.debuffSize)
+            local max = (place == "cc" and 1) or (place == "defensives" and 2) or NP.AuraCount(p, db, size, place == "buffs" and db.buffMax or db.debuffMax)
+            for index, lane in ipairs(list) do
+                local look = AuraLook(size, lane.isDebuff, db, place == "cc" or place == "defensives")
+                if look and lane.stealable then look.stealable = true end
+                local key
+                for _, filter in ipairs(lane.filters) do
+                    key = ns.AuraGroups.Add(container, entry, lane.key, ns.AuraGroups.Sig(size, lane.isDebuff, look, filter, lane.hiddenStamp,
+                            lane.candidates and lane.candidates.maxDuration), filter, {
+                        maxFrameCount = max,
+                        candidateFilters = lane.candidates,
+                        sortMethod = sortMethod, sortDirection = sortDirection,
+                        initializeFrame = function(button)
+                            button.FlareUI_AuraOwner = p.root   -- (its side hides the dispel type icons: NP.DispelSide)
+                            K.InitAuraButton(button, size, lane.isDebuff, "target", nil, false, look)
+                            -- no tooltips and no mouse, as Blizzard's plates: pointing or
+                            -- clicking through a crowd reaches the plate, not the icons on it
+                            if button.SetMouseMotionEnabled then pcall(button.SetMouseMotionEnabled, button, false) end
+                            if button.SetMouseClickEnabled then pcall(button.SetMouseClickEnabled, button, false) end
+                        end,
+                        layout = {
+                            elementWidth = size, elementHeight = look and look.cellHeight or size,
+                            elementSpacing = C.AURA_GAP, lineSpacing = C.AURA_GAP,
+                            -- (groupSpacing 0: on top of the gap after each icon it put the icons after two
+                            -- groups' join a gap over)
+                            groupSpacing = 0, groupLineSpacing = C.AURA_GAP,
+                            layoutIndex = index, forceNewLine = false,
+                        },
+                    })
+                    if key then break end   -- (a filter word this client doesn't know: the plainer one)
+                end
             end
+            ns.AuraGroups.Finish(container, entry)
+            entry.used = #list > 0
+            -- above the plate, as the unit frames: buffs from the left, debuffs from the right; one alone
+            -- centred, as Blizzard's (the container takes its icons' size, so its middle is theirs)
+            local row = NP.AuraRowSide(db, place)
+            if row then
+                container:ClearAllPoints()
+                local point = (row == "left" and "BOTTOMLEFT") or (row == "right" and "BOTTOMRIGHT") or "BOTTOM"
+                container:SetPoint(point, p.box, (row == "left" and "TOPLEFT") or (row == "right" and "TOPRIGHT") or "TOP",
+                    (row == "left" and -1 or row == "right" and 1 or 0) * NP.AuraOverhang(p, db),
+                    C.AURA_GAP + NP.AuraLift(db, place) + (p.nameAboveLift or 0))
+            end
+            -- (crowd control and defensives beside the plate: NP.PlaceSides)
+            pcall(container.SetFlowLayoutAxis, container, AnchorUtil.FlowLayoutAxis.Horizontal)
+            local big = (place == "cc" or place == "defensives") and NP.BigSide(db, place) or nil
+            local side = (big == "right" and "LEFT") or (big == "left" and "RIGHT") or (row == "right" and "BOTTOMRIGHT") or "BOTTOMLEFT"
+            pcall(container.SetFlowLayoutAnchorPoint, container, side)
+            pcall(container.SetFlowLayoutGrowthDirection, container,
+                (big == "left" or (not big and row == "right")) and AnchorUtil.FlowDirection.Left or AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Up)
+            -- debuffs and buffs share the plate's width; one alone takes all of it
+            local line = (place == "debuffs" or place == "buffs") and NP.AuraRowWidth(p, db) or db.width
+            pcall(container.SetFlowLayoutMaximumLineSize, container, math_max(size, line))
+            pcall(container.SetFlowLayoutPadding, container, 0, 0, 0, 0)
+            local on = #list > 0
+            pcall(container.SetEnabled, container, on)
+            container:SetShown(on)
         end
-        ns.AuraGroups.Finish(container, entry)
-        entry.used = #list > 0
-        -- above the plate, as the unit frames: buffs from the left, debuffs from the right; one alone
-        -- centred, as Blizzard's (the container takes its icons' size, so its middle is theirs)
-        local row = NP.AuraRowSide(db, place)
-        if row then
-            container:ClearAllPoints()
-            local point = (row == "left" and "BOTTOMLEFT") or (row == "right" and "BOTTOMRIGHT") or "BOTTOM"
-            container:SetPoint(point, p.box, (row == "left" and "TOPLEFT") or (row == "right" and "TOPRIGHT") or "TOP",
-                (row == "left" and -1 or row == "right" and 1 or 0) * NP.AuraOverhang(p, db),
-                C.AURA_GAP + NP.AuraLift(db, place) + (p.nameAboveLift or 0))
-        end
-        -- (crowd control and defensives beside the plate: NP.PlaceSides)
-        pcall(container.SetFlowLayoutAxis, container, AnchorUtil.FlowLayoutAxis.Horizontal)
-        local big = (place == "cc" or place == "defensives") and NP.BigSide(db, place) or nil
-        local side = (big == "right" and "LEFT") or (big == "left" and "RIGHT") or (row == "right" and "BOTTOMRIGHT") or "BOTTOMLEFT"
-        pcall(container.SetFlowLayoutAnchorPoint, container, side)
-        pcall(container.SetFlowLayoutGrowthDirection, container,
-            (big == "left" or (not big and row == "right")) and AnchorUtil.FlowDirection.Left or AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Up)
-        -- debuffs and buffs share the plate's width; one alone takes all of it
-        local line = (place == "debuffs" or place == "buffs") and NP.AuraRowWidth(p, db) or db.width
-        pcall(container.SetFlowLayoutMaximumLineSize, container, math_max(size, line))
-        pcall(container.SetFlowLayoutPadding, container, 0, 0, 0, 0)
-        -- (Name Only: no auras, crowd control or defensives)
-        local on = #list > 0 and not p.nameOnly
-        pcall(container.SetEnabled, container, on)
-        container:SetShown(on)
     end
 end
 
@@ -4025,7 +4034,7 @@ local function KeepHidden(frame)
 end
 local function HideBlizzard(p, unitFrame)
     p.blizz = unitFrame
-    muted[unitFrame] = true
+    muted[unitFrame] = p   -- (the plate holding it: Blizzard pools its unit frames, ShowBlizzard)
     if not hooked[unitFrame] then
         hooked[unitFrame] = true
         hooksecurefunc(unitFrame, "SetAlpha", KeepHidden)
@@ -4050,16 +4059,21 @@ end
 local function ShowBlizzard(p, live)
     local unitFrame = p.blizz
     if not unitFrame then return end
-    muted[unitFrame] = nil
-    if p.quieted then Unquiet(p, live) end
+    p.blizz = nil
+    -- Blizzard pools its unit frames: one let go of here may already sit on another game plate, held
+    -- by another of our plates (bearae 12-14: Blizzard's bars showing faintly behind names after a
+    -- battleground). That plate owns it now: nothing is given back.
+    local mine = muted[unitFrame] == p
+    if p.quieted then Unquiet(p, live and mine) end
     if p.moved then
         for key, child in pairs(p.moved) do
-            if not child:IsForbidden() then child:SetParent(unitFrame) end
+            if mine and not child:IsForbidden() then child:SetParent(unitFrame) end
             p.moved[key] = nil
         end
     end
+    if not mine then return end
+    muted[unitFrame] = nil
     unitFrame:SetAlpha(1)
-    p.blizz = nil
 end
 
 -- One frame listens for every plate's unit events, registered once, and hands each to the plate

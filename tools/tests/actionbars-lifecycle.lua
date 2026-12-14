@@ -200,6 +200,23 @@ assert(a:GetScale() == 1.2 and a.FlareUI_Border:IsShown() and a.FlareUI_Countdow
 assert(a.HotKey:GetText() == "SN+" and b.HotKey:GetText() == "M5")
 assert(a.FlareUI_Active:IsShown() and a.FlareUI_Active.pulse:IsPlaying() and not a:IsMouseEnabled())
 assert(b.FlareUI_EquipGlow:IsShown() and not a.FlareUI_EquipGlow)
+-- a /reload ends its loading screen in the frame the bars started in: no second full pass then; zoning
+-- (a later frame) refreshes as before (12-14 login work)
+do
+    local passes, menuBags = 0, bars.ApplyMenuBags
+    bars.ApplyMenuBags = function(...) passes = passes + 1 return menuBags(...) end
+    local saved = ui.time
+    ui.time = 50
+    bars:Refresh()
+    passes = 0
+    send("PLAYER_ENTERING_WORLD")
+    assert(passes == 0, "the frame the bars refreshed in: no second pass")
+    ui.time = 51
+    send("PLAYER_ENTERING_WORLD")
+    assert(passes == 1, "a later loading screen refreshes")
+    bars.ApplyMenuBags, ui.time = menuBags, saved
+    while #ui.timers > 0 do ui:flushTimers() end
+end
 -- Skin Action Bars on bar 1 with its bar art: the bronze frame stays (the bar's frame is drawn round it)
 a.bar, main.hideBarArt = main, false
 a:UpdateButtonArt()
@@ -293,6 +310,18 @@ bars.OwnButtonUpdated(a)
 local tint = a.icon.color
 a.icon:SetVertexColor(0.4, 0.4, 0.4)
 assert(a.FlareUI_ColorState == "mana" and a.icon.color[1] == tint[1] and a.icon.color[2] == tint[2], "repainted")
+-- one LibActionButton update (its colour, then the callback): FlareUI reads the usable state once, not twice
+do
+    local usable, reads = env.C_ActionBar.IsUsableAction, 0
+    env.C_ActionBar.IsUsableAction = function(...) reads = reads + 1 return usable(...) end
+    a.icon:SetVertexColor(0.4, 0.4, 0.4)
+    bars.OwnButtonUpdated(a)
+    assert(reads == 1 and a.icon.color[1] == tint[1], "one usable pass per update, got " .. reads)
+    reads = 0
+    bars.OwnButtonUpdated(a)
+    assert(reads == 1, "no colour from the library (an empty slot): the callback paints it")
+    env.C_ActionBar.IsUsableAction = usable
+end
 -- a mouseover macro's redraw (ActionBarsOwn.lua, WatchSlot) leaves the key text as it is
 do
     local key = a.HotKey:GetText()
@@ -303,6 +332,32 @@ do
     a.flareSameMacro = nil
     bars.OwnButtonUpdated(a)
     assert(a.HotKey:GetText() == key)
+end
+-- Clean Keybinds (Button Text): no saved value (a save from before the pick) shortens as before; off
+-- leaves the text of the game or another keybind addon alone on Blizzard's bars and on FlareUI's own
+do
+    local padText = env.GetBindingText
+    env.GetBindingText = function(key) return key == "PAD1" and "<Pad>" or "blizz:" .. key end
+    assert(db.cleanHotkeys == nil)
+    a:UpdateHotkeys()
+    assert(a.HotKey:GetText() == "SN+", "on: the short name")
+    assert(bars.KeyText("SHIFT-BUTTON4") == "SM4", "on: the Cooldown Manager's keys short too")
+    db.cleanHotkeys = false
+    a:UpdateHotkeys()
+    assert(a.HotKey:GetText() == "blizz:SHIFT-NUMPADPLUS", "turned off: our short name goes back to Blizzard's text")
+    a.HotKey:SetText("s-N+")   -- (another keybind addon's text)
+    a:UpdateHotkeys()
+    assert(a.HotKey:GetText() == "s-N+", "off: Blizzard's bar keeps another addon's text")
+    bars.OwnButtonUpdated(a)
+    assert(a.HotKey:GetText() == "s-N+", "off: an own bar keeps another addon's text")
+    a.HotKey:SetText("SHIFT-NUMPADPLUS")   -- (LibActionButton's raw key on an own bar)
+    bars.OwnButtonUpdated(a)
+    assert(a.HotKey:GetText() == "blizz:SHIFT-NUMPADPLUS", "off: an own bar's raw key reads as Blizzard's")
+    assert(bars.KeyText("SHIFT-BUTTON4") == "blizz:SHIFT-BUTTON4", "off: the Cooldown Manager's keys as Blizzard's")
+    db.cleanHotkeys = true
+    a:UpdateHotkeys()
+    assert(a.HotKey:GetText() == "SN+", "on again: short")
+    db.cleanHotkeys, env.GetBindingText = nil, padText
 end
 slot[1].usable, slot[1].noMana = true, false
 a:UpdateUsable()
@@ -685,6 +740,35 @@ do
     itemGCD(460, 2.1)
     assert(a.FlareUI_ReadyBurst.ProcStartAnim:IsPlaying(), "over 2 s: a real cooldown, it flashes")
     a.FlareUI_ReadyBurst.ProcStartAnim:RunScript("OnFinished")
+    -- (Kelvan 12-12, again) three global cooldowns back to back, 1.5 s each: the item's lock runs 4.5 s as one
+    -- and ends with the last one. The global cooldown's own times can be read: no flash
+    -- (ActionBars.lua keeps its own C_Spell: the function is swapped on that table)
+    local spell = env.C_Spell
+    local getCooldown = spell.GetSpellCooldown
+    local gcd = { isActive = false, startTime = 0, duration = 0 }
+    spell.GetSpellCooldown = function(id)
+        if id == ns.GCD_SPELL then return gcd end
+        return getCooldown and getCooldown(id)
+    end
+    local function gcdStarts(at)
+        gcd.isActive, gcd.startTime, gcd.duration = true, at, 1.5
+        ui.time = at
+        ui:emit("SPELL_UPDATE_COOLDOWN")
+    end
+    slot[1].cooldown = { isActive = true, duration = SECRET_TIME, startTime = SECRET_TIME }
+    gcdStarts(470)
+    env.ActionButton_UpdateCooldown(a)
+    gcdStarts(471.5)
+    gcdStarts(473)
+    gcd.isActive, gcd.startTime, gcd.duration = false, 0, 0
+    slot[1].cooldown, ui.time = nil, 474.55
+    a.cooldown:RunScript("OnCooldownDone")
+    assert(not a.FlareUI_ReadyBurst:IsShown(), "global cooldowns back to back: no flash")
+    -- a real cooldown ending with no global cooldown near: it flashes
+    itemGCD(480, 6)
+    assert(a.FlareUI_ReadyBurst.ProcStartAnim:IsPlaying(), "a real cooldown away from a global cooldown's end: it flashes")
+    a.FlareUI_ReadyBurst.ProcStartAnim:RunScript("OnFinished")
+    spell.GetSpellCooldown = getCooldown
     env.canaccessvalue = access
     -- Minimum Cooldown: an 8 s cooldown stays quiet at 10 s, flashes again at Any
     db.flashMinimum = "10"

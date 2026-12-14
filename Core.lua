@@ -327,14 +327,28 @@ end
 
 -- The pixel-exact layouts (combo segments, XP bar bubbles, the quest tracker's lines) again after a UI scale or
 -- display change, out of combat
+-- Login and a /reload fire these events several times with nothing changed, and each pass laid out every
+-- unit, party and raid frame again (~110 ms each): one pass for a burst, and none when the pixel size and
+-- screen size are what the frames were laid out at (read at PLAYER_LOGIN, as the modules start).
 do
     local watcher = CreateFrame("Frame")
+    ns.RelayoutState = { key = nil, queued = false }
+    function ns.RelayoutKey()
+        local w, h = 0, 0
+        if GetPhysicalScreenSize then w, h = GetPhysicalScreenSize() end
+        return ("%.6f|%s|%s|%.2f|%.2f"):format(ns.PixelSize(UIParent), tostring(w), tostring(h),
+            UIParent:GetWidth() or 0, UIParent:GetHeight() or 0)
+    end
     local function Relayout()
+        ns.RelayoutState.queued = false
         if InCombatLockdown() then
             watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
             return
         end
         watcher:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        local key = ns.RelayoutKey()
+        if key == ns.RelayoutState.key then return end
+        ns.RelayoutState.key = key
         for _, module in ipairs({ ns.ResourceBars, ns.UnitFrames, ns.XPBar }) do
             if module and module.initialized and module.Refresh then ns.SafeCall("Relayout Refresh", module.Refresh, module) end
         end
@@ -343,9 +357,18 @@ do
     end
     watcher:RegisterEvent("UI_SCALE_CHANGED")
     watcher:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    watcher:RegisterEvent("PLAYER_LOGIN")
     watcher:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_ENABLED" then Relayout() else C_Timer.After(0.2, Relayout) end
+        if event == "PLAYER_LOGIN" then
+            ns.RelayoutState.key = ns.RelayoutKey()
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            Relayout()
+        elseif not ns.RelayoutState.queued then
+            ns.RelayoutState.queued = true
+            C_Timer.After(0.2, Relayout)
+        end
     end)
+    ns.Relayout = Relayout
 end
 
 -- Segment i of n across a width, on whole screen pixels: left edge, width, pixel size
@@ -619,6 +642,9 @@ local defaults = {
 
             -- General
             hideHotkeys = false,
+            -- Clean Keybinds (Button Text): short key names ("SR"); off keeps the game's or another addon's text.
+            -- On by default (Malkkav 12-14): saves from before it existed read as on, as they looked
+            cleanHotkeys = true,
             hideMacroText = true,
             procGlow = true,            -- Blizzard's proc glow on reaction abilities and flagged procs
             buttonArt = true,
@@ -1098,6 +1124,7 @@ local defaults = {
             completedLast = false,
             focusedFirst = false,       -- Focused Quest First: the focused quest (and its zone) at the top
             keepFocus = false,          -- Keep Quest Focus: a newly accepted quest gives the focus back
+            completeSound = "off",      -- Quest Complete Sound: off | an ns.ALERT_SOUNDS key, once as a quest turns complete
             showTags = true,
             showRecipes = true,
             frameStyle = "custom",      -- Frame Style: blizzard | flareui | custom (Modern; the default, older setups keep FlareUI) (ObjectiveTracker.lua Build.FrameStyle)
@@ -2242,12 +2269,33 @@ local function RetryStale()
     end
 end
 
+-- Blizzard's batch of buttons per group (Blizzard_AuraContainerShared.lua FrameCreationBatchSize)
+ns.AuraGroups.BATCH = 10
+function ns.AuraGroups.MarkStale(group)
+    staleGroups[group] = true
+    if not staleTicker then staleTicker = C_Timer.NewTicker(1, RetryStale) end
+end
+function ns.AuraGroups.StyleBare(group, button)
+    if not group.bare[button] then return end
+    group.bare[button] = nil
+    if not group.init then return end
+    if not pcall(group.init, button) then
+        -- (locked while auras are secret: styled once they can be read, as a restyle)
+        group.stale = group.stale or setmetatable({}, { __mode = "k" })
+        group.stale[button] = true
+        ns.AuraGroups.MarkStale(group)
+    end
+end
+
 local function Restyle(group, init)
     group.init = init
     group.stale = group.stale or setmetatable({}, { __mode = "k" })
     if not init then return end
     for button in pairs(group.buttons) do
-        group.stale[button] = (not pcall(init, button)) or nil
+        -- (a bare button is styled as it first shows, with the group's init of that moment)
+        if not (group.bare and group.bare[button]) then
+            group.stale[button] = (not pcall(init, button)) or nil
+        end
     end
     if next(group.stale) then
         staleGroups[group] = true
@@ -2287,6 +2335,13 @@ function ns.AuraGroups.Add(container, store, lane, look, filter, options)
     end
     if key then
         local groupDefaults = CustomAuraContainerGroupDefaultOptions
+        -- a higher maximum can hand out the bare buttons: styled now (Forever refuses scripts on aura
+        -- buttons, so they can't be styled as they show)
+        local max = options.maxFrameCount or groupDefaults.maxFrameCount
+        if group.bare and next(group.bare) and max > (group.max or 0) then
+            for button in pairs(group.bare) do ns.AuraGroups.StyleBare(group, button) end
+        end
+        group.max = max
         local ok, err = pcall(function()
             container:SetAuraGroupFilterString(key, filter)
             container:SetAuraGroupMaxFrameCount(key, options.maxFrameCount or groupDefaults.maxFrameCount)
@@ -2302,8 +2357,22 @@ function ns.AuraGroups.Add(container, store, lane, look, filter, options)
         group = { key = key, look = look, init = options.initializeFrame, buttons = setmetatable({}, { __mode = "k" }) }
         local wrapped = {}
         for k, v in pairs(options) do wrapped[k] = v end
+        wrapped.styleAll = nil   -- (ours, not Blizzard's)
+        -- Blizzard makes a group's buttons 10 at a time and hands out the last made first, so a group that
+        -- shows at most n keeps its first 10 - n unused. Those stay bare (a styled button is ~0.3 ms: a
+        -- /reload styled ~2,700, a second of it for buttons never seen). A later higher maximum styles them
+        -- (the reuse branch above).
+        -- (options.styleAll: a group whose maximum is raised elsewhere, as the player buffs' when an enchant goes)
+        local spare = options.styleAll and 0 or math.max(0, ns.AuraGroups.BATCH - (options.maxFrameCount or ns.AuraGroups.BATCH))
+        group.bare = setmetatable({}, { __mode = "k" })
+        group.max = options.maxFrameCount or math.huge   -- (none: Blizzard's default, over a batch)
         wrapped.initializeFrame = function(button)
             group.buttons[button] = true
+            if spare > 0 then
+                spare = spare - 1
+                group.bare[button] = true
+                return
+            end
             if group.init then group.init(button) end
         end
         local ok, err = pcall(container.AddAuraGroup, container, key, filter, wrapped)
@@ -2363,6 +2432,51 @@ do
         return canaccessvalue(help) and help == true
     end
 
+    -- Can the player take a buff off an enemy: Purge, Dispel Magic, Tranquilizing Shot, or a Felhunter's
+    -- Devour Magic (every rank). The purge row is only for such a character: the client's
+    -- RAID_PLAYER_DISPELLABLE also marks an enemy's magic buffs for a paladin's Cleanse (david_ziloth
+    -- 12-12), and a filter on the auras' own isStealable matches nothing on enemies in instanced PvP.
+    -- Read again when the spellbook or the pet changes (AP.WatchPurge).
+    AP.PURGE_SPELLS = { 370, 8012, 527, 988, 19801 }
+    AP.PURGE_PET_SPELLS = { 19505, 19731, 19734, 19736 }
+    function AP.CanPurge()
+        if AP.canPurge ~= nil then return AP.canPurge end
+        AP.WatchPurge()
+        local known = false
+        for _, id in ipairs(AP.PURGE_SPELLS) do
+            if ns.IsPlayerSpell(id) then known = true break end
+        end
+        local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet
+        if not known and bank and C_SpellBook and C_SpellBook.IsSpellKnown then
+            for _, id in ipairs(AP.PURGE_PET_SPELLS) do
+                local ok, has = pcall(C_SpellBook.IsSpellKnown, id, bank)
+                if ok and has == true then known = true break end
+            end
+        end
+        AP.canPurge = known
+        return known
+    end
+    -- a change (a spell learned, the Felhunter called or sent away): the target, focus and boss rows again
+    function AP.PurgeChanged()
+        local was = AP.canPurge
+        AP.canPurge = nil
+        if was == nil or AP.CanPurge() == was then return end
+        for _, name in ipairs({ "UnitFrames", "BossFrames" }) do
+            local module = ns[name]
+            if module and module.Refresh then
+                local ok, err = pcall(module.Refresh, module)
+                if not ok then geterrorhandler()(err) end
+            end
+        end
+    end
+    function AP.WatchPurge()
+        if AP.purgeWatch then return end
+        AP.purgeWatch = CreateFrame("Frame")
+        AP.purgeWatch:RegisterEvent("SPELLS_CHANGED")
+        AP.purgeWatch:RegisterUnitEvent("UNIT_PET", "player")
+        AP.purgeWatch:SetScript("OnEvent", AP.PurgeChanged)
+    end
+
     -- Player, target, focus, pet. udb: the unit's settings. Debuffs first: nearest the frame when both
     -- share a corner.
     function AP.UnitLanes(unit, udb, editing)
@@ -2374,11 +2488,12 @@ do
                      filter = "HARMFUL", enemyFilter = mine and "HARMFUL|PLAYER" or nil,
                      candidates = AP.HideBuffs(udb.hideDebuffs, editing) }   -- (Hide Debuffs: the same rule)
         -- Highlight Purgeable Buffs (target, focus): the buffs you or your group can purge or dispel
+        -- (only for a character who can purge: AP.CanPurge)
         -- lead the row with Blizzard's stealable border, the rest follow on the same row. The client
         -- decides from the filter, so secret auras sort too. Not in Edit Mode (one sample row).
         local candidates = AP.HideBuffs(udb.hideBuffs, editing)
         -- (always on: no switch; saved purgeHighlight values are unused)
-        local purge = not editing and (unit == "target" or unit == "focus")
+        local purge = not editing and (unit == "target" or unit == "focus") and AP.CanPurge()
         -- enemies only (enemyOnly): on a friendly unit the purge row is turned off and every buff
         -- shows plainly; AP.UpdateSide switches it with the unit's side, also in a fight. (An "X and !X"
         -- filter meant to match nothing shows the friendly buffs twice, once with the white border.)
@@ -2463,7 +2578,7 @@ do
             -- Highlight Purgeable Buffs (boss tiles): as on the target frame, purgeable buffs and
             -- enrages (Frenzy: Tranquilizing Shot) first with the stealable border, the rest after
             local candidates = AP.HideBuffs(st.hideBuffs, opts.editing)
-            local purge = not opts.editing   -- (always on: no switch)
+            local purge = not opts.editing and AP.CanPurge()   -- (always on: no switch; a character who can purge)
             if purge then
                 lanes[#lanes + 1] = { key = "purge", kind = "buffs", place = st.buffs, isDebuff = false, policy = "none",
                                       stealable = true, filter = "HELPFUL|RAID_PLAYER_DISPELLABLE", candidates = candidates }
@@ -2621,7 +2736,9 @@ do
     function AP.UpdateSide(f, unit)
         local live = f.auraLive
         local enemy = AP.IsEnemy(unit)
-        if ns.AuraLook and ns.AuraLook.DispelSide then ns.AuraLook.DispelSide(f, not AP.CanDispelOn(unit)) end
+        local helpless = not AP.CanDispelOn(unit)
+        if ns.AuraLook and ns.AuraLook.DispelSide then ns.AuraLook.DispelSide(f, helpless) end
+        if f.AuraHighlight and ns.PartyFrames and ns.PartyFrames.DispelHighlightSide then ns.PartyFrames.DispelHighlightSide(f, helpless) end
         if not (live and #live.enemy > 0) then return end
         if live.isEnemy == enemy then return end
         live.isEnemy = enemy

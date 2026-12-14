@@ -2019,6 +2019,40 @@ profileEvent("OnProfileChanged")
 live = assert(plates.PartsFor(gamePlate))
 nextFrame()
 assert(live.nameOnly and not live.health:IsShown() and not live.cast:IsShown())
+-- Name Only builds no aura groups and its rows read nobody's auras (12-14 research, N1): a fight start
+-- with a crowd of Name Only plates built 10 buttons a look on each
+do
+    -- (this fixture has no aura containers: stand-in rows, and the group calls counted)
+    local G = ns.AuraGroups
+    local begin, add, finish = G.Begin, G.Add, G.Finish
+    local added = 0
+    G.Begin = function() end
+    G.Add = function() added = added + 1 return "key" end
+    G.Finish = function() end
+    local saved = live.auras
+    live.auras = {}
+    for _, place in ipairs({ "debuffs", "buffs", "cc", "defensives" }) do
+        live.auras[place] = { container = env.CreateFrame("Frame", nil, live.root), keepLooks = 3 }
+    end
+    plates.Layout(live)
+    assert(live.nameOnly, "still Name Only")
+    for place, entry in pairs(live.auras) do
+        assert(entry.used == false and not entry.container:IsShown(), place .. ": off on a Name Only plate")
+    end
+    assert(added == 0, "no aura groups built for a Name Only plate")
+    live.auras = saved
+    G.Begin, G.Add, G.Finish = begin, add, finish
+    -- the type icon mark only on debuff rows: buff rows look the same on every side, so a plate moving
+    -- between enemies and friends rebuilds none of them
+    local enemy = plates.TypeDB("enemyNpc")
+    assert(enemy.kind == "enemyNpc", "the type knows its kind")
+    local auraLook = ns.AuraLook
+    ns.AuraLook = { ForUnit = function() return {} end }   -- (a fresh look table, as the real one)
+    local debuffLook, buffLook = plates.AuraLook(20, true, enemy), plates.AuraLook(20, false, enemy)
+    ns.AuraLook = auraLook
+    assert(debuffLook and debuffLook.noTypeIcon, "an enemy debuff row: no type icon")
+    assert(buffLook and not buffLook.noTypeIcon, "a buff row: no mark (buffs have no type icon)")
+end
 -- Name Only shows only its own parts: no cast bar even with Cast Bar on, no auras,
 -- crowd control or defensives (the raid marker stays). The quest mark stays, right of the name.
 do

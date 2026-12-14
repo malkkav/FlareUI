@@ -312,6 +312,7 @@ end
 -- here by roll ID and given to the card when it is made (only within EARLY_TIME: the game uses the numbers again).
 LR.early = {}
 LR.EARLY_TIME = 1
+LR.SAME_ROLL = 2   -- seconds: a rolling card this new when its START_LOOT_ROLL comes is that roll (Recover found it)
 function LR.Early(rollID)
     local e = LR.early[rollID]
     if not e or GetTime() - e.t > LR.EARLY_TIME then
@@ -1817,6 +1818,13 @@ function LR:Init()
             ended[a] = nil
             local old = sessions[a]
             if old and old.status ~= "rolling" then RemoveQuiet(old) end
+            -- (#311) so does one still marked rolling from an earlier start: its end was missed (a loading
+            -- screen) and the game now uses the number for a new item, which got no card until a /reload.
+            -- One started moments ago is this same roll, found first by Recover.
+            if old and old.status == "rolling" and not old.sample and GetTime() - old.t0 > LR.SAME_ROLL then
+                Close(old)
+                RemoveQuiet(old)
+            end
             StartRoll(a, b)
             if sessions[a] then LR.TakeEarly(sessions[a]) end
             Recover()

@@ -63,6 +63,44 @@ hidden.Add(12, "shown")
 assert(refreshes == 6 and panelRefreshes == 6)
 
 local aura = ns.AuraPolicy
+-- Highlight Purgeable Buffs: only for a character who can purge. The client's RAID_PLAYER_DISPELLABLE
+-- also marks an enemy's magic buffs for a paladin's Cleanse (david_ziloth 12-12).
+do
+    local known, pet = {}, {}
+    local book, enum = env.C_SpellBook, env.Enum
+    env.Enum = setmetatable({ SpellBookSpellBank = { Player = 0, Pet = 1 } }, { __index = enum })
+    env.C_SpellBook = { IsSpellKnown = function(id, bank)
+        if bank == 1 then return pet[id] or false end
+        return known[id] or false
+    end }
+    aura.canPurge = nil
+    local lanes = aura.UnitLanes("target", settings, false)
+    for _, lane in ipairs(lanes) do assert(lane.key ~= "purge", "no purge: no purge row") end
+    local buffs
+    for _, lane in ipairs(lanes) do if lane.key == "buffs" then buffs = lane end end
+    assert(buffs and buffs.filter == "HELPFUL" and buffs.enemyFilter == nil and not buffs.joinPrevious,
+        "every enemy buff in the plain row, no border")
+    for _, lane in ipairs(aura.TileLanes(settings, { hostile = true, place = "boss" })) do
+        assert(lane.key ~= "purge" and lane.filter ~= "HELPFUL|!RAID_PLAYER_DISPELLABLE", "boss tiles: the same")
+    end
+    -- a spell learned (Purge rank 2): the target, focus and boss rows are built again, once
+    local before = refreshes
+    known[8012] = true
+    ui:emit("SPELLS_CHANGED")
+    assert(aura.CanPurge() and refreshes == before + 1, "learned: rebuilt")
+    ui:emit("SPELLS_CHANGED")
+    assert(refreshes == before + 1, "nothing changed: nothing rebuilt")
+    -- a warlock's Felhunter (Devour Magic, the pet's spellbook): purges while it is out
+    known[8012] = nil
+    ui:emit("SPELLS_CHANGED")
+    assert(not aura.CanPurge() and refreshes == before + 2)
+    pet[19736] = true
+    ui:emit("UNIT_PET", "player")
+    assert(aura.CanPurge() and refreshes == before + 3, "the Felhunter called: purges")
+    env.C_SpellBook, env.Enum = book, enum
+    refreshes = before
+end
+aura.canPurge = true   -- (the rows below: a character who can purge)
 local target = aura.UnitLanes("target", settings, false)
 assert(#target == 5 and target[1].filter == "HARMFUL" and target[1].enemyFilter == "HARMFUL|PLAYER")
 assert(target[2].filter == "HARMFUL" and target[2].candidates.includeSpellIDs[12])
@@ -281,6 +319,62 @@ do   -- the dispel type icons follow the unit's side, with or without side filte
     env.UnitExists = function() return false end
     assert(aura.CanDispelOn("target"), "no unit (Edit Mode): nothing hidden")
     ns.AuraLook, env.UnitCanAssist, env.UnitExists = nil, assist, exists
+end
+
+-- A group that shows at most n leaves its first 10 - n buttons bare (Blizzard makes 10 at a time and hands out
+-- the last made first): no styling for buttons never seen. One that shows after all is styled then. (12-14)
+do
+    groups.BATCH = 10   -- (the fixture sets 0 for the single-button tests)
+    local store, c = {}, newContainer()
+    local styled = 0
+    local function style(size) return function(button) styled = styled + 1 button.size = size end end
+    groups.Begin(store)
+    local key = assert(groups.Add(c, store, "debuffs", "small", "HARMFUL", { initializeFrame = style(16), maxFrameCount = 3 }))
+    groups.Finish(c, store)
+    local made = {}
+    for i = 1, groups.BATCH do
+        made[i] = env.CreateFrame("Button", nil, env.UIParent)
+        made[i]:Hide()
+        c.groups[key].options.initializeFrame(made[i])
+    end
+    assert(styled == 3, "only the buttons the group can show are styled: " .. styled)
+    assert(made[1].size == nil and made[7].size == nil and made[8].size == 16 and made[10].size == 16, "the first 7 stay bare")
+    -- a new look restyles only the styled ones
+    styled = 0
+    store.keepLooks = 1
+    groups.Begin(store)
+    assert(groups.Add(c, store, "debuffs", "large", "HARMFUL", { initializeFrame = style(24), maxFrameCount = 3 }) == key)
+    groups.Finish(c, store)
+    assert(styled == 3 and made[8].size == 24 and made[1].size == nil, "a restyle skips bare buttons")
+    -- the same maximum again: still bare
+    groups.Begin(store)
+    groups.Add(c, store, "debuffs", "large", "HARMFUL", { initializeFrame = style(24), maxFrameCount = 3 })
+    groups.Finish(c, store)
+    assert(styled == 3 and made[1].size == nil, "the same maximum: nothing styled")
+    -- a higher maximum can hand them out: all styled then, with the group's look (Forever refuses scripts
+    -- on aura buttons, so this is the moment, not their first show); locked ones once auras can be read
+    locked = true
+    local lockedStyle = function(button) if locked then error("locked aura button") end styled = styled + 1 button.size = 30 end
+    store.keepLooks = 1
+    groups.Begin(store)
+    groups.Add(c, store, "debuffs", "huge", "HARMFUL", { initializeFrame = lockedStyle, maxFrameCount = 6 })
+    groups.Finish(c, store)
+    assert(made[1].size == nil, "locked: not styled yet")
+    locked = false
+    local retry = ui.timers[#ui.timers]
+    assert(retry, "a retry is waiting")
+    retry.callback()
+    for i = 1, 10 do assert(made[i].size == 30, "button " .. i .. " styled once auras can be read") end
+    -- styleAll (the player buffs: their maximum follows the weapon enchants, set elsewhere): every button styled
+    local all, c2 = {}, newContainer()
+    groups.Begin(all)
+    local allKey = assert(groups.Add(c2, all, "buffs", "small", "HELPFUL", { initializeFrame = style(16), maxFrameCount = 3, styleAll = true }))
+    groups.Finish(c2, all)
+    assert(c2.groups[allKey].options.styleAll == nil, "our option stays ours")
+    styled = 0
+    for _ = 1, 10 do c2.groups[allKey].options.initializeFrame(env.CreateFrame("Button", nil, env.UIParent)) end
+    assert(styled == 10, "styleAll: every button styled")
+    groups.BATCH = 0
 end
 
 print("PASS: aura filters, target changes, layout reuse and locked-button restyling")

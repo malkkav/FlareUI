@@ -395,11 +395,15 @@ do
     env.GetScreenWidth = screen
 end
 
+-- Quest Complete Sound starts Off
+assert(ns.defaults.profile.objectivetracker.completeSound == "off")
 -- the new action bar switches start off; Show Casting Animations (Blizzard's look) on; Cooldown Numbers Automatic
 do
     local ab = ns.defaults.profile.actionbars
     assert(ab.flashReady == false and ab.showSpellRank == false and ab.rightClickSelfCast == false)
     assert(ab.castAnimations == true and ab.cooldownFont.size == 0)
+    -- Clean Keybinds on (Malkkav 12-14): saves from before it existed keep their short keys
+    assert(ab.cleanHotkeys == true)
 end
 
 print("PASS: startup, legacy imports, profile changes, Edit Mode layouts and error handling")

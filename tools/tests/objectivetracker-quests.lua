@@ -231,6 +231,35 @@ assert(lineContains("(Complete)") and not lineContains("Ready to turn in"))
 assert(lineContains("Clean up the camp (75%)") and lineContains("Investigate the inn"))
 assert(lineContains("50c / 100c") and lineContains("2/3 Linen Cloth"))
 assert(holder.ScrollThumb:IsShown())
+-- a click on a quest opens the world map on that quest's zone, and Blizzard points the quest
+-- system there (C_QuestLog.SetMapForQuestPOIs): IsOnMap then answers for that zone. The list must not
+-- jump to it, and Current Zone Only must not drop the quests of the zone you are in.
+do
+    local isOnMap, poiMap = env.C_QuestLog.IsOnMap, 1436   -- Westfall
+    env.C_Map = { GetBestMapForUnit = function() return 1436 end }
+    env.C_QuestLog.GetMapForQuestPOIs = function() return poiMap end
+    log[4].title = "Defias Brotherhood"   -- a heading that is no zone name: IsOnMap decides
+    event("QUEST_LOG_UPDATE")
+    local function westFirst() return lineContains("Defias Brotherhood").ftY > lineContains("Elwynn Forest").ftY end
+    assert(westFirst(), "the quests on the player's map sort first")
+    -- the map opens on Elwynn Forest
+    poiMap = 1429
+    env.C_QuestLog.IsOnMap = function(id) return id < 20 end
+    event("QUEST_LOG_UPDATE")
+    assert(westFirst(), "the world map on another zone doesn't move the list")
+    header.zone:Click()
+    assert(db.zoneOnly and lineContains("Patrol Moonbrook") and not lineContains("Deliver the Note"),
+        "Current Zone Only keeps the player's zone, not the map's")
+    header.zone:Click()
+    -- the map closes: Blizzard points the quest system back at the player's map
+    poiMap = 1436
+    env.C_QuestLog.IsOnMap = isOnMap
+    event("QUEST_LOG_UPDATE")
+    assert(westFirst())
+    log[4].title = "Westfall"
+    env.C_Map, env.C_QuestLog.GetMapForQuestPOIs = nil, nil
+    event("QUEST_LOG_UPDATE")
+end
 -- a quest with no Blizzard header opens its details popup, never the world map from addon code
 do
     local opened, map, popup, util = nil, env.QuestMapFrame_OpenToQuestDetails, env.QuestLogPopupDetailFrame, env.QuestUtil

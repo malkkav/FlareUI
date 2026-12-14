@@ -189,7 +189,12 @@ function Widget:SetStatusBarColor(...) self.barColor = { ... } end
 function Widget:GetStatusBarColor() return unpack(self.barColor or { 1, 1, 1, 1 }) end
 function Widget:SetReverseFill(value) self.reverseFill = value end
 function Widget:GetReverseFill() return self.reverseFill == true end
-function Widget:SetBackdrop(value) self.backdrop = value end
+-- (as Blizzard's mixin: the table itself is kept as backdropInfo; the same table again is no rebuild)
+function Widget:SetBackdrop(value)
+    if value and value == self.backdropInfo then return end
+    self.backdrop, self.backdropInfo = value, value
+    self.backdropBuilds = (self.backdropBuilds or 0) + 1
+end
 function Widget:GetBackdrop() return self.backdrop end
 function Widget:SetBackdropColor(...) self.backdropColor = { ... } end
 function Widget:GetBackdropColor() return unpack(self.backdropColor or { 1, 1, 1, 1 }) end
@@ -326,6 +331,9 @@ function UI:load(path, ns)
     local results = { setfenv(assert(loadfile(path)), self.env)("FlareUI", ns) }
     -- Core.lua's gate closed as at a real login: open, unless the test checks the gate itself
     if path == "Core.lua" and ns and ns.SettingsLoadedNow and not ns.keepSettingsHeld then ns.SettingsLoadedNow() end
+    -- (tests hand single buttons to an aura group's initializer, not Blizzard's batch of 10: no bare spares;
+    -- core-aura-lifecycle sets the real batch to test them)
+    if path == "Core.lua" and ns and ns.AuraGroups then ns.AuraGroups.BATCH = 0 end
     return unpack(results)
 end
 function UI:find(predicate)

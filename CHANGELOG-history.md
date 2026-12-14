@@ -1,6 +1,70 @@
 # FlareUI changelog history
 
-Versions 7.3.3 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.4 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.4
+
+Revert Changes in Edit Mode, clearer settings, smoother play in battlegrounds, and fixes from your reports.
+
+## Heads up
+- **Restart the game fully after updating.** Chat history is now saved for each character separately.
+- **Quality of Life:** Move Any Window now only moves windows. Loot rolls, toasts and battleground objectives have their own switches. If you had Move Any Window off, **Move Battleground Objectives** starts off for you.
+
+## New
+- **Edit Mode:** **Revert Changes** on every FlareUI frame. It puts the frame's settings and position back to how they were when you opened Edit Mode. Blizzard's **Revert All Changes** button now puts back FlareUI's frames too.
+- **Visibility:** a new choice, **Out of Combat**, on every Visibility list (bars, chat, meter, Fake Cooldown Manager and faded frames).
+- **Quality of Life > Convenience:** **Hide Level Box** (off). Hides the level box on Blizzard's nameplates and shows the level before the name. Only while FlareUI's Nameplates are off.
+- **Quality of Life > Convenience:** **Move Loot Rolls and Toasts** and **Move Battleground Objectives** (both on).
+- **Nameplates:** a new font, **Buffs & Debuffs**, for the timers and stacks above the plate.
+- **Action Bars:** **Cooldown Flash** (Off, Any Length, 10 Seconds, 30 Seconds, 1 Minute or 2 Minutes). It replaces Flash When Ready in Button Effects, and your setting carries over.
+- **Party:** **Pets** and **Party Targets** can sit **Left of the Frame**.
+- **Buff Reminders:** custom reminders with a spell now show in fights with **In Combat > Your Buffs**. They also show in dungeons and raids outside fights.
+- **Party and raid frames:** with **Only Dispellable Debuffs** on, priests still see their own **Weakened Soul**.
+
+## Changed
+- **Edit Mode:** the buttons are reworked. Revert Changes, Reset Settings and **Default Position** sit side by side. The frame's own buttons (FlareUI Settings, Copy Look) come after a line at the bottom.
+- **Edit Mode:** Reset Settings asks first, and your frame stays where it is.
+- **Edit Mode:** a bar snapped above or below another one now grows on both sides when you change its size. Drag and snap it again to update an old snap.
+- **Reload prompts:** they now ask "Reload now to apply your changes?", and you get one prompt per profile switch, copy, reset or import.
+- **Chat messages:** all FlareUI chat messages start with one blue "FlareUI:" tag. Errors show in red.
+- **Settings:** tab names are clearer: Bars, Cooldown Manager, Frames, Auras and Look. Many descriptions are rewritten.
+- **Settings:** the About card lists the slash commands. Chat, Meters and Minimap have Edit buttons.
+- **Settings search:** finds Edit Mode options in closed sections, opens that section, and shows the option's own description.
+- **What's New:** opens by itself only when there is something New or a Heads up.
+- **Nameplates** (your settings carry over):
+  - Show Target's Plate became **Show Whole Plate > On Your Target**.
+  - Arrow and Arrow Position are now one **Arrow** dropdown.
+  - Colour Where became **Everywhere** in **Colour Mob Types**.
+  - The cast bar switches are now one **Show** dropdown.
+  - The Extras tab is now **Threat & Icons**.
+  - Plate types are called Friendly Minion, Enemy Minion and Minor Enemy.
+- **Nameplates:** the target arrow on **Top** now sits above the name and the aura row.
+- **Action Bars:** **Icon Scale** is back on bars with **Bar Frame Art**. There it grows the whole bar, frame and dividers too.
+- **Action Bars:** Hide Bar Scrolling is now **Page Arrows** (on Action Bar 1). Your setting carries over.
+- **Action Bars:** with Visibility set to **Always**, the Opacity row stays.
+- **Action Bars:** **Status Colours > Disabled** keeps icons in their normal colours. Out of range turns only the keybind red, as on Blizzard's buttons.
+- **Character Sheet Enchants:** a small icon beside each slot instead of the text: the enchant icon when enchanted, a red X when missing. Hover it for the name.
+- **Tooltips:** Healing & Damage is now part of **Simplified Item Stats**.
+- **Meters:**
+  - Threat Text is now **Threat Numbers**.
+  - The threat choices are now **Threat Tab Only** and **Switch in Combat**.
+  - **Pull Warning** is one dropdown, and **Pull Warning Sound** has more sounds and an Off choice.
+- **Chat:** **Ready Check** and **Boss Emote** added to the whisper sounds.
+- **Buff Reminders:** Playstyle is gone. Reminders follow your role, then your class. Group Size and Hide moved from Edit Mode to the settings panel.
+- **Unit frames:** boss frames have **Threat Text**. Tank Targets can sit Left of the Frame. Raid frames can grow from the Centre.
+- **Performance:** less work in the background and in fights: own action bars, raid frames, nameplates, chat, Buff Reminders and tooltips. Nameplates no longer hitch when a plate changes unit type.
+
+## Fixed
+- **Party and raid frames:** big FPS drop in battlegrounds and a freeze when a fight started (#302).
+- **Loot Rolls:** a roll made by another addon or a macro now counts as your choice. Before, it closed as a pass.
+- **Action Bars:** Masque skins FlareUI's own bars again.
+- **Edit Mode:** "Cannot anchor to a region dependent on it" error when a dropdown change moved paired switches (#301).
+- **Buffs:** weapon enchant icons no longer cause "Interface action failed" in fights.
+- **Buff Reminders:** a Total RP 3 profile card no longer covers a reminder's tooltip.
+- **Bags:** Junk Coin no longer turns junk back to full colour after you clear a category filter.
+- **Welcome tour:** dragging the window on its last page no longer leaves the Reload button behind.
+- **Settings:** wrong descriptions and tips on several rows. Loot Window, Loot Feed and Minimap Icons showed the wrong default, and Minimap Icons' Reset turned 3 icons off.
+- **French:** new phrases translated, by Brainc3ll (#300).
 
 # FlareUI 7.3.3
 

@@ -36,5 +36,7 @@ function H.loadCore(env, ns)
     setfenv(assert(loadfile("Shared.lua")), env)("FlareUI", ns)   -- (as the TOC: right after Core.lua)
     env.LibStub = libStub
     for key, value in pairs(doubles) do ns[key] = value end
+    -- (single buttons handed to aura group initializers, not Blizzard's batch of 10: no bare spares)
+    if ns.AuraGroups then ns.AuraGroups.BATCH = 0 end
 end
 return H

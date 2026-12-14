@@ -23,6 +23,29 @@ ns.QUEUED_ATTACKS = {
     { 6807, "queueMaul",   "Maul",          class = "DRUID" },
     { 2973, "queueRaptor", "Raptor Strike", class = "HUNTER" },
 }
+-- One backdrop table per look, shared: Blizzard's SetBackdrop skips all its work when handed the table
+-- the frame already has, and rebuilds every piece for any other table, even an equal one (a raid
+-- refresh rebuilt 160 borders). These tables are read-only: a new look is a new key.
+ns.backdrops = {}
+function ns.EdgeBackdropOf(edgeFile, edgeSize)
+    local key = "e" .. tostring(edgeFile) .. "|" .. tostring(edgeSize)
+    local t = ns.backdrops[key]
+    if not t then
+        t = { edgeFile = edgeFile, edgeSize = edgeSize }
+        ns.backdrops[key] = t
+    end
+    return t
+end
+function ns.FillBackdropOf(bgFile, inset)
+    local key = "b" .. tostring(bgFile) .. "|" .. tostring(inset)
+    local t = ns.backdrops[key]
+    if not t then
+        t = { bgFile = bgFile, insets = { left = inset, right = inset, top = inset, bottom = inset } }
+        ns.backdrops[key] = t
+    end
+    return t
+end
+
 -- A spell's name (kept: names never change), nil for one Lua can't read
 ns.spellNames = {}
 function ns.SpellNameOf(id)

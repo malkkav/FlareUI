@@ -1114,33 +1114,49 @@ do
         header.Execute, ns.ActionBars.OwnButtonUpdated, env.GetActionInfo = execute, looks, oldInfo
         button._state_type, button._state_action, button.flareMacroSlot = nil, nil, nil
     end
-    -- a mouseover macro still casting the same spell over a crowd: one redraw at once, the rest inside the gap
-    -- make one more at its end; another spell under the macro is drawn at once
+    -- a mouseover macro over a crowd: the first redraw of a sweep in full at once; the rest draw only the icon, the
+    -- count and the cooldown; one full redraw when the mouse rests, and one each REDRAW_MAX while it keeps sweeping;
+    -- another macro in the slot is drawn in full at once
     do
-        local button, oldInfo, spell = OB.Buttons("bar1")[6], env.GetActionInfo, 17962
-        env.GetActionInfo = function(slot) if slot == 6 then return "macro", spell, "spell" end end
-        local looks = ns.ActionBars.OwnButtonUpdated
+        local button, oldInfo, oldTexture, id, texture = OB.Buttons("bar1")[6], env.GetActionInfo, env.GetActionTexture, 17962, 136197
+        env.GetActionInfo = function(slot) if slot == 6 then return "macro", id, "spell" end end
+        env.GetActionTexture = function() return texture end
+        local looks, dim = ns.ActionBars.OwnButtonUpdated, ns.ActionBars.OnUpdateCooldown
+        local dims, cooldowns, icon = 0, 0, button.icon
         ns.ActionBars.OwnButtonUpdated = function() end
+        ns.ActionBars.OnUpdateCooldown = function() dims = dims + 1 end
+        button.icon = button:CreateTexture()
+        button.UpdateAlpha = function() cooldowns = cooldowns + 1 end
         local oldTime = ui.time
         ui.time = 500
         ui:flushTimers()
         button._state_type, button._state_action, button.redraws = "action", 6, 0
-        local function Hover() ui.time = ui.time + 0.01 button:OnActionBarSlotChanged() end
+        local function Hover(step) ui.time = ui.time + (step or 0.01) button:OnActionBarSlotChanged() end
         Hover()                                -- put in the slot
-        Hover()                                -- first seen as the same macro spell
-        Hover()                                -- a redraw: at once
-        assert(button.redraws == 3, "the first redraws go at once")
+        Hover()                                -- first seen as the same macro
+        Hover()                                -- the first redraw of a sweep: in full at once
+        assert(button.redraws == 3, "the first redraws go in full")
+        texture = 135924
         for _ = 1, 10 do Hover() end
-        assert(button.redraws == 3 and button.flareRedrawQueued, "the rest wait for one redraw at the gap's end")
-        assert(#ui.timers == 1, "one redraw queued, not one per event")
+        assert(button.redraws == 3 and cooldowns == 10 and dims == 10, "the rest: icon, count and cooldown only")
+        assert(button.icon:GetTexture() == 135924, "the icon follows the macro's spell at once")
+        assert(#ui.timers == 1 and button.flareRedrawQueued, "one full redraw queued, not one per event")
         ui.time = ui.time + OB.REDRAW_GAP
         ui:flushTimers()
-        assert(button.redraws == 4 and not button.flareRedrawQueued, "the queued redraw draws the slot as it is")
-        spell = 585
+        assert(button.redraws == 4 and not button.flareRedrawQueued and not button.flareStormStart, "resting: one full redraw")
+        -- 2.95 s of sweeping, an event every 0.05 s: one full redraw to start, then one at 1 s and at 2 s
+        for _ = 1, 60 do Hover(0.05) ui:flushTimers() end
+        assert(button.redraws == 7, "sweeping: a full redraw each REDRAW_MAX, got " .. button.redraws)
+        ui.time = ui.time + OB.REDRAW_GAP
+        ui:flushTimers()
+        assert(button.redraws == 8 and not button.flareStormStart, "and one when the mouse rests")
+        id = 585
         Hover()
-        assert(button.redraws == 5, "another spell under the macro: drawn at once")
-        ns.ActionBars.OwnButtonUpdated, env.GetActionInfo, ui.time = looks, oldInfo, oldTime
-        button._state_type, button._state_action, button.flareMacroSlot, button.flareRedrawAt = nil, nil, nil, nil
+        Hover()
+        assert(button.redraws == 10, "another macro in the slot: drawn in full at once")
+        ns.ActionBars.OwnButtonUpdated, ns.ActionBars.OnUpdateCooldown = looks, dim
+        env.GetActionInfo, env.GetActionTexture, ui.time, button.icon, button.UpdateAlpha = oldInfo, oldTexture, oldTime, icon, nil
+        button._state_type, button._state_action, button.flareMacroSlot, button.flareStormStart = nil, nil, nil, nil
     end
     -- Quick Keybind Mode and Always Show Buttons: empty slots take clicks
     b:SetAttribute("flare-bind", true); OB.RefreshMouse()

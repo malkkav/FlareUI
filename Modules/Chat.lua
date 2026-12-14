@@ -1709,6 +1709,9 @@ local HOVER_LINKS = {
     achievement = true, currency = true, instancelock = true,
 }
 local hover = { owner = nil, registered = false }
+-- the link tooltip sits beside the pointer, never under it: a tooltip that takes the mouse (another addon
+-- gave it a click script) would take it from the link, which then hid and showed it every frame
+hover.X, hover.Y = 16, 0
 
 function hover.Enter(_, chatFrame, link)
     local db = GetDb()
@@ -1717,7 +1720,7 @@ function hover.Enter(_, chatFrame, link)
     if not (canaccessvalue(link) and type(link) == "string") then return end
     local kind = link:match("^(%a+):")
     if not (kind and HOVER_LINKS[kind]) then return end
-    GameTooltip:SetOwner(chatFrame, "ANCHOR_CURSOR")
+    GameTooltip:SetOwner(chatFrame, "ANCHOR_CURSOR_RIGHT", hover.X, hover.Y)
     if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
         GameTooltip:Show()
         hover.owner, hover.link = chatFrame, link
@@ -2099,6 +2102,62 @@ function Chat:SetTabScroll(value)
             bar:SetHorizontalScroll(math_min(Chat.tabScroll, math_max(0, max or 0)))
         elseif Chat.tabScroll == 0 then
             bar:SetHorizontalScroll(0)
+        end
+        Chat.UpdateTabArrows(bar)
+    end
+end
+
+-- OVERFLOW ARROWS (vex 12-12): a tab scrolled out of the bar's view that glows (new lines, a whisper) shows
+-- as an arrow at that end of the bar, with the same glow; a click scrolls to it. Blizzard's dock has its own
+-- overflow button, which FlareUI's bar hides.
+Chat.ARROW_TEXT = { left = "«", right = "»" }
+function Chat.TabArrow(bar, side)
+    local key = side == "left" and "FlareUI_ArrowLeft" or "FlareUI_ArrowRight"
+    local arrow = bar[key]
+    if not arrow then
+        arrow = CreateFrame("Button", nil, bar:GetParent())
+        arrow:SetSize(14, 24)
+        arrow:SetFrameLevel(bar:GetFrameLevel() + 5)
+        arrow.Text = arrow:CreateFontString(nil, "OVERLAY")
+        arrow.Text:SetPoint("CENTER", 0, TAB_TEXT_Y)
+        arrow:SetScript("OnClick", function(self) if self.target then Chat:SetTabScroll(self.target) end end)
+        -- just inside the bar's end, over the cut-off tab there
+        arrow:SetPoint(side == "left" and "LEFT" or "RIGHT", bar, side == "left" and "LEFT" or "RIGHT", 0, 0)
+        bar[key] = arrow
+    end
+    return arrow
+end
+function Chat.UpdateTabArrows(bar)
+    local scroll, width = bar:GetHorizontalScroll(), bar:GetWidth()
+    if not (canaccessvalue(scroll) and canaccessvalue(width)) then return end
+    local found = {}
+    for _, btn in ipairs(bar.buttons or {}) do
+        if btn:IsShown() and btn.ftLit and btn.ftLeft and btn.ftWidth then
+            local left, right = btn.ftLeft, btn.ftLeft + btn.ftWidth
+            if right > scroll + width + 1 and not found.right then
+                found.right = { lit = btn.ftLit, target = right - width + 10 }
+            elseif left < scroll - 1 then
+                found.left = { lit = btn.ftLit, target = left - 10 }   -- (the nearest one: the last seen)
+            end
+        end
+    end
+    local db = GetDb()
+    for _, side in ipairs({ "left", "right" }) do
+        local want = found[side]
+        local arrow = (want or bar[side == "left" and "FlareUI_ArrowLeft" or "FlareUI_ArrowRight"]) and Chat.TabArrow(bar, side)
+        if arrow then
+            if want then
+                if db then ns.SetFont(arrow.Text, GetFontData(db.tabFont)) end
+                arrow.Text:SetText(Chat.ARROW_TEXT[side])
+                Chat.PaintTab(arrow.Text, false)
+                arrow.Text:SetAlpha(1)
+                arrow.target = want.target
+                Chat.ShowUnreadDot(arrow, arrow.Text, true, want.lit.whisper, want.lit.color)
+                arrow:Show()
+            else
+                Chat.ShowUnreadDot(arrow, arrow.Text, nil)
+                arrow:Hide()
+            end
         end
     end
 end
@@ -3039,6 +3098,8 @@ function Chat:UpdateCustomTabs(chatFrame, db)
             end
             local lit = Chat.unread[frame] or meterUnread[frame]
             Chat.ShowUnreadDot(btn, btn.Text, dotShown, Chat.UnreadWhisper(frame, flashing), lit and Chat.unreadColor[frame] or nil)
+            -- (for the overflow arrows: where it sits on the strip, and how it glows)
+            btn.ftLeft, btn.ftLit = totalWidth, dotShown and { whisper = Chat.UnreadWhisper(frame, flashing), color = lit and Chat.unreadColor[frame] or nil } or nil
             -- the name at full strength while it glows
             if dotShown then btn.Text:SetAlpha(1) end
 
@@ -3097,6 +3158,7 @@ function Chat:UpdateCustomTabs(chatFrame, db)
         local max = math_max(0, totalWidth - (scrollFrame:GetWidth() or 0))
         scrollFrame:SetHorizontalScroll(math_min(Chat.tabScroll or 0, max))
     end
+    Chat.UpdateTabArrows(scrollFrame)
 end
 
 -- Blizzard fades an undocked window's tab in and out on mouse-over and new lines (UIFrameFadeIn / Out)
@@ -3490,16 +3552,12 @@ function Chat.MisspelledRedrawSoon(eb)
     end)
 end
 
--- The edit box header's font: the chosen font, or its Cyrillic twin when the header holds Russian
--- letters ("Tell Имя:"); runs after each new header text, before Blizzard measures its width
-function Chat.HeaderFont(header)
-    local font = header and header.FlareUI_HeaderFont
-    if not font then return end
-    local want = ns.CyrillicPick(header:GetText(), font.path)
-    if header.FlareUI_HeaderPath == want then return end
-    header.FlareUI_HeaderPath = want
-    ns.SetFont(header, want, font.size, font.flags)
-    ns.ApplyShadow(header, font.fontDb)
+-- The edit box header's font, as the box is styled (never from Blizzard's header updates): the chosen font
+-- as a family, so Russian letters ("Tell Имя:") take a font that has them
+function Chat.HeaderFont(header, path, size, flags, fontDb)
+    if not (header and path) then return end
+    ;(ns.SetFontFamily or ns.SetFont)(header, path, size, flags)
+    ns.ApplyShadow(header, fontDb)
 end
 
 function Chat.MisspelledFollow(eb)
@@ -3733,16 +3791,11 @@ function Chat:StyleEditBox(chatFrame, db)
     ns.SetFont(eb, path, size, flags)
     ns.ApplyShadow(eb, db.editBoxFont)
     if eb.header then
-        -- "Tell Имя:" is drawn in one font, so a Russian name took the Latin-only
-        -- font and drew boxes; the header picks again on each new text (Chat.HeaderFont)
-        eb.header.FlareUI_HeaderFont = { path = path, size = size, flags = flags, fontDb = db.editBoxFont }
-        eb.header.FlareUI_HeaderPath = nil
-        if not eb.header.FlareUI_HeaderHooked then
-            eb.header.FlareUI_HeaderHooked = true
-            hooksecurefunc(eb.header, "SetText", Chat.HeaderFont)
-            if eb.header.SetFormattedText then hooksecurefunc(eb.header, "SetFormattedText", Chat.HeaderFont) end
-        end
-        Chat.HeaderFont(eb.header)
+        -- "Tell Имя:": a font family draws each alphabet in a font that has its letters, so a Russian
+        -- name shows without boxes. Set once here, as the reference chat addons do: a font switched from
+        -- a hook on the header's text ran inside Blizzard's UpdateHeader, which then measured the header
+        -- tainted ("secret number" at ChatFrameEditBox.lua:713, fredspi 12-13).
+        Chat.HeaderFont(eb.header, path, size, flags, db.editBoxFont)
     end
     -- Misspelled: Forever's marks follow the box's new place and font
     Chat.MisspelledFollow(eb)
@@ -5077,6 +5130,31 @@ function Chat.PlayWhisperSound(always)
     PlaySound(id, "Master")
 end
 
+-- Battle.net whispers with the game's own sound picked: the game plays it only from a chat window that took the
+-- line (that window's tellTimer is set to now + 300). When no window took it, FlareUI plays the same sound, with the
+-- game's own five quiet minutes, so it never plays twice.
+Chat.TELL_GAP = 300
+function Chat.GameTookWhisper(now)
+    for _, name in ipairs(CHAT_FRAMES or {}) do
+        local frame = _G[name]
+        local timer = frame and frame.tellTimer
+        if canaccessvalue(timer) and type(timer) == "number" and timer >= now + Chat.TELL_GAP - 1 then return true end
+    end
+    return false
+end
+function Chat.OnBnWhisper()
+    local db = GetDb()
+    if (db and db.whisperSound or "whisper") ~= "whisper" then return Chat.PlayWhisperSound() end
+    if Chat:GetOtherChatAddon() then return end
+    local now = GetTime()
+    C_Timer.After(0, function()
+        if Chat.GameTookWhisper(now) then return end
+        if Chat.bnTellTimer and now < Chat.bnTellTimer then return end
+        Chat.bnTellTimer = now + Chat.TELL_GAP
+        Chat.PreviewBlizzardWhisper()
+    end)
+end
+
 -- Chat Sounds for guild messages and the raid leader: the saved key, and the shortest time between two sounds (guild
 -- chat can be busy). Never for your own lines: by their sender's GUID, and for the raid leader also by leading the
 -- raid yourself, since a GUID may be hidden in instances.
@@ -5103,7 +5181,9 @@ function Chat:Init()
     local whispers = CreateFrame("Frame")
     whispers:RegisterEvent("CHAT_MSG_WHISPER")
     whispers:RegisterEvent("CHAT_MSG_BN_WHISPER")
-    whispers:SetScript("OnEvent", function() Chat.PlayWhisperSound() end)
+    whispers:SetScript("OnEvent", function(_, event)
+        if event == "CHAT_MSG_BN_WHISPER" then Chat.OnBnWhisper() else Chat.PlayWhisperSound() end
+    end)
     local lines = CreateFrame("Frame")
     for event in pairs(Chat.LINE_SOUNDS) do lines:RegisterEvent(event) end
     lines:SetScript("OnEvent", function(_, event, ...) Chat.OnLineSound(event, (select(12, ...))) end)

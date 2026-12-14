@@ -24,8 +24,8 @@ assert(hook, "no tooltip hook")
 
 local function shorten(text)
     local line = { GetText = function(self) return self.t end, SetText = function(self, t) self.t = t end, t = text }
-    _G.TipTextLeft2 = line
-    hook({ GetName = function() return "Tip" end, NumLines = function() return 2 end })
+    _G.GameTooltipTextLeft2 = line
+    hook({ GetName = function() return "GameTooltip" end, NumLines = function() return 2 end })
     return line.t
 end
 
@@ -59,4 +59,15 @@ assert(s == "Set: +29 Spell Healing\n+15 Spell Power", s)
 -- Simplified Item Stats off: nothing changes
 db.shortItemStats = false
 assert(shorten(robe) == robe)
+
+-- another addon's hidden tooltip (Pawn reads stats through its own): left as the game wrote it (#308)
+db.shortItemStats = true
+do
+    local text = "Equip: Increases damage and healing done by magical spells and effects by up to 12."
+    local line = { GetText = function(self) return self.t end, SetText = function(self, t) self.t = t end, t = text }
+    _G.PawnPrivateTooltip1TextLeft2 = line
+    hook({ GetName = function() return "PawnPrivateTooltip1" end, NumLines = function() return 2 end })
+    assert(line.t == text, "a hidden tooltip is not rewritten")
+    assert(shorten(text) == "+12 Spell Power", "the game tooltip still is")
+end
 print("itemstats-healing-damage: ok")

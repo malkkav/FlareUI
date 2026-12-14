@@ -118,4 +118,44 @@ reads = 0
 fire()
 assert(reads == 0, "nothing watched: no reads")
 
+-- Blizzard's bars 1-8, parked while the own bars are on: the global hook reads nothing for them; the
+-- extra action button keeps it, and so do they with the own bars off (12-14 research, AB2)
+db.colors.enableRange = true
+local function blizzard(name)
+    local b = env.CreateFrame("Button", name, env.UIParent)
+    b.icon, b.action = b:CreateTexture(), 5
+    return b
+end
+local twin, multi, five, extra = blizzard("ActionButton3"), blizzard("MultiBarBottomLeftButton7"), blizzard("MultiBar5Button2"), blizzard("ExtraActionButton1")
+cd.isActive, cd.isOnGCD, cd.startTime, cd.duration = true, false, 200, 30
+ns.OwnBars.Active = function() return true end
+reads = 0
+for _, b in ipairs({ twin, multi, five }) do bars.OnUpdateCooldown(b) end
+assert(reads == 0 and not twin.FlareUI_OnCD, "own bars on: the parked bars 1-8 read no cooldown")
+bars.OnUpdateCooldown(extra)
+assert(reads == 1 and extra.FlareUI_OnCD, "the extra action button is still watched")
+bars.OnUpdateCooldown(button)
+assert(reads == 2, "and the own buttons")
+ns.OwnBars.Active = function() return false end
+bars.OnUpdateCooldown(twin)
+assert(reads == 3 and twin.FlareUI_OnCD, "own bars off: Blizzard's bar 1 is watched again")
+
+-- Blizzard's parked bar 1 redraws its dividers on every slot change: not tinted while the own bars are on
+local tinted = 0
+local tintRegions = bars.TintRegions
+bars.TintRegions = function(...) tinted = tinted + 1 return tintRegions(...) end
+local divider = env.CreateFrame("Frame", nil, env.UIParent)
+env.MainActionBar = env.CreateFrame("Frame", "MainActionBar", env.UIParent)
+env.MainActionBar.BorderArt = env.MainActionBar:CreateTexture()
+env.MainActionBar.HorizontalDividersPool = { EnumerateActive = function() return next, { [divider] = true } end }
+env.MainActionBar.UpdateDividers = noop
+ns.OwnBars.Active = function() return true end
+bars.TintMainBar()
+env.MainActionBar:UpdateDividers()
+assert(tinted == 0, "own bars on: the parked bar 1 is not tinted")
+ns.OwnBars.Active = function() return false end
+env.MainActionBar:UpdateDividers()
+assert(tinted == 1, "own bars off: its dividers are tinted after each redraw")
+bars.TintRegions = tintRegions
+
 print("PASS: own bars' cooldown pass runs on the action bar cooldown event only; dim and Flash When Ready follow it")

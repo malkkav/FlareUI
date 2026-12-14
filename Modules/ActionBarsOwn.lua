@@ -1490,17 +1490,47 @@ end
 -- the secure code as well: a full secure run for every mouseover macro on the bars, on each unit the mouse crosses. That
 -- snippet only sets the empty slot's mouse, which a macro followed by a macro in the same slot never changes: the button
 -- is drawn again without it (its header stands aside for the redraw) and without setting its key text again.
--- Over a crowd the same macro is drawn again many times a second. When it still casts the same spell (Shared.lua,
--- ns.MacroRedraw), the first redraw goes at once and those within REDRAW_GAP of it make one more at its end, so the
--- button always ends drawn as the slot is. Its usable and range tints have their own events meanwhile.
+-- Over a crowd the same macro is drawn again many times a second (ns.MacroRedraw: the slot still holds that macro).
+-- The first redraw after a quiet spell goes in full at once. Those after it only draw what can change between two
+-- units (OB.LightRedraw: the icon, the count and the cooldown); usable and range tints have their own events. One
+-- full redraw follows when the mouse rests for REDRAW_GAP, and at most every REDRAW_MAX while it keeps sweeping, so a
+-- macro that switches spells also gets its glow, flyout and border, and the button always ends drawn as the slot is.
 OB.NO_HEADER = { SetFrameRef = function() end, Execute = function() end }
-OB.REDRAW_GAP = 0.25
+OB.REDRAW_GAP, OB.REDRAW_MAX = 0.25, 1
+function OB.LightRedraw(button, slot)
+    local icon, texture = button.icon, GetActionTexture(slot)
+    if icon and (texture or not canaccessvalue(texture)) then icon:SetTexture(texture) end
+    if button.Count and button.GetDisplayCount then
+        local ok, count = pcall(button.GetDisplayCount, button)
+        if ok then button.Count:SetText(count) end
+    end
+    if button.UpdateAlpha then button:UpdateAlpha() end   -- (LibActionButton's cooldown update)
+    if ns.ActionBars and ns.ActionBars.OnUpdateCooldown then ns.ActionBars.OnUpdateCooldown(button) end
+end
 function OB.WatchSlot(button)
     local redraw = button.OnActionBarSlotChanged
     if not redraw then return end
+    local function full(self)
+        local header = self.header
+        self.header, self.flareSameMacro = OB.NO_HEADER, true
+        local ok, err = pcall(redraw, self)
+        self.header, self.flareSameMacro = header, nil
+        if not ok then geterrorhandler()(err) end
+    end
     local function later()
-        button.flareRedrawQueued, button.flareRedrawAt = nil, nil
-        button:OnActionBarSlotChanged()
+        button.flareRedrawQueued = nil
+        local start, last = button.flareStormStart, button.flareStormLast
+        if not start then return end
+        local now = GetTime()
+        local due = math.min(last + OB.REDRAW_GAP, start + OB.REDRAW_MAX)
+        if now < due then
+            button.flareRedrawQueued = true
+            C_Timer.After(due - now, later)
+            return
+        end
+        -- resting: the sweep is over; still sweeping: the next full redraw at most REDRAW_MAX from now
+        button.flareStormStart = now < last + OB.REDRAW_GAP and now or nil
+        full(button)
     end
     button.OnActionBarSlotChanged = function(self)
         local slot = self._state_type == "action" and self._state_action or nil
@@ -1508,23 +1538,25 @@ function OB.WatchSlot(button)
         if not canaccessvalue(kind) then kind = nil end
         local same = kind == "macro" and self.flareMacroSlot == slot
         self.flareMacroSlot = kind == "macro" and slot or nil
-        if not same then return redraw(self) end
-        if ns.MacroRedraw(slot) then
-            local now, at = GetTime(), self.flareRedrawAt
-            if at and now < at then
-                if not self.flareRedrawQueued then
-                    self.flareRedrawQueued = true
-                    C_Timer.After(at - now, later)
-                end
-                return
-            end
-            self.flareRedrawAt = now + OB.REDRAW_GAP
+        if not same then
+            self.flareStormStart = nil
+            return redraw(self)
         end
-        local header = self.header
-        self.header, self.flareSameMacro = OB.NO_HEADER, true
-        local ok, err = pcall(redraw, self)
-        self.header, self.flareSameMacro = header, nil
-        if not ok then geterrorhandler()(err) end
+        if not ns.MacroRedraw(slot) then
+            self.flareStormStart = nil
+            return full(self)
+        end
+        local now, start = GetTime(), self.flareStormStart
+        if not start or now - self.flareStormLast > OB.REDRAW_GAP then
+            self.flareStormStart, self.flareStormLast = now, now
+            return full(self)
+        end
+        self.flareStormLast = now
+        OB.LightRedraw(self, slot)
+        if not self.flareRedrawQueued then
+            self.flareRedrawQueued = true
+            C_Timer.After(OB.REDRAW_GAP, later)
+        end
     end
 end
 -- one pass a frame, however many slots changed in it

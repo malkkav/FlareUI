@@ -97,6 +97,8 @@ end
 env.CanGuildBankRepair = function() return true end
 env.GetGuildBankWithdrawMoney = function() return -1 end
 env.C_CurrencyInfo = { GetCoinText = function(value) return value .. " copper" end }
+-- (kiwi 12-13) gold in chat lines with the coin icons: the game's money string
+env.GetMoneyString = function(value, separate) return value .. (separate and " |Tcoin|t" or "?") end
 env.C_MerchantFrame = {
     IsSellAllJunkEnabled = function() return true end,
     GetNumJunkItems = function() return junk end,
@@ -246,7 +248,7 @@ ui:flushTimers()
 assert(sales == 2)
 money = 150
 ui:flushTimers()
-assert(texts[#texts]:find("Sold 3 junk items for 180 copper", 1, true))
+assert(texts[#texts]:find("Sold 3 junk items for 180 |Tcoin|t", 1, true), "coin icons")
 db.repairGuild = true
 repair = 25
 ui:emit("MERCHANT_SHOW")

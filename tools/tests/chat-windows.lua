@@ -659,6 +659,22 @@ ui:flushTimers()
 trade:AddMessage("Party line", 0.6, 0.7, 1, 2, nil, nil, "CHAT_MSG_PARTY")
 ui:flushTimers()
 assert(chat.unread[trade] and bar.buttons[2].FlareUI_UnreadGlow:IsShown())
+-- (vex 12-12) a glowing tab scrolled out of the bar's view: an arrow at that end, with the same glow; a click
+-- scrolls to it and the arrow goes
+do
+    local width = bar:GetWidth()
+    bar:SetWidth(bar.buttons[1].ftWidth)
+    chat.UpdateTabArrows(bar)
+    local right = assert(bar.FlareUI_ArrowRight, "an arrow for the hidden tab")
+    assert(right:IsShown() and right.FlareUI_UnreadGlow:IsShown() and right.Text:GetText() == chat.ARROW_TEXT.right)
+    assert(not (bar.FlareUI_ArrowLeft and bar.FlareUI_ArrowLeft:IsShown()), "nothing hidden to the left")
+    right:Click()
+    assert(bar:GetHorizontalScroll() > 0 and not right:IsShown(), "scrolled to it: no arrow")
+    chat:SetTabScroll(0)
+    bar:SetWidth(width)
+    chat.UpdateTabArrows(bar)
+    assert(not right:IsShown(), "room for every tab: no arrow")
+end
 bar.buttons[2]:Click("RightButton")
 assert(menu["Mute Tab"] and menu["Pop Out"] and menu["New Window"].enabled)
 menu["Mute Tab"].action()
@@ -901,15 +917,23 @@ do
     ui.gamepad = true
     ns.FadeBlizzard = nil
 end
--- (aleksandr, 7.1) the edit box header takes the Cyrillic twin while it holds a Russian name, and
--- goes back to the chosen font for the next header
+-- The edit box header's font is set once, as the box is styled: a hook switching it on each new header text
+-- ran inside Blizzard's UpdateHeader, which then measured a tainted header (fredspi 12-13, "secret number"
+-- at ChatFrameEditBox.lua:713). Russian names (aleksandr, 7.1) are drawn by a font family instead.
 do
     local header = general.editBox.header
     local chosen = header:GetFont()
     header:SetFormattedText("Tell %s:", "Имя")
-    assert(header:GetFont() == "Cyrillic/" .. chosen, "a Russian whisper name takes the twin")
+    assert(header:GetFont() == chosen, "Blizzard's header text: FlareUI changes no font during its update")
     header:SetText("Say:")
-    assert(header:GetFont() == chosen, "the next header goes back to the chosen font")
+    assert(header:GetFont() == chosen)
+    -- drawn with the chosen font as a family (Core.lua ns.SetFontFamily: each alphabet in a font that has it)
+    local family = ns.SetFontFamily
+    local asked
+    ns.SetFontFamily = function(fs, path, size, flags) asked = { fs, path, size, flags } end
+    chat.HeaderFont(header, "Fonts\\Chosen.ttf", 14, "", nil)
+    ns.SetFontFamily = family
+    assert(asked and asked[1] == header and asked[3] == 14, "the header takes the chosen font as a family")
 end
 -- FlareUI owns each chat window's font size: its own tab menu, kept per character and window
 -- (ns.CharDB.chatWindowFont), never through Blizzard's FCF_SetChatWindowFontSize; Blizzard's writes are undone

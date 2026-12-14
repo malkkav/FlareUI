@@ -804,7 +804,7 @@ local function ApplyBorderStyle(border, edgeFile, height)
     border:ClearAllPoints()
     border:SetPoint("TOPLEFT", rel, "TOPLEFT", d, -d)
     border:SetPoint("BOTTOMRIGHT", rel, "BOTTOMRIGHT", -d, d)
-    border:SetBackdrop({ edgeFile = edgeFile, edgeSize = edge })
+    border:SetBackdrop(ns.EdgeBackdropOf(edgeFile, edge))   -- (the same look: no rebuild)
     ResetBorderTint(border)
 end
 
@@ -3477,6 +3477,8 @@ function UF.LayoutDispelHighlight(f)
     if not PF.NewDispelHighlight(f) then return end
     local plate = ns.UFRing and ns.UFRing.Plate and ns.UFRing.Plate(f) or false
     PF.DispelHighlight(f, setting, plate and true or false, udb and udb.border, udb and udb.height)
+    -- (built after the auras' side was read: read it here too)
+    if PF.DispelHighlightSide then PF.DispelHighlightSide(f, not ns.AuraPolicy.CanDispelOn(unit)) end
 end
 
 -- WEAPON ENCHANTS on the player frame: Forever keeps them out of the aura containers (Auras.lua
@@ -7827,10 +7829,13 @@ UF.Kit = {
     ThreatColor = ThreatColor, SetBorderGlow = UF.SetBorderGlow,
 }
 
-function UF:Refresh()
+-- login: the pass a frame after the start. The raid, boss and flag carrier frames lay themselves out again a
+-- frame after their own start: not a second time here (a raid refresh is 40 tiles, ~100 ms at a /reload).
+function UF:Refresh(login)
     if not self.initialized then return end
     if InCombatLockdown() then pendingLayout = "Refresh" return end
     pendingLayout = false
+    login = login == true
     -- one frame failing to lay out must not leave the others (or the cast bar) half-built
     local function guard(label, fn, ...)
         local ok, err = pcall(fn, ...)
@@ -7850,9 +7855,9 @@ function UF:Refresh()
     if ns.Visibility and ns.Visibility.Refresh then guard("fading", function() ns.Visibility:Refresh() end) end
     -- the group frames and resource bars share the fonts, palette and class colours set here
     if ns.PartyFrames and ns.PartyFrames.initialized then guard("party frames", function() ns.PartyFrames:Refresh() end) end
-    if ns.RaidFrames and ns.RaidFrames.initialized then guard("raid frames", function() ns.RaidFrames:Refresh() end) end
-    if ns.BossFrames and ns.BossFrames.initialized then guard("boss frames", function() ns.BossFrames:Refresh() end) end
-    if ns.FlagCarriers and ns.FlagCarriers.initialized then guard("flag carriers", function() ns.FlagCarriers:Refresh() end) end
+    if not login and ns.RaidFrames and ns.RaidFrames.initialized then guard("raid frames", function() ns.RaidFrames:Refresh() end) end
+    if not login and ns.BossFrames and ns.BossFrames.initialized then guard("boss frames", function() ns.BossFrames:Refresh() end) end
+    if not login and ns.FlagCarriers and ns.FlagCarriers.initialized then guard("flag carriers", function() ns.FlagCarriers:Refresh() end) end
     if ns.ResourceBars and ns.ResourceBars.initialized then guard("resource bars", function() ns.ResourceBars:Refresh() end) end
     if playerCastHolder then
         guard("player cast bar", function()
@@ -7875,7 +7880,12 @@ function UF:RefreshPartyHide()
 end
 
 function UF:PLAYER_REGEN_ENABLED()
-    if pendingLayout then UF.lastPendingWhy = pendingLayout self:Refresh() end
+    if pendingLayout then
+        UF.lastPendingWhy = pendingLayout
+        -- (the raid tiles' share of a held-back layout: a few a frame, RaidFrames.lua RF.QueueTile)
+        if ns.RaidFrames then ns.RaidFrames.sliceNext = true end
+        self:Refresh()
+    end
 end
 
 function UF:PLAYER_ENTERING_WORLD()
@@ -8013,7 +8023,7 @@ function UF:Init()
     self:RegisterEvent("PORTRAITS_UPDATED")
 
     self:Refresh()
-    C_Timer.After(0, function() self:Refresh() end)
+    C_Timer.After(0, function() self:Refresh(true) end)
 end
 
 --------------------------------------------------

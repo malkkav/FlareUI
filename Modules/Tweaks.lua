@@ -1157,6 +1157,12 @@ end
 Tweaks.VendorEvents = {}
 LibStub("AceEvent-3.0"):Embed(Tweaks.VendorEvents)
 
+-- Gold in chat lines (repairs, junk sold): with the coin icons, as the game's own money lines (kiwi 12-13)
+function Tweaks.Money(copper)
+    if GetMoneyString then return GetMoneyString(copper, true) end
+    return C_CurrencyInfo.GetCoinText(copper)
+end
+
 local function OnMerchantShow()
     local db = GetDb()
     -- (Vendor sits on Bags & Looting: it follows that page's switch)
@@ -1176,7 +1182,7 @@ local function OnMerchantShow()
             local limit = GetGuildBankWithdrawMoney and GetGuildBankWithdrawMoney() or 0
             if limit < 0 or limit >= cost then
                 RepairAllItems(true)
-                Print(L["Repaired for %s from guild funds."]:format(C_CurrencyInfo.GetCoinText(cost)))
+                Print(L["Repaired for %s from guild funds."]:format(Tweaks.Money(cost)))
                 C_Timer.After(0.5, function()
                     local left, can = GetRepairAllCost()
                     if can and left and left > 0 and GetMoney() >= left and CanMerchantRepair() then RepairAllItems() end
@@ -1187,13 +1193,13 @@ local function OnMerchantShow()
         if GetMoney() < cost then return false end
         RepairAllItems()
         spent = spent + cost
-        Print(L["Repaired for %s."]:format(C_CurrencyInfo.GetCoinText(cost)))
+        Print(L["Repaired for %s."]:format(Tweaks.Money(cost)))
         return true
     end
     local function CantAfford()
         local cost = GetRepairAllCost()
         if cost and cost > 0 then
-            Print(L["Not enough gold to repair (%s)."]:format(C_CurrencyInfo.GetCoinText(cost)))
+            Print(L["Not enough gold to repair (%s)."]:format(Tweaks.Money(cost)))
         end
     end
     local function Finish()
@@ -1221,7 +1227,7 @@ local function OnMerchantShow()
     end
     local function Report()
         local gained = GetMoney() - before + spent
-        if gained > 0 then Print(L["Sold %d junk items for %s."]:format(sold, C_CurrencyInfo.GetCoinText(gained))) end
+        if gained > 0 then Print(L["Sold %d junk items for %s."]:format(sold, Tweaks.Money(gained))) end
         if not repaired then
             Finish()
             CantAfford()

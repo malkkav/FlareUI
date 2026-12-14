@@ -112,6 +112,27 @@ eq(relayout, 0)
 ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
 eq(relayout, 3)
+-- a /reload fires these several times with nothing changed: one queued pass, and no layout at all
+-- (each one laid out every unit, party and raid frame again)
+relayout = 0
+ns.RelayoutState.key = ns.RelayoutKey()   -- (what PLAYER_LOGIN reads, as the modules start)
+ui:emit("UI_SCALE_CHANGED")
+ui:emit("DISPLAY_SIZE_CHANGED")
+ui:emit("UI_SCALE_CHANGED")
+eq(#ui.timers, 1)
+ui:flushTimers()
+eq(relayout, 0)
+-- the scale really changes: laid out once
+env.PixelUtil = { GetPixelToUIUnitFactor = function() return 1.25 end }
+ui:emit("UI_SCALE_CHANGED")
+ui:emit("UI_SCALE_CHANGED")
+ui:flushTimers()
+eq(relayout, 3)
+-- and again with the same scale: nothing
+ui:emit("UI_SCALE_CHANGED")
+ui:flushTimers()
+eq(relayout, 3)
+env.PixelUtil = { GetPixelToUIUnitFactor = function() return 1.5 end }
 
 local makeFrame = env.CreateFrame
 env.CreateFrame = function(kind, name, parent, template)

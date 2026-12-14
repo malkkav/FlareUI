@@ -300,7 +300,7 @@ assert(chat.PlainLine("|cnNORMAL_FONT_COLOR:" .. linked .. " |A:test:12:12|a|| |
 assert(chat.PlainLine("|K1|k: ||World |Wwrapped text|w", { ["|K1|k"] = "BattleFriend" }) == "BattleFriend: |World wrapped text")
 
 local tooltip = { visible = false }
-function tooltip:SetOwner(owner, anchor) self.owner, self.anchor = owner, anchor end
+function tooltip:SetOwner(owner, anchor, x, y) self.owner, self.anchor, self.x, self.y = owner, anchor, x, y end
 function tooltip:SetHyperlink(link)
     assert(link ~= "item:bad")
     self.link = link
@@ -315,13 +315,15 @@ enter(nil, general, secret)
 enter(nil, general, "flareurl:https://example.com")
 assert(not tooltip.visible)
 enter(nil, general, "item:2589")
-assert(tooltip.visible and tooltip.link == "item:2589" and tooltip.anchor == "ANCHOR_CURSOR")
+assert(tooltip.visible and tooltip.link == "item:2589" and tooltip.anchor == "ANCHOR_CURSOR_RIGHT"
+    and (tooltip.x or 0) > 0, "a hovered link's tooltip sits beside the pointer, never under it")
 -- Shift over a hovered item link draws it again, so the comparison shows
 tooltip.link = nil
 chat.hover.Modifier("LCTRL")
 assert(tooltip.link == nil, "only Shift redraws")
 chat.hover.Modifier("LSHIFT")
 assert(tooltip.link == "item:2589" and tooltip.visible, "Shift redraws the hovered link")
+assert(tooltip.anchor == "ANCHOR_CURSOR_RIGHT" and tooltip.x > 0, "the Shift redraw keeps it off the pointer")
 tooltip.owner = guild
 leave()
 assert(tooltip.visible, "leave doesn't hide a different window's tooltip")
@@ -595,6 +597,33 @@ do
     profile.enabled = false
     chat.ApplyWhisperMute()
     assert(not muted[567421] and not ns.db.global.tellMuted, "Chat off: the game's sound comes back")
+    -- Battle.net whispers with the game's sound: silent when a chat window took the line (the game played it),
+    -- the game's sound from FlareUI when none did, then five quiet minutes; another sound plays as for whispers
+    do
+        local clock, wasTime = 7000, env.GetTime
+        env.GetTime = function() return clock end
+        profile.enabled, profile.whisperSound, played = true, "whisper", {}
+        timers = {}
+        env.ChatFrame1.tellTimer = clock + 300
+        chat.OnBnWhisper()
+        runTimers()
+        assert(#played == 0, "a window took it: the game's sound only")
+        clock = clock + 400
+        chat.OnBnWhisper()
+        runTimers()
+        assert(played[1] == 3081, "no window took it: FlareUI plays the game's sound")
+        clock = clock + 60
+        chat.OnBnWhisper()
+        runTimers()
+        assert(#played == 1, "within five minutes: quiet, as the game does")
+        profile.whisperSound, chat.lastWhisperSound = "toast", nil
+        chat.ApplyWhisperMute()
+        chat.OnBnWhisper()
+        assert(played[2] == 18019, "another sound: FlareUI's, as for any whisper")
+        env.ChatFrame1.tellTimer, chat.bnTellTimer, env.GetTime = nil, nil, wasTime
+        profile.enabled, profile.whisperSound = false, "whisper"
+        chat.ApplyWhisperMute()
+    end
     -- Chat Sounds: guild messages and the raid leader, off until picked; never your own lines; a burst plays once
     do
         local clock, leader = 5000, false

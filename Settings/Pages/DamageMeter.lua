@@ -187,7 +187,12 @@ S:Row{ key = "dm.pullSound", kind = "choice", tab = "threat", section = "dm.thre
     soundPreview = function(v) S:PlayAlertSound(v) end, apply = function(v) S:PlayAlertSound(v) end }
 S:Row{ key = "dm.tankLead", path = "damagemeter.threatTankLead", apply = PreviewThreat, tab = "threat", section = "dm.threatBars" }
 
-S:FontRows{ module = "dm", tab = "fonts", section = "dm.fonts", apply = Refresh, fonts = {
+-- (the loot window's and loot rolls' titles take the Header font too)
+S:FontRows{ module = "dm", tab = "fonts", section = "dm.fonts", apply = function()
+    Refresh()
+    if ns.LootWindow and ns.LootWindow.ApplyFont then ns.LootWindow:ApplyFont() end
+    if ns.LootRolls and ns.LootRolls.StyleTitle then ns.LootRolls.StyleTitle() end
+end, fonts = {
     { key = "header", path = "damagemeter.headerFont" },
     { key = "bars", path = "damagemeter.barFont" },
 } }
