@@ -161,6 +161,24 @@ assert(point == "BOTTOM" and x == 18 and y == 24)
 local sample = bar.CreateSample(env.UIParent)
 local width = bar.DrawSample(sample)
 assert(width == 248 and not sample.Left:IsMouseEnabled())
+-- All 19 dividers keep adjacent one-pixel strokes when the bar moves between pixels.
+do
+    local pixel = 0.75
+    ns.PixelSize = function() return pixel end
+    db.bubbles = 20
+    for _, origin in ipairs({ 11.25, 11.5 }) do
+        left.left = origin
+        bar:Refresh()
+        for i, pair in ipairs(left.Bubbles) do
+            local boundary = math.floor((origin + left:GetWidth() * i / 20) / pixel + 0.5)
+            for side, stroke in ipairs(pair) do
+                local offset = select(4, stroke:GetPoint())
+                assert(stroke:IsShown() and stroke:GetWidth() == pixel)
+                assert(math.abs((origin + offset) / pixel - (boundary + side - 2)) < 1e-6)
+            end
+        end
+    end
+end
 -- The sample has 60% XP, 10% quest XP and 20% rested bonus.
 do
     db.questXP, db.restStyle = true, "stripes"

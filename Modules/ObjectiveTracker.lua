@@ -3877,7 +3877,7 @@ function OT:Init()
 
     CreateFrames()
     ApplyPosition()
-    LEM:AddFrame(holder, OnFrameMoved, C.DEFAULT_POSITION, "FlareUI Quest Tracker")
+    LEM:AddFrame(holder, OnFrameMoved, C.DEFAULT_POSITION, "FlareUI " .. L["Quest Tracker"])
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)
     LEM:RegisterCallback("layout", function(layoutName) ApplyPosition(layoutName); OT:RequestRender() end)
     LEM:RegisterCallback("enter", function() state.editMode = true; OT:Render() end)

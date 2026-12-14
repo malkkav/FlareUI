@@ -79,6 +79,9 @@ for (const locale of ['zhCN', 'zhTW']) {
   // tab name needs to match the one shown in the UI.
   const chatNamesDescription = "How names show in chat:\n* Better Player Names: in their class colour, without the realm. Say lines start with a clickable [Say]\n* Better NPC Names: NPC speech starts with an orange [Name] instead of \"Name says:\"\n* Level Before Names: the sender's level, when known";
   const namedLabels = [
+    ["Lets you move Blizzard's loot rolls and toasts in Edit Mode, as \"FlareUI Loot Rolls\" and \"FlareUI Toasts\".", 'FlareUI Loot Rolls'],
+    ["Lets you move Blizzard's loot rolls and toasts in Edit Mode, as \"FlareUI Loot Rolls\" and \"FlareUI Toasts\".", 'FlareUI Toasts'],
+    ["Lets you move the battleground scores at the top of the screen in Edit Mode, as \"FlareUI Battleground Objectives\".", 'FlareUI Battleground Objectives'],
     ['On a ready check, every reminder glows for a few seconds and the sound plays.', 'Ready Check'],
     ["The language of FlareUI's text. Game Language follows the language World of Warcraft uses.", 'Game Language'],
     ['Always clears the others. Nothing ticked means Always. Setup Mode always shows the bars.', 'Setup Mode'],
