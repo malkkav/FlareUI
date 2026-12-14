@@ -217,7 +217,8 @@ local SUPPLIES = {
     MAGE    = { { item = 17020, min = 10, spells = { 23028 } } },              -- Arcane Powder (Arcane Brilliance)
     PRIEST  = { { item = 17029, min = 10, spells = { 21562, 21564 } },         -- Sacred Candle (Prayer of Fortitude)
                 { item = 17028, min = 10, spells = { 27681 } } },             -- Holy Candle (Prayer of Spirit)
-    DRUID   = { { item = 17026, min = 10, spells = { 21849, 21850 } } },       -- Wild Thornroot (Gift of the Wild)
+    DRUID   = { { item = 17021, min = 10, spells = { 21849 }, supersededBy = 21850 }, -- Wild Berries (Gift of the Wild rank 1)
+                { item = 17026, min = 10, spells = { 21850 } } },              -- Wild Thornroot (rank 2)
     PALADIN = { { item = 21177, min = 20, spells = { 25782, 25916, 25894, 25918, 25898, 25890, 25895, 25899 } } },   -- Symbol of Kings
     SHAMAN  = { { item = 17030, min = 1, spells = { 20608 } } },               -- Ankh (Reincarnation)
     ROGUE   = { { item = 5140, min = 5, spells = { 1856, 1857 } } },           -- Flash Powder (Vanish)
@@ -626,7 +627,7 @@ local function Resolve()
     for _, s in ipairs(SUPPLIES[class] or {}) do
         local needed = false
         for _, id in ipairs(s.spells) do if Known(id) then needed = true break end end
-        if needed then
+        if needed and not Known(s.supersededBy) then
             active[#active + 1] = { def = { key = "supply" .. s.item, supply = s }, names = {}, icon = ItemIcon(s.item),
                                     tipItem = s.item }
         end
