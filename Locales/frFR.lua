@@ -2874,3 +2874,8 @@ L["Middle-Click the Tab to Close"] = "Clic molette sur l'onglet pour fermer"
 L["Move Battleground Objectives"] = "Déplacer les objectifs de champ de bataille"
 L["Move Loot Rolls and Toasts"] = "Déplacer les jets de butin et les notifications"
 L["Turn it off if another addon places them."] = "Désactivez-le si un autre addon les place."
+
+L["Rested XP Style"] = "Style de l’EXP de repos"
+L["Original Fill"] = "Remplissage d’origine"
+L["Stripes + Highlight"] = "Hachures + repère"
+L["Stripes show the rested bonus. A bright line marks your current XP."] = "Les hachures indiquent le bonus de repos. Un trait lumineux marque votre EXP actuelle."

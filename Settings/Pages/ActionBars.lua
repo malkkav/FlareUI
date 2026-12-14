@@ -214,6 +214,12 @@ S:Row{ key = "ab.xpText", tab = "xp", kind = "dropdown", disabled = XPOff,
     set = function(v) if ns.XPBar then ns.XPBar.SetTextValue(v) end end,
     resetValue = function() return "hover,value,max" end,
     apply = XPRefresh }
+S:Row{ key = "ab.xpRestStyle", tab = "xp", kind = "choice", disabled = XPOff,
+    choices = { "original", "stripes" },
+    get = function() return S:GetPath("actionbars.xpbar.restStyle") == "stripes" and "stripes" or "original" end,
+    set = function(v) S:SetPath("actionbars.xpbar.restStyle", v) end,
+    resetValue = function() return "original" end,
+    apply = XPRefresh }
 -- Separators (saved as bubbles): Off, 10 or 20; the old switch saved true for 20, so true still reads as 20
 S:Row{ key = "ab.xpBubbles", tab = "xp", kind = "choice", choices = { "off", "10", "20" }, disabled = XPOff,
     get = function()

@@ -139,6 +139,11 @@ S:SetPath("actionbars.xpbar.bubbles", true)
 assert(row("ab.xpBubbles"):Get() == "20", "old separator switch reads as 20")
 set("ab.xpBubbles", "10")
 assert(row("ab.xpBubbles"):Get() == "10" and setting("actionbars.xpbar.bubbles") == 10)
+assert(row("ab.xpRestStyle"):Get() == "original")
+set("ab.xpRestStyle", "stripes")
+assert(row("ab.xpRestStyle"):Get() == "stripes" and setting("actionbars.xpbar.restStyle") == "stripes")
+set("ab.xpRestStyle", "original")
+assert(row("ab.xpRestStyle"):Get() == "original")
 set("ab.xpQuest", "zone")
 assert(row("ab.xpQuest"):Get() == "zone" and setting("actionbars.xpbar.questXP"))
 set("qt.sort", "progress")
@@ -540,7 +545,7 @@ assert(table.concat(row("ab.spells").choices, " ", 3) == "stopAutoAdd autoRanks 
 
 do
     local got = PageOrder("ab", "xp", "^ab%.xp")
-    assert(got == "ab.xpBar ab.xpColors ab.xpTexture ab.xpBorder ab.xpBubbles ab.xpQuest ab.xpPet ab.xpText ab.xpTooltip", got)
+    assert(got == "ab.xpBar ab.xpColors ab.xpTexture ab.xpBorder ab.xpRestStyle ab.xpBubbles ab.xpQuest ab.xpPet ab.xpText ab.xpTooltip", got)
     local keys = {}
     for _, section in ipairs(S.modules.ab:Sections("xp")) do keys[#keys + 1] = section.key end
     assert(table.concat(keys, " ") == "ab.xpLook ab.xpContent ab.xpInfo", table.concat(keys, " "))

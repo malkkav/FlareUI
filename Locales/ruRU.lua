@@ -2791,3 +2791,8 @@ L["When your controller rumbles:\n* Alerts: ready checks, queue invites, summons
 L["With it on, the name can share a slot with numbers, so both lines can be centred."] = "Если включено, имя может делить место с числами, и обе строки можно поставить по центру."
 L["Your %s pages are now on FlareUI's action bars, in each bar's Paging section in Edit Mode. FlareUI's bars do the paging now, so you can turn %s off."] = "Ваши страницы из %s теперь на панелях команд FlareUI: раздел «Страницы» каждой панели в режиме редактирования. Страницы переключают панели FlareUI, так что %s можно отключить."
 L["Your Buffs"] = "Ваши баффы"
+
+L["Rested XP Style"] = "Стиль бонуса отдыха"
+L["Original Fill"] = "Обычная заливка"
+L["Stripes + Highlight"] = "Штриховка и отметка"
+L["Stripes show the rested bonus. A bright line marks your current XP."] = "Штриховка показывает бонус отдыха. Яркая линия отмечает текущий опыт."

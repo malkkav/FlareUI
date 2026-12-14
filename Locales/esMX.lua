@@ -1502,3 +1502,8 @@ L["What the cast bar shows besides the spell's name:\n* Icon: the spell's icon o
 L["When your controller rumbles:\n* Alerts: ready checks, queue invites, summons, resurrections and group invites\n* Procs: a short rumble when a proc comes up, like Clearcasting or a spell lighting up on your action bars\n* Loss of Control: you are stunned, feared, silenced or rooted\n* Whispers: a player or Battle.net friend whispers you"] = "Cuándo vibra tu control:\n* Alertas: ready checks, avisos de cola, invocaciones, resurrecciones e invitaciones a grupo\n* Procs: una vibración corta cuando salta un proc, como Lanzamiento libre o un hechizo que se ilumina en tus barras de acción\n* Pérdida de control: te aturden, asustan, silencian o enraízan\n* Susurros: te susurra un jugador o un amigo de Battle.net"
 L["Which tooltips appear at your mouse and follow it. The rest stay in the HUD Tooltip box you move in Edit Mode.\n* Only Out of Combat: in a fight, they all go back to the box"] = "Qué tooltips aparecen junto a tu mouse y lo siguen. El resto se queda en el recuadro Tooltip del HUD que mueves en el Modo Edición.\n* Solo fuera de combate: en una pelea, todos vuelven al recuadro"
 L["With Position on Inside, the chat's lines stay above the idle IM box. The Gamepad UI always uses IM Style."] = "Con Posición en Dentro, las líneas del chat quedan por encima del cuadro IM inactivo. La UI de control siempre usa Estilo IM."
+
+L["Rested XP Style"] = "Estilo de EXP en reposo"
+L["Original Fill"] = "Relleno original"
+L["Stripes + Highlight"] = "Franjas + resaltado"
+L["Stripes show the rested bonus. A bright line marks your current XP."] = "Las franjas muestran la bonificación por descanso. Una línea brillante indica tu EXP actual."

@@ -2782,3 +2782,8 @@ L["your summoner"] = "je summoner"
 L["Your target's plate stays at the edge of the screen when the unit moves off it."] = "Het plaatje van je doelwit blijft aan de rand van het scherm als de unit buiten beeld gaat."
 L["Zone Levels on the World Map"] = "Zonelevels op de wereldkaart"
 L["Zoom Speed"] = "Zoomsnelheid"
+
+L["Rested XP Style"] = "Stijl van de rustbonus"
+L["Original Fill"] = "Originele vulling"
+L["Stripes + Highlight"] = "Strepen + markering"
+L["Stripes show the rested bonus. A bright line marks your current XP."] = "De strepen geven de rustbonus aan. Een heldere lijn markeert je huidige XP."
