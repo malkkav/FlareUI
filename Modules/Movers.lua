@@ -458,7 +458,7 @@ function MOV:Init()
     -- saved spot, moverLayouts[layout].loot, and scale, tweaks.lootScale)
     local loot = MOV.Wants("lootToasts") and _G.GroupLootContainer
     if loot and not (ns.LootRolls and ns.LootRolls:ShouldLoad()) then
-        local holder = CreateHolder("loot", "FlareUI_LootRolls", "FlareUI Loot Rolls", ROLL_W, ROLL_H)
+        local holder = CreateHolder("loot", "FlareUI_LootRolls", L["FlareUI Loot Rolls"], ROLL_W, ROLL_H)
         holder.buildPreview = CreateLootPreview
         ScaleHolder("loot", ROLL_W, ROLL_H)
         ScaleLootFrames()
@@ -471,7 +471,7 @@ function MOV:Init()
 
     local base = MOV.Wants("lootToasts") and _G.AlertFrame
     if base then
-        local holder = CreateHolder("toast", "FlareUI_Toasts", "FlareUI Toasts", TOAST_W, TOAST_H)
+        local holder = CreateHolder("toast", "FlareUI_Toasts", L["FlareUI Toasts"], TOAST_W, TOAST_H)
         holder.buildPreview = CreateToastPreview
         ScaleHolder("toast", TOAST_W, TOAST_H)
         HookToastScale()
@@ -483,7 +483,7 @@ function MOV:Init()
     local objectives = MOV.Wants("objectives") and _G.UIWidgetTopCenterContainerFrame
     if objectives then
         local holder = CreateHolder("objectives", "FlareUI_BattlegroundObjectives",
-            "FlareUI Battleground Objectives", OBJ_W, OBJ_H)
+            L["FlareUI Battleground Objectives"], OBJ_W, OBJ_H)
         holder.buildPreview = CreateObjectivesPreview
         ScaleHolder("objectives", OBJ_W, OBJ_H)
         ScaleObjectives()

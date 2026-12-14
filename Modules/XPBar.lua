@@ -88,7 +88,7 @@ end
 --   double: both the whole width, the second below the first, as Blizzard stacks its two bars
 --------------------------------------------------
 local FLARE_NAME    = "FlareUI_XPBar"
-local FLARE_LABEL   = "FlareUI XP Bar"
+local FLARE_LABEL   = "FlareUI " .. L["XP Bar"]
 local FLARE_INSET   = 4                        -- the fill starts this far in, inside the border's line
 local FLARE_DEFAULT = { point = "TOP", x = 0, y = -1 }
 -- Blizzard's rested XP pip (10 x 14)

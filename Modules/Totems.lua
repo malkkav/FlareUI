@@ -555,7 +555,7 @@ function TOT:Init()
     holder:SetFrameStrata("LOW")
     holder:SetClampedToScreen(true)
     ApplyPosition()
-    LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, "FlareUI Totems")
+    LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, "FlareUI " .. L["Totems"])
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)
 
     AdoptTotemFrame()

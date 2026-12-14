@@ -1614,14 +1614,14 @@ function RF:Init()
     holder:SetFrameStrata("LOW")
     holder:SetClampedToScreen(true)
     holder:SetSize(400, 400)
-    holder.editModeName = "FlareUI Raid Frames"
+    holder.editModeName = "FlareUI " .. L["Raid Frames"]
     holder:SetAttribute("layout", LAYOUT_SNIPPET)
 
     tankHolder = CreateFrame("Frame", "FlareUI_RaidTanks", UIParent, "SecureHandlerStateTemplate")
     tankHolder:SetFrameStrata("LOW")
     tankHolder:SetClampedToScreen(true)
     tankHolder:SetSize(110, 120)
-    tankHolder.editModeName = "FlareUI Main Tanks"
+    tankHolder.editModeName = "FlareUI " .. L["Main Tanks"]
     local tanks = NewHeader("FlareUI_RaidTanksHeader", tankHolder, tankCtx, MAX_TANKS)
     tanks:SetAttribute("groupFilter", "MAINTANK")
     -- no more than the frame has room for, and tiles can't be made in combat
@@ -1632,9 +1632,9 @@ function RF:Init()
 
     Refresh()
 
-    LEM:AddFrame(holder, Mover("layouts"), DEFAULT_POSITION, "FlareUI Raid Frames")
+    LEM:AddFrame(holder, Mover("layouts"), DEFAULT_POSITION, holder.editModeName)
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)
-    LEM:AddFrame(tankHolder, Mover("tankLayouts"), TANK_DEFAULT_POSITION, "FlareUI Main Tanks")
+    LEM:AddFrame(tankHolder, Mover("tankLayouts"), TANK_DEFAULT_POSITION, tankHolder.editModeName)
     LEM:AddFrameSettings(tankHolder, function() return BuildTankSettings() end)
     HideBlizzardRaid()
 
