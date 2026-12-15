@@ -49,6 +49,7 @@ local LAB = { callbacks = {} }
 function LAB:CreateButton(id, name, header, config)
     local button = env.CreateFrame("CheckButton", name, header, "ActionButtonTemplate, SecureActionButtonTemplate")
     button.id, button.config, button.states, button.configUpdates = id, config, {}, 0
+    function button:GetSpellId() return self.testSpell end
     function button:SetState(state, kind, action) self.states[state] = { kind, action } end
     function button:SetStateFromHandlerInsecure(state, kind, action) self.states[state] = { kind, action } end
     button.header = header
@@ -1228,4 +1229,30 @@ do
     OB.LayoutAll()
     assert(b:GetAttribute("flare-grid") == true and b:IsMouseEnabled())
 end
+-- SpellCoda loaded after the bars: pick up existing spells and follow the displayed
+-- spell (including a macro's resolved spell) when LibActionButton changes pages.
+do
+    local button, last = OB.Buttons("bar8")[12], b1[1]
+    local calls, shown = 0, {}
+    button.testSpell, last.testSpell = 116, 133
+    env.SpellCoda = {}
+    function env.SpellCoda:RegisterFrameAsSpellOverlay(frame, id)
+        calls = calls + 1
+        shown[frame] = id
+    end
+    ui:emit("ADDON_LOADED", "SpellCoda")
+    ui:flushTimers()
+    assert(shown[button] == 116 and shown[last] == 133 and calls == 2, "initial spells on both ends of the bars")
+    local redraw = LAB.callbacks.OnButtonUpdate[2]
+    redraw(nil, button)
+    assert(calls == 2, "ordinary redraws leave SpellCoda labels alone")
+    button.testSpell = 122
+    redraw(nil, button)
+    assert(shown[button] == 122 and calls == 3, "new page or macro spell")
+    button.testSpell = nil
+    redraw(nil, button)
+    redraw(nil, button)
+    assert(shown[button] == 0 and calls == 4, "clear a non-spell once")
+end
+
 print("PASS: own action bars: switch, grid, build, per-layout copy, Edit Mode rows, paging, visibility, presses, gryphons, lock, flyout keys, quick keybind, glows, intros")

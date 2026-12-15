@@ -1017,6 +1017,30 @@ function OB.RegisterManaRise()
     pcall(register, { name = "FlareUI", lib = "LibActionButton-1.0", prefix = "FlareUI_ActionBar" })
 end
 
+-- SpellCoda scans Blizzard's parked buttons. Give its public overlay API the spell
+-- LibActionButton resolves for each visible slot, including paged bars and macros.
+-- Re-registering hides the labels and forces a recalculation, so only do it on
+-- changes. Spell 0 clears the labels but keeps their font strings for reuse.
+function OB.UpdateSpellCoda(button)
+    local api = OB.spellCoda
+    local id = button:GetSpellId()
+    if not canaccessvalue(id) or type(id) ~= "number" then id = 0 end
+    if id == (button.flareCodaSpell or 0) then return end
+    if pcall(api.RegisterFrameAsSpellOverlay, api, button, id) then button.flareCodaSpell = id end
+end
+
+function OB.RegisterSpellCoda()
+    local api = _G.SpellCoda
+    if type(api) ~= "table" or type(api.RegisterFrameAsSpellOverlay) ~= "function" then return end
+    -- Let SpellCoda finish loading its settings before it creates labels.
+    C_Timer.After(0, function()
+        OB.spellCoda = api
+        for _, def in ipairs(OB.BARS) do
+            for _, button in ipairs(OB.buttons[def.key]) do OB.UpdateSpellCoda(button) end
+        end
+    end)
+end
+
 -- Masque skins FlareUI's bars 1-8: a group per bar under "FlareUI" (button:AddToMasque). The stance, pet and possess buttons stay Blizzard's,
 -- and Masque skins those itself. Masque may load after FlareUI: ADDON_LOADED tries again.
 function OB.RegisterMasque()
@@ -1656,6 +1680,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "ADDON_LOADED" then
         if arg1 == "GlowingBars" then OB.RegisterGlowingBars() end
         if arg1 == "ManaRise" and OB.built then OB.RegisterManaRise() end
+        if arg1 == "SpellCoda" and OB.built then OB.RegisterSpellCoda() end
         if arg1 == "Masque" then OB.RegisterMasque() end
     elseif event == "PLAYER_ENTERING_WORLD" or event == "NEUTRAL_FACTION_SELECT_RESULT" then
         if OB.built then OB.LayoutCaps() end
@@ -1691,6 +1716,7 @@ function OB.Build()
     OB.HookIconIntro()
     OB.RegisterGlowingBars()
     OB.RegisterManaRise()
+    OB.RegisterSpellCoda()
     OB.RegisterMasque()
     OB.AddEditMode()
     if OB.Small then OB.Small.Build() end
@@ -1719,6 +1745,7 @@ function OB.Build()
         if not button.flareBar then return end
         local action = button._state_type == "action" and button._state_action or nil
         button.action = action
+        if OB.spellCoda then OB.UpdateSpellCoda(button) end
         button:UpdateButtonArt()
         if ns.ActionBars and ns.ActionBars.OwnButtonUpdated then ns.ActionBars.OwnButtonUpdated(button) end
     end)
