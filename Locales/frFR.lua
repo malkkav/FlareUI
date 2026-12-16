@@ -2887,3 +2887,7 @@ L["Stripes show the rested bonus. A bright line marks your current XP."] = "Les 
 
 L["FlareUI Battleground Objectives"] = "Objectifs de champ de bataille FlareUI"
 L["FlareUI Toasts"] = "Notifications FlareUI"
+L["Action Bars > Cooldown Flash does the same on your buttons."] = "Barres d'action > Flash de Recharge fait la même chose sur vos boutons."
+L["Down keeps the window's top edge in place, Up its bottom edge."] = "Bas garde son bord supérieur en place, Haut son bord inférieur."
+L["Flashes an Essential or Utility icon when its cooldown ends:\n* Any Length: every cooldown longer than the global cooldown\n* 10 Seconds to 2 Minutes: only cooldowns at least this long"] = "Fait flasher une icône Essentiel ou Utilitaire à la fin de son temps de recharge :\n* Toute Durée : toute recharge plus longue que la recharge globale\n* 10 secondes à 2 minutes : seulement les recharges au moins aussi longues"
+L["Which way the bar grows as you learn more forms. Centre grows both ways."] = "Le sens dans lequel la barre grandit à mesure que vous apprenez des formes. Centre grandit des deux côtés."
