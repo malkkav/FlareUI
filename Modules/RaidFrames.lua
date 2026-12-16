@@ -1749,7 +1749,8 @@ function RF:Build()
     RF.starting = nil
     -- (the raid size known now: PLAYER_ENTERING_WORLD, in this same frame, starts no second pass unless it changes)
     RF.lastTier = RF.SizeTier()
-    if not ok then error(err, 0) end
+    -- (reported, not raised: raising here left Blizzard's raid frames up and ours without their events)
+    if not ok then geterrorhandler()(err) end
 
     LEM:AddFrame(holder, Mover("layouts"), DEFAULT_POSITION, holder.editModeName)
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)

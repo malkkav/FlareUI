@@ -5134,8 +5134,31 @@ function Chat.PreviewBlizzardWhisper()
 end
 -- Every alert sound FlareUI plays goes through here (Chat Sounds, Pull Warning Sound, Buff Reminders' Sound and
 -- their speaker buttons): Whisper is heard even while the game's own is muted
+-- LibSharedMedia's sounds (aiurjordan 12-16): every sound another addon registers there joins the alert lists,
+-- saved as "lsm:<name>", so a sound pack works in FlareUI with no addon of its own
+ns.LSM_PREFIX = "lsm:"
+function ns.SharedSounds()
+    local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
+    if not (LSM and LSM.List) then return {} end
+    local ok, list = pcall(LSM.List, LSM, "sound")
+    local names = {}
+    for _, name in ipairs(ok and type(list) == "table" and list or {}) do
+        if type(name) == "string" and name ~= "None" then names[#names + 1] = name end
+    end
+    return names
+end
+function ns.IsAlertSound(pick)
+    return ns.ALERT_SOUNDS[pick] ~= nil or (type(pick) == "string" and pick:sub(1, #ns.LSM_PREFIX) == ns.LSM_PREFIX)
+end
+function ns.PlaySharedSound(pick)
+    local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
+    if not (LSM and LSM.Fetch) then return end
+    local ok, file = pcall(LSM.Fetch, LSM, "sound", pick:sub(#ns.LSM_PREFIX + 1), true)
+    if ok and file then pcall(PlaySoundFile, file, "Master") end
+end
 function ns.PlayAlertSound(pick)
     if pick == "whisper" then return Chat.PreviewBlizzardWhisper() end
+    if type(pick) == "string" and pick:sub(1, #ns.LSM_PREFIX) == ns.LSM_PREFIX then return ns.PlaySharedSound(pick) end
     local kit = pick and ns.ALERT_SOUNDS[pick]
     local id = kit and SOUNDKIT and SOUNDKIT[kit]
     if id then PlaySound(id, "Master") end
@@ -5149,12 +5172,12 @@ function Chat.PlayWhisperSound(always)
     end
     local kit = pick and Chat.WHISPER_SOUNDS[pick]
     local id = kit and SOUNDKIT and SOUNDKIT[kit]
-    if not id then return end
+    if not id and not ns.IsAlertSound(pick) then return end
     -- one sound for a burst of whispers
     local now = GetTime()
     if not always and Chat.lastWhisperSound and now - Chat.lastWhisperSound < 1 then return end
     Chat.lastWhisperSound = now
-    PlaySound(id, "Master")
+    if id then PlaySound(id, "Master") else ns.PlayAlertSound(pick) end
 end
 
 -- Battle.net whispers with the game's own sound picked: the game plays it only from a chat window that took the

@@ -1036,6 +1036,13 @@ ns.Copy = {
             label = L["Sound"],
             section = "br.alertsSection",
         },
+        ["br.supplyMin"] = {
+            desc = L["Low Supplies shows a reagent once you have fewer than this.\n* Automatic: each reagent's usual amount, like 3 Soul Shards or 10 Arcane Powder"],
+            label = L["Low Supplies Below"],
+            section = "br.consumablesSection",
+            tags = { "reagents", "arcane powder", "soul shard", "candles", "symbol of kings", "ankh", "flash powder", "reagent count" },
+            tip = L["Ammo always warns under 200."],
+        },
         ["br.tooltip"] = {
             choices = { L["Never"], L["Always"], L["Hide in Combat"] },
             desc = L["When a reminder shows its tooltip as you point at it."],
@@ -2207,8 +2214,8 @@ ns.Copy = {
             tags = { "my name", "own name", "friendly names", "enemy names" },
         },
         ["np.questMarks"] = {
-            choices = { L["None"], L["Exclamation Mark"], L["Objective Icon"], L["Progress"] },
-            desc = L["Beside the plate of enemies your quests need:\n* Exclamation Mark: the quest mark\n* Objective Icon: a sword for enemies to kill, a bag for items they drop\n* Progress: what's left to do, such as 3/8"],
+            choices = { L["None"], L["Exclamation Mark"], L["Objective Icon"], L["Progress"], L["Left"], L["Right"] },
+            desc = L["Beside the plate of enemies your quests need:\n* Exclamation Mark: the quest mark\n* Objective Icon: a sword for enemies to kill, a bag for items they drop\n* Progress: what's left to do, such as 3/8\n* Left, Right: which side of the plate"],
             label = L["Quest Marks"],
             section = "np.marks",
             tags = { "quest objectives", "quest icon", "quest marks", "quest progress", "3/8", "kill icon", "loot icon", "objective icon" },

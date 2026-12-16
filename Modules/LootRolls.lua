@@ -1698,6 +1698,17 @@ function LR:ShouldLoad()
         and GameEvent and GameEvent.UnregisterInternalEvent and not ns.IsGamepadUI() and true or false
 end
 
+-- Compatibility with ConsolePort: its controller cursor reaches Blizzard's GroupLootFrame1-4 by name and not
+-- our window, so the cursor could not get to the roll buttons (Nonayno 12-16). Its API adds the window to the
+-- frames it moves through, and it then picks the window up when it shows, as Blizzard's.
+function LR.ForControllers(frame)
+    local add = function()
+        local cp = _G.ConsolePort
+        if cp and cp.AddInterfaceCursorFrame then pcall(cp.AddInterfaceCursorFrame, cp, frame) end
+    end
+    if EventUtil and EventUtil.ContinueOnAddOnLoaded then EventUtil.ContinueOnAddOnLoaded("ConsolePort", add) else add() end
+end
+
 function LR:Init()
     if holder then return end
     -- Blizzard's roll frames stay closed: START_LOOT_ROLL reaches them through GameEvent only
@@ -1728,8 +1739,10 @@ function LR:Init()
 
     holder = CreateFrame("Frame", "FlareUI_LootRolls", UIParent)
     holder:SetClampedToScreen(true)
-    win = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    -- (named: ConsolePort's cursor tracks frames by name, LR.ForControllers)
+    win = CreateFrame("Frame", "FlareUI_LootRollWindow", UIParent, "BackdropTemplate")
     win:SetWidth(W)
+    LR.ForControllers(win)
     LR.Place()
     -- above every window, level with Blizzard's popups: they come to the front when clicked (a bind question)
     win:SetFrameStrata("DIALOG")

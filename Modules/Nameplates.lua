@@ -219,7 +219,7 @@ C.TYPE_KEYS = {
     -- (every row on the Plate, Extras, Cast Bar and Auras tabs is the type's own;
     -- Targeting, Visibility and Fonts stay shared. Role stays shared: it is yours, not the plate's;
     -- so do the colours, picked in their own window)
-    rarityIcon = true, factionIcon = true, classIcon = true, combo = true, comboScale = true, questIcon = true, questProgress = true, questStyle = true,
+    rarityIcon = true, factionIcon = true, classIcon = true, combo = true, comboScale = true, questIcon = true, questProgress = true, questStyle = true, questSide = true,
     threat = true, threatGlow = true, aggroFlash = true, threatScale = true, threatPercent = true, threatSafe = true, threatKeepHeld = true,
     threatSide = true, execute = true, colorBoss = true, colorElite = true, colorCaster = true, colorTrivial = true, mobTypesWhere = true,
     groupColor = true, raidColor = true,
@@ -1263,6 +1263,18 @@ function NP.PlaceNameOnlyQuest(p, iconOn)
     else p.questText:SetPoint("LEFT", p.quest, "LEFT", 0, 0) end
     p.questText:SetJustifyH("LEFT")
 end
+-- The quest mark and progress's side: the one picked in Quest Marks (questSide, Prisma 12-16), else the side
+-- the level box or disc leaves free, right by default. Past a level or class icon on the same side.
+function NP.QuestSide(db, p, auto)   -- (auto: the side with no pick)
+    local pick = not auto and db and db.questSide
+    if pick == "left" or pick == "right" then return pick end
+    if p then
+        return ((p.levelAnchor and p.levelSide == "right") or (p.classAnchor and p.classSide == "right")) and "left" or "right"
+    end
+    local mode = db and db.level or "box"
+    local shown = mode == "box" or mode == "disc" or mode == "ring"
+    return (shown and db and db.levelSide == "right") and "left" or "right"
+end
 function NP.PlaceSides(p, iconOn, textOn)
     -- (the threat box is the outermost on its side, past a level there: NP.LayoutThreat)
     local threatShown = p.threatBoxShown
@@ -1281,7 +1293,7 @@ function NP.PlaceSides(p, iconOn, textOn)
     p.quest:ClearAllPoints()
     p.questText:ClearAllPoints()
     p.raid:ClearAllPoints()
-    local questRight = not ((p.levelAnchor and p.levelSide == "right") or (p.classAnchor and p.classSide == "right"))
+    local questRight = NP.QuestSide(PDB(p), p) == "right"
     p.questSide = questRight and "right" or "left"
     local outer = { left = leftOf, right = p.rightOf }
     -- (placed even while hidden: whatever shows them later finds them in place)
@@ -1449,7 +1461,29 @@ end
 
 -- The soft glow's eight pieces round a frame (to), gw x gh in size: four rounded corners, four
 -- straight edges between them (a side shorter than two corners gets none)
+-- A glow out of sight keeps no anchors: anchored, its frame and eight pieces were laid out again with every
+-- move of the plate, and Stacking Nameplates moves forty plates every frame in a crowd (Archy 12-16: 12-18%
+-- more FPS). Its place is kept, and taken as it shows.
+function NP.GlowShown(self)
+    if self.gPending then NP.PlaceGlow(self, self.gTo, self.gW, self.gH, self.gSize) end
+end
+function NP.GlowHidden(self)
+    self.gPending = true
+    self:ClearAllPoints()
+    for _, t in ipairs(self.parts) do t:ClearAllPoints() end
+end
 function NP.PlaceGlow(glowFrame, to, gw, gh, glowSize)
+    glowFrame.gTo, glowFrame.gW, glowFrame.gH, glowFrame.gSize = to, gw, gh, glowSize
+    if not glowFrame.gHooked then
+        glowFrame.gHooked = true
+        glowFrame:HookScript("OnShow", NP.GlowShown)
+        glowFrame:HookScript("OnHide", NP.GlowHidden)
+    end
+    if not glowFrame:IsVisible() then
+        if not glowFrame.gPending then NP.GlowHidden(glowFrame) end
+        return
+    end
+    glowFrame.gPending = nil
     local size, inset = glowSize or C.GLOW_SIZE, C.GLOW_IN   -- (glowSize: a smaller glow, Highlight Important Casts)
     local k = size / C.GLOW_FADE                      -- (screen px per art px)
     local c = C.GLOW_CORNER / C.GLOW_ART               -- (a corner piece's share of the art)
@@ -4189,10 +4223,16 @@ end
 local muted = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
 local inAlphaHook = false
+-- Hidden, not only see-through: at alpha 0 Blizzard's frame was still laid out, with every child, on each move
+-- of the plate, and Stacking Nameplates moves forty plates every frame in a crowd (Archy 12-16: 58 > 73 FPS
+-- hidden). As Plater does on Forever: hidden again whenever Blizzard shows it. Only its children are moved
+-- elsewhere (WidgetContainer, SoftTargetFrame), never the frame itself (that broke click-targeting). A protected
+-- frame keeps the alpha way: it could not be hidden in a fight.
 local function KeepHidden(frame)
     if inAlphaHook or not muted[frame] then return end
     inAlphaHook = true
     frame:SetAlpha(0)
+    if frame:IsShown() and not frame:IsProtected() then frame:Hide() end
     inAlphaHook = false
 end
 local function HideBlizzard(p, unitFrame)
@@ -4201,6 +4241,8 @@ local function HideBlizzard(p, unitFrame)
     if not hooked[unitFrame] then
         hooked[unitFrame] = true
         hooksecurefunc(unitFrame, "SetAlpha", KeepHidden)
+        hooksecurefunc(unitFrame, "Show", KeepHidden)
+        hooksecurefunc(unitFrame, "SetShown", KeepHidden)
     end
     KeepHidden(unitFrame)
     p.quieted, p.quietSpare = p.quieted or {}, p.quietSpare or {}
@@ -4245,6 +4287,8 @@ local function ShowBlizzard(p, live)
     end
     muted[unitFrame] = nil
     unitFrame:SetAlpha(1)
+    -- (still showing its unit here: shown again. Let go of, Blizzard's pool hides it and shows it with its next unit)
+    if live and not unitFrame:IsShown() and not unitFrame:IsProtected() then unitFrame:Show() end
 end
 
 -- One frame listens for every plate's unit events, registered once, and hands each to the plate

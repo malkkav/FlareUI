@@ -424,6 +424,38 @@ local function ReadLog()
     state.logCount, state.logTracked = count, tracked
 end
 
+-- What a render shows of the log, as one string (after ReadLog). QUEST_LOG_UPDATE fires on every map or
+-- log open and in bursts with nothing new: a burst of only that event whose string matches the last
+-- render's skips the redraw (Audit 12-16 Q5, the way Questie and DaylightUI do). Any other event, a
+-- setting or a click redraws as before.
+OT.keyBuf = {}
+function OT.LogKey()
+    local buf = OT.keyBuf
+    wipe(buf)
+    local n = 0
+    local function add(v) n = n + 1; buf[n] = tostring(v) end
+    for _, info in ipairs(logBuf) do
+        add(info.questID); add(info.title); add(info.level); add(info.isCollapsed); add(info.isHidden)
+        add(info.ftWatched); add(info.isOnMap); add(info.difficultyLevel); add(info.suggestedGroup)
+        local id = info.questID
+        if not info.isHeader and id and id > 0 then
+            local complete = C_QuestLog.IsComplete(id)
+            add(complete)
+            for _, obj in ipairs(C_QuestLog.GetQuestObjectives(id) or {}) do
+                add(obj.text); add(obj.finished); add(obj.numFulfilled)
+            end
+            if complete then
+                add(GetQuestLogCompletionText(info.ftLogIndex)); add(C_QuestLog.GetNextWaypointText(id))
+            end
+            if info.ftWatched then add((GetQuestLogSpecialItemInfo(info.ftLogIndex))) end
+        end
+    end
+    -- (a timed quest's time left: while one runs, each update redraws, as before)
+    for _, t in ipairs(C_QuestLog.GetQuestTimers() or {}) do add(t.questID); add(t.questTimer) end
+    add(GetNumAutoQuestPopUps and GetNumAutoQuestPopUps() or 0)
+    return table.concat(buf, "\31", 1, n)
+end
+
 -- (after ReadLog)
 local function QuestCount()
     local max = C_QuestLog.GetMaxNumQuestsCanAccept and C_QuestLog.GetMaxNumQuestsCanAccept() or nil
@@ -1006,10 +1038,26 @@ local function ShowQuestMenu(owner, questID)
     end)
 end
 
+-- A tracked recipe opened from the tracker (Q14): never in a fight (the professions window can't open
+-- there), and a recipe of a profession you haven't learned is only shown, as Blizzard's tracker does
+function OT.OpenRecipe(recipeID)
+    if not recipeID or InCombatLockdown() then return end
+    local learned = true
+    if C_TradeSkillUI.IsRecipeProfessionLearned then
+        local ok, known = pcall(C_TradeSkillUI.IsRecipeProfessionLearned, recipeID)
+        learned = not ok or known ~= false
+    end
+    if not learned and Professions and Professions.InspectRecipe then
+        Professions.InspectRecipe(recipeID)
+    elseif learned then
+        C_TradeSkillUI.OpenRecipe(recipeID)
+    end
+end
+
 local function ShowRecipeMenu(owner, recipeID, name)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         ns.MenuTitle(root, name)
-        root:CreateButton(TEXT.openRecipe, function() C_TradeSkillUI.OpenRecipe(recipeID) end)
+        root:CreateButton(TEXT.openRecipe, function() OT.OpenRecipe(recipeID) end)
         root:CreateButton(TEXT.untrack, function() C_TradeSkillUI.SetRecipeTracked(recipeID, false, false) end)
     end)
 end
@@ -1195,7 +1243,7 @@ local function OnLineClick(self, button)
         elseif IsShiftKeyDown() then
             C_TradeSkillUI.SetRecipeTracked(self.recipeID, false, false)
         else
-            C_TradeSkillUI.OpenRecipe(self.recipeID)
+            OT.OpenRecipe(self.recipeID)
         end
         return
     end
@@ -1245,7 +1293,20 @@ end
 -- line's height.
 function Build.LineLook(line, text, kind, cfg, color, w, wrap)
     -- a new font: text and colour are written again too
-    if ApplyFont(line.text, cfg, kind == "objective" and 11 or 12) then line.ftText, line.ftColor = false, false end
+    local newFont = ApplyFont(line.text, cfg, kind == "objective" and 11 or 12)
+    if newFont then line.ftText, line.ftColor = false, false end
+    -- nothing that sets its height changed (font, wrap, text, width): the height it had, not measured
+    -- again (12-16 audit Q6: every line was measured on every redraw)
+    -- (a font file that came in late redraws its text: ns.FontRedraw.gen, measured again then)
+    local fontGen = ns.FontRedraw and ns.FontRedraw.gen or 0
+    if not newFont and line.ftHeight and line.ftGen == fontGen and line.ftWrap == wrap and line.ftText == text
+        and line.ftWidth == w then
+        if line.ftColor ~= color or line.ftScheme ~= OT.schemeGen then
+            line.ftColor, line.ftScheme = color, OT.schemeGen
+            SetColor(line.text, color)
+        end
+        return line.ftHeight
+    end
     if line.ftWrap ~= wrap then
         line.ftWrap = wrap
         line.text:SetWordWrap(wrap)
@@ -1266,6 +1327,7 @@ function Build.LineLook(line, text, kind, cfg, color, w, wrap)
         line:SetWidth(w)
         line.text:SetWidth(w)
     end
+    line.ftGen = fontGen
     local textHeight = wrap and math.ceil(line.text:GetHeight()) or math_floor(line.text:GetStringHeight() + 0.5)
     local h = math_max(FontHeight(cfg, 12), textHeight)
     local heightChanged = line.ftHeight ~= h
@@ -1275,6 +1337,15 @@ function Build.LineLook(line, text, kind, cfg, color, w, wrap)
     end
     if wrap or heightChanged then line.text:SetHeight(h) end
     return h
+end
+
+-- A line's one point, written only when it moved (Q6)
+function Build.PlaceLine(line, content, x, y)
+    local point, rel, relPoint, px, py = line:GetPoint(1)
+    if line:GetNumPoints() == 1 and point == "TOPLEFT" and rel == content and relPoint == "TOPLEFT"
+        and px == x and py == y then return end
+    line:ClearAllPoints()
+    line:SetPoint("TOPLEFT", content, "TOPLEFT", x, y)
 end
 
 -- SECURE CLICK INTO BLIZZARD'S TRACKER. Opening the map or a quest's details from addon code
@@ -2111,6 +2182,10 @@ function OT:UpdateItemButtons()
     local used = 0
     local apiRows = OT.API.rows
     wipe(apiRows)
+    -- where each button's title sat: a render in a fight keeps them there (Render)
+    state.itemTops = state.itemTops or {}
+    local itemTops = state.itemTops
+    wipe(itemTops)
     if showing then
         local right = self:Side()
         local viewTop, viewBottom = scroll:GetTop(), scroll:GetBottom()
@@ -2146,6 +2221,7 @@ function OT:UpdateItemButtons()
                     b.icon:SetTexture(texture)
                 end
                 b.logIndex, b.questID = line.logIndex, not line.sampleItem and line.questID or nil
+                if b.questID then itemTops[b.questID] = top end
                 b.count:SetText((charges and charges > 1) and tostring(charges) or "")
                 b:ClearAllPoints()
                 if right then
@@ -2480,7 +2556,14 @@ function OT:Render()
 
     -- header
     ReadLog()   -- the one walk of the quest log this render reads
+    state.logKey = OT.LogKey()
     OT.CompleteSound(db)
+    -- Visibility Never and already hidden: nothing to draw (Q8). The log is read and the sound
+    -- still plays; SetNever(false) and Edit Mode draw it again
+    if state.never and not state.editMode and not state.preview and not holder:IsShown()
+        and not (miniButton and miniButton:IsShown()) then
+        return
+    end
     local count, max = QuestCount()
     Build.LayoutHeader(header, db, count, max, minimized)
 
@@ -2508,7 +2591,6 @@ function OT:Render()
             line.ftDim = dimLines
             line.text:SetAlpha(dimLines and C.UNTRACKED_ALPHA or 1)
         end
-        line:ClearAllPoints()
         line.ftY = y
         -- the mouse area reaches the band's edges and the gap to the next line
         line.ftX = C.PAD + (indent or 0)
@@ -2516,7 +2598,7 @@ function OT:Render()
             line.ftInset = line.ftX
             line:SetHitRectInsets(-(C.PAD + (indent or 0) - 4), -(C.PAD - 4), -1, -(C.LINE_GAP - 1))
         end
-        line:SetPoint("TOPLEFT", content, "TOPLEFT", line.ftX, y)
+        Build.PlaceLine(line, content, line.ftX, y)
         line.questID, line.zone, line.recipeID, line.recipeName, line.logIndex = nil, nil, nil, nil, nil
         line.group, line.sampleItem = nil, nil
         line.popupQuestID, line.popupType, line.timerBar = nil, nil, nil
@@ -2920,10 +3002,22 @@ function OT:Render()
     -- on a bottom corner the lines sit at the bottom of the room they have
     local drop = (self:ListBottom() and listHeight > contentHeight) and (listHeight - contentHeight) or 0
     if drop > 0 then content:SetHeight(listHeight) end
+    -- In a fight the quest item buttons cannot move: when a change above them (an objective added or
+    -- done) moved their quests, the whole list shifts so the first such title stays beside its button.
+    -- The fight's end renders again (FreezeForCombat > PLAYER_REGEN_ENABLED) and puts it back.
+    if InCombatLockdown() and (state.itemsShown or 0) > 0 and state.itemTops then
+        local contentTop = content:GetTop()
+        for _, line in ipairs(contentTop and titleLines or {}) do
+            local want = line.questID and state.itemTops[line.questID]
+            if want then
+                drop = contentTop + line.ftY - want
+                break
+            end
+        end
+    end
     for i = 1, n do
         local line = lines[i]
-        line:ClearAllPoints()
-        line:SetPoint("TOPLEFT", content, "TOPLEFT", line.ftX, line.ftY - drop)
+        Build.PlaceLine(line, content, line.ftX, line.ftY - drop)
     end
     self:AnimateLayout(n, drop)
     scroll:SetHeight(math_max(1, listHeight))
@@ -2957,6 +3051,14 @@ function OT:Render()
         miniButton:SetShown(lone and not hide)
     end
     self:UpdateItemButtons()
+    -- the secure click went away at the start; the quest now under a still mouse gets it back (else a
+    -- left click there took the line's own path until the mouse left and came back)
+    if holder:IsShown() and not InCombatLockdown() and not state.editMode then
+        for i = 1, n do
+            local line = lines[i]
+            if line:IsShown() and line.questID and line:IsMouseOver() then OT.ShowSecureClick(line) break end
+        end
+    end
 end
 
 -- Quests accepted slide in, the ones below make room, and finished objectives get their sheen
@@ -3127,19 +3229,43 @@ function Build.PlaceScrollBar(thumb, list, window, contentHeight, listHeight, of
 end
 
 
+-- whether the zone or subzone names changed since the last look (Q9)
+function OT.ZoneMoved()
+    -- (the names Current Zone reads, and the player's map: quests "on the map" follow it)
+    local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local key = table.concat({ GetRealZoneText and GetRealZoneText() or "", GetZoneText and GetZoneText() or "",
+        GetSubZoneText and GetSubZoneText() or "", tostring(map) }, "\31")
+    if key == state.zoneKey then return false end
+    state.zoneKey = key
+    return true
+end
+
 -- Quest log events come in bursts: one redraw for each burst
-function OT:RequestRender()
-    if state.pending or not holder then return end
+-- (logOnly: QUEST_LOG_UPDATE alone; see OT.LogKey)
+function OT:RequestRender(logOnly)
+    if not holder then return end
+    if state.pending then
+        if not logOnly then state.logOnly = false end
+        return
+    end
     state.pending = true
+    state.logOnly = logOnly and true or false
     local function Later()
         -- a quest still sliding off keeps its place until it has gone
         local left = state.holdUntil and state.holdUntil - GetTime()
         state.holdUntil = nil
         if left and left > 0 then
             C_Timer.After(left, Later)
-        else
-            OT:Render()
+            return
         end
+        if state.logOnly and state.logKey and state.pending then
+            ReadLog()
+            if OT.LogKey() == state.logKey then
+                state.pending = false
+                return
+            end
+        end
+        OT:Render()
     end
     C_Timer.After(0.1, Later)
 end
@@ -3156,6 +3282,8 @@ end
 
 -- Distance changes while moving: redraw only when the order would change
 local function OnSortTick()
+    -- (not in a fight: the order is frozen there anyway, Q13)
+    if InCombatLockdown() then return end
     local db = GetDb()
     if not (OT.SortsByDistance(db) and holder and holder:IsVisible() and scroll:IsShown()) then return end
     -- the order can only move once a watched quest is nearer or farther than the last sort saw it
@@ -3989,7 +4117,11 @@ function OT:Init()
             return
         elseif event == "PLAYER_MONEY" and not state.watchMoney then
             return
+        elseif (event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS") and not OT.ZoneMoved() then
+            -- a subzone event with the same zone and subzone names (they come often while moving): no redraw (Q9)
+            return
         elseif event == "ZONE_CHANGED_NEW_AREA" then
+            OT.ZoneMoved()
             OT:CheckContext()
         elseif event == "QUEST_REMOVED" and arg1 then
             Char().collapsedQuests[arg1] = nil
@@ -4007,7 +4139,7 @@ function OT:Init()
         elseif event == "QUEST_TURNED_IN" then
             OT:QuestTurnedIn(arg1)
         end
-        OT:RequestRender()
+        OT:RequestRender(event == "QUEST_LOG_UPDATE")
     end)
     C_Timer.NewTicker(C.SORT_TICK, OnSortTick)
 

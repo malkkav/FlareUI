@@ -1399,15 +1399,16 @@ do
             assert(actionFrame.frames[extraBtn] == extraBtn)
             assert(registered.ACTIONBAR_SLOT_CHANGED and registered.PLAYER_ENTERING_WORLD and registered.UPDATE_BINDINGS,
                 "key presses and key text keep their events")
-            assert(not registered.ACTIONBAR_UPDATE_COOLDOWN and not registered.UNIT_AURA and not registered.PET_BAR_UPDATE
-                and not registered.UPDATE_SHAPESHIFT_FORM, "the busy events off")
+            assert(not registered.UNIT_AURA and not registered.PET_BAR_UPDATE, "the busy events off")
+            -- (12-16) the cooldown and form events stay Blizzard's own: registered by us, every button on the list
+            -- updated tainted and the vehicle bar was refused a protected call. Nothing re-registers them.
+            local calls = 0
+            buttonFrame.RegisterEvent = function() calls = calls + 1 end
+            assert(registered.ACTIONBAR_UPDATE_COOLDOWN and registered.UPDATE_SHAPESHIFT_FORM, "the vehicle bar's events kept")
             extraShown = true
-            scripts.OnShow()
-            assert(registered.ACTIONBAR_UPDATE_COOLDOWN and registered.UPDATE_SHAPESHIFT_FORM and not registered.UNIT_AURA,
-                "the extra button shows: its cooldown and form events back")
+            if scripts.OnShow then scripts.OnShow() end
+            assert(calls == 0 and scripts.OnShow == nil, "no registration of ours when the vehicle or extra bar shows")
             extraShown = false
-            scripts.OnHide()
-            assert(not registered.ACTIONBAR_UPDATE_COOLDOWN, "gone: off again")
             OB.QuietTwins()
             assert(#hooks == 1, "once a session")
             -- a shaman: the per-button frame untouched (the totem bar is Blizzard's)
@@ -1470,5 +1471,25 @@ do
     OB.LayoutAll()
     OB.RefreshMouse = refresh
     assert(passes == 1 and not OB.layingAll, "LayoutAll: one mouse run, got " .. passes)
+end
+-- (12-16, Phenra) a key's release goes to the slot its press used, though the press paged the bar (Bear Form)
+do
+    local pre = assert(loadstring("local self, button, down = ...\n" .. OB.CLICK_PRE))
+    local post = assert(loadstring("local self, message, button, down = ...\n" .. OB.CLICK_POST))
+    local attrs = { action = 1 }
+    local b = { GetAttribute = function(_, k) return attrs[k] end, SetAttribute = function(_, k, v) attrs[k] = v end }
+    assert(pre(b, "Keybind", true) == nil and attrs["flare-pressed"] == 1, "the press keeps its slot")
+    attrs.action = 97   -- (Bear Form paged bar 1 to the bear page)
+    local newButton, message = pre(b, "Keybind", false)
+    assert(newButton == nil and message == "lent" and attrs["*action1"] == 1 and attrs["flare-pressed"] == nil,
+        "the release names the pressed slot")
+    post(b, message, "LeftButton", false)
+    assert(attrs["*action1"] == nil, "and gives it back")
+    -- no page change, a mouse click, Quick Keybind: nothing lent
+    pre(b, "Keybind", true)
+    assert(select(2, pre(b, "Keybind", false)) == nil and attrs["*action1"] == nil)
+    assert(pre(b, "LeftButton", true) == nil and attrs["flare-pressed"] == nil)
+    attrs["flare-quickbind"] = true
+    assert(pre(b, "Keybind", true) == false)
 end
 print("PASS: own action bars: switch, grid, build, per-layout copy, Edit Mode rows, paging, visibility, presses, gryphons, lock, flyout keys, quick keybind, glows, intros")

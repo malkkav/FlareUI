@@ -459,6 +459,15 @@ mini:Click()
 assert(not mini:IsShown() and holder:IsShown())
 ot:SetNever(true)
 assert(not holder:IsShown())
+-- (12-16 audit Q8) hidden by Visibility Never: a redraw reads the log and stops there
+do
+    local wasPlace = holder.SetShown
+    local drew = 0
+    holder.SetShown = function(...) drew = drew + 1 return wasPlace(...) end
+    ot:Render()
+    assert(drew == 0 and not holder:IsShown(), "nothing drawn while Never hides it")
+    holder.SetShown = wasPlace
+end
 ot:SetNever(false)
 assert(holder:IsShown())
 ot:SetFadeAlpha(0.4)
@@ -524,6 +533,27 @@ scroll:RunScript("OnVerticalScroll", 10)
 assert(not ot.secureClick:IsShown())
 patrol:RunScript("OnEnter")
 assert(ot.secureClick:IsShown())
+-- a redraw under a still mouse: the quest there gets the click back (Audit 12-16 Q1)
+ot:Render()
+assert(ot.secureClick:IsShown() and ot.secureClick.line == patrol, "the click is back after a redraw")
+-- (12-16 audit Q6) a redraw with nothing new measures and moves no line again; a font file that came in
+-- late (ns.FontRedraw.gen) has every line measured again
+do
+    local measures, moves = 0, 0
+    local text, wasH, wasSH, wasClear = patrol.text, patrol.text.GetHeight, patrol.text.GetStringHeight, patrol.ClearAllPoints
+    text.GetHeight = function(...) measures = measures + 1 return wasH(...) end
+    text.GetStringHeight = function(...) measures = measures + 1 return wasSH(...) end
+    patrol.ClearAllPoints = function(...) moves = moves + 1 return wasClear(...) end
+    ot:Render()
+    assert(measures == 0 and moves == 0, "unchanged line left alone: " .. measures .. " " .. moves)
+    local wasRedraw = ns.FontRedraw
+    ns.FontRedraw = { gen = ((wasRedraw and wasRedraw.gen) or 0) + 1 }
+    ot:Render()
+    assert(measures == 1, "measured again after a font redraw")
+    ns.FontRedraw = wasRedraw
+    text.GetHeight, text.GetStringHeight, patrol.ClearAllPoints = wasH, wasSH, wasClear
+    ot:Render()
+end
 ot.secureClick:RunScript("OnLeave")
 ui:flushTimers()
 assert(not env.GameTooltip:IsShown() and not ot.secureClick:IsShown())
@@ -719,6 +749,20 @@ do
     env.C_QuestLog.GetLogIndexForQuestID, env.GetQuestLogSpecialItemInfo = index, info
     ot:UpdateItemCounts()
 end
+-- in a fight the button cannot move: a render keeps its quest's title where the button is (Audit 12-16 Q4)
+do
+    local title
+    for _, row in ipairs(api:GetRows()) do if row.hasItem then title = row.line end end
+    assert(title and ot.secureClick and title.ftY < 0, "an item quest below the first line")
+    ui.combat = true
+    ot:Render()
+    local _, _, _, _, y = title:GetPoint(1)
+    assert(math.abs(y) < 0.01, "its title stays at the button's top, got " .. tostring(y))
+    ui.combat = false
+    ot:Render()
+    _, _, _, _, y = title:GetPoint(1)
+    assert(y == title.ftY, "after the fight the list is back in place")
+end
 -- faded right out, its button takes no clicks; a fight's start gives them back
 ot:SetFadeAlpha(0)
 assert(not item:IsMouseEnabled())
@@ -804,6 +848,57 @@ local progressLine = assert(lineContains("Clean up the camp"))
 assert(progressLine.sheen and progressLine.sheen.anim:IsPlaying())
 progressLine.sheen.anim:RunScript("OnFinished")
 assert(not progressLine.sheen:IsShown())
+
+-- QUEST_LOG_UPDATE with nothing new skips the redraw; a real change or another event still redraws (Audit 12-16 Q5)
+do
+    local renders, real = 0, ot.Render
+    ot.Render = function(self, ...) renders = renders + 1 return real(self, ...) end
+    event("QUEST_LOG_UPDATE")
+    assert(renders == 0, "nothing changed: no redraw")
+    objectives[21][1].numFulfilled = 5
+    event("QUEST_LOG_UPDATE")
+    assert(renders == 1, "an objective moved: one redraw")
+    event("QUEST_LOG_UPDATE")
+    assert(renders == 1)
+    event("QUEST_WATCH_LIST_CHANGED")
+    assert(renders == 2, "other events redraw as before")
+    ot.Render = real
+end
+
+-- (12-16 audit Q9) a subzone event with the same zone, subzone and map: no redraw; a new subzone redraws
+do
+    local renders, real = 0, ot.Render
+    ot.Render = function(self, ...) renders = renders + 1 return real(self, ...) end
+    event("ZONE_CHANGED")
+    renders = 0
+    event("ZONE_CHANGED")
+    event("ZONE_CHANGED_INDOORS")
+    assert(renders == 0, "same names: no redraw")
+    local wasSub = env.GetSubZoneText
+    env.GetSubZoneText = function() return "Jangolode Mine" end
+    event("ZONE_CHANGED")
+    assert(renders == 1, "a new subzone redraws")
+    env.GetSubZoneText = wasSub
+    ot.Render = real
+end
+-- (12-16 audit Q14) a recipe opens only out of a fight, and an unlearned profession's recipe is only shown
+do
+    local inspected
+    env.Professions = { InspectRecipe = function(id) inspected = id end }
+    local learned = true
+    env.C_TradeSkillUI.IsRecipeProfessionLearned = function() return learned end
+    openedRecipe = nil
+    ui.combat = true
+    ot.OpenRecipe(77)
+    assert(openedRecipe == nil, "not in a fight")
+    ui.combat = false
+    ot.OpenRecipe(77)
+    assert(openedRecipe == 77)
+    learned, openedRecipe = false, nil
+    ot.OpenRecipe(78)
+    assert(openedRecipe == nil and inspected == 78, "unlearned: shown, not opened")
+    env.Professions, env.C_TradeSkillUI.IsRecipeProfessionLearned = nil, nil
+end
 
 pad, db.padBlizzard = true, true
 assert(not ot:ShouldLoad())

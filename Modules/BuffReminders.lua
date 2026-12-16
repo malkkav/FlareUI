@@ -69,8 +69,10 @@ local REMINDERS = {
     },
     MAGE = {
         { key = "intellect", cast = INTELLECT, buffs = Join(INTELLECT, { 23028 }), group = true, casters = true },
-        -- one armor of any kind
-        { key = "armor", cast = { 22783, 22782, 6117, 10220, 10219, 7320, 7302, 7301, 7300, 168 } },
+        -- one armor of any kind; the click casts the kind you cast last (Mage Armor, Ice Armor, Frost Armor:
+        -- ChadGPT 12-16, a frost mage was always asked for Mage Armor), Mage Armor before you cast one
+        { key = "armor", cast = { 22783, 22782, 6117, 10220, 10219, 7320, 7302, 7301, 7300, 168 },
+          families = { { 22783, 22782, 6117 }, { 10220, 10219, 7320, 7302 }, { 7301, 7300, 168 } } },
         -- a mana gem in the bags, any of them (Ruby, Citrine, Jade, Agate); a click conjures the best one known
         { key = "manaGem", manaGem = true, cast = { 10054, 10053, 3552, 759 }, items = { 8008, 8007, 5513, 5514 } },
     },
@@ -334,6 +336,9 @@ end
 -- a kind's menu: its own options, then the oils and stones
 local WEAPON_CHOICES = {}
 for kind, list in pairs(WEAPON_OPTIONS) do WEAPON_CHOICES[kind] = Join(list, OIL_OPTIONS) end
+-- a warlock's Firestone / Spellstone stacks with an oil (Imbue and Temporary, two places on the weapon:
+-- Боёк 12-16), so an oil never stands in for it, and its menu holds the stones alone
+WEAPON_CHOICES.stone = WEAPON_OPTIONS.stone
 -- the Weapon Oil / Stone reminder (any class, off): its own kind, the oils and stones alone
 WEAPON_OPTIONS.oil, WEAPON_CHOICES.oil, WEAPON_ENCHANTS.oil = OIL_OPTIONS, OIL_OPTIONS, OIL_ENCHANTS
 -- maces and staves take weightstones, the rest sharpening stones (Enum.ItemWeaponSubclass)
@@ -501,14 +506,50 @@ function ClassOption(kind, key)
     for _, o in ipairs(WEAPON_OPTIONS[kind]) do if o.key == key then return o end end
 end
 
+-- A reminder with kinds (def.families: the mage's armors): the highest known rank of the kind you cast last
+-- (ns.CharDB().lastArmor), or nil (the first known of the whole list then)
+function BR.FamilyCast(def)
+    local me = def.families and ns.CharDB and ns.CharDB()
+    local last = me and me.lastArmor
+    if not last then return nil end
+    for _, family in ipairs(def.families) do
+        if tContains(family, last) then
+            for _, id in ipairs(family) do if Known(id) then return id end end
+        end
+    end
+end
+-- a cast of one of those kinds: remembered, and the reminder casts that kind from now on
+function BR.NoteFamilyCast(spellID)
+    local _, class = UnitClass("player")
+    for _, def in ipairs(REMINDERS[class] or {}) do
+        if def.families and tContains(def.cast, spellID) then
+            local me = ns.CharDB and ns.CharDB()
+            if me and me.lastArmor ~= spellID then
+                me.lastArmor = spellID
+                BR.Resolve()
+                if BR.Update then BR.Update() end
+            end
+            return
+        end
+    end
+end
+-- Low Supplies: how many of a reagent is enough (Low Supplies Below; 0 = each reagent's own count)
+function BR.SupplyMin(supply)
+    local db = GetDb()
+    local n = db and tonumber(db.supplyMin)
+    if n and n > 0 then return n end
+    return supply.min
+end
+
 -- the class's reminders with the spell to cast (highest known rank) and the aura names that count
 local function Resolve()
     wipe(active)
     local _, class = UnitClass("player")
     local classStart = #active + 1
     for _, def in ipairs(REMINDERS[class] or {}) do
-        local castID
+        local castID = BR.FamilyCast(def)
         for _, id in ipairs(def.cast or {}) do
+            if castID then break end
             if Known(id) then castID = id break end
         end
         local usable = castID and not (def.needSpell and not Known(def.needSpell))
@@ -1674,6 +1715,7 @@ local function Check(entry, before)
         -- with the Weapon Oil / Stone reminder on, oils and stones have their own reminder: the
         -- class's never counts them
         if mode == "auto" and def.weapon ~= "oil" and (GetDb() or {}).weaponOil == true then mode = "class" end
+        if mode == "auto" and def.weapon == "stone" then mode = "class" end
         local missing, running, family, seconds, charges = WeaponMissing(entry.slot, def.weapon, before, mode)
         -- remembered for Last Used (only the ones a click can put on)
         if family then
@@ -1760,7 +1802,7 @@ local function Check(entry, before)
     end
     if def.supply then
         local n = ItemCount(def.supply.item)
-        if n >= def.supply.min then return 0, 1 end
+        if n >= BR.SupplyMin(def.supply) then return 0, 1 end
         return 1, 1, "player", nil, nil, false, { tipItem = def.supply.item }
     end
     if def.ammo then
@@ -2533,7 +2575,7 @@ local shownKeys, lastSound = {}, 0
 function BR.PlayAlert(sample)
     local db = GetDb() or {}
     local pick = db.sound or "off"
-    if not ns.ALERT_SOUNDS[pick] then return end   -- (Off)
+    if not (ns.IsAlertSound and ns.IsAlertSound(pick) or ns.ALERT_SOUNDS[pick]) then return end   -- (Off)
     if not sample then
         if GetTime() - lastSound < 10 then return end
         lastSound = GetTime()
@@ -3758,7 +3800,7 @@ function BR:Init()
                 local me = ns.CharDB and ns.CharDB()
                 if me then me.lastSummon = spellID end
             end
-            if Readable(spellID) and spellID then BR.FoodSpell(spellID) end
+            if Readable(spellID) and spellID then BR.FoodSpell(spellID) BR.NoteFamilyCast(spellID) end
             return
         end
         -- (party1..4 and raid1..40 only: their pets are never checked; each token's answer is kept,

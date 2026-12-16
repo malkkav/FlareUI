@@ -143,8 +143,29 @@ do
     db.syncUI = nil
 end
 
+-- (12-16, Prisma) the quest offer page shows the quest's level before the title
+local questTitle = { text = "Wanted: Hogger" }
+function questTitle:SetText(text) self.text = text end
+function questTitle:GetText() return self.text end
+env.QuestInfoTitleHeader = questTitle
+env.QUEST_TEMPLATE_DETAIL, env.QUEST_TEMPLATE_REWARD = {}, {}
+env.QuestInfo_Display = function() questTitle.text = "Wanted: Hogger" end
+env.GetQuestID = function() return 176 end
+env.C_QuestLog = env.C_QuestLog or {}
+env.C_QuestLog.GetQuestDifficultyLevel = function(id) return id == 176 and 11 or 0 end
 assert(tweaks:ShouldLoad())
 tweaks:Init()
+env.QuestInfo_Display(env.QUEST_TEMPLATE_DETAIL)
+assert(questTitle.text == "[11] Wanted: Hogger", questTitle.text)
+env.QuestInfo_Display(env.QUEST_TEMPLATE_REWARD)
+assert(questTitle.text == "Wanted: Hogger", "the turn-in page is left alone")
+env.GetQuestID = function() return 0 end
+env.QuestInfo_Display(env.QUEST_TEMPLATE_DETAIL)
+assert(questTitle.text == "Wanted: Hogger", "no quest, no level")
+ns.Tweaks.InitQuestLevel()   -- (twice: one hook)
+env.GetQuestID = function() return 176 end
+env.QuestInfo_Display(env.QUEST_TEMPLATE_DETAIL)
+assert(questTitle.text == "[11] Wanted: Hogger", "one level, not two")
 assert(cv.cameraDistanceMaxZoomFactor == "2.6" and cv.cameraZoomSpeed == "50")
 assert(env.CameraZoomIn(1) == 4 and env.CameraZoomOut(0.5) == 0.5)
 assert(cv.mapFade == "1" and cv.ActionButtonUseKeyDown == "1" and cv.showTutorials == "0")

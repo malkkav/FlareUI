@@ -980,8 +980,11 @@ end
 -- nor do pets, totems and guardians of players: hidden on both minion types too
 local function PlayerType() return PIN.kind == "enemyPlayer" or PIN.kind == "friendlyPlayer"
     or PIN.kind == "minion" or PIN.kind == "friendlyMinion" end
+-- under a second line, their side: Left or Right, a radio pair kept by every choice (questSide; unpicked, the
+-- side the level leaves free: NP.QuestSide), as Threat Text's
 local QUEST_SPEC = { exclusive = { "none" }, tokens = { "mark", "objective", "progress" },
-    rivals = { mark = "objective", objective = "mark" }, empty = "none" }
+    rivals = { mark = "objective", objective = "mark", left = "right", right = "left" }, empty = "none",
+    keep = { left = true, right = true } }
 do
     local iconGet, iconSet = TypeSwitch("nameplates.questMarks", "questIcon")
     Row{ key = "np.questMarks", kind = "dropdown", tab = "extras", section = "np.marks", apply = Refresh, hidden = PlayerType,
@@ -991,9 +994,10 @@ do
             if PIN.kind == "friendlyNpc" then
                 -- (labels go by position in the copy: given here, as one is left out)
                 local names = S:Text("np.questMarks", "choices") or {}
-                return { { "none", names[1] }, { divider = true }, { "mark", names[2] }, { divider = true }, { "progress", names[4] } }
+                return { { "none", names[1] }, { divider = true }, { "mark", names[2] }, { divider = true }, { "progress", names[4] },
+                         { divider = true }, { "left", names[5] }, { "right", names[6] } }
             end
-            return { "none", { divider = true }, "mark", "objective", { divider = true }, "progress" }
+            return { "none", { divider = true }, "mark", "objective", { divider = true }, "progress", { divider = true }, "left", "right" }
         end,
         get = function()
             local list = {}
@@ -1001,16 +1005,29 @@ do
             local v = TV("questProgress")
             if v == nil then v = iconGet() end
             if v then list[#list + 1] = "progress" end
-            return #list > 0 and table.concat(list, ",") or "none"
+            local np = NP()
+            local side = np and np.QuestSide and np.QuestSide(np.TypeDB(PIN.kind)) or "right"
+            return (#list > 0 and table.concat(list, ",") or "none") .. "," .. side
         end,
-        set = function(v)
+        set = function(value)
+            local v, kept = ns.Conditions.SplitKeep(value, QUEST_SPEC)
             local on = ns.Conditions.Set(v, QUEST_SPEC)
+            local side
+            for _, token in ipairs(kept) do side = token end
+            local np0 = NP()
+            -- (the side the level leaves free is saved as no pick: it keeps following the level)
+            if np0 and np0.QuestSide and side then
+                np0.TypeSet(PIN.kind, "questSide", np0.QuestSide(np0.TypeDB(PIN.kind), nil, true) ~= side and side or nil)
+            end
             iconSet((on.mark or on.objective) and true or false)
             local np = NP()
             if np and (on.mark or on.objective) then np.TypeSet(PIN.kind, "questStyle", on.objective and "objective" or "mark") end
             if np then np.TypeSet(PIN.kind, "questProgress", on.progress and true or false) end
         end,
-        resetValue = function() return "none" end }
+        resetValue = function()
+            local np = NP()
+            return "none," .. (np and np.QuestSide and np.QuestSide(np.TypeDB(PIN.kind), nil, true) or "right")
+        end }
 end
 Row{ key = "np.threat", kind = "choice", path = "threat", choices = { "off", "groups", "always" }, tab = "extras", section = "np.threatSection" }
 Row{ key = "np.role", kind = "choice", path = "role", choices = { "auto", "tank", "damage" }, tab = "extras", section = "np.threatSection",

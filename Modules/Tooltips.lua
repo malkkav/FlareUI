@@ -529,11 +529,26 @@ local function RemoveClassLine(tip, unit)
     end
 end
 
+-- The guild line as "<Guild>" in your guild chat colour, the rank after it in grey (Malkkav 12-16; the
+-- client writes the bare name in white). text: the line as the client wrote it (the name, maybe with -Realm).
+TIP.GUILD_GREEN = { 0.25, 1, 0.25 }   -- (Blizzard's guild chat colour, while ChatTypeInfo isn't there)
+function TIP.GuildText(text, rank)
+    local c = _G.ChatTypeInfo and _G.ChatTypeInfo.GUILD
+    local r, g, b = c and c.r or TIP.GUILD_GREEN[1], c and c.g or TIP.GUILD_GREEN[2], c and c.b or TIP.GUILD_GREEN[3]
+    if text:sub(1, 1) ~= "<" then text = "<" .. text .. ">" end
+    local out = ColorToHex(r, g, b) .. text .. "|r"
+    if rank and rank ~= "" then
+        local grey = _G.GRAY_FONT_COLOR
+        out = out .. " " .. ColorToHex(grey and grey.r or 0.5, grey and grey.g or 0.5, grey and grey.b or 0.5) .. "(" .. rank .. ")|r"
+    end
+    return out
+end
+
 -- Show Guild Name off: no guild line. Show Guild Ranks: the rank after the name. The line has no type of
 -- its own, so it is found by the guild's name, in whatever form the client writes it.
 local function ApplyGuildLine(tip, unit)
     local db = GetDb()
-    if not db or (db.showGuild ~= false and not db.showGuildRank) then return end
+    if not db then return end
     if not Readable(UnitIsPlayer(unit)) then return end
     local guild, rank = GetGuildInfo(unit)
     if not (canaccessvalue(guild) and type(guild) == "string" and guild ~= "") then return end
@@ -543,8 +558,11 @@ local function ApplyGuildLine(tip, unit)
         if canaccessvalue(text) and type(text) == "string" and text:find(guild, 1, true) then
             if db.showGuild == false then
                 line:SetText(nil)
-            elseif canaccessvalue(rank) and type(rank) == "string" and rank ~= "" then
-                line:SetText(text .. " (" .. rank .. ")")
+            elseif text:find("|c", 1, true) then
+                -- (already ours: the tooltip asked again)
+            else
+                local showRank = db.showGuildRank and canaccessvalue(rank) and type(rank) == "string" and rank ~= ""
+                line:SetText(TIP.GuildText(text, showRank and rank or nil))
             end
             return
         end
@@ -1585,9 +1603,7 @@ do
         if db.nameColor == "class" then name = ColorToHex(class[1], class[2], class[3]) .. name .. "|r" end
         local lines = { { name, title = true } }
         if db.showGuild ~= false then
-            local guild = "<Dawnwatch>"
-            if db.showGuildRank then guild = guild .. " (" .. (_G.GUILD_RANK1_DESC or "Officer") .. ")" end
-            lines[#lines + 1] = { guild }
+            lines[#lines + 1] = { TIP.GuildText("Dawnwatch", db.showGuildRank and (_G.GUILD_RANK1_DESC or "Officer") or nil) }
         end
         -- "Level N" in the difficulty colour, the rest white with the class name (ColorLevelLine)
         local level = 60

@@ -976,6 +976,28 @@ local function InQuickKeybind()
     return KeybindFrames_InQuickKeybindMode and KeybindFrames_InQuickKeybindMode() and QuickKeybindButtonTemplateMixin and true or false
 end
 
+-- Each own button's click, before and after the library's. Quick Keybind mode: a click binds, never casts.
+-- A key's release goes to the slot its press used (12-16, Phenra: Bear Form cast on and off until out of mana). With
+-- Press and Hold Casting the game keeps casting the pressed slot until its key comes up, and the release names a slot:
+-- a press that pages the bar (a form, a stance) changed the button's slot meanwhile, so the release named the new
+-- page's slot and the held cast never stopped. The pressed slot is lent to the release ("*action1", any modifier, the key's
+-- LeftButton), and taken back after it.
+OB.CLICK_PRE = [[
+    if self:GetAttribute("flare-quickbind") then return false end
+    if button ~= "Keybind" then return end
+    if down then
+        self:SetAttribute("flare-pressed", self:GetAttribute("action"))
+        return
+    end
+    local pressed = self:GetAttribute("flare-pressed")
+    self:SetAttribute("flare-pressed", nil)
+    if pressed and pressed ~= self:GetAttribute("action") then
+        self:SetAttribute("*action1", pressed)
+        return nil, "lent"
+    end
+]]
+OB.CLICK_POST = [[ if message == "lent" then self:SetAttribute("*action1", nil) end ]]
+
 function OB.SetupQuickKeybind(button)
     QuickHighlight(button)
     -- in Quick Keybind mode a click binds (mouse buttons 3-5) and never casts, as on Blizzard's buttons
@@ -987,7 +1009,7 @@ function OB.SetupQuickKeybind(button)
     end)
     local grid = button:GetParent()
     if grid and grid.WrapScript then
-        grid:WrapScript(button, "OnClick", [[ if self:GetAttribute("flare-quickbind") then return false end ]])
+        grid:WrapScript(button, "OnClick", OB.CLICK_PRE, OB.CLICK_POST)
     end
     button:HookScript("OnEnter", function(self)
         if not (InQuickKeybind() and self.commandName) then return end
@@ -1941,12 +1963,13 @@ end)
 -- one back). The per-button frame's list is a plain array of Blizzard's own buttons, which we never edit (moving its
 -- entries would taint the Blizzard buttons after them): its busy events go off instead. Kept: slot changes and the
 -- loading screen (a parked button learns its key-press details from them) and key bindings (Clean Keybinds reads
--- the parked button's key text). The cooldown and form events come back while Blizzard's extra button or override
--- bar shows (they ride the same frame). A shaman keeps them all: the totem bar is Blizzard's, moved onto ours.
+-- the parked button's key text). Also kept: the cooldown and form events, which Blizzard's extra button and
+-- vehicle bar ride. 7.3.11 took them off and registered them again while those showed, but an event registered by
+-- addon code reaches every button on the list tainted: their updates stored tainted values, and the vehicle bar's
+-- next slot change was refused a protected call ("blocked action" on OverrideActionBarButton1, 12-16). Nothing of
+-- ours ever registers an event on this frame. A shaman keeps them all: the totem bar is Blizzard's, moved onto ours.
 -- Decided at build, so for the session: turning our bars off asks for a reload already (OB.Wanted).
-OB.TWIN_QUIET = { "ACTIONBAR_UPDATE_COOLDOWN", "UPDATE_SHAPESHIFT_FORM", "PET_BAR_UPDATE", "UNIT_FLAGS", "UNIT_AURA",
-    "PLAYER_MOUNT_DISPLAY_CHANGED" }
-OB.TWIN_BACK = { "ACTIONBAR_UPDATE_COOLDOWN", "UPDATE_SHAPESHIFT_FORM" }
+OB.TWIN_QUIET = { "PET_BAR_UPDATE", "UNIT_FLAGS", "UNIT_AURA", "PLAYER_MOUNT_DISPLAY_CHANGED" }
 function OB.Parked(frame)
     local AB = ns.ActionBars
     return type(frame) == "table" and AB and AB.IsParkedTwin and AB.IsParkedTwin(frame) or false
@@ -1967,27 +1990,6 @@ function OB.QuietTwins()
     local class = UnitClass and select(2, UnitClass("player"))
     if not (buttonFrame and buttonFrame.UnregisterEvent) or class == "SHAMAN" then return end
     for _, event in ipairs(OB.TWIN_QUIET) do buttonFrame:UnregisterEvent(event) end
-    OB.twinFrame = buttonFrame
-    for _, name in ipairs({ "ExtraActionBarFrame", "OverrideActionBar" }) do
-        local bar = _G[name]
-        if bar and bar.HookScript then
-            bar:HookScript("OnShow", OB.TwinEventsBack)
-            bar:HookScript("OnHide", OB.TwinEventsBack)
-        end
-    end
-    OB.TwinEventsBack()
-end
-function OB.TwinEventsBack()
-    local frame = OB.twinFrame
-    if not frame then return end
-    local extra, override = _G.ExtraActionBarFrame, _G.OverrideActionBar
-    local want = (extra and extra:IsShown()) or (override and override:IsShown()) or false
-    want = want and true or false
-    if want == OB.twinEventsOn then return end
-    OB.twinEventsOn = want
-    for _, event in ipairs(OB.TWIN_BACK) do
-        if want then frame:RegisterEvent(event) else frame:UnregisterEvent(event) end
-    end
 end
 
 function OB.Build()

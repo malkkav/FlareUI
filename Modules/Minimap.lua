@@ -200,24 +200,25 @@ function MM.TitleRoom()
 end
 -- Sizes and centres the map frame (frame, on relative), the terrain and the backing to MM.ArtBox;
 -- dx, dy: an offset the terrain keeps (a node addon's scan). Returns the terrain's side.
+-- (only what changed is written: every refresh rewrote the map's size and point, and rewriting them
+-- can blank the map for a moment)
+function MM.SetBox(obj, w, h, relative, x, y)
+    local cw, ch = obj:GetSize()
+    if not (cw and ch and math.abs(cw - w) < 0.01 and math.abs(ch - h) < 0.01) then obj:SetSize(w, h) end
+    local point, rel, relPoint, px, py = obj:GetPoint(1)
+    if obj:GetNumPoints() == 1 and point == "CENTER" and rel == relative and relPoint == "CENTER"
+        and px and py and math.abs(px - x) < 0.01 and math.abs(py - y) < 0.01 then return end
+    obj:ClearAllPoints()
+    obj:SetPoint("CENTER", relative, "CENTER", x, y)
+end
 function MM.FitArt(frame, relative, terrain, back, dx, dy)
     local w, h, x, y, side, backW, backH, mapY = MM.ArtBox()
-    if frame then
-        frame:SetSize(w, h)
-        frame:ClearAllPoints()
-        frame:SetPoint("CENTER", relative, "CENTER", x, y)
-    end
+    if frame then MM.SetBox(frame, w, h, relative, x, y) end
     if back then
         MM.MaskBack(back)
-        back:SetSize(backW, backH)
-        back:ClearAllPoints()
-        back:SetPoint("CENTER", relative, "CENTER", x, mapY)
+        MM.SetBox(back, backW, backH, relative, x, mapY)
     end
-    if terrain then
-        terrain:SetSize(side, side)
-        terrain:ClearAllPoints()
-        terrain:SetPoint("CENTER", relative, "CENTER", x + (dx or 0), mapY + (dy or 0))
-    end
+    if terrain then MM.SetBox(terrain, side, side, relative, x + (dx or 0), mapY + (dy or 0)) end
     return side
 end
 local HEADER_HEIGHT = 19     -- Forever's header buttons (23 px art), a little smaller
@@ -259,7 +260,7 @@ function MM:ApplyFonts()
     if not db then return end
     ApplyFont(_G.MinimapZoneText, db.zoneFont)
     ApplyFont(_G.TimeManagerClockTicker, db.clockFont)
-    if self.FitClock then self.FitClock() end
+    if self.FitClock then self.FitClock(true) end
     -- Info Text: the coordinates
     local coords = Cluster.MinimapContainer and Cluster.MinimapContainer.PlayerCoords
     if coords and coords.CoordText then
@@ -649,7 +650,12 @@ local function StyleHeader()
         ticker:SetPoint("RIGHT", clock, "RIGHT", -PLATE_INSET, 0)
         ticker:SetFontObject("GameFontHighlight")
 
-        local function FitClock()
+        -- (the clock updates every second, its text once a minute: measured only when the text changed,
+        -- or when asked to after a font change)
+        local function FitClock(force)
+            local text = ticker:GetText()
+            if force ~= true and text == MM.clockText then return end
+            MM.clockText = text
             local width = MM.ClockWidth(ticker)
             if width == clock:GetWidth() then return end
             clock:SetWidth(width)
@@ -980,14 +986,24 @@ function Bar.Need(i)
     return width + Bar.PAD
 end
 
-function Bar.Fill(timedOnly)
+function Bar.Listens(source, event)
+    for _, e in ipairs(source.events or {}) do if e == event then return true end end
+    return false
+end
+-- event: only the cells whose source listens to it (money and bag events come often while looting);
+-- a cell whose text is the same is not written again
+function Bar.Fill(timedOnly, event)
     local now = GetTime()
     for i, side in ipairs(Bar.SIDES) do
         local source = Bar.sources[Bar.picks[side]]
+        local cell = Bar.cells[i]
         if not source then
-            Bar.cells[i]:SetText("")
+            if cell:GetText() ~= "" then cell:SetText("") end
+        elseif event and not Bar.Listens(source, event) then
+            -- (another cell's event)
         elseif not timedOnly or (source.every and now - (Bar.at[i] or 0) >= source.every - 0.05) then
-            Bar.cells[i]:SetText(source.text())
+            local text = source.text()
+            if cell:GetText() ~= text then cell:SetText(text) end
             Bar.at[i] = now
         end
     end
@@ -1022,7 +1038,7 @@ local function CreateBar()
         end
     end
     -- (a blank bar at login: Core.lua ns.FontRedraw draws the cells anew)
-    f:SetScript("OnEvent", function() Bar.Fill() end)
+    f:SetScript("OnEvent", function(_, event) Bar.Fill(nil, event ~= "PLAYER_ENTERING_WORLD" and event or nil) end)
     f:SetScript("OnShow", function() Bar.Fill(); Bar.Tick() end)
     f:SetScript("OnHide", function() Bar.Tick() end)
     Bar.frame = f
@@ -1368,7 +1384,9 @@ function MM.PlaceSunNow(sun)
 end
 local function PlaceSun()
     local sun = Cluster.DielFrame
-    if not sun or placingSun or (squareStyle and not MM.Frame) then return end
+    -- (a HUD or another map addon that has the map, OpenMap Minimap among them, docks the badge
+    -- itself: both putting it back would fight four times a second. The Refresh on its return (WatchMapHome) places it.)
+    if not sun or placingSun or (squareStyle and not MM.Frame) or MM.MapAway() then return end
     placingSun = true
     local ok, err = pcall(MM.PlaceSunNow, sun)
     placingSun = false
@@ -1376,7 +1394,7 @@ local function PlaceSun()
 end
 
 local function SunMoved(sun)
-    if squareStyle and not MM.Frame then return false end
+    if (squareStyle and not MM.Frame) or MM.MapAway() then return false end
     local scale, point, relative, relativePoint, x, y = SunSpot()
     if sun:GetParent() ~= Cluster.MinimapContainer or sun:GetNumPoints() ~= 1
         or math.abs(sun:GetScale() - scale) > 0.001 then
@@ -1731,7 +1749,14 @@ do
         Moves.watch:RegisterEvent("PLAYER_REGEN_DISABLED")
         Moves.watch:RegisterEvent("PLAYER_REGEN_ENABLED")
         Moves.watch:SetScript("OnEvent", function(_, event)
-            if event == "GLOBAL_MOUSE_UP" then DragStop() else Moves.UpdateHandles() end
+            if event == "GLOBAL_MOUSE_UP" then return DragStop() end
+            -- a key press walks the icons only when Shift or Ctrl changed (not Alt, not a repeat)
+            if event == "MODIFIER_STATE_CHANGED" then
+                local mods = (IsShiftKeyDown() and 1 or 0) + (IsControlKeyDown() and 2 or 0)
+                if mods == Moves.lastMods then return end
+                Moves.lastMods = mods
+            end
+            Moves.UpdateHandles()
         end)
         LEM:RegisterCallback("enter", function() Moves.editing = true; Moves.UpdateHandles() end)
         LEM:RegisterCallback("exit", function()
@@ -2669,7 +2694,11 @@ local function EdgePoint(angle, half, halfY)
 end
 
 -- the packed row: the buttons with no spot of their own, in name order
+-- (one order per pass: MM.PlaceAllButtons keeps it while it places every button, which made
+-- placing slower with the square of the button count)
 local function StackIndex(button)
+    local order = MM.stackOrder
+    if order then return order[buttonName[button]] or order.n + 1 end
     local lib = LibStub and LibStub("LibDBIcon-1.0", true)
     local names, spots = {}, Spots()
     for _, name in ipairs(lib and lib:GetButtonList() or {}) do
@@ -2682,8 +2711,10 @@ local function StackIndex(button)
         if not spots[name] and MM.OnMap(b) and b:IsShown() then names[#names + 1] = name end
     end
     table.sort(names)
-    for i, name in ipairs(names) do if name == buttonName[button] then return i end end
-    return #names + 1
+    order = { n = #names }
+    for i, name in ipairs(names) do order[name] = i end
+    if MM.stackPassing then MM.stackOrder = order end
+    return order[buttonName[button]] or order.n + 1
 end
 
 local function PlaceButton(button)
@@ -2752,10 +2783,15 @@ local function SaveSpot(button)
 end
 
 function MM.PlaceAllButtons()
-    for _, b in pairs(MM.extraButtons) do PlaceButton(b) end
-    local lib = LibStub and LibStub("LibDBIcon-1.0", true)
-    if not (lib and lib.GetButtonList) then return end
-    for _, name in ipairs(lib:GetButtonList() or {}) do PlaceButton(lib:GetMinimapButton(name)) end
+    MM.stackPassing, MM.stackOrder = true, nil
+    local ok, err = pcall(function()
+        for _, b in pairs(MM.extraButtons) do PlaceButton(b) end
+        local lib = LibStub and LibStub("LibDBIcon-1.0", true)
+        if not (lib and lib.GetButtonList) then return end
+        for _, name in ipairs(lib:GetButtonList() or {}) do PlaceButton(lib:GetMinimapButton(name)) end
+    end)
+    MM.stackPassing, MM.stackOrder = nil, nil
+    if not ok then error(err, 0) end
 end
 
 -- Popular addons with a minimap button of their own (not LibDBIcon): placed for their own idea of the
@@ -2924,7 +2960,13 @@ local function WatchMapButtons()
     local loader = CreateFrame("Frame")
     loader:RegisterEvent("ADDON_LOADED")
     loader:RegisterEvent("PLAYER_LOGIN")
-    loader:SetScript("OnEvent", function() MM.PullButtonsIn() end)
+    -- (addons loading in a row: one pull 0.1 s after the last, not one each)
+    loader:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_LOGIN" then return MM.PullButtonsIn() end
+        if MM.pullPending then return end
+        MM.pullPending = true
+        C_Timer.After(0.1, function() MM.pullPending = nil; MM.PullButtonsIn() end)
+    end)
     MM.LiftMapButtons()
     -- LibDBIcon tells when it makes a button (an addon registering late)
     local lib = LibStub and LibStub("LibDBIcon-1.0", true)

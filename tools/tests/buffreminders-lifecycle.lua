@@ -622,6 +622,43 @@ do
     assert(not iconFor("manaGem"))
 end
 
+-- (12-16, ChadGPT) the mage's armor reminder casts the kind you cast last: Ice Armor stays Ice Armor
+do
+    class, known = "MAGE", { [22783] = true, [10220] = true, [10219] = true, [7301] = true }
+    ns.CharDB().lastArmor = nil
+    br.Resolve()
+    br.Update()
+    assert(iconFor("armor"):GetAttribute("spell") == "Spell 22783", "Mage Armor before any armor was cast")
+    ui:emit("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10219)   -- a lower rank of Ice Armor
+    br.Update()
+    assert(ns.CharDB().lastArmor == 10219 and iconFor("armor"):GetAttribute("spell") == "Spell 10220",
+        "Ice Armor cast: its highest known rank from now on")
+    ui:emit("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 7301)
+    br.Update()
+    assert(iconFor("armor"):GetAttribute("spell") == "Spell 7301", "Frost Armor")
+    known[7301] = nil                                               -- a kind no longer known: the first known
+    br.Resolve()
+    br.Update()
+    assert(iconFor("armor"):GetAttribute("spell") == "Spell 22783")
+    ns.CharDB().lastArmor, known = nil, {}
+end
+
+-- (12-16) Low Supplies Below: one count for every reagent; Automatic (0) keeps each one's own
+do
+    class, known, db.supplies = "MAGE", { [23028] = true }, true
+    bag[17020] = 8
+    br.Resolve()
+    br.Update()
+    assert(iconFor("supply17020"), "8 Arcane Powder: under the usual 10")
+    db.supplyMin = 5
+    br.Update()
+    assert(not iconFor("supply17020"), "under 5 only")
+    db.supplyMin = 20
+    br.Update()
+    assert(iconFor("supply17020"))
+    db.supplyMin, db.supplies, bag[17020], known = nil, nil, nil, {}
+end
+
 -- Low Supplies follows the highest learned rank of Gift of the Wild.
 do
     class, known, db.supplies = "DRUID", { [21849] = true }, true
@@ -688,6 +725,27 @@ do
     br.Update()
     assert(iconFor("poison"), "Weapon Oil / Stone on: the stone has its own reminder, the poison reminds")
     db.weaponOil = wasOil
+    br.Resolve()
+end
+-- (12-16, Боёк) a warlock's Spellstone stacks with an oil: an oil alone never stands in for it
+do
+    local wasClass, wasKnown = class, known
+    class, known = "WARLOCK", { [2362] = true }
+    br.Resolve()
+    env.C_Item.GetWeaponEnchantInfo = function(slot)
+        if slot ~= 0 then return {} end
+        return { { hasEnchant = true, enchantType = 2, enchantID = 2628, timeLeft = 1200000 } }
+    end
+    br.Update()
+    assert(iconFor("stone"), "a wizard oil on: the Spellstone still reminds")
+    env.C_Item.GetWeaponEnchantInfo = function(slot)
+        if slot ~= 0 then return {} end
+        return { { hasEnchant = true, enchantType = 2, enchantID = 2628, timeLeft = 1200000 },
+                 { hasEnchant = true, enchantType = 3, enchantID = 8059, timeLeft = 1200000 } }
+    end
+    br.Update()
+    assert(not iconFor("stone"), "both on: nothing to remind")
+    class, known = wasClass, wasKnown
     br.Resolve()
 end
 env.C_Item.GetWeaponEnchantInfo = function() return {} end

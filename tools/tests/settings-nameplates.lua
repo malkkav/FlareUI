@@ -30,13 +30,20 @@ local defaults = { width = 100, height = 20, typeScale = 100, plate = "bar", lev
     groupColor = true, combo = true, auraTimer = "below", targetArrows = "off", nameOnlySize = 100, nameOnlyFull = true }
 local types = {}
 for key in pairs(defaults) do types[key] = true end
-for _, key in ipairs({ "auraRows", "auraTimerColor", "texture", "colorBoss", "border" }) do types[key] = true end
+for _, key in ipairs({ "auraRows", "auraTimerColor", "texture", "colorBoss", "border", "questSide" }) do types[key] = true end
 
 local NP = { C = {
     TYPE_KEYS = types, DEFAULT_PRESET = { enemyNpc = "full", friendlyPlayer = "compact" },
     ARROW_ORDER = { "arrow" }, ARROWS = { arrow = { "TestArrow", "left", "Arrow" } }, ARROW_ANGLE = { left = 1.5 },
 } }
 ns.Nameplates = NP
+-- (as the module's, which nameplates-pooled-unitframes.lua tests on live plates)
+function NP.QuestSide(db, _, auto)
+    local pick = not auto and db and db.questSide
+    if pick == "left" or pick == "right" then return pick end
+    local mode = db and db.level or "box"
+    return ((mode == "box" or mode == "disc") and db.levelSide == "right") and "left" or "right"
+end
 function NP.NameColorMode(tdb) return tdb.nameColor or (tdb.nameClassColor and "class") or "off" end
 function NP.TypeStore(kind)
     db.types[kind] = db.types[kind] or {}
@@ -288,8 +295,21 @@ end
 P:Open("np", "extras")
 assert(not row("questMarks"):IsHidden() and not S.rows["np.mobTypesWhere"], "Colour Where joined Colour Mob Types")
 set("questMarks", "mark")
-assert(row("questMarks"):Get() == "mark" and side.sample.states.quest and not side.sample.states.combo,
+assert(row("questMarks"):Get() == "mark,right" and side.sample.states.quest and not side.sample.states.combo,
     "Quest Marks' Icon refreshes the pinned preview")
+-- (12-16, Prisma) their side: Left or Right; the side the level leaves free is no pick, and keeps following it
+set("questMarks", "mark,progress,left")
+assert(NP.TypeDB("enemyNpc").questSide == "left" and row("questMarks"):Get() == "mark,progress,left")
+set("questMarks", "mark,right")
+assert(NP.TypeDB("enemyNpc").questSide == nil, "right with the level on the left: no pick")
+NP.TypeSet("enemyNpc", "levelSide", "right")
+assert(row("questMarks"):Get() == "mark,left", "the level moves right: the marks go left by themselves")
+set("questMarks", "mark,right")
+assert(NP.TypeDB("enemyNpc").questSide == "right", "kept on the right past the level box")
+assert(NP.QuestSide(NP.TypeDB("enemyNpc")) == "right")
+NP.TypeSet("enemyNpc", "questSide", nil)
+NP.TypeSet("enemyNpc", "levelSide", nil)
+set("questMarks", "mark")
 set("comboPoints", false)
 assert(row("comboScale"):IsHidden() and row("comboScale"):Get() == 100, "hidden while Combo Points is off, 100% until set")
 set("comboPoints", true)
@@ -320,15 +340,15 @@ do
     assert(mob:Get() == "none" and NP.TypeDB("enemyNpc").mobTypesWhere == "instances")
     set("mobTypes", "boss,caster")
 end
-assert(row("questMarks"):Get() == "mark" and side.sample.states.quest and side.sample.states.combo)
+assert(row("questMarks"):Get() == "mark,right" and side.sample.states.quest and side.sample.states.combo)
 -- Progress on its own, with no icon
 set("questMarks", "progress")
-assert(row("questMarks"):Get() == "progress" and NP.TypeDB("enemyNpc").questProgress == true)
+assert(row("questMarks"):Get() == "progress,right" and NP.TypeDB("enemyNpc").questProgress == true)
 -- Objective Icon: the other of the radio pair, saved as the type's questStyle
 set("questMarks", "objective,progress")
-assert(row("questMarks"):Get() == "objective,progress" and NP.TypeDB("enemyNpc").questStyle == "objective")
+assert(row("questMarks"):Get() == "objective,progress,right" and NP.TypeDB("enemyNpc").questStyle == "objective")
 set("questMarks", "progress")
-assert(row("questMarks"):Get() == "progress" and NP.TypeDB("enemyNpc").questIcon == false, "no icon: the style is kept for later")
+assert(row("questMarks"):Get() == "progress,right" and NP.TypeDB("enemyNpc").questIcon == false, "no icon: the style is kept for later")
 set("questMarks", "mark")
 assert(NP.TypeDB("enemyNpc").questStyle == "mark")
 -- toggle dropdowns over the old switches, each still saved on its own
@@ -618,7 +638,7 @@ do
         if kind == "friendlyNpc" then
             local labels = {}
             for _, c in ipairs(row("questMarks"):Choices()) do if c.value then labels[#labels + 1] = c.value .. "=" .. c.text end end
-            assert(table.concat(labels, ",") == "none=None,mark=Exclamation Mark,progress=Progress", table.concat(labels, ","))
+            assert(table.concat(labels, ",") == "none=None,mark=Exclamation Mark,progress=Progress,left=Left,right=Right", table.concat(labels, ","))
             NP.TypeSet("friendlyNpc", "questStyle", "objective")
             assert(not row("questMarks"):Get():find("objective"), "a saved one reads as the mark")
             NP.TypeSet("friendlyNpc", "questStyle", nil)

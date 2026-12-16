@@ -1172,7 +1172,8 @@ end
 local function UpdateAll(f)
     -- (a settings preview's sample always shows the Edit Mode values)
     -- (a sample is drawn only once laid out: its OnShow can come first)
-    if f.fuiSample and not f.fuiLaid then return end
+    -- (a live tile too: a raid tile made at login gets its unit before its layout, RF.starting)
+    if not f.fuiLaid then return end
     if IsEditing() or f.fuiSample then
         ApplyPreview(f)
         UpdateRing(f)
@@ -1304,7 +1305,7 @@ end
 
 local function OnMemberEvent(f, event, _, _, _, by, barID)
     -- hidden (solo or in a raid, the holder is): OnShow runs UpdateAll when it comes back
-    if IsEditing() or not f:IsVisible() then return end
+    if IsEditing() or not f:IsVisible() or not f.fuiLaid then return end
     if event == "UNIT_HEALTH" then
         MarkDirty(f, 2)
     elseif event == "UNIT_MAXHEALTH" then
@@ -1683,6 +1684,112 @@ function PF.Extra.Place(f, pos, first, container, beside)
     end
 end
 
+-- YOUR WEAPON ENCHANTS on your own party tile (DamngedEllimist 12-16): imbues, poisons, oils and stones
+-- are no auras, so the game's aura rows never list them. As on the player frame (UnitFrames.lua
+-- UF.LeadBuffs): a spacer group leads the buffs row and keeps room for them, and the icons sit in that
+-- room. Only your own tile: the game tells addons about your weapons alone.
+function PF.LeadEnchants(f, perPos)
+    local had = f.enchantLead
+    f.enchantLead = nil
+    if f.fuiUnit == "player" and not f.ctx and not IsEditing() then
+        for _, pos in ipairs(AURA_POSITIONS) do
+            local list = perPos[pos]
+            local first = list and list[1]
+            if pos ~= "PORTRAIT" and first and first.key == "buffs" then
+                local lead = {}
+                for k, v in pairs(first) do lead[k] = v end
+                lead.key, lead.lead, lead.fillCount = "enchantLead", true, nil
+                first.joinPrevious = true
+                table.insert(list, 1, lead)
+                return true
+            end
+        end
+    end
+    if had and PF.enchantTile == f then PF.enchantTile = nil end
+    return false
+end
+function PF.AddEnchantLead(f, pos, container, entry, lane, index, inside)
+    local UF = ns.UnitFrames
+    local size = ns.AuraSize(TS(f), false, 18)
+    local n = f.FlareUI_Enchants and f.FlareUI_Enchants.leadCount or 0
+    local key = ns.AuraGroups.Add(container, entry, lane.key, "lead", lane.filter, {
+        maxFrameCount = 1, candidateFilters = lane.candidates, initializeFrame = UF.InitSpacer,
+        layout = UF.EnchantLeadLayout(size, n, index),
+    })
+    if not key then return end
+    pcall(container.SetAuraGroupEnabled, container, key, n > 0)
+    f.enchantLead = { container = container, key = key, size = size, index = index, pos = pos,
+        look = LaneLook(size, false, inside, f) }
+    f.enchantStamp = (f.enchantStamp or 0) + 1   -- the icons restyle once
+    PF.enchantTile = f
+end
+-- the icons in the room the spacer keeps: from the row's start, one step each the way the row grows
+function PF.PlaceEnchants(f)
+    local lead, holder = f.enchantLead, f.FlareUI_Enchants
+    if not (lead and holder) then return end
+    local point, _, _, _, _, growH = AuraAnchor(f, lead.pos)
+    local flow = (point == "LEFT" or point == "RIGHT") and ("TOP" .. point) or point
+    local step = (lead.size + AURA_SPACING) * (growH == AnchorUtil.FlowDirection.Left and -1 or 1)
+    local n = 0
+    for _, b in ipairs(holder.enchants or {}) do
+        if b.enchant then
+            local spot = lead.pos .. flow .. n * step
+            if b.FlareUI_PFSpot ~= spot or b.FlareUI_PFOn ~= lead.container then
+                b.FlareUI_PFSpot, b.FlareUI_PFOn = spot, lead.container
+                b:ClearAllPoints()
+                b:SetPoint(flow, lead.container, flow, n * step, 0)
+            end
+            n = n + 1
+        end
+    end
+end
+function PF.UpdateEnchants()
+    local UF, AU = ns.UnitFrames, ns.Auras
+    local f = PF.enchantTile
+    local lead = f and f.enchantLead
+    for tile in pairs(PF.enchantHolders or {}) do
+        -- (a tile that had them and no longer leads: emptied)
+        if tile ~= f and tile.FlareUI_Enchants then
+            for _, b in ipairs(tile.FlareUI_Enchants.enchants or {}) do b.enchant = nil b:Hide() end
+            tile.FlareUI_Enchants:SetScript("OnUpdate", nil)
+            tile.FlareUI_Enchants.FlareUI_EnchantTicking, tile.FlareUI_Enchants.leadCount = false, 0
+            PF.enchantHolders[tile] = nil
+        end
+    end
+    if not (f and lead and AU and AU.ReadEnchants and AU.ShowEnchants) then return end
+    local list = UF.EnchantsShown(AU.ReadEnchants(), TS(f))
+    local holder = f.FlareUI_Enchants
+    if not holder then
+        holder = CreateFrame("Frame", nil, f)
+        holder:SetAllPoints(f)
+        f.FlareUI_Enchants = holder
+    end
+    PF.enchantHolders = PF.enchantHolders or {}
+    PF.enchantHolders[f] = true
+    if not PF.enchantDriver then
+        local driver = CreateFrame("Frame")
+        for _, event in ipairs(UF.ENCHANT_EVENTS) do pcall(driver.RegisterEvent, driver, event) end
+        pcall(driver.RegisterUnitEvent, driver, "UNIT_INVENTORY_CHANGED", "player")
+        driver:SetScript("OnEvent", function(_, event)
+            PF.UpdateEnchants()
+            if event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" or event == "PLAYER_ENTERING_WORLD" then
+                C_Timer.After(1, PF.UpdateEnchants)
+            end
+        end)
+        PF.enchantDriver = driver
+    end
+    holder:SetFrameLevel(lead.container:GetFrameLevel())
+    holder.lookStamp = f.enchantStamp
+    AU.ShowEnchants(holder, list, lead.look)
+    PF.PlaceEnchants(f)
+    -- the buffs make room
+    if #list ~= (holder.leadCount or 0) then
+        holder.leadCount = #list
+        pcall(lead.container.SetAuraGroupLayout, lead.container, lead.key, UF.EnchantLeadLayout(lead.size, #list, lead.index))
+        pcall(lead.container.SetAuraGroupEnabled, lead.container, lead.key, #list > 0)
+    end
+end
+
 -- extra: { entry = the second container's, after = the first container, beside = on its row }
 local function ConfigurePosition(f, pos, lanes, extra)
     local entry = extra and extra.entry or f.AuraPos and f.AuraPos[pos]
@@ -1713,6 +1820,9 @@ local function ConfigurePosition(f, pos, lanes, extra)
     local sortMethod, sortDirection = ns.AuraOrder.Options(order and order.auraSort, order and order.auraReverse, order and order.auraMineFirst)
     local slotted = ConfigureDispelSlots(f, pos, entry, container, lanes, size, perRow, inside)
     for index, lane in ipairs(slotted and {} or lanes) do
+      if lane.lead then
+        PF.AddEnchantLead(f, pos, container, entry, lane, index, inside)
+      else
         local isDebuff, kind = lane.isDebuff, lane.kind
         local sorted = lane.key == "buffs" or lane.key == "debuffs" or lane.key == "purge" or lane.always
         -- each kind at its own size (the portrait grid keeps its cell)
@@ -1751,6 +1861,7 @@ local function ConfigurePosition(f, pos, lanes, extra)
         else
             ns.AuraPolicy.Track(f, container, key, lane)
         end
+      end
     end
     ns.AuraGroups.Finish(container, entry)
     PlaceAuraContainer(f, pos, container, size, perRow, line)
@@ -1805,7 +1916,7 @@ local function ConfigureAuras(f)
     local sig = Signature(st.debuffs, st.buffs, st.dispels, st.auraSize, st.buffSize, st.debuffSize, st.width, st.height, st.powerHeight, st.portrait, st.ringSize, (DispelGrid(f)), f.ringKind, AuraGrid(st),
         ns.AuraGroups.Sig(K.Font(PF.FontKey(f), "auras")), st.castbar, st.castHeight, OnPlate(f), IsEditing(), st.auraSort, st.auraReverse, st.auraMineFirst,
         st.buffAmount, st.debuffAmount, PF.TileAmountDefault(), st.auraOuter, f:GetWidth(), st.buffPerRow, st.debuffPerRow,
-        ns.AuraGroups.Sig(lanes), ns.AuraGroups.Sig(LaneLook(10, false, false, f)))
+        ns.AuraGroups.Sig(lanes), ns.AuraGroups.Sig(LaneLook(10, false, false, f)), f.fuiUnit == "player")
     if f.auraSignature == sig then return end
     f.auraSignature = sig
     local perPos = {}
@@ -1845,6 +1956,7 @@ local function ConfigureAuras(f)
             if max > perRow or (near and st.buffs ~= st.debuffs and st[near] == pos) then beside[pos] = false end
         end
     end
+    PF.LeadEnchants(f, perPos)
     -- the processing policy is per container: set before its groups are built
     local function SetPolicy(rec, placeLanes)
         if not (rec and placeLanes and #placeLanes > 0) then return end
@@ -1867,6 +1979,7 @@ local function ConfigureAuras(f)
         end
     end
     PF.PlaceStackedAuras(f)
+    PF.UpdateEnchants()
     -- the groups were just given their filters: reach applies on top (enemy tiles: never)
     if not hostile then ns.AuraPolicy.Done(f, f.fuiUnit) end
     -- Buffs / Debuffs per Row: the slider's top follows size and width
@@ -2835,6 +2948,11 @@ local function LayoutMember(f)
     if ns.SAB and not f.ctx and not f.fuiSample then ns.SAB.Want(f.Health, f.fuiUnit, "health", true, f, f.DamageTrail) end
     -- the optional unit events, now the ring and the settings are known
     PF.SyncTileEvents(f)
+    -- laid out once: a live tile drawn before this waited (UpdateAll, OnMemberEvent), so it is drawn now
+    if not f.fuiLaid then
+        f.fuiLaid = true
+        if not f.fuiSample and f.fuiUnit and f:IsVisible() then UpdateAll(f) end
+    end
 end
 
 -- Pets and party targets. The bottom row sits below the frame's auras; a cast bar on that side pushes it down while
@@ -3806,6 +3924,9 @@ local function BuildTile(f, unit)
     f.Level:SetFontObject(GameFontNormalSmall)   -- never fontless (the ring styles set its own later)
     f.HealthText = overlay:CreateFontString(nil, "OVERLAY")
     f.PowerText = overlay:CreateFontString(nil, "OVERLAY")
+    -- never fontless either: a raid tile made at login is laid out a frame or more later (RF.starting), and
+    -- text written before that threw "Font not set" (12-16, 7.3.11: raid frames broken in AV)
+    for _, fs in ipairs({ f.Name, f.HealthText, f.PowerText }) do fs:SetFontObject(GameFontHighlightSmall) end
 
     f.Separator = overlay:CreateTexture(nil, "ARTWORK")
     f.Separator:SetTexture(K.SEPARATOR_TEXTURE)

@@ -1610,7 +1610,8 @@ local function UpdateThreatView(window, view)
     if warning and not DamageMeter.pullWarned and db.threatPullSound then
         -- Pull Warning Sound (threatPullSoundKit; Raid Warning by default)
         local pick = db.threatPullSoundKit
-        ns.PlayAlertSound(ns.ALERT_SOUNDS[pick] and pick or "raidwarning")
+        local known = ns.IsAlertSound and ns.IsAlertSound(pick) or ns.ALERT_SOUNDS[pick]
+        ns.PlayAlertSound(known and pick or "raidwarning")
     end
     DamageMeter.pullWarned = warning and true or nil
     local top = list[1] and list[1].value or 0

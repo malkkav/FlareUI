@@ -260,6 +260,63 @@ end
 local square = setup("square")
 local ui, minimap, map, db, cluster = square.ui, square.minimap, square.map, square.db, square.cluster
 local env, bar, surface = ui.env, square.bar, square.surface
+-- (12-16 audit) M5: a refresh with nothing changed writes no size or point on the map
+do
+    minimap:Refresh()
+    local writes, wasSize, wasClear = 0, map.SetSize, map.ClearAllPoints
+    map.SetSize = function(...) writes = writes + 1 return wasSize(...) end
+    map.ClearAllPoints = function(...) writes = writes + 1 return wasClear(...) end
+    minimap:Refresh()
+    map.SetSize, map.ClearAllPoints = wasSize, wasClear
+    assert(writes == 0, "unchanged map not rewritten: " .. writes)
+end
+-- M3 / M4: addons loading in a row pull the buttons in once, after a short wait; one pass reads the
+-- button list once for the packed row, not once per button
+do
+    local lib = env.LibStub("LibDBIcon-1.0")
+    local reads, wasList = 0, lib.GetButtonList
+    lib.GetButtonList = function(...) reads = reads + 1 return wasList(...) end
+    ui:emit("ADDON_LOADED", "A") ui:emit("ADDON_LOADED", "B") ui:emit("ADDON_LOADED", "C")
+    assert(reads == 0, "no pull straight away")
+    ui:flushTimers()
+    local afterPull = reads
+    assert(afterPull > 0, "pulled in once the addons loaded")
+    reads = 0
+    minimap.PlaceAllButtons()
+    assert(reads <= 2 and minimap.stackOrder == nil and not minimap.stackPassing, "one list read for the row: " .. reads)
+    lib.GetButtonList = wasList
+end
+-- M6: a key press that leaves Shift and Ctrl as they were (Alt, a repeat) walks no icons
+do
+    local walks, wasUpdate = 0, minimap.Moves.UpdateHandles
+    minimap.Moves.UpdateHandles = function(...) walks = walks + 1 return wasUpdate(...) end
+    ui:emit("MODIFIER_STATE_CHANGED", "LALT", 1)
+    ui:emit("MODIFIER_STATE_CHANGED", "LALT", 0)
+    assert(walks <= 1, "Alt walks the icons at most once: " .. walks)
+    local wasShift = env.IsShiftKeyDown
+    env.IsShiftKeyDown = function() return true end
+    walks = 0
+    ui:emit("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    assert(walks == 1, "Shift walks them")
+    env.IsShiftKeyDown = wasShift
+    ui:emit("MODIFIER_STATE_CHANGED", "LSHIFT", 0)
+    minimap.Moves.UpdateHandles = wasUpdate
+end
+-- M11: the clock is measured only when its text changed
+do
+    local ticker = env.TimeManagerClockTicker
+    local measures, wasWidth = 0, ticker.GetUnboundedStringWidth
+    ticker.GetUnboundedStringWidth = function(...) measures = measures + 1 return wasWidth(...) end
+    ticker:SetText("12:00")
+    env.TimeManagerClockButton_Update()
+    measures = 0
+    env.TimeManagerClockButton_Update()
+    assert(measures == 0, "same text, no measure")
+    ticker:SetText("12:01")
+    env.TimeManagerClockButton_Update()
+    assert(measures == 1, "new text measured")
+    ticker.GetUnboundedStringWidth = wasWidth
+end
 -- the Info Bar's values are white, as Blizzard's money and bag numbers
 for fs in pairs(minimap.infoTexts) do
     local r, g, b = fs:GetTextColor()
@@ -450,6 +507,16 @@ do
     shards = 12
     ui:emit("BAG_UPDATE_DELAYED")
     assert(square:barText("|TShard:0|t |cffffffff12|r"), "shards counted")
+    -- (12-16, M7) a bag event redraws only the cells that listen to it: the gold cell is not read again
+    db.infoBar.left = "gold"
+    minimap:Refresh()
+    local reads, wasMoney = 0, env.GetMoney
+    env.GetMoney = function() reads = reads + 1 return wasMoney() end
+    ui:emit("BAG_UPDATE_DELAYED")
+    assert(reads == 0, "gold not refilled by a bag event")
+    ui:emit("PLAYER_MONEY")
+    assert(reads == 1, "gold refilled by its own event")
+    env.GetMoney = wasMoney
     db.infoBar.left, db.infoBar.center, db.infoBar.right = unpack(saved)
     minimap:Refresh()
 end
@@ -680,10 +747,21 @@ do
     minimap:SetIconsFaded(false)
     meta.SetIconScale = old
 end
+do
+    -- the badge: an addon that has the map docks it itself; ours stands aside (Audit 12-16 M2)
+    local sun = env.MinimapCluster.DielFrame
+    sun:SetParent(away)
+    sun:ClearAllPoints()
+    sun:SetPoint("TOPLEFT", away, "TOPLEFT", 3, -3)
+    ui.time = env.GetTime() + 1
+    ui:flushTimers()
+    assert(sun:GetParent() == away and select(4, sun:GetPoint(1)) == 3, "the badge stays where the map addon put it")
+end
 map:SetParent(home)
 ui:flushTimers()
 ui:flushTimers()
 assert(not minimap.MapAway() and map.mask == wantedMask)
+assert(env.MinimapCluster.DielFrame:GetParent() == env.MinimapCluster.MinimapContainer, "the badge comes home with the map")
 assert(minimap.Back:IsShown() and minimap.Frame:IsShown(), "returning home restores backing and border")
 -- returning home while hidden keeps both hidden until shown again
 map:SetParent(away)

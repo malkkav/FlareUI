@@ -157,7 +157,15 @@ assert(lr:ShouldLoad())
 ui.gamepad = true
 assert(not lr:ShouldLoad())
 ui.gamepad = false
+-- (12-16, Nonayno) ConsolePort's controller cursor gets the roll window through its API, once ConsolePort loads
+local cpFrames, cpWaits = {}, {}
+env.EventUtil = { ContinueOnAddOnLoaded = function(name, fn) cpWaits[#cpWaits + 1] = { name, fn } end }
+env.ConsolePort = { AddInterfaceCursorFrame = function(_, frame) cpFrames[#cpFrames + 1] = frame return true end }
 lr:Init()
+assert(#cpWaits == 1 and cpWaits[1][1] == "ConsolePort" and #cpFrames == 0, "waits for ConsolePort")
+cpWaits[1][2]()
+assert(#cpFrames == 1 and cpFrames[1]:GetName() == "FlareUI_LootRollWindow", "the named roll window joins its cursor")
+env.EventUtil, env.ConsolePort = nil, nil
 local win = assert(ui:find(function(w) return w.title and w.title:GetText() == "Loot Rolls" end))
 assert(ui.mutedEvent == "START_LOOT_ROLL" and native:IsShown() and native:GetAlpha() == 0)
 assert(not native.IconFrame:IsMouseEnabled() and not native.LootButtonContainer.NeedButton:IsMouseEnabled())

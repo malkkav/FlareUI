@@ -69,7 +69,7 @@ function Widget:SetPoint(point, ...)
     end
     self.points[#self.points + 1] = { point, ... }
 end
-function Widget:ClearAllPoints() self.points = {} end
+function Widget:ClearAllPoints() self.points = {}; self.allPoints = nil end
 function Widget:SetAllPoints(target) self.allPoints = target or self.parent end
 function Widget:GetPoint(index) return unpack(self.points[index or 1] or {}) end
 function Widget:GetNumPoints() return #self.points end
@@ -95,6 +95,7 @@ function Widget:SetAlpha(value) self.alpha = value end
 function Widget:GetAlpha() return self.alpha or 1 end
 function Widget:GetEffectiveAlpha() return self:GetAlpha() * (self.parent and self.parent:GetEffectiveAlpha() or 1) end
 function Widget:IsForbidden() return false end
+function Widget:IsProtected() return self.protected or false end
 function Widget:EnableMouse(value) self.mouseEnabled = value end
 function Widget:IsMouseEnabled() return self.mouseEnabled ~= false end
 function Widget:IsMouseOver() return self.mouseOver == true end

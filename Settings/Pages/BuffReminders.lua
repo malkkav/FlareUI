@@ -113,6 +113,10 @@ Row{ key = "br.upkeepPick", kind = "dropdown", tab = "reminders", toggles = UPKE
         local d = ns.defaults and ns.defaults.profile and ns.defaults.profile.auras and ns.defaults.profile.auras.reminder or {}
         return UpkeepValue(function(key) return d[key] end)
     end }
+-- Low Supplies Below: how few of a reagent shows the icon (Automatic: each reagent's own count); ammo keeps 200
+Row{ key = "br.supplyMin", kind = "choice", tab = "reminders", path = "auras.reminder.supplyMin",
+    choices = { { 0, L["Automatic"] }, { 1, "1" }, { 5, "5" }, { 10, "10" }, { 20, "20" }, { 40, "40" }, { 60, "60" } },
+    disabled = function() return S:GetPath("auras.reminder.supplies") ~= true end }
 -- Your Own: add a custom reminder, remove this class's, bring back the hidden ones
 -- (leads Your Own; it is the way in while the lists under it are empty)
 Row{ key = "br.custom", kind = "button", center = true, tab = "reminders", lead = true,
@@ -227,7 +231,7 @@ Row{ key = "br.hideRoles", kind = "dropdown", tab = "reminders",
     resetValue = function() return "none" end }
 
 -- NOTIFICATIONS -------------------------------
-Row{ key = "br.sound", kind = "choice", tab = "when", path = "auras.reminder.sound", choices = { "off", "raidwarning", "alarm", "whisper" },
+Row{ key = "br.sound", kind = "choice", tab = "when", path = "auras.reminder.sound", choices = S.SoundChoices and S.SoundChoices({ "off", "raidwarning", "alarm", "whisper" }) or { "off", "raidwarning", "alarm", "whisper" },
     soundPreview = function(v) S:PlayAlertSound(v) end,
     apply = function() Refresh(); if BR() and BR().PlayAlert then BR().PlayAlert(true) end end }
 Row{ key = "br.readyCheck", tab = "when", path = "auras.reminder.readyCheck" }

@@ -482,9 +482,20 @@ do
     -- Boss Whisper: Classic's boss warning; the modern whisper kit (37666) plays nothing on Forever
     assert(ns.Settings.ALERT_SOUNDS.bosswhisper == "RAID_BOSS_EMOTE_WARNING")
     -- One alert sound list for Whisper Sound and Pull Warning Sound: Off first, each previewed
-    local whisperChoices, pullChoices = row("ch.sounds").choices, row("dm.pullSound").choices
-    assert(whisperChoices == pullChoices and whisperChoices[1] == "off", "the same list, Off first")
+    assert(row("ch.sounds").choices == row("dm.pullSound").choices, "the same list")
+    local whisperChoices = row("ch.sounds").choices()
+    assert(whisperChoices[1] == "off", "Off first")
     for i = 2, #whisperChoices do assert(S.ALERT_SOUNDS[whisperChoices[i]], "previewed: " .. whisperChoices[i]) end
+    -- (12-16, aiurjordan) LibSharedMedia's sounds under a line, saved as lsm:<name>, played from its file
+    do
+        local wasShared = ns.SharedSounds
+        ns.SharedSounds = function() return { "Bell", "Gong" } end
+        local list = row("ch.sounds").choices()
+        assert(list[#whisperChoices + 1].divider and list[#list][1] == "lsm:Gong" and list[#list][2] == "Gong")
+        local shown = row("dm.pullSound"):Choices()
+        assert(shown[#shown].value == "lsm:Gong" and shown[#shown].text == "Gong" and shown[2].text ~= "lsm:whisper")
+        ns.SharedSounds = wasShared
+    end
     -- Chat Sounds: one pick per kind of message, the same list in each; the box names the kinds with a sound
     do
         local sounds, played, mutes = row("ch.sounds"), {}, 0
@@ -617,7 +628,7 @@ do
     -- Quest Complete Sound: the chat's alert list (Off first); a pick and the speaker play it (default: core-profile-lifecycle)
     do
         local sound, played = row("qt.completeSound"), {}
-        assert(sound.choices == row("ch.sounds").choices and sound.choices[1] == "off", "the shared list, Off first")
+        assert(sound.choices == row("ch.sounds").choices and sound.choices()[1] == "off", "the shared list, Off first")
         ns.PlayAlertSound = function(pick) played[#played + 1] = pick end
         set("qt.completeSound", "toast")
         sound.soundPreview("readycheck")

@@ -192,7 +192,14 @@ tip:Show()
 ui.targetPlayer = true
 callbacks[kinds.Unit](tip)
 assert(env.GameTooltipTextLeft1:GetText():match("^|cff") and env.GameTooltipTextLeft1:GetText():find("Frost", 1, true))
-assert(env.GameTooltipTextLeft2:GetText() == "<Dawnwatch> (Officer)")
+-- (12-16, Malkkav) the guild in guild green, in brackets; the rank after it in grey
+assert(env.GameTooltipTextLeft2:GetText() == "|cff3fff3f<Dawnwatch>|r |cff7f7f7f(Officer)|r", env.GameTooltipTextLeft2:GetText())
+do
+    -- the bare name the client writes gets its brackets; the green follows your guild chat colour
+    env.ChatTypeInfo = { GUILD = { r = 0, g = 1, b = 0 } }
+    assert(tooltips.GuildText("Time Is Money") == "|cff00ff00<Time Is Money>|r")
+    env.ChatTypeInfo = nil
+end
 assert(env.GameTooltipTextLeft3:GetText():find("Human Mage", 1, true))
 assert(env.GameTooltipTextLeft4:GetText() == "" and env.GameTooltipTextLeft5:GetText() == "" and env.GameTooltipTextLeft6:GetText() == "")
 assert(tip.lines[1] == "Target: |cffff4040You|r")

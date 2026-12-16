@@ -196,4 +196,12 @@ drawn({ 10, 20, false })
 reads = moved({ 9, 19, false })
 assert(reads == 0, "a quest with no distance stays last")
 
+-- (12-16 audit Q13) no distance checks in a fight: the order is frozen there anyway
+do
+    drawn({ 10, 20 })
+    ui.combat = true
+    local reads = moved({ 30, 5 })
+    ui.combat = false
+    assert(reads == 0, "a fight skips the distance check")
+end
 print("PASS: quest rank cache matches 500 full-sort oracles, handles ties/infinite distance and reuses unchanged ranks")

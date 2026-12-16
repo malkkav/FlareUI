@@ -664,4 +664,17 @@ do
     env.MuteSoundFile, env.UnmuteSoundFile, env.PlaySound = nil, nil, nil
 end
 
+-- (12-16, aiurjordan) LibSharedMedia's sounds: listed without its "None", played from their file
+do
+    local files, wasStub = {}, env.LibStub
+    local lsm = { List = function() return { "None", "Bell" } end, Fetch = function(_, _, name) return "Sound\\" .. name .. ".ogg" end }
+    env.LibStub = function(name) if name == "LibSharedMedia-3.0" then return lsm end return { Embed = function() end } end
+    env.PlaySoundFile = function(file, channel) files[#files + 1] = file .. "|" .. channel end
+    local list = ns.SharedSounds()
+    assert(#list == 1 and list[1] == "Bell")
+    assert(ns.IsAlertSound("lsm:Bell") and ns.IsAlertSound("ping") and not ns.IsAlertSound("off"))
+    ns.PlayAlertSound("lsm:Bell")
+    assert(files[1] == "Sound\\Bell.ogg|Master", tostring(files[1]))
+    env.LibStub, env.PlaySoundFile = wasStub, nil
+end
 print("PASS: chat rewrites, safe link filters, saved conversations and CVar restoration")

@@ -999,6 +999,7 @@ local defaults = {
                          tooltip = "always",   -- Tooltips: never | always | combat (Hide in Combat); Shift shows a hidden one
                          classScope = "always", timeLeft = true,   -- Where > Class Buffs; Edit Mode > Alerts > Time Left
                          supplies = false, durability = false,   -- Low Supplies, Low Durability
+                         supplyMin = 0,   -- Low Supplies Below: 0 = each reagent's own count (3 Soul Shards, 10 Arcane Powder...)
                          trinkets = false, extras = "none", hideMounted = false, soulstone = "healer",
                          hideTank = false, hideHealer = false, hideDamage = false, hideNoRole = false,
                          countText = "both", spacing = 6, alpha = 100,
@@ -1837,6 +1838,7 @@ ns.FontRedraw = {
     ALWAYS_IN = { ["fonts\\frizqt__.ttf"] = true, ["fonts\\frizqt___cyr.ttf"] = true, ["fonts\\arialn.ttf"] = true,
                   ["fonts\\arkai_t.ttf"] = true, ["fonts\\2002.ttf"] = true, ["fonts\\2002b.ttf"] = true },
     SLOW_SECONDS = 5, SLOW_TICKS = 60,              -- after the fast retries: every 5 s for 5 minutes
+    gen = 0,                                        -- +1 per redraw: text measured before it is out of date
 }
 do
     local R = ns.FontRedraw
@@ -1850,12 +1852,14 @@ do
         if not (ok and size and math.abs(size - want.size) < 0.05) then return end
         fontString:SetFont(want.path, want.size + 1, want.flags)
         fontString:SetFont(want.path, want.size, want.flags)
+        R.gen = R.gen + 1
     end
     -- (want.redraw: an object that redraws its own way, the chat windows)
     function R.Object(fontObject, want)
         if want.family then return R.Family(fontObject, want) end
         local _, size = fontObject:GetFont()
         if not (size and math.abs(size - want.size) < 0.05) then return end
+        R.gen = R.gen + 1
         if want.redraw then return want.redraw(fontObject, want) end
         fontObject:SetFont(want.path, want.size + 1, want.flags)
         fontObject:SetFont(want.path, want.size, want.flags)
@@ -1868,6 +1872,7 @@ do
             local ok, member = pcall(family.GetFontObjectForAlphabet, family, alphabet)
             local file = ok and member and member.GetFont and member:GetFont()
             if file and R.Wanted(file) then
+                R.gen = R.gen + 1
                 member:SetFont(file, want.size + 1, want.flags)
                 member:SetFont(file, want.size, want.flags)
             end

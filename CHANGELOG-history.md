@@ -1,6 +1,19 @@
 # FlareUI changelog history
 
-Versions 7.3.6 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.7 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.7
+
+Party pets move closer to their owners, and two fixes from your reports.
+
+## Changed
+- **Party frames:** pets and party targets set to **Below the Frame** now sit right under their owner.
+  - When that member's cast bar shows below the frame, they move down to make room, in fights too.
+  - A click on that cast bar now targets the pet or party target in that spot.
+
+## Fixed
+- **Buff Reminders:** with **In Combat** on, a weapon or pet reminder no longer comes back in later fights once you've put the buff on or have your pet back.
+- **Action Bars:** less lag when you move the mouse over a crowd with mouseover macros on your bars.
 
 # FlareUI 7.3.6
 

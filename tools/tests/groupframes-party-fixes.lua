@@ -63,4 +63,37 @@ do
     unit.party1target.surname = nil
 end
 
+-- (12-16, DamngedEllimist) your weapon enchants lead the buffs row on your own party tile, and only there
+do
+    party.showPlayer = true
+    local enchants, shownCount = {}, nil
+    ns.Auras = {
+        ReadEnchants = function() return enchants end,
+        ShowEnchants = function(holder, list)
+            shownCount = #list
+            holder.enchants = holder.enchants or {}
+            for i = 1, math.max(#list, #holder.enchants) do
+                local b = holder.enchants[i] or env.CreateFrame("Frame", nil, holder)
+                holder.enchants[i] = b
+                b.enchant = list[i]
+            end
+        end,
+    }
+    pf:Refresh()
+    local me = assert(env.FlareUI_Party0, "your own tile")
+    assert(me.fuiUnit == "player")
+    local lead = assert(me.enchantLead, "your tile keeps room before its buffs")
+    assert(not a.enchantLead, "a party member's tile has none")
+    enchants[1] = { weapon = { inv = 16 }, duration = 1800, charges = 0, expires = 0 }
+    pf.UpdateEnchants()
+    local holder = assert(me.FlareUI_Enchants)
+    assert(shownCount == 1 and holder.leadCount == 1, "one enchant shown, room for one")
+    local _, rel = holder.enchants[1]:GetPoint(1)
+    assert(rel == lead.container, "the icon sits in the buffs row's container")
+    enchants[1] = nil
+    pf.UpdateEnchants()
+    assert(shownCount == 0 and holder.leadCount == 0, "gone with the enchant")
+    ns.Auras, party.showPlayer = nil, false
+    pf:Refresh()
+end
 print("PASS: party frames cast bar auras follow the style in use; RP names keep each frame's rule")

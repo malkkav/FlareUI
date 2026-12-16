@@ -59,5 +59,55 @@ assert(fe:GetAlpha() == 0)
 T.release('nameplate5')
 assert(fe:GetAlpha() == 1, 'e lets go: Blizzard\'s again')
 
+-- (12-16, Archy: 58 > 73 FPS) Blizzard's frame is hidden, not only see-through: a hidden frame is not laid out
+-- each time Stacking Nameplates moves the plate. Shown again by Blizzard: hidden again. Protected: alpha only.
+local g = T.plate('nameplate7')
+local fg = g.UnitFrame
+T.claim('nameplate7')
+assert(not fg:IsShown() and fg:GetAlpha() == 0, 'hidden under our plate')
+fg:Show()
+assert(not fg:IsShown(), 'Blizzard shows it: hidden again')
+fg:SetShown(true)
+assert(not fg:IsShown(), 'SetShown too')
+T.release('nameplate7')
+fg:Show()
+assert(fg:IsShown() and fg:GetAlpha() == 1, 'let go: Blizzard shows it as before')
+local h = T.plate('nameplate8')
+h.UnitFrame.protected = true
+T.claim('nameplate8')
+assert(h.UnitFrame:IsShown() and h.UnitFrame:GetAlpha() == 0, 'a protected frame keeps the alpha way')
+T.release('nameplate8')
+
+-- a glow out of sight keeps no anchors (laid out with every move of the plate); placed when it shows
+local k = T.plate('nameplate9')
+T.claim('nameplate9')
+local pk = T.parts(k)
+local glow = pk.targetGlow
+glow:Hide()
+NP.PlaceGlow(glow, pk.box, 100, 12)
+assert(glow.allPoints == nil and #glow.parts[1].points == 0, "hidden: no anchors")
+glow:Show()
+assert(glow.allPoints == pk.box and #glow.parts[1].points > 0, "shown: placed")
+glow:Hide()
+assert(glow.allPoints == nil and #glow.parts[5].points == 0, "hidden again: let go")
+T.release('nameplate9')
+
+-- (12-16, Prisma) the quest marks' side: picked, or the side the level leaves free
+assert(NP.QuestSide({ level = "box", levelSide = "left" }) == "right")
+assert(NP.QuestSide({ level = "box", levelSide = "right" }) == "left", "level on the right: the left")
+assert(NP.QuestSide({ level = "off", levelSide = "right" }) == "right", "no level shown: the right")
+assert(NP.QuestSide({ level = "box", levelSide = "right", questSide = "right" }) == "right", "picked: kept past the level")
+assert(NP.QuestSide({ levelSide = "right", questSide = "right" }, nil, true) == "left", "auto: as if not picked")
+local q = T.plate('nameplate10')
+T.claim('nameplate10')
+local pq = T.parts(q)
+pq.tdb = setmetatable({ questSide = "left" }, { __index = pq.tdb })
+NP.PlaceSides(pq, true, true)
+assert(pq.questSide == "left" and pq.quest.points[1][1] == "RIGHT", "picked Left: on the left of the plate")
+pq.tdb = setmetatable({ questSide = "right" }, { __index = pq.tdb })
+NP.PlaceSides(pq, true, true)
+assert(pq.questSide == "right" and pq.quest.points[1][1] == "LEFT")
+T.release('nameplate10')
+
 assert(#T.errors == 0, tostring(T.errors[1]))
 print('PASS: pooled Blizzard unit frames moving between game plates stay hidden under the plate that holds them')

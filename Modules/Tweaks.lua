@@ -2256,6 +2256,28 @@ function Tweaks.ZoneLevelText(mapID)
     return color and (RGBTableToColorCode(color) .. text .. FONT_COLOR_CODE_CLOSE) or text
 end
 
+-- Quest level on the offer page (Prisma 12-16, always on, no option): the page doesn't show it, so a quest far
+-- above or below you was often taken and then abandoned. "[12] Title", as the quest log writes it, from the
+-- game's own level for that quest (C_QuestLog.GetQuestDifficultyLevel). Only the offer page: the log and
+-- turn-in pages already say it. Runs with Quality of Life off too (quests left that module).
+function Tweaks.InitQuestLevel()
+    if Tweaks.questLevelHooked or not (hooksecurefunc and _G.QuestInfo_Display) then return end
+    Tweaks.questLevelHooked = true
+    hooksecurefunc("QuestInfo_Display", Tweaks.ShowQuestLevel)
+end
+function Tweaks.ShowQuestLevel(template)
+    if template == nil or template ~= _G.QUEST_TEMPLATE_DETAIL then return end
+    local header = _G.QuestInfoTitleHeader
+    if not (header and GetQuestID and C_QuestLog and C_QuestLog.GetQuestDifficultyLevel) then return end
+    local id = GetQuestID()
+    if type(id) ~= "number" or id <= 0 then return end
+    local ok, level = pcall(C_QuestLog.GetQuestDifficultyLevel, id)
+    if not ok or not canaccessvalue(level) or type(level) ~= "number" or level <= 0 then return end
+    local title = header:GetText()
+    if not canaccessvalue(title) or type(title) ~= "string" or title == "" or title:find("^%[%d+%] ") then return end
+    header:SetText("[" .. level .. "] " .. title)
+end
+
 -- Our own line under the map's area label: the label writes the zone's name only when it changes, and
 -- the hook reads which zone is under the cursor then. Nothing of Blizzard's is written to. OpenMap
 -- replaces the map's area label with its own stitched zone levels: left alone.
@@ -3082,7 +3104,7 @@ function Tweaks:ShouldLoad()
         if tweaks.enabled == false then tweaks.autoAcceptQuests, tweaks.autoTurnInQuests = false, false end
         tweaks.questsMoved = true
     end
-    if tweaks and tweaks.enabled == false then InitAutoQuests() end
+    if tweaks and tweaks.enabled == false then InitAutoQuests() Tweaks.InitQuestLevel() end
     if tweaks and tweaks.enabled == false and ns.db.global then
         -- (put back once the game has loaded its own settings, or the saved value would win)
         ns.AfterSettingsLoaded(function()
@@ -3201,6 +3223,7 @@ function Tweaks:Init()
     InitHide()
     InitAutoDelete()
     InitAutoQuests()
+    Tweaks.InitQuestLevel()
     InitTrainAll()
     InitBagTooltip()
     Tweaks.InitWay()

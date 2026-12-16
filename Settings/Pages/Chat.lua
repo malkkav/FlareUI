@@ -102,7 +102,19 @@ S:Row{ key = "ch.unreadGlow", kind = "dropdown", path = "chat.unreadGlow", apply
     toggles = { exclusive = { "none" }, tokens = { "say", "yell", "party", "raid", "guild", "whisper", "channel" }, empty = "none" } }
 -- The one alert sound list, Off first, quiet to loud: Chat Sounds here and the meter's Pull Warning
 -- Sound (Settings/Pages/DamageMeter.lua, loaded after this page). Each plays from ns.ALERT_SOUNDS.
-S.ALERT_SOUND_CHOICES = { "off", "whisper", "ping", "toast", "invite", "readycheck", "bosswhisper", "alarm", "raidwarning" }
+S.ALERT_SOUND_BASE = { "off", "whisper", "ping", "toast", "invite", "readycheck", "bosswhisper", "alarm", "raidwarning" }
+-- the game's sounds above, then under a line the ones other addons share through LibSharedMedia (ns.SharedSounds)
+function S.SoundChoices(base)
+    return function()
+        local list = {}
+        for _, v in ipairs(base) do list[#list + 1] = v end
+        local shared = ns.SharedSounds and ns.SharedSounds() or {}
+        if #shared > 0 then list[#list + 1] = { divider = true } end
+        for _, name in ipairs(shared) do list[#list + 1] = { (ns.LSM_PREFIX or "lsm:") .. name, name } end
+        return list
+    end
+end
+S.ALERT_SOUND_CHOICES = S.SoundChoices(S.ALERT_SOUND_BASE)
 -- Chat Sounds (Notifications, under Tab Glow): a submenu per kind of message, one pick from the list above in each;
 -- picking one plays it. The box names the kinds with a sound. The row's value is all three in one string,
 -- "whisper=whisper;guild=off;leader=off" (what Reset compares and writes back)

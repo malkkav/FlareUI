@@ -147,8 +147,10 @@ local function Place()
     button:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / own, y / own)
 end
 
+-- (only while it shows: every frame of a map fade called this; OnShow catches up, as the
+-- Group Finder and Durability icons do)
 local function Fade()
-    button:SetAlpha(MinimapCluster:GetAlpha())
+    if button:IsShown() then button:SetAlpha(MinimapCluster:GetAlpha()) end
 end
 
 -- [canexitvehicle] is Blizzard's CanExitVehicle (a flight path counts); [petbattle] keeps it off there.
@@ -242,6 +244,7 @@ function Exit.Init()
     Minimap:HookScript("OnShow", UpdateShown)
     Minimap:HookScript("OnHide", UpdateShown)
     hooksecurefunc(MinimapCluster, "SetAlpha", Fade)
+    button:HookScript("OnShow", Fade)
     -- the Group Finder Icon coming or going moves this one (Place)
     if _G.FlareUIFinderEye then
         _G.FlareUIFinderEye:HookScript("OnShow", Exit.Place)
