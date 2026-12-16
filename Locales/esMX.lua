@@ -1504,8 +1504,6 @@ L["When your controller rumbles:\n* Alerts: ready checks, queue invites, summons
 L["Which tooltips appear at your mouse and follow it. The rest stay in the HUD Tooltip box you move in Edit Mode.\n* Only Out of Combat: in a fight, they all go back to the box"] = "Qué tooltips aparecen junto a tu mouse y lo siguen. El resto se queda en el recuadro Tooltip del HUD que mueves en el Modo Edición.\n* Solo fuera de combate: en una pelea, todos vuelven al recuadro"
 L["With Position on Inside, the chat's lines stay above the idle IM box. The Gamepad UI always uses IM Style."] = "Con Posición en Dentro, las líneas del chat quedan por encima del cuadro IM inactivo. La UI de control siempre usa Estilo IM."
 L["Your skill: %d"] = "Tu habilidad: %d"
-L["Only First Names"] = "Solo Nombres"
-L["Shows only a healer's first name, so long names take less room."] = "Muestra solo el nombre de pila del sanador, para que los nombres largos ocupen menos."
 
 L["Rested XP Style"] = "Estilo de EXP en reposo"
 L["Original Fill"] = "Relleno original"

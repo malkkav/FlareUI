@@ -350,6 +350,19 @@ function SB.SlotOffset(s, i, stride, pad)
     return corner, across * step * sx, along * step * sy
 end
 
+-- Growth (the stance bar: Ditto 12-15): which edge stays put as forms are learnt. nil: Centre, both ways
+-- (Blizzard's). Right / Down keep the first edge, Left / Up the last
+function SB.GrowthEdge(s)
+    local growth = s.growth
+    if growth ~= "FORWARD" and growth ~= "BACK" then return nil end
+    if s.horizontal == false then return growth == "FORWARD" and "TOP" or "BOTTOM" end
+    return growth == "FORWARD" and "LEFT" or "RIGHT"
+end
+
+function SB.FormCount()
+    return GetNumShapeshiftForms and GetNumShapeshiftForms() or 0
+end
+
 function SB.Layout(def, layoutName)
     local holder = SB.holders[def.key]
     if not holder then return end
@@ -374,13 +387,23 @@ function SB.Layout(def, layoutName)
     grid:SetSize(w, h)
     holder:SetSize(w * scale, h * scale)
     holder:ClearAllPoints()
+    local point, x, y = s.point or "BOTTOM", s.point and (s.x or 0) or 0, s.point and (s.y or 0) or def.y
+    local edge = not def.totem and SB.GrowthEdge(s)
     if OB.Pin(holder, s.pin) then
-    elseif s.point then
-        holder:SetPoint(s.point, UIParent, s.point, s.x or 0, s.y or 0)
+    elseif edge then
+        -- Growth: the bar as Edit Mode placed it (every slot) is the box; one edge of it stays put
+        local box = holder.growBox or CreateFrame("Frame", nil, UIParent)
+        holder.growBox = box
+        local fw, fh = SB.GridSize(s, def.buttons)
+        box:SetSize(fw * scale, fh * scale)
+        box:ClearAllPoints()
+        box:SetPoint(point, UIParent, point, x, y)
+        holder:SetPoint(edge, box, edge)
     else
-        holder:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, def.y)
+        holder:SetPoint(point, UIParent, point, x, y)
     end
     holder.layoutSettings = s
+    if def.key == "stance" then SB.laidForms = SB.FormCount() end
     if def.totem then SB.TurnTotems(holder) end
     SB.UpdatePreview(def)
     SB.UpdateVisibility(def)
@@ -503,6 +526,19 @@ function SB.Settings(def)
           get = function() return SB.Get(def, "padding", 2) end,
           set = function(_, value) SB.Set(def, "padding", value) end },
     }
+    -- Growth (the stance bar only): which edge stays as forms are learnt (SB.GrowthEdge)
+    if def.key == "stance" then
+        table.insert(rows, 2, { name = L["Growth"], kind = T.Dropdown, default = "CENTRE",
+          values = function()
+              local vertical = SB.Get(def, "horizontal", true) == false
+              return { { text = L["Centre"], value = "CENTRE", isRadio = true },
+                       { text = vertical and L["Down"] or L["Right"], value = "FORWARD", isRadio = true },
+                       { text = vertical and L["Up"] or L["Left"], value = "BACK", isRadio = true } }
+          end,
+          desc = L["Which way the bar grows as you learn more forms. Centre grows both ways."],
+          get = function() return SB.Get(def, "growth", "CENTRE") end,
+          set = function(_, value) SB.Set(def, "growth", value ~= "CENTRE" and value or nil) end })
+    end
     if not ns.EditSections then return rows end
     local Section, settings = ns.EditSections()
     Section("Size", rows)
@@ -532,10 +568,19 @@ function SB.Build()
     local events = CreateFrame("Frame")
     SB.events = events
     -- the stance bar's forms come and go (a new form learnt, a talent): its size and whether it shows
+    -- (the event also comes on every stance or form switch: only a changed form count lays the bar out
+    -- again, and in a fight only the stance bar waits for the fight's end, not a rebuild of every bar)
     events:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
-    events:SetScript("OnEvent", function()
+    events:SetScript("OnEvent", function(self, event)
         local def = SB.BY_KEY.stance
-        if def and SB.holders.stance then SB.Layout(def) end
+        if not (def and SB.holders.stance) then return end
+        if event == "PLAYER_REGEN_ENABLED" then
+            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        elseif SB.FormCount() == SB.laidForms then
+            return
+        end
+        if InCombatLockdown() then self:RegisterEvent("PLAYER_REGEN_ENABLED") return end
+        SB.Layout(def)
     end)
 end
 

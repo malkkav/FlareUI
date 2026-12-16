@@ -4072,6 +4072,14 @@ local function ShowBlizzard(p, live)
         end
     end
     if not mine then return end
+    -- back on a game plate another of ours holds (the pool gave it there and back): that plate keeps it
+    -- hidden. Shown, Blizzard's bars sat under ours (bearae 12-16, NPCs and minions after a battleground)
+    local holder = byPlate[unitFrame:GetParent()]
+    if holder and holder ~= p and holder.blizz == unitFrame then
+        muted[unitFrame] = holder
+        KeepHidden(unitFrame)
+        return
+    end
     muted[unitFrame] = nil
     unitFrame:SetAlpha(1)
 end
@@ -4475,6 +4483,10 @@ function NP.Sync()
         elseif plate.UnitFrame ~= p.blizz then
             pcall(ShowBlizzard, p)
             if not plate.UnitFrame:IsForbidden() then HideBlizzard(p, plate.UnitFrame) end
+        elseif p.blizz and muted[p.blizz] ~= p and not p.blizz:IsForbidden() then
+            -- its Blizzard frame let go by another plate in between: hidden again
+            muted[p.blizz] = p
+            KeepHidden(p.blizz)
         end
         if p.unit then pcall(NP.FixQuestie, p) end
     end

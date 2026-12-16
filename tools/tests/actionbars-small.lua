@@ -462,10 +462,16 @@ shapeshift = { 1, 2, 3, 4 }
 ui.combat = true
 OB.pending = nil
 ui:emit("UPDATE_SHAPESHIFT_FORMS")
-assert(OB.pending == true and stance.drivers.visibility == "hide", "waits for the fight to end")
+assert(stance.drivers.visibility == "hide", "waits for the fight to end")
+assert(OB.pending == nil, "a form change in a fight rebuilds no other bar after it (ThatFireBoi 12-15)")
 ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(stance.drivers.visibility == SB.BY_KEY.stance.driver and stance:GetWidth() == (4 * 30 + 3 * 4) * 1.5)
+-- a stance switch (same forms) in a fight: nothing waits for its end
+ui.combat = true
+ui:emit("UPDATE_SHAPESHIFT_FORMS")
+assert(OB.pending == nil and not SB.events:IsEventRegistered("PLAYER_REGEN_ENABLED"), "a switch lays nothing out")
+ui.combat = false
 
 -- 5. Edit Mode shows every bar to be placed; Hide Bars hides one for good, even there
 assert(not pet.slots[1].previewArt:IsShown(), "no preview outside Edit Mode")
@@ -491,12 +497,34 @@ local stanceRows = LEM.settings[stance]
 stanceRows[1].set(nil, "v")
 assert(store.stance.horizontal == false and stanceRows[1].get() == "v")
 assert(stance:GetWidth() == 45 and stance:GetHeight() == (4 * 30 + 3 * 4) * 1.5, "a column now")
-stanceRows[5].set(nil, 0)
-assert(stanceRows[5].get() == 0 and stance:GetHeight() == 120 * 1.5)
-stanceRows[2].set(nil, "junk")
-assert(store.stance.fill == nil and stanceRows[2].get() == "default")
-stanceRows[4].set(nil, 100)
+-- (row 2 is the stance bar's Growth; Fill Direction, # of Rows, Icon Size, Icon Padding follow)
+assert(stanceRows[2].name == "Growth" and stanceRows[3].name == "Fill Direction")
+stanceRows[6].set(nil, 0)
+assert(stanceRows[6].get() == 0 and stance:GetHeight() == 120 * 1.5)
+stanceRows[3].set(nil, "junk")
+assert(store.stance.fill == nil and stanceRows[3].get() == "default")
+stanceRows[5].set(nil, 100)
 assert(stance.grid:GetScale() == 1)
+-- Growth (stance only, Centre by default): one edge of the bar as Edit Mode placed it stays put
+local growth = stanceRows[2]
+assert(growth.get() == "CENTRE" and growth.values()[1].value == "CENTRE", "Centre first: Blizzard's")
+assert(growth.values()[2].text == "Down" and growth.values()[3].text == "Up", "a column: Down and Up")
+assert(select(2, stance:GetPoint(1)) == env.UIParent, "Centre: placed as ever")
+growth.set(nil, "FORWARD")
+assert(store.stance.growth == "FORWARD" and growth.get() == "FORWARD")
+local point, box, relPoint = stance:GetPoint(1)
+assert(point == "TOP" and relPoint == "TOP" and box == stance.growBox, "Down: the top edge stays")
+assert(box:GetHeight() == 10 * 30, "the box is the bar with every slot, as in Edit Mode")
+growth.set(nil, "BACK")
+assert(select(1, stance:GetPoint(1)) == "BOTTOM", "Up: the bottom edge stays")
+stanceRows[1].set(nil, "h")
+assert(growth.values()[2].text == "Right" and select(1, stance:GetPoint(1)) == "RIGHT", "a row: Left keeps the right edge")
+growth.set(nil, "FORWARD")
+assert(select(1, stance:GetPoint(1)) == "LEFT")
+growth.set(nil, "CENTRE")
+assert(store.stance.growth == nil and select(2, stance:GetPoint(1)) == env.UIParent)
+for _, row in ipairs(LEM.settings[pet]) do assert(row.name ~= "Growth", "the pet bar has no Growth") end
+stanceRows[1].set(nil, "v")
 
 -- 7. Moved and pinned to bar 1: kept per layout, laid out against it
 OB.OnBarMoved(pet, "Modern", "CENTER", 10.4, 20.6, { to = "FlareUI_ActionBar1", point = "BOTTOM", relativePoint = "TOP", x = 0, y = 4.04 })

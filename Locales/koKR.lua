@@ -2787,8 +2787,6 @@ L["Your Buffs"] = "내 강화 효과"
 L["Your interface reloads when this fight ends."] = "이 전투가 끝나면 인터페이스를 다시 불러옵니다."
 L["Your name box in your class colour, as on the target and party frames. In a fight, Combat Glow's red shows instead."] = "대상 및 파티 프레임처럼 내 이름 상자를 직업 색상으로 표시합니다. 전투 중에는 전투 발광 효과의 빨간색이 대신 표시됩니다."
 L["Your skill: %d"] = "내 숙련도: %d"
-L["Only First Names"] = "이름만 표시"
-L["Shows only a healer's first name, so long names take less room."] = "치유자의 이름만 표시해 긴 이름이 자리를 덜 차지합니다."
 
 L["Rested XP Style"] = "휴식 경험치 표시 방식"
 L["Original Fill"] = "기본 채우기"

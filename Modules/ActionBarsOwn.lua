@@ -1634,8 +1634,8 @@ events:SetScript("OnEvent", function(_, event, arg1)
         if OB.waitingToBuild then OB.waitingToBuild = nil OB.Build() end
         if OB.pending then
             OB.pending = nil
-            OB.Activate()
-            if OB.swapped then OB.ApplyPaging() end
+            OB.Activate()   -- (its first swap pages the bars itself, clearing pagingPending)
+            if OB.pagingPending and OB.swapped then OB.ApplyPaging() end
         end
         if OB.lockPending then OB.UpdateLock() end
         if OB.flyoutPending then OB.UpdateFlyoutKeys() end

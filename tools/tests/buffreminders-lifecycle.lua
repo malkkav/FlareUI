@@ -178,6 +178,21 @@ auras.party1.Fortitude = nil
 ui:emit("UNIT_AURA", "party1")
 ui:flushTimers()
 assert(iconFor("fortitude") == fort, "A snoozed reminder comes back after the buff was applied and lost again")
+-- Divine Spirit counts every member, the party's warrior too: Spirit speeds health regeneration (#314)
+do
+    local unitLevel = env.UnitLevel
+    env.UnitLevel = function() return 60 end
+    known[14752] = true
+    auras.player["Spell 14752"] = { expirationTime = 1000 }
+    ui:emit("SPELLS_CHANGED")
+    ui:flushTimers()
+    local spirit = assert(iconFor("spirit"), "the warrior is missing Divine Spirit")
+    assert(spirit:GetAttribute("*unit*") == "party1")
+    known[14752], auras.player["Spell 14752"], env.UnitLevel = nil, nil, unitLevel
+    ui:emit("SPELLS_CHANGED")
+    ui:flushTimers()
+    assert(not iconFor("spirit"))
+end
 
 auras.player["Inner Fire"] = { expirationTime = 140 }
 ui:emit("UNIT_AURA", "player")

@@ -130,7 +130,8 @@ local ELEMENTS = {
       delay = 0, page = "dm" },
     -- the separate threat window: Same as Meter ("meter") by default, as a child of the meter it fades with
     -- it; any other choice, or a fade group, detaches it (DamageMeter.AttachThreatWindow)
-    { key = "threat", threat = true, module = "damagemeter", instance = true, defaultShow = "meter" },
+    -- (its own Fade Delay once it fades apart from the meter: Ric 12-15, to fade with the meters' delay)
+    { key = "threat", threat = true, module = "damagemeter", instance = true, defaultShow = "meter", delay = 0 },
     -- Blizzard's Cooldown Manager viewers (CooldownManager.lua), behind its switch. keepAlpha: Blizzard's dialog has an
     -- Opacity of its own, so on Always the alpha is left alone unless FlareUI faded the viewer this session.
     -- cdmGrow: a Growth in a Frame section (CooldownManager.GrowSetting); cdmShape: an Icon Shape in a Look
@@ -1403,6 +1404,8 @@ local function BuildElementSettings(key)
             set = function(_, value) Visibility:SetFadeDelay(key, value) end,
             -- (Fade Old Lines counts by it too, with Always as well)
             hidden = function(...)
+                -- (the threat window on Same as Meter fades with the meter, by the meter's delay)
+                if e.threat and Visibility:GetShow(key) == "meter" then return true end
                 local c = e.chat and ns.db and ns.db.profile.chat
                 return not (c and c.fadeLines) and AlwaysShown(...)
             end,
@@ -1709,6 +1712,7 @@ local function AddEditModeSettings()
     end
 end
 Visibility.AddEditModeSettings = AddEditModeSettings
+Visibility.ElementSettings = BuildElementSettings   -- (one frame's Fading rows: tests)
 
 --------------------------------------------------
 -- 8. PUBLIC API

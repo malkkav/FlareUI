@@ -52,6 +52,7 @@ local MUTE = 0.85                                   -- class / quality colour mu
 local SATELLITES = {
     "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "EmbeddedItemTooltip",
     "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2", "FriendsTooltip",
+    "AuraButtonTooltip",   -- (the buff frame's own aura tooltip, Blizzard_AuraContainer: rudy 12-15)
 }
 
 -- visibility categories (items, spells, auras and plain UI tips always show)
@@ -898,6 +899,49 @@ TIP.GATHER_NAMES = {
     ["Hakkari Thorium Vein"] = { 186, 275 }, ["Small Obsidian Chunk"] = { 186, 305 },
     ["Large Obsidian Chunk"] = { 186, 305 },
 }
+-- A herb node bears its herb's name, so the herb item names it in every language (the world object
+-- tooltip carries no entry on Forever: ruRU 12-15). [herb item] = the node's English name above
+TIP.GATHER_HERBS = {
+    [2447] = "Peacebloom", [765] = "Silverleaf", [2449] = "Earthroot", [785] = "Mageroyal", [2450] = "Briarthorn",
+    [3820] = "Stranglekelp", [2453] = "Bruiseweed", [3355] = "Wild Steelbloom", [3369] = "Grave Moss",
+    [3356] = "Kingsblood", [3357] = "Liferoot", [3818] = "Fadeleaf", [3821] = "Goldthorn",
+    [3358] = "Khadgar's Whisker", [3819] = "Wintersbite", [4625] = "Firebloom", [8831] = "Purple Lotus",
+    [8836] = "Arthas' Tears", [8838] = "Sungrass", [8839] = "Blindweed", [8845] = "Ghost Mushroom",
+    [8846] = "Gromsblood", [13464] = "Golden Sansam", [13463] = "Dreamfoil", [13465] = "Mountain Silversage",
+    [13466] = "Plaguebloom", [13467] = "Icecap", [13468] = "Black Lotus",
+}
+
+-- a name as the lookup keys it: the client writes some apostrophes typographic, and case can differ
+function TIP.GatherKey(name)
+    return (name:gsub("\226\128\153", "'"):lower())
+end
+
+-- The node a herb's name in the client's language names, or nil. Herbs whose item isn't loaded yet are
+-- asked for, and read on a later hover
+function TIP.HerbByName(name)
+    local map = TIP.herbNames
+    if not map then map = {} TIP.herbNames = map end
+    if TIP.herbsLeft ~= 0 then
+        local left = 0
+        local get, load = C_Item and C_Item.GetItemNameByID, C_Item and C_Item.RequestLoadItemDataByID
+        for item, english in pairs(TIP.GATHER_HERBS) do
+            if not map.done or not map.done[item] then
+                local ok, herb = pcall(get or error, item)
+                if ok and type(herb) == "string" and canaccessvalue(herb) and herb ~= "" then
+                    map[TIP.GatherKey(herb)] = TIP.GATHER_NAMES[english]
+                    map.done = map.done or {}
+                    map.done[item] = true
+                else
+                    left = left + 1
+                    if load then pcall(load, item) end
+                end
+            end
+        end
+        TIP.herbsLeft = left
+    end
+    return map[TIP.GatherKey(name)]
+end
+
 -- The game's gathering colours: red (too low), then orange for 25 points past the requirement (a
 -- skill-up every time), yellow for 25 more, green up to 100 past it, grey after
 TIP.GATHER_COLORS = {
@@ -922,6 +966,8 @@ end
 
 -- The colour key for your skill against a requirement. rank is your own skill, effective adds gear and
 -- buffs: those let you gather a node above your rank, skill-ups still go by the rank.
+TIP.GATHER_MAX = 300   -- the highest skill a gathering profession reaches
+
 function TIP.GatherColor(required, rank, effective)
     if (effective or rank) < required then return "red" end
     local past = rank - required
@@ -966,11 +1012,15 @@ function TIP.GatherNode(data)
     local entry = type(guid) == "string" and tonumber(guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
     local node = entry and TIP.GatherEntry(entry)
     if node then return node end
-    local locale = GetLocale()
-    if locale ~= "enUS" and locale ~= "enGB" then return nil end
     local title = LeftLine(1)
     local name = title and Readable(title:GetText())
-    return type(name) == "string" and TIP.GATHER_NAMES[name] or nil
+    if type(name) ~= "string" or name == "" then return nil end
+    -- a herb by its herb's name, any language; the rest (veins) by their English names
+    node = TIP.HerbByName(name)
+    if node then return node end
+    local locale = GetLocale()
+    if locale ~= "enUS" and locale ~= "enGB" then return nil end
+    return TIP.GATHER_NAMES[name]
 end
 
 function TIP.OnTooltipSetObject(tip, data)
@@ -1015,7 +1065,8 @@ function TIP.OnTooltipSetObject(tip, data)
     else
         return
     end
-    if rank then tip:AddLine(L["Your skill: %d"]:format(rank), 1, 1, 1) end
+    -- (at the top skill every node can be gathered: the line says nothing new, Kelvan 12-14)
+    if rank and rank < TIP.GATHER_MAX then tip:AddLine(L["Your skill: %d"]:format(rank), 1, 1, 1) end
     -- (no Show: Blizzard shows the tooltip after every post-call ran, as for the item level line)
 end
 
@@ -1246,7 +1297,7 @@ function TIP:Init()
 
     -- Blizzard restyles tooltips often: the colours go back on after each restyle
     hooksecurefunc("SharedTooltip_SetBackdropStyle", function(tip)
-        if tip == GameTooltip or tip == _G.ItemRefTooltip then ApplyColors(tip, nil) end
+        if tip == GameTooltip or tip == _G.ItemRefTooltip or tip == _G.AuraButtonTooltip then ApplyColors(tip, nil) end
     end)
     hooksecurefunc("GameTooltip_SetDefaultAnchor", ApplyAnchor)
     HookAuraTooltips()

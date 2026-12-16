@@ -603,6 +603,23 @@ do
     local function D() return g1.drivers.page end
     local function Has(text) return D():find("[bonusbar:5] bonus5; " .. text .. "; [bar:2] 2", 1, true) end
     local function Plain() return D():find("[bonusbar:5] bonus5; [bar:2] 2", 1, true) end
+    -- a layout put off in a fight pages nothing again after it; paging put off does (ThatFireBoi 12-15:
+    -- every bar's driver after each fight cost ~200 ms)
+    do
+        local paged, apply = 0, OB.ApplyBarPaging
+        OB.ApplyBarPaging = function(...) paged = paged + 1 return apply(...) end
+        ui.combat = true
+        OB.Activate()
+        ui.combat = false
+        ui:emit("PLAYER_REGEN_ENABLED")
+        assert(OB.swapped and paged == 0, "a layout alone: no paging")
+        ui.combat = true
+        OB.ApplyPaging()
+        ui.combat = false
+        ui:emit("PLAYER_REGEN_ENABLED")
+        assert(paged == #OB.BARS and not OB.pagingPending, "paging put off: once after the fight")
+        OB.ApplyBarPaging = apply
+    end
     -- warriors: the game's stance pages, or the panel's Keep Page 1 until a page is picked
     playerClass = "WARRIOR"
     OB.ApplyPaging()

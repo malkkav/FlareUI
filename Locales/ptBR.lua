@@ -2789,8 +2789,6 @@ L["Your target's plate stays at the edge of the screen when the unit moves off i
 L["Zone Levels on the World Map"] = "Níveis das zonas no mapa-múndi"
 L["Zoom Speed"] = "Vel. do zoom"
 L["Your skill: %d"] = "Sua habilidade: %d"
-L["Only First Names"] = "Só o Primeiro Nome"
-L["Shows only a healer's first name, so long names take less room."] = "Mostra só o primeiro nome de quem cura, para nomes longos ocuparem menos espaço."
 
 L["Rested XP Style"] = "Estilo do bônus de descanso"
 L["Original Fill"] = "Preenchimento original"

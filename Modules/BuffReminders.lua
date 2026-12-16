@@ -59,9 +59,10 @@ local REMINDERS = {
         { key = "fortitude", cast = FORTITUDE, buffs = Join(FORTITUDE, { 21564, 21562 }), group = true, alsoItems = { 279968 } },
         { key = "innerFire", cast = { 10952, 10951, 1006, 602, 7128, 588 } },
         -- talent spells: once the talent teaches the spell, it is known.
-        -- Divine Spirit as a group buff on mana users; Shadowform not while your role is healer
+        -- Divine Spirit as a group buff on everyone: Spirit also speeds health regeneration out of a fight, so
+        -- warriors and rogues want it too (#314); Shadowform not while your role is healer
         { key = "spirit", cast = { 27841, 14819, 14818, 14752 }, buffs = { 27841, 14819, 14818, 14752, 27681 },
-          group = true, casters = true },
+          group = true },
         { key = "shadowform", cast = { 15473 }, notRole = "HEALER" },
         -- Shadow Protection on the group: only when ticked in Extra Buffs
         { key = "shadowProt", cast = { 10958, 10957, 976 }, buffs = { 10958, 10957, 976, 27683 }, group = true, optIn = true },

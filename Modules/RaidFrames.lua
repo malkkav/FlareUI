@@ -800,8 +800,15 @@ local function LayoutGroups()
             -- Group, Tanks First: each group's tanks on top, the others in their order (the header
             -- groups by the role you set, and those it doesn't list keep their place after them)
             local tanksFirst = (db.sort or "GROUP") == "GROUPTANK"
-            h:SetAttribute("groupBy", tanksFirst and "ASSIGNEDROLE" or nil)
-            h:SetAttribute("groupingOrder", tanksFirst and "TANK" or nil)
+            -- (each SetAttribute lays a shown header out at once: groupBy never without its groupingOrder,
+            -- or Blizzard's update indexes a nil order: bearae 12-16)
+            if tanksFirst then
+                h:SetAttribute("groupingOrder", "TANK")
+                h:SetAttribute("groupBy", "ASSIGNEDROLE")
+            else
+                h:SetAttribute("groupBy", nil)
+                h:SetAttribute("groupingOrder", nil)
+            end
             ConfigureHeader(h, w, hh, gap, ggap)
             h:SetShown(show)
             StyleGroupLabel(h.Label, k)
@@ -817,8 +824,8 @@ local function LayoutGroups()
         if not showAll then all:Hide() end
         ConfigureHeader(all, w, hh, gap, ggap)
         local sort = db.sort or "GROUP"
-        all:SetAttribute("groupBy", sort == "CLASS" and "CLASS" or "ASSIGNEDROLE")
         all:SetAttribute("groupingOrder", sort == "CLASS" and CLASS_ORDER or ROLE_ORDER)
+        all:SetAttribute("groupBy", sort == "CLASS" and "CLASS" or "ASSIGNEDROLE")
         -- Growth: the rows of five stack from the frame's top or bottom, the columns from its left or
         -- right (or round its middle)
         local grow = Grow()

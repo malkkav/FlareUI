@@ -4703,6 +4703,7 @@ f:SetScript("OnEvent", function(self, event, ...)
 
         ns.db = db
         ns.defaults = defaults
+        if ns.MinimapShapeSettled then ns.MinimapShapeSettled() end
         -- (errors from before the settings opened, a file that failed to load: LoadCheck.lua)
         if ns.FlushEarlyErrors then ns.FlushEarlyErrors() end
         if ns.FlagNameplatesForTRP3 then ns.FlagNameplatesForTRP3() end

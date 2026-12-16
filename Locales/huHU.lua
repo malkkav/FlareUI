@@ -2788,8 +2788,6 @@ L["Lines keep moving until they're gone. Off, they wait in a list."] = "A sorok 
 L["Pick which messages show in Blizzard's Options, under Combat. In Edit Mode, each box has its own size, gap, fade and direction."] = "A megjelenõ üzeneteket a Blizzard Opcióiban, a Harc alatt választhatod ki. A Szerkesztõ módban minden doboznak saját mérete, sorköze, elhalványulása és iránya van."
 L["Middle-Click the Tab to Close"] = "Fül bezárása középsõ kattintással"
 L["Your skill: %d"] = "Jártasságod: %d"
-L["Only First Names"] = "Csak Keresztnév"
-L["Shows only a healer's first name, so long names take less room."] = "Csak a gyógyító keresztnevét mutatja, így a hosszú nevek kevesebb helyet foglalnak."
 
 L["Rested XP Style"] = "Pihenési bónusz stílusa"
 L["Original Fill"] = "Eredeti kitöltés"

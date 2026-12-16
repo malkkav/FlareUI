@@ -368,6 +368,15 @@ local function MinimapShape()
     return "ROUND"
 end
 _G.GetMinimapShape = MinimapShape
+-- Once the settings are read (Core's ADDON_LOADED, before any addon loading after FlareUI): a switched-off
+-- or round map gives the global back. Minimap addons that load later (OpenMap - MiniMap, #313) take a
+-- GetMinimapShape of someone else's as "another addon changes the minimap" and stand aside. A square
+-- map sets it again (ApplySquareMap).
+function ns.MinimapShapeSettled()
+    local db = GetDb()
+    if db and db.enabled ~= false and db.style ~= "round" then return end
+    if _G.GetMinimapShape == MinimapShape then _G.GetMinimapShape = MM.priorShape end
+end
 
 local function SquareHybridMinimap()
     local hybrid = _G.HybridMinimap
@@ -1962,14 +1971,30 @@ end
 local function HoverWanted()
     return GetDb() and (MM.BarHover() or MM.ButtonsHover()) or false
 end
+-- A faded button its addon shows again itself (its own SetAlpha after a reload: rudy's Geared Forever
+-- 12-15) stays faded until the map is pointed at
+local inEdgeAlpha = false
+local function KeepEdgeFaded(b)
+    if inEdgeAlpha or not b.FlareUI_EdgeFaded or MM.edgeOver or not MM.ButtonsHover() then return end
+    inEdgeAlpha = true
+    b:SetAlpha(0)
+    inEdgeAlpha = false
+end
 local function ShowHovered(over, list)
     ShowCoords(false)
     if Bar.frame then Bar.frame:SetAlpha((not MM.BarHover() or over) and 1 or 0) end
     -- the edge buttons; off, back as they were (only those FlareUI faded)
     local fade = MM.ButtonsHover()
+    MM.edgeOver = over and true or false
     for _, b in ipairs(list or MM.EdgeButtons()) do
         if fade then
+            if not b.FlareUI_EdgeAlphaHooked and not (b.IsProtected and b:IsProtected()) then
+                b.FlareUI_EdgeAlphaHooked = true
+                hooksecurefunc(b, "SetAlpha", KeepEdgeFaded)
+            end
+            inEdgeAlpha = true
             b:SetAlpha(over and 1 or 0)
+            inEdgeAlpha = false
             b.FlareUI_EdgeFaded = true
             -- pointing at a hidden button counts as pointing at the map
             if not b.FlareUI_EdgeHooked and b.HookScript then
@@ -1977,8 +2002,8 @@ local function ShowHovered(over, list)
                 b:HookScript("OnEnter", function() if MM.OnMapEnter then MM.OnMapEnter() end end)
             end
         elseif b.FlareUI_EdgeFaded then
-            b:SetAlpha(1)
             b.FlareUI_EdgeFaded = nil
+            b:SetAlpha(1)
         end
     end
 end
@@ -2112,9 +2137,10 @@ end
 --   ADDON_ACTION_BLOCKED): Blizzard's untouched map pings, and the square's corners don't ping. The
 --   wheel still zooms.
 local surface
-local function InBattleground()
-    local inInstance, kind = IsInInstance()
-    return inInstance and kind == "pvp" or false
+-- Inside any instance PingLocation is blocked for addons (Archy 12-15: a dungeon, ADDON_ACTION_BLOCKED,
+-- battlegrounds before): there the clicks go through to Blizzard's map, which pings itself
+local function PingsBlocked()
+    return IsInInstance() and true or false
 end
 
 -- (the mouse of FlareUI's own plain frame: allowed in a fight too. Its clicks only: EnableMouse would turn
@@ -2131,7 +2157,7 @@ function MM.UpdateMapMouse()
     surface:SetShown(not MM.MapAway())
     local db = GetDb()
     local menuOn = db and db.microMenu and true or false
-    local ownPings = squareStyle and not InBattleground()
+    local ownPings = squareStyle and not PingsBlocked()
     if surface.SetMouseClickEnabled then surface:SetMouseClickEnabled(menuOn or ownPings)
     else surface:EnableMouse(menuOn or ownPings) end
     if surface.SetPassThroughButtons and not InCombatLockdown() then
@@ -2176,10 +2202,10 @@ local function CreateMapSurface()
             if db and db.microMenu then ToggleMenu() end
             return
         end
-        if squareStyle and not InBattleground() then Ping() end
+        if squareStyle and not PingsBlocked() then Ping() end
     end)
     MM.UpdateMapMouse()
-    -- a battleground's start or end
+    -- entering or leaving an instance
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
     events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
@@ -2565,6 +2591,13 @@ function MM.LiftMapButtonsNow(art)
             end
         end
         for _, button in ipairs({ holder:GetChildren() }) do LiftButton(button, above, want, sets) end
+    end
+    -- a button brought to the edge after the last hover pass (made late at login) fades at once with Only on
+    -- Mouseover, not at the next pointing at the map (rudy 12-15: Geared Forever's showed after every reload)
+    if holder and MM.ButtonsHover() and not MM.edgeOver then
+        for _, button in ipairs({ holder:GetChildren() }) do
+            if not button.FlareUI_EdgeFaded then UpdateCoordsHover() break end
+        end
     end
 end
 

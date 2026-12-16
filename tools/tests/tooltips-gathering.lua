@@ -129,6 +129,10 @@ assert(same({ line(2):GetTextColor() }, C.yellow) and tip.added[1].text == "Your
 skills[182] = { "Kräuterkunde", 300 }
 show({ "Königsblut", "Kräuterkunde" }, 1624)
 assert(same({ line(2):GetTextColor() }, C.grey))
+assert(tip.added == nil, "at 300 every node is open: no Your skill line (Kelvan 12-14)")
+skills[182] = { "Kräuterkunde", 299 }
+show({ "Königsblut", "Kräuterkunde" }, 1624)
+assert(tip.added[1].text == "Your skill: 299")
 
 -- 5. No profession line from the game but the profession known: a line of ours in its colour
 skills[186] = { "Bergbau", 70, 0 }
@@ -152,6 +156,33 @@ show({ "Poor Copper Vein", "Mining" }, 999999)
 assert(line(2):GetText() == "Mining: 1" and tip.added[1].text == "Your skill: 10")
 skills[186] = nil
 locale = "deDE"
+
+-- 7b. No entry on the tooltip (Forever, ruRU 12-15), any language: a herb node bears its herb's name,
+-- read from the herb item; one not loaded yet is asked for and found on a later hover. Veins stay English-only
+do
+    locale = "ruRU"
+    local itemNames, asked = {}, {}
+    env.C_Item = {
+        GetItemNameByID = function(id) return itemNames[id] end,
+        RequestLoadItemDataByID = function(id) asked[id] = true end,
+    }
+    tooltips.herbNames, tooltips.herbsLeft = nil, nil
+    skills[182] = { "Травничество", 160 }
+    show({ "Королевская кровь", "Травничество" }, nil)
+    assert(tip.added == nil and asked[3356], "not loaded yet: asked for, tooltip untouched")
+    itemNames[3356] = "Королевская кровь"
+    itemNames[3358] = "Кадгаров ус"
+    show({ "Королевская кровь", "Травничество" }, nil)
+    assert(line(2):GetText() == "Травничество: 125" and tip.added[1].text == "Your skill: 160", "found by the herb's name")
+    show({ "Кадгаров ус", "Травничество" }, nil)
+    assert(line(2):GetText() == "Травничество: 185", "Khadgar's Whisker too (apostrophe-free here)")
+    assert(tooltips.GatherKey("Khadgar\226\128\153s Whisker") == "khadgar's whisker", "typographic apostrophes and case")
+    show({ "Медная жила", "Горное дело" }, nil)
+    assert(line(2):GetText() == "Горное дело" and tip.added == nil, "a vein: no name source in Russian, untouched")
+    skills[182] = nil
+    env.C_Item = nil
+    locale = "deDE"
+end
 
 -- 8. Secret GUID or line text: nothing read, nothing changed
 skills[182] = { "Kräuterkunde", 18 }

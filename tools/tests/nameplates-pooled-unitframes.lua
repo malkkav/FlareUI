@@ -39,5 +39,25 @@ assert(fc:GetAlpha() == 0 and fd:GetAlpha() == 0, 'both swapped frames hidden un
 T.release('nameplate3'); T.release('nameplate4')
 assert(fc:GetAlpha() == 1 and fd:GetAlpha() == 1, 'both frames back to Blizzard')
 
+-- a frame handed to another plate and back while our first plate still holds it: letting go of the
+-- second plate leaves it hidden under the first (bearae 12-16: Blizzard's bars still under NPC and minion names)
+local e, f = T.plate('nameplate5'), T.plate('nameplate6')
+local fe = e.UnitFrame
+T.claim('nameplate5')
+f.UnitFrame = fe
+fe:SetParent(f)
+T.claim('nameplate6')                          -- f's plate now holds fe
+f.UnitFrame = nil
+e.UnitFrame = fe
+fe:SetParent(e)                                -- and back on e, whose plate never let it go
+T.release('nameplate6')
+assert(fe:GetAlpha() == 0, 'still hidden under the plate on e')
+fe:SetAlpha(1)
+assert(fe:GetAlpha() == 0, 'and kept hidden')
+NP.Sync()
+assert(fe:GetAlpha() == 0)
+T.release('nameplate5')
+assert(fe:GetAlpha() == 1, 'e lets go: Blizzard\'s again')
+
 assert(#T.errors == 0, tostring(T.errors[1]))
 print('PASS: pooled Blizzard unit frames moving between game plates stay hidden under the plate that holds them')

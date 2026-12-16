@@ -2879,8 +2879,6 @@ L["Move Battleground Objectives"] = "Déplacer les objectifs de champ de bataill
 L["Move Loot Rolls and Toasts"] = "Déplacer les jets de butin et les notifications"
 L["Turn it off if another addon places them."] = "Désactivez-le si un autre addon les place."
 L["Your skill: %d"] = "Votre compétence : %d"
-L["Only First Names"] = "Prénoms Seulement"
-L["Shows only a healer's first name, so long names take less room."] = "Affiche seulement le prénom du soigneur, pour que les noms longs prennent moins de place."
 
 L["Rested XP Style"] = "Style de l’EXP de repos"
 L["Original Fill"] = "Remplissage d’origine"

@@ -353,6 +353,9 @@ do
     cluster.mouseOver = false
     minimap:Refresh()
     assert(square.libButton:GetAlpha() == 0, "hidden while the pointer is away")
+    -- its addon showing it again itself (Geared Forever after a reload, rudy 12-15): still hidden
+    square.libButton:SetAlpha(1)
+    assert(square.libButton:GetAlpha() == 0, "an addon's own SetAlpha doesn't bring it back")
     cluster.mouseOver = true
     cluster:RunScript("OnEnter")
     assert(square.libButton:GetAlpha() == 1, "shown while pointing at the map")
@@ -545,6 +548,20 @@ assert(#surface.passThrough == 4 and surface.passThrough[3] == "LeftButton")
 map.ping = nil
 surface:RunScript("OnMouseUp", "LeftButton")
 assert(not map.ping, "battlegrounds leave pings to Blizzard")
+-- a dungeon too: PingLocation is blocked for addons in any instance (Archy 12-15)
+ui.pvp = false
+local inInstance = env.IsInInstance
+env.IsInInstance = function() return true, "party" end
+ui:emit("ZONE_CHANGED_NEW_AREA")
+surface:RunScript("OnMouseUp", "LeftButton")
+assert(not map.ping and surface.passThrough[3] == "LeftButton", "dungeons leave pings to Blizzard")
+env.IsInInstance = inInstance
+ui:emit("ZONE_CHANGED_NEW_AREA")
+surface:RunScript("OnMouseUp", "LeftButton")
+assert(map.ping, "the open world pings again")
+map.ping = nil
+ui.pvp = true
+ui:emit("ZONE_CHANGED_NEW_AREA")
 surface:RunScript("OnMouseUp", "MiddleButton")
 local menu = assert(env.FlareUI_MinimapMenu)
 local rows = { menu:GetChildren() }
@@ -714,6 +731,20 @@ local roundMap, roundMinimap = round.map, round.minimap
 assert(not roundMinimap.IsSquare() and not roundMinimap.Frame and roundMap:GetWidth() == 200)
 assert(round.ui.env.GetCVarBool("rotateMinimap") and round.ui.env.GetMinimapShape() == "ROUND")
 assert(round.shapeBeforeInit == "ROUND", "round map: the earlier answer stands before Init too")
+-- once the settings are read, a round map gives the global back (OpenMap - MiniMap stands aside for
+-- any GetMinimapShape of another addon's: #313); a square one keeps it
+local ours = round.ui.env.GetMinimapShape
+round.ns.MinimapShapeSettled()
+assert(round.ui.env.GetMinimapShape ~= ours and round.ui.env.GetMinimapShape() == "ROUND", "round: the global goes back")
+local squareShape, savedStyle = env.GetMinimapShape, square.db.style
+square.db.style = "square"
+square.ns.MinimapShapeSettled()
+assert(env.GetMinimapShape == squareShape and env.GetMinimapShape() == "SQUARE", "square: FlareUI keeps it")
+square.db.enabled = false
+square.ns.MinimapShapeSettled()
+assert(env.GetMinimapShape() == "ROUND", "switched off: the global goes back")
+square.db.enabled, square.db.style = true, savedStyle
+env.GetMinimapShape = squareShape
 assert(round:barText("20/22") and not round:barText("1|A:coin-gold:") and not round:barText("15%"))
 roundMap:SetMaskTexture("Player round mask")
 roundMinimap:SetMapFaded(true)

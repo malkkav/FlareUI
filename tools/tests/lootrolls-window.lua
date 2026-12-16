@@ -31,12 +31,15 @@ local callbacks, edit = {}, {}
 function edit:AddFrame(holder, move) self.holder, self.move = holder, move end
 function edit:AddFrameSettings(_, settings)
     if type(settings) == "function" then settings = settings(nil) end -- builders, as the library builds them
-    self.scale, self.rows = settings[1], settings
+    self.rows = settings
+    for _, row in ipairs(settings) do
+        if row.name == "Scale" then self.scale = row elseif row.name == "Growth" then self.growth = row end
+    end
 end
 function edit:RefreshFrameSettings(frame) assert(frame == self.holder) self.refreshed = true end
 function edit:RegisterCallback(event, callback) callbacks[event] = callback end
 function edit:GetActiveLayoutName() return "Modern" end
-edit.SettingType = { Slider = "slider", Checkbox = "checkbox" }
+edit.SettingType = { Slider = "slider", Checkbox = "checkbox", Dropdown = "dropdown" }
 env.LibStub = function(name)
     if name == "FlareEditMode" then return edit end
     assert(name == "LibSharedMedia-3.0")
@@ -296,6 +299,12 @@ assert(edit.holder:GetHeight() == 26 * 1.25 and win:GetPoint() == "BOTTOMLEFT")
 tweaks.lootRollGrowth = nil
 lr.Place()
 assert(win:GetPoint() == "TOPLEFT")
+-- the same Growth in Edit Mode (Frame section, Down first), as the settings page's Loot Roll Window
+assert(edit.growth and edit.growth.section == "Frame" and edit.growth.get() == "down" and edit.growth.values[1].value == "down")
+edit.growth.set(nil, "up")
+assert(tweaks.lootRollGrowth == "up" and lr.GrowsUp() and win:GetPoint() == "BOTTOMLEFT")
+edit.growth.set(nil, "down")
+assert(tweaks.lootRollGrowth == "down" and win:GetPoint() == "TOPLEFT")
 edit.move(nil, "Modern", "TOP", 17, -129)
 assert(lr.ApplyOpacity == nil and win.skin[1]:GetAlpha() == 1)
 -- Fade in Combat: off until picked, back under the pointer, in a roll's last seconds and after the fight

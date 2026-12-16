@@ -305,6 +305,12 @@ do
     assert(ns.Tooltips.IsShownTip(tip), "GameTooltip is one players read")
     if env.ItemRefTooltip then assert(ns.Tooltips.IsShownTip(env.ItemRefTooltip), "and the item link tooltip") end
     assert(not ns.Tooltips.IsShownTip(scan), "the scanner is not")
+    -- the buff frame's own aura tooltip gets the look too (rudy 12-15)
+    local aura = env.AuraButtonTooltip
+    if not aura.NineSlice then nineSlice(aura) end
+    assert(ns.Tooltips.IsShownTip(aura), "the buff frame's aura tooltip is one players read")
+    callbacks[kinds.UnitAura](aura, { id = 168 })
+    assert(aura.NineSlice.borderColor and aura.NineSlice.centerColor, "FlareUI's colours on it")
     tip.NineSlice.borderColor = colours
 end
 -- Hold Shift for Details: the IDs and the item level wait for Shift, as the

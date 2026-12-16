@@ -325,7 +325,9 @@ end
 
 function OB.ApplyPaging()
     if not OB.holders.bar1 then return end
-    if InCombatLockdown() then OB.pending = true return end
+    -- (paging again after the fight only when paging was asked for in it: each bar's driver costs ~13 ms)
+    if InCombatLockdown() then OB.pending = true OB.pagingPending = true return end
+    OB.pagingPending = nil
     OB.ImportPagers()
     OB.SilenceOtherPagers()
     for _, def in ipairs(OB.BARS) do OB.ApplyBarPaging(def) end

@@ -141,6 +141,14 @@ option(tanks, "Tank Targets").set("Modern", "OFF")
 assert(not tank.TankTarget.unitWatched and not tank.TankTarget:IsShown())
 
 -- Group, Tanks First: the groups stay, each group's header puts its tanks on top
+-- (a shown header lays out on each SetAttribute: groupBy never stands without its groupingOrder, bearae 12-16)
+local setAttribute = group1.SetAttribute
+group1.SetAttribute = function(self, key, value)
+    setAttribute(self, key, value)
+    if key == "groupBy" or key == "groupingOrder" then
+        assert(self:GetAttribute("groupBy") == nil or self:GetAttribute("groupingOrder") ~= nil, "groupBy without groupingOrder")
+    end
+end
 option(holder, "Group Order").set("Modern", "GROUPTANK")
 assert(group1:IsShown() and not (E.FlareUI_RaidAll and E.FlareUI_RaidAll:IsShown()), "Tanks First keeps the groups")
 assert(group1:GetAttribute("groupBy") == "ASSIGNEDROLE" and group1:GetAttribute("groupingOrder") == "TANK")

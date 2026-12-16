@@ -2789,8 +2789,6 @@ L["Your name box in your class colour, as on the target and party frames. In a f
 L["Your other characters copy their settings from this one."] = "Deine anderen Charaktere kopieren ihre Einstellungen von diesem."
 L["Your profiles:"] = "Deine Profile:"
 L["Your skill: %d"] = "Deine Fertigkeit: %d"
-L["Only First Names"] = "Nur Vornamen"
-L["Shows only a healer's first name, so long names take less room."] = "Zeigt nur den Vornamen eines Heilers, damit lange Namen weniger Platz brauchen."
 
 L["Rested XP Style"] = "Erholungsanzeige"
 L["Original Fill"] = "Standardfüllung"

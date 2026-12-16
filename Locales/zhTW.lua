@@ -2787,8 +2787,6 @@ L["Your Buffs"] = "你的增益"
 L["Your interface reloads when this fight ends."] = "本場戰鬥結束後將重新載入介面。"
 L["Your name box in your class colour, as on the target and party frames. In a fight, Combat Glow's red shows instead."] = "以職業顏色顯示你的姓名框，與目標和小隊框架一致。戰鬥中改為顯示戰鬥發光的紅色。"
 L["Your skill: %d"] = "你的技能：%d"
-L["Only First Names"] = "僅顯示名字"
-L["Shows only a healer's first name, so long names take less room."] = "只顯示治療者的名字，長名字佔用更少空間。"
 
 L["Rested XP Style"] = "休息經驗樣式"
 L["Original Fill"] = "原版填色"

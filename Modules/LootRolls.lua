@@ -1502,6 +1502,23 @@ local function OnMoved(_, layoutName, point, x, y)
     if reset then ApplyPosition(layoutName) end
 end
 
+-- Growth, also on Bags & Looting > Loot Roll Window (Malkkav 12-16: in both places)
+function LR.GrowthSetting()
+    return { name = L["Growth"], kind = LEM.SettingType.Dropdown, default = "down",
+        values = {
+            { text = L["Down"], value = "down", isRadio = true },
+            { text = L["Up"], value = "up", isRadio = true },
+        },
+        desc = L["Down keeps the window's top edge in place, Up its bottom edge."],
+        get = function() return LR.GrowsUp() and "up" or "down" end,
+        set = function(_, value)
+            local db = GetDb()
+            if not db then return end
+            db.lootRollGrowth = value == "up" and "up" or "down"
+            LR.Place()
+        end }
+end
+
 local function ScaleSetting()
     return { name = L["Scale"], kind = LEM.SettingType.Slider, default = 100, minValue = 50, maxValue = 200, valueStep = 5,
         get = function() return math_floor(Scale() * 100 + 0.5) end,
@@ -1795,7 +1812,7 @@ function LR:Init()
     LR.inCombat = InCombatLockdown()
     LR.UpdateFade(true)
     local Section, settings = ns.EditSections()
-    Section("Frame", { ScaleSetting() })
+    Section("Frame", { LR.GrowthSetting(), ScaleSetting() })
     Section("Fading", LR.FadeSettings())
     LEM:AddFrameSettings(holder, settings)
     LEM:RegisterCallback("layout", function(layoutName) ApplyPosition(layoutName) end)

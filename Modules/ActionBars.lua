@@ -1211,7 +1211,14 @@ local function UpdateHotkeyText(button)
         hotkey:SetText(GetBindingText(key, 1))
     else
         local text = hotkey:GetText()
-        if text == key or (hotkey.fuiShortKey and text == hotkey.fuiShortKey) then hotkey:SetText(GetBindingText(key, 1)) end
+        -- FlareUI's own bars: a keybind addon writes only on Blizzard's buttons (hidden here), so the
+        -- button shows its Blizzard twin's text, and follows it when the addon writes it again
+        local twinText = ActionBars.TwinKeyText(button)
+        if twinText then
+            if text ~= twinText then hotkey:SetText(twinText) end
+        elseif text == key or (hotkey.fuiShortKey and text == hotkey.fuiShortKey) then
+            hotkey:SetText(GetBindingText(key, 1))
+        end
         hotkey.fuiShortKey = nil
     end
     hotkey:Show()
@@ -1224,6 +1231,27 @@ local function UpdateHotkeyText(button)
     -- (a button not sized yet: the text's own width, not a 1 px box that shows nothing)
     local width = button:GetWidth() - (clean and 2 or 8)
     hotkey:SetSize(width > 8 and width or 0, 0)
+end
+
+-- Clean Keybinds off, on FlareUI's own bars: the text on the button's Blizzard twin (what a keybind
+-- addon such as the player's own wrote there, pro100tom 12-15), or nil to keep the game's. The twin's
+-- text is watched, so a rewrite shows on ours too
+function ActionBars.TwinKeyText(button)
+    local twin = button and button.flareTwin
+    local twinKey = twin and twin.HotKey
+    if not twinKey then return nil end
+    if not twinKey.fuiTwinWatched then
+        twinKey.fuiTwinWatched = true
+        hooksecurefunc(twinKey, "SetText", function()
+            local db = GetBarConfig()
+            if db and db.enabled and db.cleanHotkeys == false then UpdateHotkeyText(button) end
+        end)
+    end
+    local text = twinKey:GetText()
+    if not (canaccessvalue(text) and type(text) == "string") or text == "" or text == RANGE_INDICATOR then return nil end
+    -- (our own short name, left from Clean Keybinds on: not another addon's)
+    if twinKey.fuiShortKey and text == twinKey.fuiShortKey then return nil end
+    return text
 end
 
 -- redraw: the size changed once and back, so the text is drawn anew. The same font again does

@@ -397,6 +397,22 @@ assert(hasDelayRow(vis:UnitFrameSettings("player")) and hasDelayRow(vis:UnitFram
 assert(not hasDelayRow(vis:UnitFrameSettings("target")) and not hasDelayRow(vis:UnitFrameSettings("focus")))
 assert(hasDelayRow(vis:ResourceBarSettings("power")) and not hasDelayRow(vis:ResourceBarSettings("swingMain")))
 assert(not hasDelayRow(vis:PlayerCastSettings()))
+-- the separate threat window: a Fade Delay of its own once it fades apart from the meter (Ric 12-15)
+do
+    local function delayRow(rows)
+        for _, row in ipairs(rows) do if row.name == "Fade Delay" then return row end end
+    end
+    local row = assert(delayRow(vis.ElementSettings("threat")), "the threat window has Fade Delay")
+    assert(row.default == 0 and row.get() == 0, "0 to start: today's fade")
+    assert(row.hidden() == true, "Same as Meter: it fades with the meter, by the meter's delay")
+    local was = vis:GetShow("threat")
+    vis:SetShow("threat", "combat")
+    assert(not row.hidden(), "its own Visibility: its own delay")
+    row.set(nil, 4)
+    assert(vis:GetFadeDelay("threat") == 4)
+    row.set(nil, 0)
+    vis:SetShow("threat", was)
+end
 
 -- in a fade group, ticking a condition on one member keeps those only another member has
 vis:SetGroup("bar2", 2)

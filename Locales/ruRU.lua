@@ -2796,8 +2796,6 @@ L["With it on, the name can share a slot with numbers, so both lines can be cent
 L["Your %s pages are now on FlareUI's action bars, in each bar's Paging section in Edit Mode. FlareUI's bars do the paging now, so you can turn %s off."] = "Ваши страницы из %s теперь на панелях команд FlareUI: раздел «Страницы» каждой панели в режиме редактирования. Страницы переключают панели FlareUI, так что %s можно отключить."
 L["Your Buffs"] = "Ваши баффы"
 L["Your skill: %d"] = "Ваш навык: %d"
-L["Only First Names"] = "Только имена"
-L["Shows only a healer's first name, so long names take less room."] = "Показывает только имя лекаря, чтобы длинные имена занимали меньше места."
 
 L["Rested XP Style"] = "Стиль бонуса отдыха"
 L["Original Fill"] = "Обычная заливка"

@@ -354,7 +354,25 @@ do
     bars.OwnButtonUpdated(a)
     assert(a.HotKey:GetText() == "blizz:SHIFT-NUMPADPLUS", "off: an own bar's raw key reads as Blizzard's")
     assert(bars.KeyText("SHIFT-BUTTON4") == "blizz:SHIFT-BUTTON4", "off: the Cooldown Manager's keys as Blizzard's")
+    -- an own bar shows its Blizzard twin's text: a keybind addon writes only there (pro100tom 12-15)
+    a.flareTwin = b
+    b.HotKey:SetText("s-R")
+    bars.OwnButtonUpdated(a)
+    assert(a.HotKey:GetText() == "s-R", "off: the twin's text from another addon")
+    b.HotKey:SetText("c-R")
+    assert(a.HotKey:GetText() == "c-R", "the addon writes the twin again: ours follows")
+    b.HotKey:SetText("")
+    bars.OwnButtonUpdated(a)
+    assert(a.HotKey:GetText() == "c-R", "an empty twin: the text stays")
+    b.HotKey:SetText(env.RANGE_INDICATOR or "\226\151\143")
+    a.HotKey:SetText("SHIFT-NUMPADPLUS")
+    bars.OwnButtonUpdated(a)
+    assert(a.HotKey:GetText() == "blizz:SHIFT-NUMPADPLUS", "a range dot on the twin is no key text")
     db.cleanHotkeys = true
+    b.HotKey:SetText("x-R")
+    a:UpdateHotkeys()
+    assert(a.HotKey:GetText() == "SN+", "Clean Keybinds on: the twin is not read")
+    a.flareTwin = nil
     a:UpdateHotkeys()
     assert(a.HotKey:GetText() == "SN+", "on again: short")
     db.cleanHotkeys, env.GetBindingText = nil, padText
