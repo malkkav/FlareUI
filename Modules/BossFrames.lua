@@ -607,37 +607,70 @@ local GLOBAL_EVENTS = {
     "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
 }
 
+-- Built a moment after login, not in its first frame: no boss shows that soon, and the five tiles, their aura
+-- rows and Edit Mode entry were the biggest single cost of FlareUI's login frame (~89 ms, 12-16). Secure frames,
+-- so not when a boss comes (often in a fight): BF.BUILD_DELAY seconds after Init, out of a fight.
+BF.BUILD_DELAY = 3
+BF.MAX_WAITS = 20
 function BF:Init()
-    if self.initialized or not (K and Tile) then return end
+    if self.initialized or self.buildQueued or not (K and Tile) then return end
+    self.buildQueued = true
+    C_Timer.After(BF.BUILD_DELAY, function() BF:Build() end)
+end
+function BF:Build()
+    if self.initialized then return end
+    -- (12-16) after the raid frames' own build (also RF.BUILD_DELAY after login): both in the same frames made
+    -- 30-46 ms ones. Not past BF.MAX_WAITS checks, so the raid frames never hold these back for long.
+    local RF = ns.RaidFrames
+    if not holder and RF and RF.buildQueued and not RF.initialized and (BF.waits or 0) < BF.MAX_WAITS then
+        BF.waits = (BF.waits or 0) + 1
+        C_Timer.After(0.5, function() BF:Build() end)
+        return
+    end
     if InCombatLockdown() then
         -- secure frames cannot be created in combat (a /reload mid-fight): wait for it to end
         self:RegisterEvent("PLAYER_REGEN_ENABLED", function()
             self:UnregisterEvent("PLAYER_REGEN_ENABLED")
-            self:Init()
+            self:Build()
         end)
+        return
+    end
+    if not holder then
+        -- Right of the Frame is not offered: saved auras there move to the left (off when taken)
+        local db = GetDb()
+        if db then
+            for _, field in ipairs({ "buffs", "debuffs" }) do
+                if db[field] == "RIGHT" then
+                    local other = field == "buffs" and "debuffs" or "buffs"
+                    db[field] = db[other] == "LEFT" and "OFF" or "LEFT"
+                end
+            end
+        end
+        holder = CreateFrame("Frame", "FlareUI_Boss", UIParent)
+        holder:SetFrameStrata("LOW")
+        holder:SetClampedToScreen(true)
+        holder:SetSize(200, 300)
+        holder.editModeName = "FlareUI " .. L["Boss Frames"]
+    end
+    -- One step a frame: a tile made, then laid out (its aura rows, ~10 buttons a row) the next frame. All five in one
+    -- frame were a 55 ms stutter after the loading screen; a tile a frame still 10-26 ms (12-16). The last pass below
+    -- lays them out again, their aura rows kept (ConfigureAuras' check).
+    local made, laid = #tiles, BF.laidTiles or 0
+    if laid < made then
+        local ok, err = pcall(Tile.Layout, tiles[laid + 1])
+        if not ok then geterrorhandler()(err) end
+        BF.laidTiles = laid + 1
+        C_Timer.After(0, function() BF:Build() end)
+        return
+    end
+    if made < MAX_BOSSES then
+        CreateTile(made + 1)
+        C_Timer.After(0, function() BF:Build() end)
         return
     end
     self.initialized = true
     -- its Fading (Visibility.lua): the holder exists now
     if ns.Visibility and ns.Visibility.Refresh then C_Timer.After(0, function() ns.Visibility:Refresh() end) end
-
-    -- Right of the Frame is not offered: saved auras there move to the left (off when taken)
-    local db = GetDb()
-    if db then
-        for _, field in ipairs({ "buffs", "debuffs" }) do
-            if db[field] == "RIGHT" then
-                local other = field == "buffs" and "debuffs" or "buffs"
-                db[field] = db[other] == "LEFT" and "OFF" or "LEFT"
-            end
-        end
-    end
-
-    holder = CreateFrame("Frame", "FlareUI_Boss", UIParent)
-    holder:SetFrameStrata("LOW")
-    holder:SetClampedToScreen(true)
-    holder:SetSize(200, 300)
-    holder.editModeName = "FlareUI " .. L["Boss Frames"]
-    for i = 1, MAX_BOSSES do CreateTile(i) end
     CreateStacker()
 
     LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, holder.editModeName)
@@ -663,7 +696,7 @@ function BF:Init()
         end
     end)
 
-    LEM:RegisterCallback("layout", function(layoutName)
+    function BF.OnLayout(layoutName)
         -- Forever Style's Scale, saved per layout (ProfileLayout.lua); Refresh waits for a fight's end
         local db = GetDb()
         if db and db.layouts and ns.ApplyLayoutPlateScale and ns.UFRing and ns.UFRing.PlateOn()
@@ -671,7 +704,11 @@ function BF:Init()
             Refresh()
         end
         ApplyPosition(layoutName)
-    end)
+    end
+    LEM:RegisterCallback("layout", BF.OnLayout)
+    -- (built after login: the layout the game loaded then was missed, its Scale is read now)
+    local active = LEM.GetActiveLayoutName and LEM:GetActiveLayoutName()
+    if active then BF.OnLayout(active) end
     local function ShowPreview()
         -- the aura rows are built again for Edit Mode: the fight's purge split filters by
         -- RAID_PLAYER_DISPELLABLE, and Blizzard's sample list reads any "RAID" in a filter as raid auras
@@ -692,6 +729,6 @@ function BF:Init()
     LEM:RegisterCallback("exit", EndPreview)
     ns.OnEditFight(function() if IsEditing() then ShowPreview() else EndPreview() end end)
 
+    -- (one Refresh: built seconds after login, nothing is still settling as at login)
     Refresh()
-    C_Timer.After(0, Refresh)
 end

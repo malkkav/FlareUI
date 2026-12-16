@@ -104,8 +104,13 @@ local function settle()
 end
 settle()
 
--- One check pass reads In a Group once, shared by all three bars, and they all fade.
-reads = 0
+-- (12-16 audit) bars 1-3 watch no pointer: the 20-a-second passes (kept running by bar 4's Mouseover) leave them be;
+-- their conditions are read at the full check, every SAFETY seconds, or on an event
+reads, fader.fullTimer = 0, 0
+tick(0.05)
+assert(reads == 0, "a pass between full checks: no read for groups the pointer can't change")
+-- One full check reads In a Group once, shared by all three bars, and they all fade.
+fader.fullTimer = fader.SAFETY
 tick(0.1)
 assert(reads == 1, "one condition read per pass, not one per member: " .. reads)
 for i = 1, 3 do assert(not shown(i)) end
@@ -124,7 +129,8 @@ send("GROUP_ROSTER_UPDATE")
 assert(reads == 3, "the event's pass reads the condition again, once: " .. reads)
 for i = 1, 3 do assert(shown(i), "every member sees the new answer") end
 
--- The next timed pass reads again (the kept answer lives for one pass only).
+-- The next full check reads again (the kept answer lives for one pass only).
+fader.fullTimer = fader.SAFETY
 tick(0.1)
 assert(reads == 4)
 settle()

@@ -416,6 +416,7 @@ gamePlate.UnitFrame.WidgetContainer = env.CreateFrame("Frame", nil, gamePlate.Un
 gamePlate.UnitFrame.SoftTargetFrame = env.CreateFrame("Frame", nil, gamePlate.UnitFrame)
 gamePlate.UnitFrame.isSimplified = true
 gamePlate.UnitFrame:RegisterUnitEvent("UNIT_HEALTH", token)
+gamePlate.UnitFrame:RegisterEvent("UPDATE_MOUSEOVER_UNIT")   -- (12-16, N4: quiet while held, back after)
 function gamePlate:CanChangeHitTestPoints() return true end
 function gamePlate:SetAllHitTestPoints(frame) assert(frame == self); self.clickEnabled = true end
 function gamePlate:ClearAllHitTestPoints() self.clickEnabled = false end
@@ -498,9 +499,15 @@ db.palette, db.customColors = "custom", { tapped = { 0.4, 0.5, 0.6 } }
 env.UsefulPlatesAndTooltips_API = {}
 function plates:RegisterEvent(event, cb) callbacks[event] = cb end
 function plates:UnregisterAllEvents() callbacks = {} end
-local function send(event, arg)
+local function sendNow(event, arg)
     local cb = assert(callbacks[event], "event not registered: " .. event)
     if type(cb) == "string" then plates[cb](plates, event, arg) else cb(event, arg) end
+end
+-- (a quest log update that isn't yours waits up to a second, NP.QuestWaitOver: the wait is over here, as if a second
+-- had passed. Tested on its own below, with sendNow)
+local function send(event, arg)
+    sendNow(event, arg)
+    if event == "QUEST_LOG_UPDATE" and plates.QuestWaitOver then plates.QuestWaitOver() end
 end
 local function nextFrame()
     plates.updateQueue.driver:RunScript("OnUpdate", 0)
@@ -522,17 +529,36 @@ plates.TypeSet("enemyNpc", "barText", { health = { left = { firstname = 1 }, mid
 plates.TypeSet("enemyNpc", "threat", "always")
 plates.TypeSet("enemyNpc", "threatPercent", true)
 plates.TypeSet("enemyNpc", "colorElite", true)
+local layouts, Layout = 0, plates.Layout
+plates.Layout = function(...) layouts = layouts + 1 return Layout(...) end
 plates:Init()
+plates.Layout = Layout
+-- (12-16) the login frame lays out no spare plate (only the one claimed); the rest wait, a few a frame
+assert(layouts <= plates.C.POOL_AT_LOGIN + 2, "spare plates laid out in the login frame: " .. layouts)
+local waiting = #plates.sparesToLayOut
+assert(waiting > 0, "the rest wait")
+layouts = 0
+plates.Layout = function(...) layouts = layouts + 1 return Layout(...) end
+ui:flushTimers()
+plates.Layout = Layout
+assert(layouts == plates.C.SPARES_PER_FRAME, "a few a frame, got " .. layouts)
+while #plates.sparesToLayOut > 0 do ui:flushTimers() end
 local live = assert(plates.PartsFor(gamePlate))
 assert(live.unit == token and live ~= p and not live.sample and gamePlate.FlareUIHealthBar == live.health)
 assert(gamePlate.UnitFrame:GetAlpha() == 0 and not gamePlate.UnitFrame:IsEventRegistered("UNIT_HEALTH"))
+assert(not gamePlate.UnitFrame:IsEventRegistered("UPDATE_MOUSEOVER_UNIT"), "a mouseover no longer redraws the hidden frame")
 assert(gamePlate.UnitFrame.WidgetContainer:GetParent() == gamePlate and gamePlate.clickEnabled)
 -- Blizzard writes its own click area back: ours goes back on right after it
 gamePlate.UnitFrame:UpdateHitTestArea()
 assert(gamePlate.clickEnabled, "FlareUI's click area put back after Blizzard's write")
 assert(cvars.nameplateMinAlpha == "1" and cvars.nameplateNotSelectedAlpha == "-1",
     "the game's own fades are off (11-24); Not Targeted -1, or it replaces Out of Sight while you have a target (12-01)")
-assert(simplified[token] == false and cvars.nameplateSelectedScale == "1" and cvars.nameplateTargetRadialPosition == "1")
+-- (12-16, N9) Target Scale through the game's own target zoom: Target Scale over Not Targeted Scale
+assert(simplified[token] == false and cvars.nameplateTargetRadialPosition == "1")
+assert(math.abs(tonumber(cvars.nameplateSelectedScale) - db.targetScale / (db.notTargetScale or 1)) < 0.001,
+    "the game's target zoom: " .. tostring(cvars.nameplateSelectedScale))
+assert(math.abs(plates.EngineTargetScale({ targetScale = 1.2, notTargetScale = 0.8 }) - 1.5) < 1e-9)
+assert(plates.EngineTargetScale({ targetScale = 1.2, notTargetScale = 0 }) == 1.2, "a broken value: no division by 0")
 -- the game plate's size: written only when it changed, never from inside Blizzard's
 -- own size update, and again a frame after the game put its own back
 do
@@ -814,9 +840,11 @@ do
         assert(not plates.Glide.steps[live])
     end
     assert(live.root:GetScale() == live.scaleNow, "another plate: its size in one step")
+    -- (12-16, N9) your new target keeps the others' size here: the game's target zoom grows it, so no Lua glide
+    local before = live.scaleNow
     live.targetShown = true
     plates.ApplyScale(live, { hasTarget = true })
-    assert(live.scaleNow > 1 and (plates.Glide.plates[live] ~= nil) == visible, "your new target glides")
+    assert(live.scaleNow == before and not plates.Glide.plates[live], "one target to another: no work here")
     plates.StopScale(live)
     tdb.targetScale, tdb.notTargetScale, tdb.noTargetScale = saved[1], saved[2], saved[3]
     live.targetShown, live.scaleNow, live.scaleTarget = nil, nil, nil
@@ -1035,40 +1063,48 @@ do
     assert(held > 0 and checked == held, checked .. " of " .. held)
     plates.CheckSide = check
 end
--- Target Scale grows over a moment, slowing down; a threat change and a plate just taken jump
+-- (12-16, N9) your target's size: the game's target zoom does Target Scale; here the plate goes to the others' size
+-- (Not Targeted Scale) over a moment, slowing down, from No Target's; a threat change and a plate just taken jump
+local T = tonumber(db.notTargetScale) or 1
+assert(T < 1, "the test needs Not Targeted below 100%")
 do
     local glide = plates.Glide
     assert(live.targetTint:IsShown() and live.root:GetScale() == 1 and glide.driver:IsShown())
     glide.driver:RunScript("OnUpdate", 0.075)
     local half = live.root:GetScale()
-    assert(half > 1.15 and half < 1.25, half)
+    assert(half < 1 and half > T + 0.01, half)
     glide.driver:RunScript("OnUpdate", 0.1)
-    assert(live.root:GetScale() == 1.25 and not glide.driver:IsShown() and not next(glide.plates))
+    assert(live.root:GetScale() == T and not glide.driver:IsShown() and not next(glide.plates))
     local shown = live.targetShown
     live.targetShown = false
     plates.ApplyScale(live)
-    assert(glide.plates[live], "back to its size the same way")
+    assert(not glide.plates[live] and live.root:GetScale() == T, "still a target on screen: the same size, no work")
+    live.scaleTarget = "target"   -- (as it was: your target until now)
+    plates.ApplyScale(live, { hasTarget = false })
+    assert(glide.plates[live], "no target at all: back to its size the same way")
+    plates.StopScale(live)
+    live.root:SetScale(T) live.scaleNow, live.scaleTarget = T, "target"
     local threat = live.threatKey
     live.threatKey, live.targetShown = "test", shown
     plates.ApplyScale(live)
-    assert(live.root:GetScale() == 1.25 and not glide.plates[live], "a threat change jumps")
+    assert(live.root:GetScale() == T and not glide.plates[live], "a threat change jumps")
     live.targetShown, live.scaleFresh = false, true
-    plates.ApplyScale(live)
-    assert(live.root:GetScale() ~= 1.25 and not glide.plates[live], "a plate just taken jumps")
+    plates.ApplyScale(live, { hasTarget = false })
+    assert(live.root:GetScale() ~= T and not glide.plates[live], "a plate just taken jumps")
     live.threatKey, live.targetShown, live.scaleFresh = threat, shown, true
     plates.ApplyScale(live)
 end
-assert(live.targetTint:IsShown() and live.root:GetScale() == 1.25)
+assert(live.targetTint:IsShown() and live.root:GetScale() == T)
 -- the type's own Scale goes under the target scale
 do
     local was = live.tdb
     live.tdb = setmetatable({ typeScale = 80 }, { __index = was })
     live.scaleFresh = true
     plates.ApplyScale(live)
-    assert(math.abs(live.root:GetScale() - 1.25 * 0.8) < 1e-6, live.root:GetScale())
+    assert(math.abs(live.root:GetScale() - T * 0.8) < 1e-6, live.root:GetScale())
     live.tdb, live.scaleFresh = was, true
     plates.ApplyScale(live)
-    assert(live.root:GetScale() == 1.25)
+    assert(live.root:GetScale() == T)
     -- Minor starts at 80% for every account, new or old; the rest at 100%
     assert(plates.C.TYPE_BASE.minor.typeScale == 80 and plates.C.OLD_TYPE_BASE.minor.typeScale == 80)
     assert(plates.C.TYPE_BASE.enemyNpc.typeScale == 100)
@@ -1143,7 +1179,7 @@ do
     plates.RangeTick()
     nextFrame()
     plates.Glide.driver:RunScript("OnUpdate", 1)
-    assert(live.root:GetScale() == 1.25 and live.holder:GetAlpha() == 0.35)
+    assert(live.root:GetScale() == T and live.holder:GetAlpha() == 0.35)
     aliases.target, testMob.inRange = otherTarget, true
     send("PLAYER_TARGET_CHANGED")
     plates.RangeTick()
@@ -1503,6 +1539,25 @@ do
     send("QUEST_LOG_UPDATE")
     send("PLAYER_TARGET_CHANGED")
     nextFrame()
+end
+-- (12-16, N6) quest log updates that aren't yours: one pass a second at most; your own log at once
+do
+    nextFrame()
+    reads = {}
+    local before = #ui.timers
+    sendNow("QUEST_LOG_UPDATE")
+    sendNow("QUEST_LOG_UPDATE")
+    sendNow("QUEST_LOG_UPDATE")
+    nextFrame()
+    assert(not reads.tooltip, "no pass yet")
+    assert(#ui.timers == before + 1, "one wait for the lot")
+    plates.QuestWaitOver()
+    nextFrame()
+    assert(reads.tooltip == 1, "one pass after it")
+    reads = {}
+    sendNow("UNIT_QUEST_LOG_CHANGED", "player")
+    nextFrame()
+    assert(reads.tooltip == 1, "your own log: at once")
 end
 do
     local profile = { nameplateEnabled = false }
@@ -2097,9 +2152,15 @@ do
     target(false)
     plates.TypeSet("enemyNpc", "nameOnlyTarget", true)
     profileEvent("OnProfileChanged")
-    assert(plates.AnyTargetFull() and now().nameOnly, "not the target yet")
+    local before = now()
+    assert(plates.AnyTargetFull() and before.nameOnly, "not the target yet")
+    local claims = plates.stats.claimed
     local full = target(true)
     assert(not full.nameOnly and full.layFull and full.health:IsShown())
+    -- (12-16, N1) laid out again where it stands: the same plate, still on its game plate, no claim
+    assert(full == before and full.unit == token and full.gamePlate == gamePlate, "switched in place")
+    assert(plates.stats.claimed == claims, "not let go and claimed again")
+    assert(plates.LayOutHeld and not next(plates.toLayOut), "nothing left waiting")
     ui.combat = true
     assert(target(false).nameOnly, "in a fight too")
     assert(not target(true).nameOnly)
@@ -2111,6 +2172,31 @@ do
     send("PLAYER_TARGET_CHANGED")
     live = now()
     assert(live.nameOnly and live.root:GetAlpha() == 0.77, tostring(live.root:GetAlpha()))
+end
+-- (12-16, N7) the opacity is written only when it changes; a plate that is neither target repaints its scale and
+-- opacity only when having a target at all changed
+do
+    local writes, SetAlpha = 0, live.root.SetAlpha
+    live.root.SetAlpha = function(self, a) writes = writes + 1 return SetAlpha(self, a) end
+    plates.UpdateFade(live, {})
+    plates.UpdateFade(live, {})
+    assert(writes == 0, "the same opacity: not written again")
+    local fades, UpdateFade = 0, plates.UpdateFade
+    plates.UpdateFade = function(...) fades = fades + 1 return UpdateFade(...) end
+    local was = aliases.target
+    aliases.target = nil
+    send("PLAYER_TARGET_CHANGED") nextFrame()
+    local other = {}
+    aliases.target = other   -- (a target with a plate of its own)
+    send("PLAYER_TARGET_CHANGED") nextFrame()
+    local afterFirst = fades
+    assert(afterFirst > 0, "having a target at all: repainted")
+    local another = {}
+    aliases.target = another
+    send("PLAYER_TARGET_CHANGED") nextFrame()
+    assert(fades == afterFirst, "one target to another: the bystander is left alone")
+    plates.UpdateFade, live.root.SetAlpha, aliases.target = UpdateFade, SetAlpha, was
+    send("PLAYER_TARGET_CHANGED") nextFrame()
 end
 reads = {}
 testMob.health = 13
@@ -2226,6 +2312,7 @@ send("NAME_PLATE_UNIT_REMOVED", token)
 assert(not plates.PartsFor(gamePlate) and gamePlate.FlareUIHealthBar == nil and gamePlate.UnitFrame:GetAlpha() == 1)
 assert(gamePlate.UnitFrame.WidgetContainer:GetParent() == gamePlate.UnitFrame and simplified[token])
 assert(gamePlate.UnitFrame:IsEventRegistered("UNIT_HEALTH") and not live.events:IsEventRegistered("UNIT_HEALTH"))
+assert(gamePlate.UnitFrame:IsEventRegistered("UPDATE_MOUSEOVER_UNIT"), "handed back: its mouseover event too")
 units[token] = { attack = true, friend = false, health = 47, max = 80, threat = 0, incoming = 0, absorb = 0 }
 castName, castIcon, castSpell, castGUID = "Fireball", 165, 133, "new mob"
 targetName, targetClass, aimedAtPlayer = "Willow", "MAGE", false

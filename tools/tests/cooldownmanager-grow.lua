@@ -117,6 +117,16 @@ at(a, "TOP", -44, "three shown, first")
 at(b, "TOP", 0, "three shown, second")
 at(c, "TOP", 44, "three shown, third")
 
+-- (12-16, audit C2) an icon already where FlareUI put it is not moved again
+do
+    local moves, realSet = 0, a.SetPoint
+    a.SetPoint = function(self, ...) moves = moves + 1 return realSet(self, ...) end
+    b:UpdateShownState()   -- (a show with nothing changed: Arrange runs again)
+    assert(moves == 0, "nothing moved: no new point")
+    a.SetPoint = realSet
+    at(a, "TOP", -44, "and still in place")
+end
+
 -- all shown from the left: Blizzard's own slots, at any Icon Size
 grow.buffs = "START"
 viewer:RefreshLayout()

@@ -627,13 +627,52 @@ local function UpdateActive(button, state)
     end
 end
 
+ActionBars.activeLast = setmetatable({}, { __mode = "k" })   -- each action button's last checked state
 local activeButtons = {}   -- every hooked button, for the event refresh
 local activeState = {}
+-- Only a few buttons can ever light: the stance and pet bars, a form or stance spell, auto attack, a queued attack, a
+-- macro (its spell can change with a modifier) and whatever is lit now (an Auto Shot or wand repeating). A full pass
+-- over every button finds them; the passes after it walk only those. Anything that can change what a button holds or
+-- what can light (a slot, page or form list change, a repeat starting, settings, a fight's end) asks for a full pass.
+ActionBars.activeAll = true
+ActionBars.activeFew = {}
+ActionBars.ACTIVE_FULL = { ACTIONBAR_SLOT_CHANGED = true, ACTIONBAR_PAGE_CHANGED = true, UPDATE_BONUS_ACTIONBAR = true,
+    UPDATE_SHAPESHIFT_FORMS = true, START_AUTOREPEAT_SPELL = true, PLAYER_REGEN_ENABLED = true }
+function ActionBars.CanLight(button, forms)
+    local action = button.action
+    if type(action) ~= "number" then return true end   -- (stance and pet buttons: their own checked state)
+    if not C_ActionBar.HasAction(action) then return false end
+    local kind = GetActionInfo(action)
+    if kind == "macro" then return true end
+    if C_ActionBar.IsAttackAction(action) then return true end
+    local name = ActionSpellName(action)
+    return name ~= nil and (QueuedName(name) or forms[name] == true)
+end
 local function RefreshActive()
     local ok, form = pcall(ActiveFormName)
     activeState.form = ok and form or nil
-    for button in pairs(activeButtons) do UpdateActive(button, activeState) end
+    local few = ActionBars.activeFew
+    if not ActionBars.activeAll then
+        for button in pairs(few) do UpdateActive(button, activeState) end
+        return
+    end
+    ActionBars.activeAll = false
+    wipe(few)
+    local forms = {}
+    local count = GetNumShapeshiftForms and GetNumShapeshiftForms() or 0
+    for i = 1, count do
+        local _, _, _, spellID = GetShapeshiftFormInfo(i)
+        local name = spellID and C_Spell.GetSpellName(spellID)
+        if name then forms[name] = true end
+    end
+    for button in pairs(activeButtons) do
+        UpdateActive(button, activeState)
+        local lit = button.FlareUI_Active and button.FlareUI_Active:IsShown()
+        local okL, can = pcall(ActionBars.CanLight, button, forms)
+        if lit or not okL or can then few[button] = true end
+    end
 end
+
 
 -- Coalesce event bursts into one pass next frame. Keep the later safety pass: the game's
 -- answers can trail the event (a queued attack used, a cast ended).
@@ -647,8 +686,10 @@ local function OnActiveEvent(_, event, slot)
     -- (the SetChecked hooks stay after the option is switched off, which already put every light out)
     -- a mouseover macro drawn again changes no checked state (Shared.lua)
     if event == "ACTIONBAR_SLOT_CHANGED" and ns.MacroRedraw(slot) then return end
+    if event == "UPDATE_SHAPESHIFT_FORM" and ns.FormRepeat() then return end   -- (the same form again)
     local db = GetBarConfig()
     if not (db and db.enabled and db.activeHighlight) then return end
+    if event and ActionBars.ACTIVE_FULL[event] then ActionBars.activeAll = true end
     if not activeQueued then
         activeQueued = true
         C_Timer.After(0, function() activeQueued = nil; RefreshActive() end)
@@ -658,7 +699,9 @@ local function OnActiveEvent(_, event, slot)
     C_Timer.After(0.3, function() activeLater = nil; RefreshActive() end)
 end
 
+ActionBars.QueueActive = function() OnActiveEvent() end
 local function UpdateActiveAll()
+    ActionBars.activeAll = true
     local db = GetBarConfig()
     local on = db and db.enabled and db.activeHighlight
     for _, button in pairs(SkinnedButtons()) do
@@ -670,7 +713,18 @@ local function UpdateActiveAll()
             hooksecurefunc(button, "SetChecked", function(self, checked)
                 -- (an own bar's button drawn again for a mouseover macro sets the same state again: ActionBarsOwn.lua, WatchSlot)
                 if self.flareSameMacro then return end
-                if type(self.action) == "number" then OnActiveEvent() else UpdateActive(self, checked) end
+                if type(self.action) == "number" then
+                    -- the same state set again starts no pass: LibActionButton sets it twice on each update and
+                    -- again on every pet aura, flag or pet bar change (the casts and forms have their own events)
+                    if canaccessvalue(checked) then
+                        local was = ActionBars.activeLast[self]
+                        ActionBars.activeLast[self] = checked and true or false
+                        if was == (checked and true or false) then return end
+                    end
+                    OnActiveEvent()
+                else
+                    UpdateActive(self, checked)
+                end
             end)
             activeButtons[button] = true
         end
@@ -1182,6 +1236,7 @@ local function UpdateHotkeyText(button)
     if not hotkey then return end
     local db = GetBarConfig()
     if not db then return end
+    if button.flareBar then button.fuiKeysDone = true end
 
     local key = GetBindingKeyForButton(button)
     if not key or key == "" then
@@ -1613,8 +1668,19 @@ function ActionBars.PaintEquipGlow(button, r, g, b)
     glow:SetVertexColor(r, g, b, ActionBars.EQUIP_GLOW_ALPHA)
     glow:Show()
 end
+-- (and the items on the bars noted: an item's info arriving repaints only when it is one of them)
+ActionBars.barItems = {}
 function ActionBars.PaintEquippedAll()
-    for _, button in ipairs(GetAllActionButtons()) do ActionBars.PaintEquipped(button) end
+    local items = ActionBars.barItems
+    wipe(items)
+    for _, button in ipairs(GetAllActionButtons()) do
+        ActionBars.PaintEquipped(button)
+        local slot = button.action
+        if canaccessvalue(slot) and type(slot) == "number" then
+            local kind, id = GetActionInfo(slot)
+            if kind == "item" and canaccessvalue(id) and id then items[id] = true end
+        end
+    end
 end
 -- wearing or taking off an item, a slot changing: every button again
 do
@@ -1635,6 +1701,8 @@ do
         -- (a mouseover macro drawn again: the same thing in the slot, worn or not as before. Asked first, at every
         -- slot event, with any option: Shared.lua's ns.MacroRedraw relies on this listener to see them all)
         if event == "ACTIONBAR_SLOT_CHANGED" and ns.MacroRedraw(slot) then return end
+        -- (any item's info arriving: tooltips, bags, loot and chat links send it all the time)
+        if event == "GET_ITEM_INFO_RECEIVED" and canaccessvalue(slot) and slot and not ActionBars.barItems[slot] then return end
         local db = GetBarConfig()
         -- (nothing to paint while the border is off: turning it off clears the glows itself, and a burst of
         -- slot changes doesn't walk ~100 buttons for nothing)
@@ -1732,10 +1800,19 @@ end
 -- A button's action changed (page, stance, form, a spell dragged in): Blizzard turns range checking
 -- on for the new action but doesn't say whether it's in range until it next changes, so the old
 -- answer would tint the new spell. Read it now.
+ActionBars.activeSlotOf = setmetatable({}, { __mode = "k" })
 local function OnUpdateAction(button)
     ActionBars.PaintRank(button)
     local slot = button.action
+    -- Active Highlight: a button holding another action now gets a full pass (its short list may be stale)
+    if ActionBars.activeSlotOf[button] ~= slot then
+        ActionBars.activeSlotOf[button] = slot
+        ActionBars.activeAll = true
+        if ActionBars.QueueActive then ActionBars.QueueActive() end
+    end
     if not (canaccessvalue(slot) and type(slot) == "number") then return end
+    -- (an own button: RefreshButtonColor takes the library's own range answer, so none is read here)
+    if button.flareBar then return end
     local out = false
     local has = C_ActionBar.HasAction(slot)
     if canaccessvalue(has) and has then
@@ -1832,8 +1909,8 @@ function ActionBars.IsGlobalLock(info)
     local duration, start = info.duration, info.startTime
     if not (canaccessvalue(duration) and canaccessvalue(start)) then return false end
     if type(duration) == "number" and duration > 0 and duration <= ActionBars.GCD_LOCK then return true end
-    local ok, gcd = pcall(C_Spell.GetSpellCooldown, ns.GCD_SPELL)   -- the global cooldown's own spell
-    if ok and gcd and gcd.isActive and canaccessvalue(gcd.startTime) and gcd.startTime == start then return true end
+    local gcd = ns.GcdInfo()   -- the global cooldown's own spell, read once a frame (Shared.lua)
+    if gcd and gcd.isActive and canaccessvalue(gcd.startTime) and gcd.startTime == start then return true end
     return false
 end
 
@@ -1854,6 +1931,9 @@ local function PlayBurst(button)
     burst:Show()
     burst.ProcStartAnim:Play()
 end
+-- (the Cooldown Manager's Cooldown Flash plays the same burst on its icons: CooldownManager.lua)
+ActionBars.PlayBurst = PlayBurst
+function ActionBars.BurstQuiet(now) return now < burstQuietUntil end
 
 -- Greys or restores the icon after a change; with the colours painting, they repaint with it. Blizzard's
 -- Update clears the desaturation, so a dimmed icon is greyed again on each pass.
@@ -1922,8 +2002,8 @@ end
 -- ending within GCD_END of it is no flash. A real cooldown ending in that same moment loses its flash.
 ActionBars.GCD_END = 0.2
 function ActionBars.NoteGcd()
-    local ok, info = pcall(C_Spell.GetSpellCooldown, ns.GCD_SPELL)
-    if not (ok and info) then return end
+    local info = ns.GcdInfo()
+    if not info then return end
     local start, duration = info.startTime, info.duration
     if canaccessvalue(start) and canaccessvalue(duration) and type(start) == "number" and type(duration) == "number"
         and duration > 0 then
@@ -1994,6 +2074,7 @@ local function OnUpdateCooldown(button)
 end
 
 ActionBars.OnUpdateCooldown = OnUpdateCooldown   -- (the global hook's handler, for the tests)
+ActionBars.UpdateHotkeyText = UpdateHotkeyText
 
 -- the cooldown frame reaches its end a moment before the client may report it over
 local function OnCooldownDone(cooldown)
@@ -2509,7 +2590,9 @@ local function ApplyClassPaging()
     end
     -- FlareUI's own bars page bar 1 themselves (ActionBarsPaging.lua OB.ApplyPaging)
     if ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() then
-        if ns.OwnBars.swapped then ns.OwnBars.ApplyPaging() end
+        -- (not twice in one frame: the first swap pages, then its layout's Refresh came here, 8 bars x 12 secure
+        -- runs again. 12-16)
+        if ns.OwnBars.swapped and ns.OwnBars.pagedAt ~= GetTime() then ns.OwnBars.ApplyPaging() end
         return
     end
     local driver = ActionBars.ClassPagingDriver()
@@ -2682,6 +2765,7 @@ function ActionBars:Refresh(event)
     if ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() then
         ActionBars.OwnButtonColors()
         ActionBars.WatchOwnCooldowns()
+        ns.OwnBars.painted = true   -- (their first swap needs no second pass: OwnBars LayoutAll)
     end
     ActionBars.SetupPetAutoCast()
     SetupRangeColors()
@@ -2822,16 +2906,18 @@ function ActionBars:Init()
 
     -- hooked per button: the mixin's functions are copied onto each frame (FlareUI's own buttons report
     -- through LibActionButton instead: ActionBars.OwnButtonUpdated)
+    -- (a Blizzard button parked behind FlareUI's own bars, hooked when those were built after a fight: nothing to do)
+    local function Live(fn) return function(b, ...) if ActionBars.IsParkedTwin(b) then return end return fn(b, ...) end end
     for _, btn in ipairs(GetAllActionButtons()) do
         if not btn.FlareUI_ButtonHooked and not btn.flareBar then
             btn.FlareUI_ButtonHooked = true
-            if btn.UpdateHotkeys then ActionBars:SecureHook(btn, "UpdateHotkeys", UpdateHotkeyText) end
+            if btn.UpdateHotkeys then ActionBars:SecureHook(btn, "UpdateHotkeys", Live(UpdateHotkeyText)) end
             -- (the pet bar's buttons set theirs in SetHotkeys: the range dot as on the others)
             if btn.SetHotkeys and not btn.UpdateHotkeys then ActionBars:SecureHook(btn, "SetHotkeys", ActionBars.PetRangeDot) end
-            if btn.UpdateUsable then ActionBars:SecureHook(btn, "UpdateUsable", OnUpdateUsable) end
-            if btn.UpdateAction then ActionBars:SecureHook(btn, "UpdateAction", OnUpdateAction) end
+            if btn.UpdateUsable then ActionBars:SecureHook(btn, "UpdateUsable", Live(OnUpdateUsable)) end
+            if btn.UpdateAction then ActionBars:SecureHook(btn, "UpdateAction", Live(OnUpdateAction)) end
             -- Equipped Item Border: after Blizzard's own green
-            if btn.Update then hooksecurefunc(btn, "Update", ActionBars.PaintEquipped) end
+            if btn.Update then hooksecurefunc(btn, "Update", Live(ActionBars.PaintEquipped)) end
         end
     end
 
@@ -2869,7 +2955,10 @@ function ActionBars.OwnButtonUpdated(button)
             if button.FlareUI_InPaint then return end
             if not button.FlareUI_ColorState then return end   -- (Range Check Off keeps LibActionButton's grey and blue)
             button.FlareUI_ColorState = nil
-            OnUpdateUsable(button)
+            -- (the usable answer the library is painting, when it came with the event: not asked again)
+            local usable, noMana
+            if ns.OwnBars and ns.OwnBars.UsableFor then usable, noMana = ns.OwnBars.UsableFor(button.action) end
+            OnUpdateUsable(button, nil, usable, noMana)
             button.FlareUI_UsablePaintedAt = GetTime()
         end)
     end
@@ -2879,11 +2968,25 @@ function ActionBars.OwnButtonUpdated(button)
     if button.FlareUI_UsablePaintedAt ~= GetTime() then OnUpdateUsable(button) end
     button.FlareUI_UsablePaintedAt = nil
     OnUpdateCooldown(button)
-    if not button.flareSameMacro then UpdateHotkeyText(button) end   -- (ActionBarsOwn.lua, WatchSlot)
+    -- the key text only when the library wrote its raw key: made, UpdateConfig, a binding or controller change
+    -- (ActionBarsOwn.lua clears fuiKeysDone then). A page, form or spell change keeps the button's key.
+    if not button.fuiKeysDone and not button.flareSameMacro then UpdateHotkeyText(button) end
     if ActionBars.PaintEquipped then ActionBars.PaintEquipped(button) end
 end
 
 -- LibActionButton's range and mana tints in FlareUI's Status Colours (Blizzard's with them off)
+-- The Status Colours an own button is set to: its colour table and how out of range shows. nil while unknown.
+-- The bars are made with them (ActionBarsOwn.lua ButtonConfig), so the first pass below has nothing to redo: it made
+-- every one of the 96 buttons rebuild its config at login, ~29 ms (12-16)
+function ActionBars.OwnColorConfig()
+    local db = GetBarConfig()
+    local on = db and db.colors and db.colors.enableRange
+    local range = on and ActionBars.StatusColor("range") or ActionBars.STATUS_PALETTES.blizzard.range
+    local mana = on and ActionBars.StatusColor("mana") or ActionBars.STATUS_PALETTES.blizzard.mana
+    if not (range and mana and range[1] and mana[1]) then return nil end
+    return { range = { range[1], range[2], range[3] }, mana = { mana[1], mana[2], mana[3] } }, on and "button" or "hotkey"
+end
+
 function ActionBars.OwnButtonColors()
     local buttons = {}
     for i = 1, 8 do
@@ -2907,6 +3010,7 @@ function ActionBars.OwnButtonColors()
             or config.outOfRangeColoring ~= coloring) then
             config.colors = { range = { range[1], range[2], range[3] }, mana = { mana[1], mana[2], mana[3] } }
             config.outOfRangeColoring = coloring
+            button.fuiKeysDone = nil   -- (UpdateConfig writes the raw key)
             button:UpdateConfig(config)
         end
     end
@@ -2917,9 +3021,19 @@ end
 -- on it alone, so the dim and the ready burst follow the same reads as on Blizzard's bars. The spell
 -- cooldown event fires as often again and adds nothing for an action slot; a cooldown that ends with no
 -- event is read again by OnCooldownDone.
+-- Normally the pass runs inside the button library's own cooldown handler, right after it (ActionBarsOwn.lua,
+-- OB.WrapLibraryEvents): only over its filled action buttons, and held back with it while mouseover macros sweep. An
+-- emptied button is disarmed by its own update. This frame is the fallback when another addon's newer copy of the
+-- library set its handler again.
+function ActionBars.OwnCooldownPass(filled)
+    for button in pairs(filled) do
+        if button.flareBar then OnUpdateCooldown(button) end
+    end
+end
 do
     local cdEvents = CreateFrame("Frame")
     cdEvents:SetScript("OnEvent", function()
+        if ns.OwnBars and ns.OwnBars.CooldownWrapped and ns.OwnBars.CooldownWrapped() then return end
         for i = 1, 8 do
             local own = ns.OwnBars and ns.OwnBars.Buttons and ns.OwnBars.Buttons("bar" .. i)
             if own then for _, b in ipairs(own) do OnUpdateCooldown(b) end end
@@ -2964,7 +3078,11 @@ function ActionBars:OnBindingsUpdate()
     C_Timer.After(0, function()
         local db = GetBarConfig()
         if not (db and db.enabled) then return end
-        for _, btn in ipairs(GetAllActionButtons()) do UpdateHotkeyText(btn) end
+        -- (FlareUI's own buttons read theirs in the library's event wrapper, OwnBars.KeysAgain)
+        local own = ns.OwnBars and ns.OwnBars.CooldownWrapped and ns.OwnBars.CooldownWrapped()
+        for _, btn in ipairs(GetAllActionButtons()) do
+            if not (own and btn.flareBar) then UpdateHotkeyText(btn) end
+        end
     end)
 end
 

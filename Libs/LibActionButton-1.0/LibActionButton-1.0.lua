@@ -2492,7 +2492,7 @@ function SpellVFX_PlayTargettingReticleAnim(self)
 	if self.InterruptDisplay:IsShown() then
 		self.InterruptDisplay:Hide()
 	end
-	if not self._state_type == "action" or not C_ActionBar.IsAssistedCombatAction(self._state_action) then
+	if self._state_type ~= "action" or not C_ActionBar.IsAssistedCombatAction(self._state_action) then
 		self.TargetReticleAnimFrame:Setup()
 	end
 end

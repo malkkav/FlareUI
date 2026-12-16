@@ -130,10 +130,11 @@ function internal.PairCheckboxes(settings)
 	end
 	table.sort(list, function(a, b) return (a.layoutIndex or 0) < (b.layoutIndex or 0) end)
 	for _, widget in ipairs(list) do
-		-- a second of a pair keeps its anchor on its old partner; when the order or the shown rows change,
-		-- that partner can be paired the other way round and anchor to it: a loop, an error. Let go of it first
-		-- (the layout places every row that isn't paired again)
-		if widget.ignoreInLayout then widget:ClearAllPoints() end
+		-- every row lets go of its anchor first: a second of a pair keeps one on its old partner, and a row the last
+		-- layout placed keeps one on the row above it. When the order or the shown rows change, pairing can anchor a
+		-- row to one placed under it: a loop, an error (Bar Frame Art turned on, 12-16). The layout right after places
+		-- every row that isn't paired again.
+		widget:ClearAllPoints()
 		if widget.setting and widget.setting.kind == lib.SettingType.Checkbox then Unpair(widget) end
 		if widget.SetHalf then
 			widget.ignoreInLayout = nil

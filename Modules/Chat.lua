@@ -3999,6 +3999,7 @@ local function CreateOrGetSkinFrame(chatFrame)
     if not skin then
         skin = CreateFrame("Frame", nil, chatFrame, "BackdropTemplate")
         chatFrame.FlareUI_Skin = skin
+        Chat.windowsChanged = true   -- (a window new to the fades: the next pass, Chat:FadeApply)
         -- keeps Blizzard's gamepad cursor on the edit box, off FlareUI's tabs and buttons
         if ns.IsGamepadUI() then ns.IgnorePadNav(skin) end
         -- the line under the tab row
@@ -4252,6 +4253,7 @@ end
 
 -- Every window's tab bar, header buttons and drag state, after a window docks or pops out
 function Chat:RefreshWindows()
+    Chat.windowsChanged = true
     local db = GetDb()
     if not db then return end
     for _, cf in Windows() do
@@ -4367,6 +4369,9 @@ end
 function Chat:FadeApply(alpha)
     Chat.fadeAlpha = alpha
     if not GetDb() then return end
+    -- (the fader calls this ~18 times a second while it watches the pointer: with nothing changed since the
+    -- last pass, every window already has its alpha. 12-16)
+    if not Chat.windowsChanged and Chat.FadeKey() == Chat.appliedKey then return end
     Chat.ApplyWindowFades()
     -- the Gamepad UI's tab bar is Blizzard's tabs in the dock: they fade with the chat
     local dock = _G.GeneralDockManager
@@ -4523,7 +4528,9 @@ end
 
 local function HoldWindow(chatFrame, now, least)
     local key = HoldKey(chatFrame)
-    Chat.windowHolds[key] = math_max(Chat.windowHolds[key] or 0, now + Chat.HoldTime(least))
+    local was = Chat.windowHolds[key] or 0
+    if was <= now then Chat.windowsChanged = true end   -- (newly held: its target may change, ApplyWindowFades)
+    Chat.windowHolds[key] = math_max(was, now + Chat.HoldTime(least))
 end
 
 -- The pointer on a shown chat window (its skin, its tab bar) holds that window; on a header button or
@@ -4585,7 +4592,17 @@ end
 
 Chat.windowStages = setmetatable({}, { __mode = "k" })   -- window -> its Slower fade's rest timer
 
+-- what the windows' alphas follow, besides their holds (FadeApply skips a pass while it stands)
+function Chat.FadeKey()
+    local V, db = ns.Visibility, GetDb()
+    local fades = db and Fades(db) and V ~= nil
+    local editMode = _G.EditModeManagerFrame
+    return tostring(Chat.fadeAlpha) .. (Chat.lastHeld and "h" or "-") .. (fades and V:GetMinAlpha("chat") or "off")
+        .. ((editMode and editMode:IsShown()) and "e" or "-") .. (ns.IsGamepadUI() and "g" or "-")
+end
 function Chat.ApplyWindowFades(elapsed)
+    Chat.windowsChanged = nil
+    Chat.appliedKey = Chat.FadeKey()
     local now, alpha = GetTime(), Chat.fadeAlpha or 1
     local V, db = ns.Visibility, GetDb()
     local fades = db and Fades(db) and V ~= nil
@@ -4645,15 +4662,25 @@ function Chat.StartWindowTicker()
             local step = self.wait
             self.wait = 0
             local now = GetTime()
-            local anyOwn = false
+            local anyOwn, ran = false, false
+            local last = self.lastPass or 0
             for _, untilTime in pairs(Chat.windowHolds) do
-                if now < untilTime then anyOwn = true break end
+                if now < untilTime then anyOwn = true end
+                if untilTime > last and untilTime <= now then ran = true end
             end
+            -- (nothing moving and no window's hold ran out since the last pass: every window would get the
+            -- alpha it has. A held chat ticked all of them 20 times a second for nothing. 12-16)
+            if self.moving == false and not ran and not Chat.windowsChanged then
+                if not anyOwn then self:Hide() end
+                return
+            end
+            self.lastPass = now
             local moving = Chat.ApplyWindowFades(step)
+            self.moving = moving
             if not moving and not anyOwn then self:Hide() end
         end)
     end
-    if not ticker:IsShown() then ticker.wait = 0; ticker:Show() end
+    if not ticker:IsShown() then ticker.moving = nil; ticker.wait = 0; ticker:Show() end
 end
 
 -- Shows the chat (fading in) and restarts its hold
@@ -5651,6 +5678,7 @@ function Chat:RestoreHistory()
 end
 
 function Chat:RefreshAll()
+    Chat.windowsChanged = true   -- (settings: the next fade pass runs, Chat:FadeApply)
     local db = GetDb()
     if not db or not db.enabled then return end
     Chat.MigrateWindowFonts(db)

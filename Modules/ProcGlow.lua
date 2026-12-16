@@ -747,6 +747,7 @@ local function SyncFlagged()
 end
 
 local function OnEvent(_, event, a1, a2, a3)
+    if event == "UPDATE_SHAPESHIFT_FORM" and ns.FormRepeat() then return end   -- (the same form again: Shared.lua)
     -- a mouseover macro drawn again, the same spell in its slot: no glow changes (Shared.lua)
     if event == "ACTIONBAR_SLOT_CHANGED" and ns.MacroRedraw(a1) then return end
     if event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then

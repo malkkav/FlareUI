@@ -34,6 +34,17 @@ assert(select(5, b:GetPoint()) > select(5, a:GetPoint()), "Role order puts the t
 assert(holder:GetAttribute("visibility"):find("%[group:raid%] hide"))
 assert(env.ClickCastFrames[a] and a:GetAttribute("*type2") == "togglemenu")
 
+-- (12-16) an empty party slot builds no aura rows at login; someone joining brings them, the next frame
+do
+    local c = env.FlareUI_Party3
+    assert(c.auraWait and not c.auraBuilt, "party3 empty: its aura rows wait")
+    assert(a.auraBuilt, "a member who is there has them")
+    unit.party3 = { name = "Tam", class = "MAGE", level = 40, health = 50, power = 50, role = "DAMAGER" }
+    ui:emit("GROUP_ROSTER_UPDATE")
+    ui:flushTimers()
+    assert(c.auraBuilt and not c.auraWait, "built when the slot fills")
+    unit.party3 = nil
+end
 local buffLane, debuffLane = a.AuraPos.RIGHT.container, a.AuraPos.INSIDE_TOPRIGHT.container
 local buffKey, buffGroup = next(buffLane.groups)
 assert(buffGroup.filter == "HELPFUL|PLAYER" and buffGroup.layout.elementWidth == party.classic.auraSize)
@@ -228,6 +239,15 @@ do
     unit.party1.hostile = nil
     a:RunScript("OnEvent", "UNIT_FLAGS", "party1")
     assert(seen == false)
+    -- (12-16, F5) the same flags again (a pull: every member fires it): nothing redone
+    seen = nil
+    a:RunScript("OnEvent", "UNIT_FLAGS", "party1")
+    assert(seen == nil, "flags unchanged: no repaint")
+    unit.party1.hostile = true
+    a:RunScript("OnEvent", "UNIT_FLAGS", "party1")
+    assert(seen == true, "charmed: repainted")
+    unit.party1.hostile = nil
+    a:RunScript("OnEvent", "UNIT_FLAGS", "party1")
     ns.AuraLook = look
 end
 -- a side on its own takes the tile's whole width; both sides used, half each
@@ -296,6 +316,32 @@ for _, frame in ipairs(ui.widgets) do
     if frame:IsVisible() then frame:RunScript("OnUpdate", 0.1) end
 end
 assert(a.Health:GetValue() == 40 and a.HealBar:GetValue() == 15 and a.AbsorbBar:GetValue() == 10)
+-- (12-16, F1) a health tick redraws the overlays only while a heal or shield is there
+do
+    local function flush()
+        for _, frame in ipairs(ui.widgets) do
+            if frame:IsVisible() then frame:RunScript("OnUpdate", 0.1) end
+        end
+    end
+    local reads, SetMax = 0, a.HealBar.SetMinMaxValues
+    a.HealBar.SetMinMaxValues = function(...) reads = reads + 1 return SetMax(...) end
+    unit.party1.health = 45
+    a:RunScript("OnEvent", "UNIT_HEALTH", "party1"); flush()
+    assert(reads == 1, "a heal is incoming: the overlays follow the health")
+    unit.party1.heal, unit.party1.absorb = 0, 0
+    a:RunScript("OnEvent", "UNIT_HEAL_PREDICTION", "party1"); flush()
+    assert(reads == 2 and a.predArmed == false, "the heal landed: nothing left to draw")
+    unit.party1.health = 50
+    a:RunScript("OnEvent", "UNIT_HEALTH", "party1"); flush()
+    assert(reads == 2 and a.Health:GetValue() == 50, "a health tick alone skips the overlays")
+    unit.party1.absorb = 10
+    a:RunScript("OnEvent", "UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+    a:RunScript("OnEvent", "UNIT_HEALTH", "party1"); flush()
+    assert(reads == 3 and a.AbsorbBar:GetValue() == 10, "a shield with a health tick in the same frame: drawn")
+    unit.party1.heal, unit.party1.absorb, unit.party1.health = 15, 10, 40
+    a:RunScript("OnEvent", "UNIT_HEAL_PREDICTION", "party1"); a:RunScript("OnEvent", "UNIT_HEALTH", "party1"); flush()
+    a.HealBar.SetMinMaxValues = SetMax
+end
 unit.party1.power = 14
 a:RunScript("OnEvent", "UNIT_POWER_UPDATE", "party1")
 assert(a.Power:GetValue() == 14)

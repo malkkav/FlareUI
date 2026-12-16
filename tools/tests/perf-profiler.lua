@@ -247,6 +247,7 @@ do
     g.prof.Start(false)
     for i = 1, 30 do NP.Many["F" .. string.format("%02d", i)]() end
     NP.Sub.Deep()
+    g.prof.OnFrame()   -- (the frame closes: a slow frame lists its biggest calls)
     g.ns.Perf.Command("profile report")
     local window = g.env.FlareUI_PerfReport
     assert(window and window:IsShown(), "shown in the copy window")
@@ -257,6 +258,7 @@ do
     assert(#order == 25, "top 25 only: " .. #order)
     assert(order[1] == "Nameplates.Many.F30" and order[25] == "Nameplates.Many.F06", order[1] .. " .. " .. order[25])
     assert(text:find("still running", 1, true) and text:find("NOT SEEN", 1, true))
+    assert(text:find("most: Nameplates.Many.F30 30.00, Nameplates.Many.F29 29.00", 1, true), "a slow frame's biggest calls")
     g.prof.Stop()
 end
 

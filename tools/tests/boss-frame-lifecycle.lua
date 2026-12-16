@@ -12,11 +12,24 @@ local blizzardBoss = E.CreateFrame("Frame", "Boss1TargetFrame", container)
 ui:load("Modules/BossFrames.lua", ns)
 local bf = ns.BossFrames
 assert(bf:ShouldLoad())
-ui.combat = true
 bf:Init()
-assert(not bf.initialized)
+assert(not bf.initialized and bf.buildQueued, "not in the login frame: a moment later (BF.BUILD_DELAY)")
+-- (12-16) the raid frames still building: after them, never in the same frames
+do
+    ns.RaidFrames = { buildQueued = true }
+    ui:flushTimers()
+    assert(not E.FlareUI_Boss and bf.waits == 1, "waits for the raid frames")
+    ns.RaidFrames = nil   -- (built: the next check goes on, below)
+end
+ui.combat = true
+ui:flushTimers()
+assert(not bf.initialized, "in a fight: after it")
 ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
+assert(not bf.initialized and E.FlareUI_Boss1 and not E.FlareUI_Boss2 and (bf.laidTiles or 0) == 0, "(12-16) one tile a frame")
+ui:flushTimers()
+assert(bf.laidTiles == 1 and not E.FlareUI_Boss2, "laid out the frame after it is made")
+for _ = 1, 12 do ui:flushTimers() end
 local holder, a, b, c = E.FlareUI_Boss, E.FlareUI_Boss1, E.FlareUI_Boss2, E.FlareUI_Boss3
 local function option(label)
     for _, row in ipairs(holder.settings) do if row.name == label then return row end end

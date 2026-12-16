@@ -30,6 +30,11 @@ local function Swap(unit, spell)
     ui:emit("UNIT_AURA", unit, { removedAuraInstanceIDs = { nextID }, addedAuras = { Aura(nextID + 1, spell) } })
 end
 
+-- (12-16, B4) solo: one caster, so a spell gone and back is a recast the container follows: no re-read
+Swap("player", 24932)
+ui:flushTimers()
+assert(player.reads == 0, "solo: no re-read (Demonic Knowledge every ~5 s rebuilt the buffs)")
+inGroup = true
 -- the swap: one re-read of that unit's containers, after the wait
 Swap("player", 24932)
 assert(player.reads == 0, "not at once")
@@ -94,6 +99,7 @@ ui:emit("UNIT_AURA", "secretunit", secret)
 ui:flushTimers()
 assert(player.reads == 0 and target.reads == 0, "no re-read in a fight (every hit blinked the buffs)")
 env.canaccessvalue = function() return true end
+inGroup = false
 
 -- the end of a fight: one re-read of every shown container in a group; none solo
 combat = false
@@ -107,6 +113,30 @@ ui:flushTimers()
 assert(player.reads == 1 and target.reads == 0, "hidden containers are left alone")
 target.shown = true
 
+-- (12-16, B7) a raid's fight end: many containers, read a few a frame, Arrival Animation hushed first
+do
+    reset()
+    local many, hushed = {}, 0
+    ns.Auras = ns.Auras or {}
+    local gone = ns.Auras.AuraGone
+    ns.Auras.AuraGone = function() hushed = hushed + 1 end
+    local work = ns.WorkLeft
+    ns.WorkLeft = function(done) return done < 5 end
+    for i = 1, 12 do many[i] = Container("raid" .. i) end
+    ui:emit("PLAYER_REGEN_ENABLED")
+    ui:flushTimers()
+    local first = 0
+    for _, c in ipairs(many) do first = first + c.reads end
+    assert(first < 12, "not all in one frame")
+    for _ = 1, 5 do ui:flushTimers() end
+    local read = 0
+    for _, c in ipairs(many) do read = read + c.reads end
+    assert(hushed == 1, "Arrival Animation taken off once")
+    assert(read == 12 and player.reads == 1, "every container read, a few a frame")
+    for _, c in ipairs(many) do c.shown = false end
+    ns.Auras.AuraGone, ns.WorkLeft = gone, work
+    reset()
+end
 -- containers that rebuild themselves at a fight's end (ProcessAura) are skipped then
 reset()
 target.FlareUI_SelfRefresh = true
@@ -126,9 +156,29 @@ combat, inGroup = false, false
 reset()
 local editing = ns.EditPreviewing
 ns.EditPreviewing = function() return true end
+inGroup = true
 Swap("player", 24932)
 ui:flushTimers()
 assert(player.reads == 0, "Edit Mode keeps its sample auras")
 ns.EditPreviewing = editing
+
+-- (12-16, performance audit B8) in a fight the watch stops hearing UNIT_AURA; it listens again at the fight's end
+do
+    local watcher = AP.watcher
+    assert(watcher:IsEventRegistered("UNIT_AURA"), "listens out of a fight")
+    ui:emit("PLAYER_REGEN_DISABLED")
+    assert(not watcher:IsEventRegistered("UNIT_AURA"), "no UNIT_AURA in a fight")
+    assert(watcher:IsEventRegistered("PLAYER_REGEN_ENABLED") and watcher:IsEventRegistered("GROUP_ROSTER_UPDATE"))
+    ui:emit("PLAYER_REGEN_ENABLED")
+    ui:flushTimers()
+    assert(watcher:IsEventRegistered("UNIT_AURA"), "listens again after the fight")
+    -- and a swap right after still re-reads
+    reset()
+    inGroup = true
+    Swap("player", 24932)
+    ui:flushTimers()
+    assert(player.reads == 1, "swaps after a fight still re-read")
+    inGroup = false
+end
 
 print("PASS: aura containers re-read only after a buff swap or a fight in a group, never in a fight")

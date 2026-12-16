@@ -325,9 +325,10 @@ end
 
 function OB.ApplyPaging()
     if not OB.holders.bar1 then return end
-    -- (paging again after the fight only when paging was asked for in it: each bar's driver costs ~13 ms)
+    -- (paging again after the fight only when paging was asked for in it: each bar's driver costs ~1 ms)
     if InCombatLockdown() then OB.pending = true OB.pagingPending = true return end
     OB.pagingPending = nil
+    OB.pagedAt = GetTime()   -- (paged in this frame: ActionBars.lua ApplyClassPaging doesn't page again)
     OB.ImportPagers()
     OB.SilenceOtherPagers()
     for _, def in ipairs(OB.BARS) do OB.ApplyBarPaging(def) end

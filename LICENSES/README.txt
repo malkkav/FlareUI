@@ -28,6 +28,9 @@ Code
   The roll and loot history handling in Modules/LootRolls.lua
       ForeverLootRoll by AKIMRX, MIT License
       https://www.curseforge.com/wow/addons/foreverlootroll ... ForeverLootRoll.txt
+  Range checks kept on for FlareUI's own action bars in Modules/ActionBarsOwn.lua
+      VoidBars by Vede, MIT License
+      https://www.curseforge.com/wow/addons/voidbars ........... VoidBars.txt
   The buff proc spell IDs and the Cooldown Manager reading idea in Modules/ProcGlow.lua
       ProcDoc by wsmaxcy, free to use, modify or share (its README)
       https://github.com/wsmaxcy/ProcDoc

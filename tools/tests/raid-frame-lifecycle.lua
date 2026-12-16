@@ -46,7 +46,44 @@ ui.combat = true
 rf:Init()
 assert(not rf.initialized and not E.FlareUI_Raid)
 ui.combat = false
+-- (12-16) the login frame lays out no tile; the pass a frame later lays out each tile once
+local Tile, laid = ns.PartyFrames.Tile, {}
+local Layout = Tile.Layout
+Tile.Layout = function(f, ...)
+    if f.ctx and not f.sample then laid[f] = (laid[f] or 0) + 1 end
+    return Layout(f, ...)
+end
 ui:emit("PLAYER_REGEN_ENABLED")
+assert(not next(laid), "tiles laid out in the login frame")
+assert(not rf.starting and rf.lastTier == rf.SizeTier())
+rf:OnGlobalEvent("PLAYER_ENTERING_WORLD")   -- (same raid size: no second pass)
+while #ui.timers > 0 do ui:flushTimers() end
+local tilesLaid = 0
+for f, n in pairs(laid) do
+    assert(n == 1, "one layout per tile at login, not " .. n)
+    tilesLaid = tilesLaid + 1
+end
+assert(tilesLaid > 5, "every tile of a shown header laid out: " .. tilesLaid)
+-- (12-16) a tile that never had a unit builds no aura groups; its first unit builds them
+do
+    local empty
+    for f in pairs(laid) do if not f.fuiUnit and not f.ctx.hostile then empty = f break end end
+    assert(empty, "an empty tile")
+    -- (this world has no aura containers: an empty set of places lets the aura layout run)
+    local hadPos = empty.AuraPos
+    empty.AuraPos = hadPos or {}
+    empty.auraSignature, empty.auraBuilt = nil, nil
+    Layout(empty)
+    assert(empty.auraWait and not empty.auraBuilt and not empty.auraSignature, "no aura groups on a tile with no unit")
+    assert(empty.dispelWait, "nor its dispel highlight")
+    Tile.SetUnit(empty, "raid3")
+    assert(empty.auraBuilt and not empty.auraWait, "its first unit builds them")
+    assert(not empty.dispelWait, "and its dispel highlight")
+    Tile.SetUnit(empty, nil)
+    assert(empty.auraBuilt and not empty.auraWait, "and they stay when the unit goes")
+    empty.AuraPos = hadPos
+end
+Tile.Layout = Layout
 assert(rf.initialized and E.CompactRaidFrameContainer.FlareUI_Hidden and not E.CompactRaidFrameContainer:IsShown())
 
 -- they hear nothing more, whenever Blizzard registers them again; nobody else's frames are touched

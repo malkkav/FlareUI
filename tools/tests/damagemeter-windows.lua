@@ -534,6 +534,17 @@ do
     meterUI.RowIcon(row, db)
     assert(holder:GetWidth() == 24, "off: Blizzard's size")
     db.enabled = true
+    -- (12-16) a row whose SetBarHeight wasn't heard takes the meter's bar height, not 24 px
+    local keptHeight, keptGet = row.fuiBarHeight, meter.GetBarHeight
+    row.fuiBarHeight = nil
+    meter.GetBarHeight = function() return 31 end
+    meterUI.RowIcon(row, db)
+    assert(holder:GetWidth() == 31 and holder:GetHeight() == 31, "no height heard: the meter's 31 px")
+    meter.GetBarHeight = function() return nil end
+    meterUI.RowIcon(row, db)
+    assert(holder:GetWidth() == 24, "nothing to read: Blizzard's 24 px")
+    row.fuiBarHeight, meter.GetBarHeight = keptHeight, keptGet
+    meterUI.RowIcon(row, db)
     tex.AddMaskTexture, tex.RemoveMaskTexture, row.ShouldShowBarIcons = nil, nil, nil
 end
 -- pointing at the threat window counts as pointing at the meter while it shows and fades with it, and only then

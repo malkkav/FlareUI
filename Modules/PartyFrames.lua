@@ -667,6 +667,7 @@ local function UpdateHealPrediction(f)
     local heal, absorb = f.HealBar, f.AbsorbBar
     if not heal then return end
     local unit = f.fuiUnit
+    f.predArmed = K.PredictionArmed(unit)   -- (FlushTiles: a health tick with no heal or shield skips this)
     local max = UnitHealthMax(unit)
     heal:SetMinMaxValues(0, max)
     absorb:SetMinMaxValues(0, max)
@@ -1179,12 +1180,15 @@ local function UpdateAll(f)
     end
     HidePreviewExtras(f)
     if not UnitExists(f.fuiUnit) then return end
+    if f.auraWait or f.dispelWait then PF.BuildWaiting(f) end   -- (a party slot filled: its auras now)
     -- (who is drawn: the raid frames' roster pass checks it)
     local guid = UnitGUID(f.fuiUnit)
     guid = canaccessvalue(guid) and guid or nil
     -- someone else behind the same token within the ready check's hold:
     -- the last player's answer goes (the raid clears it in SetTileUnit; party tokens don't change)
-    if guid and f.paintedGUID and guid ~= f.paintedGUID then f.lastReady = nil end
+    if guid and f.paintedGUID and guid ~= f.paintedGUID then f.lastReady, f.flagKey = nil, nil end
+    -- (a new person: the optional events follow their class too, Only Mana Power Bars, PF.WantedEvents)
+    if guid and guid ~= f.paintedGUID and f.paintedGUID then PF.SyncTileEvents(f) end
     f.paintedGUID = guid
     RefreshAurasOnNewUnit(f)
     UpdateName(f)
@@ -1264,12 +1268,15 @@ local function FlushTiles(self)
                     UpdatePower(f)
                 end
             end
-            UpdateHealPrediction(f)
+            -- (a plain health tick on a unit with no heal or shield leaves the overlays empty: F1, UF.PredictionArmed)
+            if level ~= 2 or f.predArmed ~= false or f.predWanted then UpdateHealPrediction(f) end
         end
+        f.predWanted = nil
     end
     wipe(flushing)
 end
 local function MarkDirty(f, level)
+    if level == 1 then f.predWanted = true end   -- (kept when a health tick raises the level)
     local old = dirty[f]
     if not old then
         if not next(dirty) then flusher:SetScript("OnUpdate", FlushTiles) end
@@ -1282,6 +1289,18 @@ end
 -- the cast events a tile registers (BuildTile), as a set: looked up, not pattern-matched, per event
 PF.IS_CAST = {}
 for _, event in ipairs(K and K.CAST_EVENTS or {}) do PF.IS_CAST[event] = true end
+
+-- What a unit's flags change on a tile: hostile (charm), helpable (dispels), dead or ghost, connected, tapped.
+-- nil when any is unreadable (the tile then repaints as before).
+function PF.FlagKey(unit)
+    if not unit then return nil end
+    local a, b, c, d, e = UnitCanAttack("player", unit), UnitCanAssist("player", unit), UnitIsDeadOrGhost(unit),
+        UnitIsConnected(unit), UnitIsTapDenied(unit)
+    if not (canaccessvalue(a) and canaccessvalue(b) and canaccessvalue(c) and canaccessvalue(d) and canaccessvalue(e)) then
+        return nil
+    end
+    return (a and "1" or "0") .. (b and "1" or "0") .. (c and "1" or "0") .. (d and "1" or "0") .. (e and "1" or "0")
+end
 
 local function OnMemberEvent(f, event, _, _, _, by, barID)
     -- hidden (solo or in a raid, the holder is): OnShow runs UpdateAll when it comes back
@@ -1313,10 +1332,15 @@ local function OnMemberEvent(f, event, _, _, _, by, barID)
         UpdateCast(f, event, by, barID)
     elseif event == "UNIT_FLAGS" then
         -- every member fires it entering and leaving combat: one batched health repaint (the colour
-        -- for charm and tapped, Dead and Ghost with the power text after it)
+        -- for charm and tapped, Dead and Ghost with the power text after it). Only when one of those changed:
+        -- a pull repainted every tile twice for nothing (12-16, performance audit F5)
+        local key = PF.FlagKey(f.fuiUnit)
+        if key and key == f.flagKey then return end
+        f.flagKey = key
         MarkDirty(f, 3)
         PF.UpdateDispelSide(f)
     elseif event == "UNIT_FACTION" or event == "UNIT_CONNECTION" then
+        f.flagKey = nil   -- (repainted in full here: the next UNIT_FLAGS reads them again)
         PF.UpdateDispelSide(f)
         -- no aura rebuild for these (UNIT_FACTION also fires when the PvP flag changes)
         PF.UpdatePvP(f)
@@ -1744,6 +1768,15 @@ local function ConfigurePosition(f, pos, lanes, extra)
 end
 
 -- Rebuilding creates new aura groups, so only when the settings that shape them change (signature)
+-- true while a live raid tile has had no unit yet: its aura groups wait (ConfigureAuras)
+function PF.AuraWaits(f)
+    if f.sample or f.fuiSample or f.auraBuilt or IsEditing() then return false end
+    if f.ctx ~= nil then return not f.ctx.hostile and not f.fuiUnit end
+    -- a party member whose slot is empty (playing solo: party1-4): built when someone joins (UpdateAll),
+    -- in a fight too. 12-16, the login profile's AuraGroups.Add
+    return f.fuiUnit ~= nil and f.fuiUnit ~= "player" and not UnitExists(f.fuiUnit)
+end
+
 local function Signature(...)
     local parts = {}
     for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
@@ -1752,6 +1785,13 @@ end
 
 local function ConfigureAuras(f)
     if not f.AuraPos then return end
+    -- A raid tile (main tanks too) that has never had a unit builds no aura groups: they wait for its first unit,
+    -- SetTileUnit (12-16). Every group makes 10 buttons at once, unit or not: some 50 empty tiles built ~280
+    -- groups at login, most of FlareUI's login freeze. Groups made later work, in a fight too (tested in game).
+    -- Once built they stay, so a reshuffle of the raid pays nothing.
+    if PF.AuraWaits(f) then f.auraWait = true return end
+    f.auraWait = nil
+    f.auraBuilt = true
     local st = TS(f)
     if not st then return end
     -- what each lane shows, and on which rules, comes from ns.AuraPolicy (debuffs first, nearest the
@@ -1914,8 +1954,23 @@ end
 -- The dispel highlight: a slot in its own container, showing the first aura of its filter (never given
 -- Edit Mode's sample data)
 local function ConfigureDispelHighlight(f)
+    -- (a raid tile that never had a unit: made with its first one, as its auras, SetTileUnit. 40 empty tiles
+    -- made their highlight button at login, 12-16 profile)
+    if PF.AuraWaits(f) then f.dispelWait = true return end
+    f.dispelWait = nil
     local st = TS(f)
     PF.DispelHighlight(f, st.dispelHighlight or "mine", OnPlate(f), PF.TileBorder(f, st.border), st.height)
+end
+-- a tile whose aura rows or dispel highlight waited for a unit, now that it has one
+function PF.BuildWaiting(f)
+    if f.auraWait then
+        local ok, err = pcall(ConfigureAuras, f)
+        if not ok then geterrorhandler()(err) end
+    end
+    if f.dispelWait then
+        local ok, err = pcall(ConfigureDispelHighlight, f)
+        if not ok then geterrorhandler()(err) end
+    end
 end
 
 -- The saved choice: where it shows (border, bar), and whose dispels count (mine, all), joined by commas.
@@ -3677,6 +3732,11 @@ function PF.WantedEvents(f)
     if not st then return true, true, true end
     local ring = f.ringKind ~= nil
     local power = OnPlate(f) or (st.powerHeight or 0) > 0
+    -- (Only Mana Power Bars: a warrior or rogue shows no bar, so no power events either. 12-16, audit F12)
+    if power and not OnPlate(f) and st.powerManaOnly and f.fuiUnit then
+        local _, class = UnitClass(f.fuiUnit)
+        if canaccessvalue(class) and NO_MANA[class] then power = false end
+    end
     -- (an enemy tile's owner registers the threat event for the player too: left as it is)
     local threat = ring or (f.ctx and f.ctx.hostile) or st.threatGlow ~= false
     threat = threat and true or false
@@ -3852,7 +3912,16 @@ end
 local function SetTileUnit(f, unit)
     if f.fuiUnit == unit then return end
     f.fuiUnit = unit
-    f.lastReady = nil         -- (the last unit's ready check answer)
+    -- (its first unit: the aura groups it held back, ConfigureAuras; they take this unit as they are built)
+    if unit and f.auraWait then
+        local ok, err = pcall(ConfigureAuras, f)
+        if not ok then geterrorhandler()(err) end
+    end
+    if unit and f.dispelWait then
+        local ok, err = pcall(ConfigureDispelHighlight, f)
+        if not ok then geterrorhandler()(err) end
+    end
+    f.lastReady, f.flagKey = nil, nil   -- (the last unit's ready check answer, its flags: UNIT_FLAGS)
     f.unitSetAt = GetTime()   -- drawn in full now (or on its OnShow): the roster pass can skip it
     -- registering an event again replaces its unit (Blizzard's own compact frames switch units the
     -- same way): only a tile left with no unit lets go of them, half the calls on a raid reshuffle
@@ -4553,6 +4622,31 @@ local function StartRangeTicker()
     end)
 end
 
+-- The roster pass, once for a burst of GROUP_ROSTER_UPDATE (a raid sends it many times a second as it forms;
+-- each one drew every tile in full). Another player behind a tile (or one whose GUID can't be read, or a tile
+-- never drawn): drawn in full. The same player: only what a roster change can bring them (leader or
+-- assistant, role, and the threat flash and power bar that follow the role), as the raid's pass
+-- (RaidFrames.lua RF.RosterTile). 12-16, performance audit F6
+function PF.RosterPass()
+    PF.rosterPending = nil
+    if IsEditing() then return end
+    for i = 0, MAX_MEMBERS do
+        local f = members[i]
+        if f and f:IsVisible() then
+            local drawn = f.paintedGUID
+            local guid = drawn and f.fuiUnit and UnitGUID(f.fuiUnit)
+            if drawn and canaccessvalue(guid) and guid == drawn then
+                UpdateLeader(f)
+                UpdateRole(f)
+                UpdateThreat(f)
+                UpdatePower(f)
+            else
+                UpdateAll(f)
+            end
+        end
+    end
+end
+
 function PF:OnGlobalEvent(event, ...)
     if event == "PLAYER_REGEN_ENABLED" then
         if pendingLayout then Refresh() end
@@ -4589,6 +4683,11 @@ function PF:OnGlobalEvent(event, ...)
         if readyCheckHold then readyCheckHold:Cancel(); readyCheckHold = nil end
         for i = 0, MAX_MEMBERS do if members[i] then members[i].lastReady = nil end end   -- (the last check's answers)
     end
+    -- (the members' roster pass: next frame, once for the burst)
+    if event == "GROUP_ROSTER_UPDATE" and not PF.rosterPending then
+        PF.rosterPending = true
+        C_Timer.After(0, PF.RosterPass)
+    end
     local own = targets[0]
     if event == "PLAYER_TARGET_CHANGED" and own and own:IsShown() then UpdatePartyTarget(own) end
     if event == "RAID_TARGET_UPDATE" and not IsEditing() then
@@ -4616,7 +4715,7 @@ function PF:OnGlobalEvent(event, ...)
                 UpdateRole(f)
                 UpdatePower(f)
                 UpdateThreat(f)   -- (raid style: who flashes for what follows the role)
-            elseif event ~= "UNIT_PET" then
+            elseif event ~= "UNIT_PET" and event ~= "GROUP_ROSTER_UPDATE" then   -- (that one: PF.RosterPass)
                 UpdateAll(f)
             end
         end
@@ -4714,7 +4813,14 @@ function PF:Init()
 
     StartRangeTicker()
     Refresh()
-    C_Timer.After(0, Refresh)
+    -- The frame after: the spot and Visibility again (Edit Mode's layout may land after Init). Not a second
+    -- full Refresh: that laid every tile out again in the second-worst load frame (12-16). The unit frames'
+    -- login Refresh lays the party out again when party started first (it reads their fonts and colours).
+    C_Timer.After(0, function()
+        if InCombatLockdown() then return end
+        pcall(ApplyPosition)
+        pcall(ApplyVisibility)
+    end)
 end
 
 -- Total RP 3 sent new data: the names again (Core.lua ns.RP), each frame by its own name rule (the

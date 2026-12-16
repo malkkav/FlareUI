@@ -400,6 +400,36 @@ do
     a.flareBar, a.outOfRange = nil, nil
     a:UpdateUsable()
 end
+-- (12-16 audit) an own button's update: no range read of its own (the library keeps the answer), the usable answer
+-- the library paints with (ActionBarsOwn.lua, OB.UsableFor), and the key text only after the library wrote its raw key
+do
+    local savedOwn, range, usableReads = ns.OwnBars, env.C_ActionBar.IsActionInRange, 0
+    local usable = env.C_ActionBar.IsUsableAction
+    local rangeReads = 0
+    env.C_ActionBar.IsActionInRange = function(...) rangeReads = rangeReads + 1 return range(...) end
+    env.C_ActionBar.IsUsableAction = function(...) usableReads = usableReads + 1 return usable(...) end
+    a.flareBar = "bar1"
+    bars.OwnButtonUpdated(a)
+    assert(rangeReads == 0, "own button: no range read")
+    ns.OwnBars = { UsableFor = function(s) if s == a.action then return false, true end end }
+    usableReads = 0
+    a.icon:SetVertexColor(0.5, 0.5, 1)     -- (the library paints from ACTION_USABLE_CHANGED)
+    assert(usableReads == 0 and a.FlareUI_ColorState == "mana", "the event's answer, not asked again")
+    ns.OwnBars = savedOwn
+    a.fuiKeysDone = nil
+    bars.OwnButtonUpdated(a)
+    assert(a.fuiKeysDone == true)
+    local key = a.HotKey:GetText()
+    a.HotKey:SetText("page")
+    bars.OwnButtonUpdated(a)
+    assert(a.HotKey:GetText() == "page", "a page or form update keeps the key text")
+    a.fuiKeysDone = nil   -- (the library wrote its raw key)
+    bars.OwnButtonUpdated(a)
+    assert(a.HotKey:GetText() == key, "written again after the library's")
+    env.C_ActionBar.IsActionInRange, env.C_ActionBar.IsUsableAction = range, usable
+    a.flareBar, a.fuiKeysDone = nil, nil
+    a:UpdateUsable()
+end
 env.ActionButton_UpdateRangeIndicator(a, true, true)
 slot[1].cooldown = { isActive = true, duration = 1.5, startTime = 10 }
 env.ActionButton_UpdateCooldown(a)
@@ -656,6 +686,17 @@ do
     slot[21].id = 13
 end
 
+-- (12-16 audit) an item's info arriving repaints the equipped borders only when it is an item on a bar
+do
+    while #ui.timers > 0 do ui:flushTimers() end
+    bars.barItems = { [6948] = true }
+    ui:emit("GET_ITEM_INFO_RECEIVED", 2589)
+    assert(#ui.timers == 0, "an item on no bar: nothing")
+    ui:emit("GET_ITEM_INFO_RECEIVED", 6948)
+    assert(#ui.timers == 1, "the Hearthstone on a bar: one pass")
+    while #ui.timers > 0 do ui:flushTimers() end
+end
+
 -- Turning off the cosmetic options gives native art/text ownership back.
 bindings.ACTIONBUTTON1, db.activeHighlight = "PAD1", false
 db.flareBorders, db.buttonArt, db.equippedBorder, db.stopAutoAddSpells = false, false, false, false
@@ -858,6 +899,20 @@ do
     assert(own.config.colors.range[1] == 1 and own.config.colors.mana[1] == 0.25 and updates == 2, "on: FlareUI's colours")
     assert(own.config.outOfRangeColoring == "button", "on: the whole icon")
     ns.OwnBars = savedOwn
+end
+
+-- (12-16) own bars paged in this frame (the first swap): Refresh doesn't page them again; a later frame does
+do
+    local saved, pages = ns.OwnBars, 0
+    ns.OwnBars = { Active = function() return true end, swapped = true, pagedAt = env.GetTime(),
+        ApplyPaging = function() pages = pages + 1 end }
+    bars:Refresh()
+    assert(pages == 0, "paged this frame: not again")
+    ns.OwnBars.pagedAt = nil
+    bars._refreshedAt = nil
+    bars:Refresh()
+    assert(pages == 1, "not paged yet: paged")
+    ns.OwnBars = saved
 end
 
 print("PASS: action bar skins, bindings, status, cooldowns, click-through, deferred settings and spell ranks")

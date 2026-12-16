@@ -1589,6 +1589,8 @@ local function UpdatePower(f, glide)
     local udb = GetUnitDb(unit)
     local bar = f.Power
     local powerType, powerToken = UnitPowerType(unit)
+    -- (what a power tick reuses: UF.UpdatePowerValue)
+    f.powerTypeShown, f.powerUnit = canaccessvalue(powerType) and powerType or nil, unit
     bar:SetMinMaxValues(0, UnitPowerMax(unit, powerType))
     ns.SetBarValue(bar, UnitPower(unit, powerType), glide and udb and udb.smoothBars and not UNITS[unit].poll)
     -- the colour only follows the power type (readable) and the palette: a power tick keeps it. An
@@ -1602,10 +1604,25 @@ local function UpdatePower(f, glide)
     if f.ShiftMana then UF.UpdateShiftMana(f) end
     -- Bar Text: the power bar's slots
     if udb and UnitIsConnected(unit) and not UF.IsDead(unit) then
+        f.powerTextLive = true
         UF.FillSlots(f, "power", UF.PowerSource(unit, powerType, UF.TextSlots(f, "power")))
     else
+        f.powerTextLive = false
         UF.FillSlots(f, "power")
     end
+end
+
+-- A power tick (12-16, performance audit F2): only the value and its text move, as the party and raid tiles do. The
+-- type, maximum and colour follow UNIT_DISPLAYPOWER / UNIT_MAXPOWER, a new unit and every full redraw (UpdatePower);
+-- death and a lost connection come with their own events, which redraw in full.
+function UF.UpdatePowerValue(f)
+    local unit, powerType = f.fuiUnit, f.powerTypeShown
+    if not powerType or f.powerUnit ~= unit then UpdatePower(f, true) return end
+    local udb = GetUnitDb(unit)
+    ns.SetBarValue(f.Power, UnitPower(unit, powerType), udb and udb.smoothBars and not UNITS[unit].poll)
+    if f.ManaCost then f.ManaCost:Refresh(powerType) end
+    if f.ShiftMana then UF.UpdateShiftMana(f) end
+    if f.powerTextLive then UF.FillSlots(f, "power", UF.PowerSource(unit, powerType, UF.TextSlots(f, "power"))) end
 end
 
 -- GetRaidTargetIndex can be secret. A secret is never nil, so it still means a marker is set, and
@@ -1911,6 +1928,8 @@ local function LayoutCastBar(cast, style, anchor, mode, leftExtra, rightExtra)
     local iconGap = CAST_ICON_GAP   -- (the divider sits on the join itself: no hole between)
     local iconOffset = style.icon and (height + iconGap) or 0
 
+    -- (Kick Ready just picked: the interrupts' state read now, as the cooldown events skipped it while off)
+    if style.kick and not cast.fuiKick and next(KICK.known) then KICK.Refresh(false) end
     cast.fuiKick = style.kick
     cast:SetStatusBarTexture(texture)
     cast.bg:SetTexture(texture)
@@ -2872,6 +2891,13 @@ function KICK.Timer(spellID)
     return timer
 end
 
+-- Whether any cast bar or nameplate type shows Kick Ready (12-16: the gate read castBars[1], which always exists, so
+-- every cooldown event read the interrupts' cooldowns with Kick Ready None everywhere, the default)
+function KICK.Wanted()
+    for _, cast in ipairs(castBars) do if cast.fuiKick then return true end end
+    return UF.kickPlates and UF.kickPlates() or false
+end
+
 -- isOnGCD is only trustworthy on SPELL_UPDATE_COOLDOWN: the global cooldown counts as ready
 function KICK.Refresh(cooldownEvent)
     local before = KICK.IsReady()
@@ -2916,7 +2942,8 @@ KICK.events:RegisterEvent("SPELLS_CHANGED")
 KICK.events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 KICK.events:SetScript("OnEvent", function(_, event)
     if event == "SPELL_UPDATE_COOLDOWN" then
-        if (castBars[1] or UF.onKickChanged) and next(KICK.known) then KICK.Refresh(true) end
+        -- (a Kick Ready picked later reads them at once: LayoutCastBar, NP:Refresh)
+        if next(KICK.known) and KICK.Wanted() then KICK.Refresh(true) end
     elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "UNIT_INVENTORY_CHANGED" then
         KICK.UpdateBars()
     elseif event == "SPELLS_CHANGED" then
@@ -3035,6 +3062,66 @@ local function UpdateAll(f)
 end
 
 -- the most frequent events first
+-- DRAWN ONCE A FRAME (12-16, performance audit F2-F4). A unit's health, heal and absorb events come in bursts: each
+-- drew the bar and its overlays again. They mark the frame, and one driver draws each marked frame once, in the same
+-- frame (OnUpdate runs after the events). A hidden frame (Hide Player Frame in a group, a hidden pet frame) draws none
+-- of them: it is drawn in full as it shows. The party and raid tiles already work this way (PartyFrames.lua).
+UF.HOT_EVENTS = { UNIT_HEALTH = "health", UNIT_MAXHEALTH = "maxhealth", UNIT_POWER_FREQUENT = "power",
+    UNIT_POWER_UPDATE = "power", UNIT_HEAL_PREDICTION = "pred", UNIT_ABSORB_AMOUNT_CHANGED = "pred" }
+UF.pending = {}
+UF.pendDriver = CreateFrame("Frame")
+UF.pendDriver:Hide()
+function UF.MarkPending(f, part)
+    -- (the overlays clamp to the health missing: redrawn with the health while a heal or shield is there, F1)
+    if part == "health" then
+        f.pendHealth = true
+        if f.predArmed ~= false then f.pendPred = true end
+    elseif part == "maxhealth" then f.pendHealth, f.pendPred = true, true
+    elseif part == "pred" then f.pendPred = true
+    elseif part == "indicators" then f.pendIndicators = true
+    else f.pendPower = true end
+    UF.pending[f] = true
+    UF.pendDriver:Show()
+end
+function UF.DrawPending(f)
+    if f.pendHealth then
+        f.pendHealth = nil
+        UpdateHealth(f, true)
+        -- death and release come as health ticks: the power text blanks (or returns) with them
+        local dead = UF.IsDead(f.fuiUnit)
+        if dead ~= f.wasDead then
+            f.wasDead = dead
+            f.pendPower = nil
+            UpdatePower(f)
+        end
+    end
+    if f.pendPred then f.pendPred = nil UpdateHealPrediction(f) end
+    if f.pendPower then f.pendPower = nil UF.UpdatePowerValue(f) end
+end
+-- the icons (and the ring's state) after roster, leader and flag events, once a frame (F6). Hidden since the
+-- event: its OnShow draws them
+function UF.DrawPendingIndicators(f)
+    f.pendIndicators = nil
+    if f:IsVisible() then UpdateIndicators(f) end
+end
+UF.pendDriver:SetScript("OnUpdate", function(self)
+    self:Hide()
+    for f in pairs(UF.pending) do
+        UF.pending[f] = nil
+        if f.fuiUnit and UnitExists(f.fuiUnit) then
+            local ok, err = pcall(UF.DrawPending, f)
+            if not ok then geterrorhandler()(err) end
+        else
+            f.pendHealth, f.pendPred, f.pendPower = nil, nil, nil
+        end
+        -- (with no unit too: Edit Mode's sample icons show on a frame with none)
+        if f.pendIndicators then
+            local ok, err = pcall(UF.DrawPendingIndicators, f)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+end)
+
 local function OnUnitEvent(f, event, arg1, arg2, _, arg4, arg5)
     if arg1 == "player" and f.fuiUnit ~= "player" and COMBO_EVENTS[event] then
         -- the player's energy ticks are not combo point changes
@@ -3046,15 +3133,11 @@ local function OnUnitEvent(f, event, arg1, arg2, _, arg4, arg5)
         if f.Auras then ns.AuraPolicy.UpdateSide(f, f.fuiUnit) end
         return
     end
-    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
-        UpdateHealth(f, true)
-        UpdateHealPrediction(f)   -- the overlays' range, and the amounts are clamped by the health missing
-        -- death and release come as health ticks: the power text blanks (or returns) with them
-        local dead = UF.IsDead(f.fuiUnit)
-        if dead ~= f.wasDead then
-            f.wasDead = dead
-            UpdatePower(f)
-        end
+    local hot = UF.HOT_EVENTS[event]
+    -- (hidden: drawn in full as it shows, the OnShow hook)
+    if hot and not f:IsVisible() then f.missedHot = true return end
+    if hot == "health" or hot == "maxhealth" or hot == "pred" then
+        UF.MarkPending(f, hot)
     elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER"
         or event == "UNIT_DISPLAYPOWER" then
         -- another power than the bar's (a cat's mana regen, a rogue's combo points): only Mana on
@@ -3073,20 +3156,24 @@ local function OnUnitEvent(f, event, arg1, arg2, _, arg4, arg5)
         elseif event == "UNIT_POWER_FREQUENT" then
             f.powerFrequentAt = GetTime()
         end
-        -- a new power type (a druid's form) lands at once: its value has nothing to do with the old one
-        UpdatePower(f, event ~= "UNIT_DISPLAYPOWER")
+        -- a new power type (a druid's form) lands at once: its value has nothing to do with the old one.
+        -- A tick: the value and text, once a frame (UF.MarkPending)
+        if hot == "power" then UF.MarkPending(f, "power") else UpdatePower(f, event ~= "UNIT_DISPLAYPOWER") end
     elseif event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_THREAT_SITUATION_UPDATE"
         or event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
-        UpdateThreat(f)   -- (the fight's start and end: the player's Combat Glow)
-    elseif event == "UNIT_HEAL_PREDICTION" or event == "UNIT_ABSORB_AMOUNT_CHANGED" then
-        UpdateHealPrediction(f)
+        -- (the fight's start and end: the player's Combat Glow. With no threat option on, nothing: every settings
+        -- change redraws it through UpdateAll. 12-16, audit F12)
+        if UF.ThreatWanted(f) then UpdateThreat(f) end
     elseif event == "PLAYER_UPDATE_RESTING" or event == "GROUP_ROSTER_UPDATE" or event == "PARTY_LEADER_CHANGED"
         or event == "PLAYER_FLAGS_CHANGED" or event == "QUEST_LOG_UPDATE" or event == "PVP_TIMER_UPDATE" then
         -- the quest log only moves the quest mark: with it unchanged nothing else is redone (Edit Mode
         -- always redraws, for its sample icons)
+        -- Drawn once a frame (UF.MarkPending): a raid sends GROUP_ROSTER_UPDATE in bursts, often with
+        -- PARTY_LEADER_CHANGED and PLAYER_FLAGS_CHANGED, and each ran every icon and the ring again. 12-16,
+        -- performance audit F6
         if f:IsVisible() and not (event == "QUEST_LOG_UPDATE" and f.QuestIcon and not ns.EditPreviewing()
             and ICON_UI.QuestShown(f.fuiUnit) == f.questShown) then
-            UpdateIndicators(f)
+            UF.MarkPending(f, "indicators")
         end
     elseif event == "COMBO_TARGET_CHANGED" then
         -- Forever: points moved to a new target keep their count, so no power event fires
@@ -3552,8 +3639,13 @@ function UF.PlaceEnchants(f)
     local n = 0
     for _, b in ipairs(holder.enchants or {}) do
         if b.enchant then
-            b:ClearAllPoints()
-            b:SetPoint(point, anchor, relative, x + n * step, y)
+            -- (moved only when its spot changed: this runs on every inventory event. 12-16, performance audit B5)
+            local spot = point .. relative .. (x + n * step) .. ":" .. y
+            if b.FlareUI_UFSpot ~= spot then
+                b.FlareUI_UFSpot = spot
+                b:ClearAllPoints()
+                b:SetPoint(point, anchor, relative, x + n * step, y)
+            end
             n = n + 1
         end
     end
@@ -3607,6 +3699,7 @@ function UF.UpdateEnchants()
     else
         for _, b in ipairs(holder.enchants or {}) do b.enchant = nil b:Hide() end
         holder:SetScript("OnUpdate", nil)
+        holder.FlareUI_EnchantTicking = false   -- (AU.ShowEnchants sets the script again when icons come back)
     end
     -- the buffs make room
     if lead and #list ~= (holder.leadCount or 0) then
@@ -5241,9 +5334,20 @@ function ns.SAB.UnitFrame(f)
     end
 end
 
+-- Whether a unit has any incoming heal or shield (12-16, performance audit F1). Without either, a health tick changes
+-- nothing on the overlays: they stay empty, so the frame skips them until a heal or absorb event comes. The raw
+-- totals, not the calculator's (clamped to the health missing, a heal on a full unit reads 0). Unreadable: yes.
+function UF.PredictionArmed(unit)
+    local okH, heals = pcall(UnitGetIncomingHeals, unit)
+    local okA, absorbs = pcall(UnitGetTotalAbsorbs, unit)
+    if not (okH and okA and canaccessvalue(heals) and canaccessvalue(absorbs)) then return true end
+    return (heals or 0) > 0 or (absorbs or 0) > 0
+end
+
 function UpdateHealPrediction(f)
     local heal, absorb = f.HealBar, f.AbsorbBar
     if not heal then return end
+    f.predArmed = ns.EditPreviewing() or UF.PredictionArmed(f.fuiUnit)
     -- Edit Mode: a sample incoming heal and barrier on the sample health (UpdateHealth, 0..1)
     if ns.EditPreviewing() then
         heal:SetMinMaxValues(0, 1)
@@ -5301,6 +5405,19 @@ UF.THREAT_RING_SIZE = 8   -- added to the frame font's size above the ring
 -- the ring's frame is the box round its art, shadow and all, wider on its outer side: the number moves
 -- this share of the ring's width towards the frame, over the ring's middle
 UF.THREAT_RING_NUDGE = 0
+-- whether this frame shows anything threat-driven: Threat Text, Threat Glow, the player's Combat Glow
+function UF.ThreatWanted(f)
+    local unit = f.fuiUnit
+    if UF.THREAT_PERCENT_UNITS[unit] then
+        local udb = GetUnitDb(unit)
+        if udb and udb.threatPercent then return true end
+    end
+    if not f.threatTint then return false end
+    local info = UNITS[unit]
+    if unit == "player" then return info.combatGlow and UF.GlowOn(unit, "combatGlow") and true or false end
+    return info.threatGlow and not info.noThreatGlow and UF.GlowOn(unit, "threatGlow") and true or false
+end
+
 function UF.UpdateThreatPercent(f)
     local unit = f.fuiUnit
     if not UF.THREAT_PERCENT_UNITS[unit] then return end
@@ -6342,11 +6459,15 @@ end
 
 -- Sets f's alpha from unit's range: full in Edit Mode, for the player, for a range nobody can check,
 -- and with the frame's Range Check off (rangeCheck, on by default)
+-- (UF.RANGE_OFF_FIRST: the pet's and target-of frames' Range Check starts off)
+function UF.RangeOff(unit)
+    local u = GetUnitDb(unit)
+    return (u and u.rangeCheck == false) or (UF.RANGE_OFF_FIRST[unit] and not (u and u.rangeCheck)) or false
+end
+
 function UF.ApplyRangeAlpha(f, unit)
     if not f then return end
-    local u = GetUnitDb(unit)
-    -- (UF.RANGE_OFF_FIRST: the pet's and target-of frames' Range Check starts off)
-    local off = (u and u.rangeCheck == false) or (UF.RANGE_OFF_FIRST[unit] and not (u and u.rangeCheck))
+    local off = UF.RangeOff(unit)
     if ns.EditPreviewing() or off or not UnitExists(unit)
             or canaccessvalue(UnitIsUnit(unit, "player")) and UnitIsUnit(unit, "player") then
         f:SetAlpha(1)
@@ -6442,7 +6563,26 @@ UF.RANGE_OFF_FIRST = { pet = true, targettarget = true, focustarget = true }
 function UF.UpdateFrameRanges()
     for _, unit in ipairs(UF.RANGE_UNITS) do
         local f = frames[unit]
-        if f and f:IsShown() then UF.ApplyRangeAlpha(f, unit) end
+        if f and not UF.rangeIdle[unit] and f:IsShown() then UF.ApplyRangeAlpha(f, unit) end
+    end
+end
+-- The 0.2 s check runs only while some frame has Range Check on (12-16, performance audit F9); a frame with it off is
+-- set bright once and skipped. Re-read on every settings refresh (UF:Refresh).
+UF.rangeIdle = {}
+function UF.SyncRangeTicker()
+    local any = false
+    for _, unit in ipairs(UF.RANGE_UNITS) do
+        local f = frames[unit]
+        local off = UF.RangeOff(unit)
+        UF.rangeIdle[unit] = off or nil
+        if f and off then f:SetAlpha(1) end
+        if f and not off then any = true end
+    end
+    if any and not UF.rangeTicker then
+        UF.rangeTicker = C_Timer.NewTicker(0.2, UF.UpdateFrameRanges)
+    elseif not any and UF.rangeTicker then
+        UF.rangeTicker:Cancel()
+        UF.rangeTicker = nil
     end
 end
 
@@ -6621,6 +6761,15 @@ local function CreateUnitFrame(unit)
 
     -- hidden frames skip these two in their events (the player's, by Hide Player Frame in a party)
     f:HookScript("OnShow", function(self)
+        -- health, power and heal events it skipped while hidden (OnUnitEvent): drawn now
+        if self.missedHot then
+            self.missedHot = nil
+            if self.fuiUnit and UnitExists(self.fuiUnit) then
+                UpdateHealth(self)
+                UpdatePower(self)
+                UpdateHealPrediction(self)
+            end
+        end
         UpdateIndicators(self)
         if ns.UFRing then ns.UFRing.UpdateThreat(self) end
     end)
@@ -6841,8 +6990,9 @@ local function CreatePlayerCastBar()
 end
 
 -- Both player cast bars brought up to date: the FlareUI Player Cast Bar (made only while Player Cast Bar
--- is on) and the player frame's own. A plain frame: fine in a fight.
-function UF.ApplyPlayerCastMode()
+-- is on) and the player frame's own. A plain frame: fine in a fight. laidOut: the player frame is (or is about to
+-- be) laid out with this mode anyway (login: Init, then the login Refresh; it was laid out three times, 12-16)
+function UF.ApplyPlayerCastMode(laidOut)
     if playerCastHolder then
         playerCastHolder:SetShown(UF.PlayerCastOn())
         UpdateCastBar(playerCastHolder.Cast, IsCastEnabled(playerCastHolder.Cast))
@@ -6850,7 +7000,7 @@ function UF.ApplyPlayerCastMode()
     local f = frames.player
     if f and f.Cast then
         UpdateCastBar(f.Cast, IsCastEnabled(f.Cast))
-        if not InCombatLockdown() then LayoutFrame(f) end
+        if not laidOut and not InCombatLockdown() then LayoutFrame(f) end
     end
 end
 
@@ -7823,7 +7973,7 @@ UF.Kit = {
     IsDead = UF.IsDead, CreateShieldGlow = UF.CreateShieldGlow, PlaceShieldGlow = UF.PlaceShieldGlow,
     CreateDamageTrail = UF.CreateDamageTrail, PlaceDamageTrail = UF.PlaceDamageTrail, SetDamageTrail = UF.SetDamageTrail, SampleDamageTrail = UF.SampleDamageTrail,
     BarLook = UF.BarLook, BarLookUpdate = UF.BarLookUpdate, PowerEdgeAlpha = UF.PowerEdgeAlpha,
-    CreateOverAbsorb = UF.CreateOverAbsorb, PlaceOverAbsorb = UF.PlaceOverAbsorb, SetOverAbsorb = UF.SetOverAbsorb, SetShieldGlow = UF.SetShieldGlow, HideShieldGlow = UF.HideShieldGlow,
+    PredictionArmed = UF.PredictionArmed, CreateOverAbsorb = UF.CreateOverAbsorb, PlaceOverAbsorb = UF.PlaceOverAbsorb, SetOverAbsorb = UF.SetOverAbsorb, SetShieldGlow = UF.SetShieldGlow, HideShieldGlow = UF.HideShieldGlow,
     BuildTextureValues = BuildTextureValues, BuildBorderValues = BuildBorderValues, BuildAbsorbValues = BuildTextureValues,
     EditSections = function() return ns.EditSections() end,   -- (Core.lua, looked up at call time)
     ThreatColor = ThreatColor, SetBorderGlow = UF.SetBorderGlow,
@@ -7866,8 +8016,9 @@ function UF:Refresh(login)
             UpdateCastBar(playerCastHolder.Cast, IsCastEnabled(playerCastHolder.Cast))
         end)
     end
-    guard("player cast mode", UF.ApplyPlayerCastMode)
+    guard("player cast mode", UF.ApplyPlayerCastMode, login)
     guard("combat text", UF.CombatTextSync)
+    if self.initialized then guard("range check", UF.SyncRangeTicker) end
 end
 
 -- Show Player or Hide Player Frame while in party changed (Party frames' Edit Mode)
@@ -7965,13 +8116,13 @@ function UF:Init()
     end
     -- only a first draw of a cast already running (Refresh draws it again): its error is reported
     -- but can't stop the frames' layout below
-    securecallfunction(UF.ApplyPlayerCastMode)
+    securecallfunction(UF.ApplyPlayerCastMode, true)
     HookExtras()
     if frames.player then InitFsrSpark(); UF.Gcd.Init() end
     self.initialized = true
     -- out of range fading on target, focus and pet (no event for their range); a new spellbook re-picks
     -- the spells it measures with
-    C_Timer.NewTicker(0.2, UF.UpdateFrameRanges)
+    UF.SyncRangeTicker()
     local spells = CreateFrame("Frame")
     spells:RegisterEvent("SPELLS_CHANGED")
     spells:SetScript("OnEvent", function() UF.rangeKnown = nil end)
@@ -8022,8 +8173,25 @@ function UF:Init()
     self:RegisterEvent("PLAYER_ENTERING_WORLD")
     self:RegisterEvent("PORTRAITS_UPDATED")
 
-    self:Refresh()
-    C_Timer.After(0, function() self:Refresh(true) end)
+    -- (login: the raid, boss and flag carrier frames lay themselves out in their own Init. Modules start in no
+    -- fixed order: when the raid frames started first, a full Refresh here laid out every raid tile again in the
+    -- login frame, ~750 ms of FlareUI's load freeze, 12-16)
+    self:Refresh(true)
+    C_Timer.After(0, UF.SettleAfterLogin)
+end
+
+-- The frame after login: the spots and Visibility again (Edit Mode's layout and the fading may land after
+-- Init). Not a second full Refresh: that laid every frame out again for ~58 ms of the second-worst load
+-- frame (12-16), and PLAYER_ENTERING_WORLD redraws their values anyway. A layout change calls LayoutFrame
+-- itself (the "layout" callback), a setting change Refresh.
+function UF.SettleAfterLogin()
+    if InCombatLockdown() then pendingLayout = "Refresh" return end
+    for _, f in pairs(frames) do
+        pcall(ApplyPosition, f)
+        pcall(ApplyVisibility, f)
+        pcall(AttachExtras, f)
+    end
+    if ns.Visibility and ns.Visibility.Refresh then pcall(ns.Visibility.Refresh, ns.Visibility) end
 end
 
 --------------------------------------------------

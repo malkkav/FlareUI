@@ -267,6 +267,50 @@ assert(pooledButton.size == 24, "Later pooled buttons should receive the latest 
 groups.Finish(container, store)
 assert(existing.enabled and not container.groups[keys.purge].enabled and container.groups[keys.purge].count == 0)
 
+do   -- (12-16, N3) store.changedOnly: a reused group gets only the setters whose value changed
+    local st, c = { changedOnly = true }, newContainer()
+    local calls = {}
+    for _, name in ipairs({ "SetAuraGroupFilterString", "SetAuraGroupMaxFrameCount", "SetAuraGroupCandidateFilters",
+        "SetAuraGroupSortMethod", "SetAuraGroupLayout", "SetAuraGroupEnabled" }) do
+        local f = c[name]
+        c[name] = function(...) calls[name] = (calls[name] or 0) + 1 return f(...) end
+    end
+    local function add(max, layoutW, other)
+        groups.Begin(st)
+        local key = assert(groups.Add(c, st, "debuffs", "look", "HARMFUL", { maxFrameCount = max,
+            candidateFilters = { maxDuration = 30 }, layout = { elementWidth = layoutW } }))
+        if other then assert(groups.Add(c, st, "buffs", "look", "HELPFUL", {})) end
+        groups.Finish(c, st)
+        return key
+    end
+    local key = add(4, 20)
+    add(4, 20)   -- (its first reuse sets everything once: what Blizzard made it with isn't taken on trust)
+    calls = {}
+    add(4, 20)
+    assert(next(calls) == nil, "the same values again: no setter (new tables, same contents)")
+    add(6, 20)
+    assert(calls.SetAuraGroupMaxFrameCount == 1 and c.groups[key].count == 6 and not calls.SetAuraGroupLayout, "only the maximum")
+    calls = {}
+    add(6, 24)
+    assert(calls.SetAuraGroupLayout == 1 and not calls.SetAuraGroupCandidateFilters and not calls.SetAuraGroupFilterString)
+    -- switched off by Finish (not used in a pass): everything again when it comes back, enabled
+    groups.Begin(st)
+    assert(groups.Add(c, st, "buffs", "look", "HELPFUL", {}))
+    groups.Finish(c, st)
+    assert(not c.groups[key].enabled and c.groups[key].count == 0)
+    calls = {}
+    add(6, 24)
+    assert(c.groups[key].enabled and c.groups[key].count == 6 and calls.SetAuraGroupLayout == 1, "back: all set again")
+    -- a store without the flag (the player buffs): every setter every time, as before
+    local plain, pc = {}, newContainer()
+    groups.Begin(plain) groups.Add(pc, plain, "x", "look", "HELPFUL", {}) groups.Finish(pc, plain)
+    local n = 0
+    local f = pc.SetAuraGroupFilterString
+    pc.SetAuraGroupFilterString = function(...) n = n + 1 return f(...) end
+    groups.Begin(plain) groups.Add(pc, plain, "x", "look", "HELPFUL", {}) groups.Finish(pc, plain)
+    assert(n == 1, "no flag: unchanged behaviour")
+end
+
 do   -- keepLooks: a lane keeps a group per look (nameplates changing kind of unit), the oldest restyled past the limit
     local kept, container = { keepLooks = 2 }, newContainer()
     local restyles = 0

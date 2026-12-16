@@ -33,6 +33,8 @@ ns.ActionBars = {
     ForgetButtons = function() forgot = forgot + 1 end,
     Refresh = function() refreshes = refreshes + 1 end,
     OwnButtonUpdated = function(button) updated[#updated + 1] = button end,
+    -- (12-16) the Status Colours the buttons are made with
+    OwnColorConfig = function() return { range = { 1, 0.25, 0.25 }, mana = { 0.25, 0.25, 1 } }, "button" end,
     DRUID_FORMS = { [768] = "cat", [5487] = "bear", [9634] = "bear" },
 }
 local visibility = { refreshed = 0, added = 0, show = { capLeft = "combat" }, group = {} }
@@ -45,8 +47,13 @@ function ns.Visibility:SetShow(key, show) visibility.show[key] = show end
 function ns.Visibility:GetGroup(key) return visibility.group[key] or 0 end
 
 -- LibActionButton double: what ActionBarsOwn calls on it
-local LAB = { callbacks = {} }
+local LAB = { callbacks = {}, libEvents = {} }
+-- (as the library: its event frame exists from load, its handler only from the first button, 12-16)
+LAB.eventFrame = env.CreateFrame("Frame")
 function LAB:CreateButton(id, name, header, config)
+    if not LAB.eventFrame:GetScript("OnEvent") then
+        LAB.eventFrame:SetScript("OnEvent", function(_, event) LAB.libEvents[#LAB.libEvents + 1] = event end)
+    end
     local button = env.CreateFrame("CheckButton", name, header, "ActionButtonTemplate, SecureActionButtonTemplate")
     button.id, button.config, button.states, button.configUpdates = id, config, {}, 0
     function button:SetState(state, kind, action) self.states[state] = { kind, action } end
@@ -63,6 +70,8 @@ function LAB:CreateButton(id, name, header, config)
     -- the template's frame and slot textures
     button.NormalTexture, button.SlotBackground, button.SlotArt = button:CreateTexture(), button:CreateTexture(), button:CreateTexture()
     button.PushedTexture = button:CreateTexture()
+    button.HighlightTexture, button.CheckedTexture = button:CreateTexture(), button:CreateTexture()
+    button.cooldown = env.CreateFrame("Frame", nil, button)
     button.NormalTexture:SetAtlas("UI-HUD-ActionBar-IconFrame")
     function button:SetNormalAtlas(atlas) self.NormalTexture:SetAtlas(atlas) end
     function button:SetPushedAtlas(atlas) self.PushedTexture:SetAtlas(atlas) end
@@ -327,6 +336,12 @@ assert(OB.Build() == false and not OB.built)
 ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(OB.Active(), "built after the fight")
+-- (12-16) the library's events are wrapped once its handler exists (it comes with the first button)
+assert(OB.CooldownWrapped(), "the library's event handler is wrapped after the build")
+do
+    local b = OB.Holder("bar2").actionButtons[1]
+    assert(b.config.colors.range[2] == 0.25 and b.config.outOfRangeColoring == "button", "made with the Status Colours")
+end
 for n = 1, 8 do
     local holder = OB.Holder("bar" .. n)
     assert(holder and not holder:IsShown() and #holder.actionButtons == 12)
@@ -389,6 +404,38 @@ assert(#manaRise == 1 and manaRise[1].name == "FlareUI" and manaRise[1].lib == "
 assert(b1[1]:GetName():sub(1, #manaRise[1].prefix) == manaRise[1].prefix, "the prefix matches our buttons")
 OB.RegisterManaRise()
 assert(#manaRise == 1, "ManaRise told once")
+-- SpellCoda: each own button with the spell of its slot (a macro: its spell), again when it changes; an
+-- empty or non-spell slot unregistered. Loaded after us: ADDON_LOADED registers the bars
+do
+    local coda, oldInfo, oldMacro = { frames = {}, calls = 0 }, env.GetActionInfo, env.GetMacroSpell
+    function coda:RegisterFrameAsSpellOverlay(frame, spell) self.frames[frame] = spell self.calls = self.calls + 1 end
+    function coda:UnregisterFrameAsSpellOverlay(frame) self.frames[frame] = false end
+    local kinds = { [9] = { "spell", 2050 }, [10] = { "macro", 3, "spell" }, [11] = { "macro", 4 }, [12] = { "item", 6948 } }
+    env.GetActionInfo = function(slot) local k = kinds[slot] if k then return k[1], k[2], k[3] end end
+    env.GetMacroSpell = function(id) return id == 4 and 139 or nil end
+    local button = b1[9]
+    button._state_type, button._state_action = "action", 9
+    OB.SyncSpellCoda(button)
+    assert(coda.calls == 0, "no SpellCoda: nothing")
+    env.SpellCoda = coda
+    OB.RegisterSpellCoda()
+    assert(coda.frames[button] == 2050, "a spell")
+    local calls = coda.calls
+    OB.SyncSpellCoda(button)
+    assert(coda.calls == calls, "the same spell: not again")
+    button._state_action = 10
+    OB.SyncSpellCoda(button)
+    assert(coda.frames[button] == 3, "a macro of a spell")
+    button._state_action = 11
+    OB.SyncSpellCoda(button)
+    assert(coda.frames[button] == 139, "a macro: its spell")
+    button._state_action = 12
+    OB.SyncSpellCoda(button)
+    assert(coda.frames[button] == false, "an item: unregistered")
+    button._state_type, button._state_action, button.flareCodaSpell = nil, nil, nil
+    env.SpellCoda, env.GetActionInfo, env.GetMacroSpell = nil, oldInfo, oldMacro
+    for frame in pairs(coda.frames) do frame.flareCodaSpell = nil end
+end
 -- Masque: a group per bar under FlareUI, each with its 12 buttons; Masque loading after us too
 assert(#masqueGroups == 0, "no Masque, no groups")
 MASQUE = MasqueLib
@@ -404,9 +451,15 @@ LBG.ShowOverlayGlow(env.ActionButton1)
 assert(b1[1].lbgGlow == false and env.ActionButton1.lbgGlow == true)
 
 -- 4. The layout is known: Blizzard's bars copied in, parked, ours laid out and shown
+assert(not OB.twinsQuiet, "(12-16) Blizzard's copies keep their events until the swap: they are the bars on screen")
+OB.painted = true   -- (ActionBars:Init's pass, which the stub here doesn't run)
+local refreshesBefore = refreshes
 LEM.cbs.layout("Modern")
 ui:flushTimers()
+assert(refreshes == refreshesBefore, "(12-16) the first swap after a painted build: no second full pass")
+assert(not OB.firstSwap)
 assert(OB.swapped and #hidden == 8 and not main:IsShown())
+assert(OB.twinsQuiet, "quieted at the swap")
 assert(leave:GetParent() == env.UIParent, "Leave Vehicle (flight paths) stays out of the parked bar")
 assert(visibility.added == 1 and visibility.refreshed == 1)
 local store = db.ownLayouts.Modern
@@ -463,7 +516,9 @@ do
 end
 -- 5. Copied only once per layout: a later change to Blizzard's bar doesn't come over; a new layout copies its own
 right.numButtonsShowable = 4
+local refreshesThen = refreshes
 OB.Activate("Modern")
+assert(refreshes == refreshesThen + 1, "a later layout refreshes in full")
 assert(store.bar4.icons == 8 and #hidden == 8, "parked once")
 active = "Classic"
 OB.Activate("Classic")
@@ -877,12 +932,17 @@ quickMode = false
 -- 9. LibActionButton's updates hand the button's slot to FlareUI's looks
 local cb = LAB.callbacks.OnButtonUpdate
 b1[4]._state_type, b1[4]._state_action = "action", 76
--- LibActionButton's update sets its thick frame at the thin one's size: Blizzard's pick comes back after it
--- (Mainline's UpdateButtonArt): bar 1 with its art the thin frame and slot art
+-- The art is painted once, not on every update (12-16 performance audit): the library skips its art reset for a button
+-- flagged as skinned, and FlareUI's update callback leaves the art alone
+assert(b1[4].MasqueSkinned == true, "the library leaves the art to FlareUI")
+assert(b1[4].HighlightTexture:GetWidth() == 46 and b1[4].cooldown:GetNumPoints() == 2, "the parts the library set, set once")
 b1[4]:SetNormalAtlas("UI-HUD-ActionBar-IconFrame-AddRow")
 b1[4].NormalTexture:SetSize(46, 45)
 cb[2](nil, b1[4])
 assert(b1[4].action == 76 and updated[#updated] == b1[4])
+assert(b1[4].NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame-AddRow", "an update paints no art")
+-- Blizzard's pick (Mainline's UpdateButtonArt) when the look is set: bar 1 with its art the thin frame and slot art
+b1[4]:UpdateButtonArt()
 assert(b1[4].NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame" and b1[4].NormalTexture:GetWidth() == 46 and b1[4].NormalTexture:GetHeight() == 45)
 assert(b1[4].SlotArt:IsShown() and not b1[4].SlotBackground:IsShown())
 assert(b1[4].PushedTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame-Down" and b1[4].PushedTexture:GetWidth() == 46)
@@ -890,11 +950,11 @@ assert(tinted[b1[4]], "its frame tinted bronze")
 -- bars without Bar Frame Art (2-8, and bar 1 with it off): the thick frame at 51 x 51, the frames side by side make
 -- the border. The backdrop is Button Backdrop Art's alone, the same with the frame or without
 local b2 = OB.Buttons("bar2")[1]
-cb[2](nil, b2)
+b2:UpdateButtonArt()
 assert(b2.NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame-AddRow" and b2.NormalTexture:GetWidth() == 51 and b2.NormalTexture:GetHeight() == 51)
 assert(b2.SlotArt:IsShown() and not b2.SlotBackground:IsShown(), "the backdrop without the bar's frame")
 db.buttonArt = false
-cb[2](nil, b2)
+b2:UpdateButtonArt()
 assert(not b2.SlotArt:IsShown() and b2.SlotBackground:IsShown())
 Row(h1, "Bar Frame Art").set(nil, false)
 assert(b1[4].NormalTexture:GetAtlas() == "UI-HUD-ActionBar-IconFrame-AddRow" and b1[4].NormalTexture:GetWidth() == 51)
@@ -929,7 +989,15 @@ assert(not left:IsShown())
 
 -- 11. A game option switching a bar on comes over at once
 bar8.isShownExternal = true
+local checks, realAll = 0, OB.UpdateVisibilityAll
+OB.UpdateVisibilityAll = function() checks = checks + 1 return realAll() end
 env.MultiActionBar_Update()
+env.MultiActionBar_Update()
+env.MultiActionBar_Update()
+assert(checks == 0, "(12-16) a burst waits for the next frame")
+ui:flushTimers()
+OB.UpdateVisibilityAll = realAll
+assert(checks == 1, "and is checked once")
 assert(OB.Holder("bar8").drivers.visibility == "[petbattle][vehicleui][overridebar] hide; show")
 
 -- 12. Lock Action Bars follows the game's option; a change in a fight waits for its end
@@ -991,10 +1059,42 @@ assert(OB.FlyoutDirection(h1, {}) == "DOWN")
 h1.top = nil
 h4.left, h4.top = 1800, 700
 assert(OB.FlyoutDirection(h4, { horizontal = false }) == "LEFT")
+local updatesBefore = OB.Buttons("bar4")[1].configUpdates
 OB.Layout(OB.BY_KEY.bar4, "Modern")
 assert(OB.Buttons("bar4")[1].config.flyoutDirection == "LEFT")
+-- (12-16) the direction alone changed: the attribute the library reads, no config rebuild
+assert(OB.Buttons("bar4")[1]:GetAttribute("flyoutDirection") == "LEFT")
+assert(OB.Buttons("bar4")[1].configUpdates == updatesBefore, "a flyout-only change rebuilds no config")
 h4.left = 10
 assert(OB.FlyoutDirection(h4, { horizontal = false }) == "RIGHT")
+
+-- 14a. (12-16) a bar switched off last session gets no buttons at login; they are made when it comes on, out of a fight
+do
+    local char = {}
+    local CharDB = ns.CharDB
+    ns.CharDB = function() return char end
+    local def = OB.BY_KEY.bar7
+    local blizz = env[def.blizz]
+    local holder = OB.Holder("bar7")
+    local kept = OB.buttons.bar7
+    def.lazy, OB.buttons.bar7 = true, {}
+    holder.actionButtons = OB.buttons.bar7
+    blizz.isShownExternal = false
+    OB.UpdateVisibility(def)
+    assert(char.ownBarsOff.bar7 == true and #OB.Buttons("bar7") == 0, "off: noted for the next login, no buttons")
+    blizz.isShownExternal = true
+    ui.combat = true
+    OB.UpdateVisibility(def)
+    assert(#OB.Buttons("bar7") == 0 and OB.pending, "switched on in a fight: made after it")
+    ui.combat = false
+    OB.pending = nil
+    OB.UpdateVisibility(def)
+    assert(#OB.Buttons("bar7") == 12 and not def.lazy and holder.actionButtons == OB.buttons.bar7, "on: its 12 buttons")
+    assert(char.ownBarsOff.bar7 == nil, "and noted on")
+    assert(OB.buttons.bar7[1]:GetParent() == holder.grid)
+    for _, b in ipairs(kept) do b:Hide() end
+    ns.CharDB = CharDB
+end
 
 -- 14b. after a cast's animation the swipe goes back to Forever's 0.64, not LibActionButton's solid black
 do
@@ -1215,8 +1315,126 @@ do
         assert(#passes == 5 and passes[5] == "ACTIONBAR_UPDATE_COOLDOWN:nil" and not OB.cooldownQueued, "and one after the last")
         wrapped(frame, "SPELL_UPDATE_COOLDOWN")
         assert(#passes == 6, "other events pass")
+        -- (12-16 audit) FlareUI's cooldown pass rides on the library's: after it, over its filled buttons only
+        local AB, cdPasses, keyed = ns.ActionBars, {}, {}
+        local oldPass, oldKeys = AB.OwnCooldownPass, AB.UpdateHotkeyText
+        AB.OwnCooldownPass = function(filled) cdPasses[#cdPasses + 1] = filled end
+        AB.UpdateHotkeyText = function(button) keyed[#keyed + 1] = button end
+        lib.actionButtons = { [five] = true }
+        OB.lastLight = nil
+        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
+        assert(#passes == 7 and #cdPasses == 1 and cdPasses[1] == lib.actionButtons, "the pass follows the library's")
+        assert(OB.CooldownWrapped(), "ActionBars.lua's own cooldown frame stands down")
+        -- the usable answers of ACTION_USABLE_CHANGED reach FlareUI's colour hook while the library paints
+        local seen
+        frame.flareWrapped = nil
+        frame:SetScript("OnEvent", function(_, event) seen = { OB.UsableFor(5) } passes[#passes + 1] = event end)
+        OB.WrapLibraryEvents(lib)
+        frame:GetScript("OnEvent")(frame, "ACTION_USABLE_CHANGED", { { slot = 5, usable = false, noMana = true } })
+        assert(seen[1] == false and seen[2] == true, "the event's answer, not asked again")
+        assert(OB.UsableFor(5) == nil, "only while the library paints")
+        -- a binding change: the raw keys the library just wrote get FlareUI's text in the same frame
+        frame:GetScript("OnEvent")(frame, "UPDATE_BINDINGS")
+        assert(#keyed > 0 and keyed[1].fuiKeysDone == nil, "keys again, at once")
+        AB.OwnCooldownPass, AB.UpdateHotkeyText = oldPass, oldKeys
         frame:SetScript("OnEvent", function() end)   -- (a newer copy of the library sets its handler again)
         assert(frame:GetScript("OnEvent") ~= wrapped)
+        assert(not OB.CooldownWrapped(), "replaced: the fallback frame takes over")
+        -- (12-16, A8) a spell's icon changed: only the buttons holding that spell update; no spell named: all, as before
+        do
+            local updates = {}
+            local function SpellBtn(id)
+                local b = { _state_type = "spell", _state_action = id }
+                function b:UpdateAction(force) updates[#updates + 1] = id end
+                return b
+            end
+            local fire, frost = SpellBtn(133), SpellBtn(116)
+            local item = { _state_type = "item", _state_action = 6948, UpdateAction = function() updates[#updates + 1] = "item" end }
+            lib.activeButtons = { [fire] = true, [frost] = true, [item] = true }
+            local before = #passes
+            frame.flareWrapped = nil
+            frame:SetScript("OnEvent", function(_, event) passes[#passes + 1] = event end)
+            OB.WrapLibraryEvents(lib)
+            frame:GetScript("OnEvent")(frame, "SPELL_UPDATE_ICON", 133)
+            assert(#updates == 1 and updates[1] == 133 and #passes == before, "only Fireball's button, not the library's pass")
+            frame:GetScript("OnEvent")(frame, "SPELL_UPDATE_ICON")
+            assert(#passes == before + 1, "no spell named: the library updates all")
+            lib.activeButtons = nil
+        end
+        -- (12-16, A1) Blizzard's event frames: the parked buttons leave the per-action list (and stay off it); the
+        -- per-button frame's busy events go off, the cooldown and form ones back while the extra button shows
+        do
+            local parkedA, parkedB, extraBtn = { name = "A" }, { name = "B" }, { name = "extra" }
+            local saved = { ns.ActionBars.IsParkedTwin, env.ActionBarActionEventsFrame, env.ActionBarButtonEventsFrame,
+                env.ExtraActionBarFrame, env.OverrideActionBar, env.UnitClass, env.hooksecurefunc }
+            ns.ActionBars.IsParkedTwin = function(f) return f == parkedA or f == parkedB end
+            local actionFrame = { frames = { [parkedA] = parkedA, [extraBtn] = extraBtn } }
+            function actionFrame:RegisterFrame(f) self.frames[f] = f end
+            local hooks = {}
+            env.hooksecurefunc = function(t, name, fn)
+                local orig = t[name]
+                t[name] = function(...) orig(...) fn(...) end
+                hooks[#hooks + 1] = name
+            end
+            local registered = { ACTIONBAR_SLOT_CHANGED = true, PLAYER_ENTERING_WORLD = true, UPDATE_BINDINGS = true,
+                ACTIONBAR_UPDATE_COOLDOWN = true, UPDATE_SHAPESHIFT_FORM = true, UNIT_AURA = true, PET_BAR_UPDATE = true }
+            local buttonFrame = {
+                RegisterEvent = function(_, e) registered[e] = true end,
+                UnregisterEvent = function(_, e) registered[e] = nil end,
+            }
+            local scripts, extraShown = {}, false
+            local extraBar = {
+                IsShown = function() return extraShown end,
+                HookScript = function(_, script, fn) scripts[script] = fn end,
+            }
+            env.ActionBarActionEventsFrame, env.ActionBarButtonEventsFrame = actionFrame, buttonFrame
+            env.ExtraActionBarFrame, env.OverrideActionBar = extraBar, nil
+            env.UnitClass = function() return "Mage", "MAGE" end
+            OB.twinsQuiet, OB.twinFrame, OB.twinEventsOn = nil, nil, nil
+            OB.QuietTwins()
+            assert(actionFrame.frames[parkedA] == nil and actionFrame.frames[extraBtn] == extraBtn, "parked off, extra kept")
+            actionFrame:RegisterFrame(parkedB)
+            assert(actionFrame.frames[parkedB] == nil, "a slot change adding one back: off again")
+            actionFrame:RegisterFrame(extraBtn)
+            assert(actionFrame.frames[extraBtn] == extraBtn)
+            assert(registered.ACTIONBAR_SLOT_CHANGED and registered.PLAYER_ENTERING_WORLD and registered.UPDATE_BINDINGS,
+                "key presses and key text keep their events")
+            assert(not registered.ACTIONBAR_UPDATE_COOLDOWN and not registered.UNIT_AURA and not registered.PET_BAR_UPDATE
+                and not registered.UPDATE_SHAPESHIFT_FORM, "the busy events off")
+            extraShown = true
+            scripts.OnShow()
+            assert(registered.ACTIONBAR_UPDATE_COOLDOWN and registered.UPDATE_SHAPESHIFT_FORM and not registered.UNIT_AURA,
+                "the extra button shows: its cooldown and form events back")
+            extraShown = false
+            scripts.OnHide()
+            assert(not registered.ACTIONBAR_UPDATE_COOLDOWN, "gone: off again")
+            OB.QuietTwins()
+            assert(#hooks == 1, "once a session")
+            -- a shaman: the per-button frame untouched (the totem bar is Blizzard's)
+            registered.ACTIONBAR_UPDATE_COOLDOWN = true
+            OB.twinsQuiet, OB.twinFrame, OB.twinEventsOn = nil, nil, nil
+            env.UnitClass = function() return "Shaman", "SHAMAN" end
+            OB.QuietTwins()
+            assert(registered.ACTIONBAR_UPDATE_COOLDOWN and registered.UNIT_AURA == nil, "shaman: nothing more turned off")
+            ns.ActionBars.IsParkedTwin, env.ActionBarActionEventsFrame, env.ActionBarButtonEventsFrame,
+                env.ExtraActionBarFrame, env.OverrideActionBar, env.UnitClass, env.hooksecurefunc = unpack(saved, 1, 7)
+            OB.twinFrame = nil
+        end
+        -- (12-16, A2) a hidden Blizzard button turns its slot's range check off: back on for a slot an own button shows
+        do
+            local states = {}
+            env.C_ActionBar.EnableActionRangeCheck = function(s, on) states[#states + 1] = { s, on } end
+            five.flareBar = "bar1"
+            OB.rangeKept = nil
+            OB.KeepRangeChecks(lib)
+            env.C_ActionBar.EnableActionRangeCheck(5, false)
+            assert(#states == 2 and states[2][1] == 5 and states[2][2] == true, "ours shows slot 5: on again")
+            env.C_ActionBar.EnableActionRangeCheck(6, false)
+            assert(#states == 3, "slot 6 has no own button: left off")
+            env.C_ActionBar.EnableActionRangeCheck(9, false)
+            assert(#states == 4, "no buttons at all: left off")
+            env.C_ActionBar.EnableActionRangeCheck, five.flareBar = nil, nil
+        end
         ui.time, OB.lastLight, OB.cooldownAt = oldTime, nil, nil
     end
     -- Quick Keybind Mode and Always Show Buttons: empty slots take clicks
@@ -1244,5 +1462,13 @@ do
     -- the layout puts Always Show Buttons back
     OB.LayoutAll()
     assert(b:GetAttribute("flare-grid") == true and b:IsMouseEnabled())
+end
+-- (12-16) every bar laid out: one secure mouse run, not one a bar
+do
+    local refresh, passes = OB.RefreshMouse, 0
+    OB.RefreshMouse = function() passes = passes + 1 return refresh() end
+    OB.LayoutAll()
+    OB.RefreshMouse = refresh
+    assert(passes == 1 and not OB.layingAll, "LayoutAll: one mouse run, got " .. passes)
 end
 print("PASS: own action bars: switch, grid, build, per-layout copy, Edit Mode rows, paging, visibility, presses, gryphons, lock, flyout keys, quick keybind, glows, intros")

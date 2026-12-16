@@ -190,7 +190,31 @@ ns.PartyFrames = {
 }
 targetDb.dispelHighlight = "bar,mine"
 ns.AuraPolicy.canPurge = true   -- (a character who can purge: the purge row checks below)
+-- (12-16) the raid frames started first lay themselves out: the unit frames' login refresh leaves them
+local raidRefreshed = 0
+ns.RaidFrames = { initialized = true, Refresh = function() raidRefreshed = raidRefreshed + 1 end }
+local refreshes, realRefresh = 0, UF.Refresh
+UF.Refresh = function(...) refreshes = refreshes + 1 return realRefresh(...) end
+-- (12-16) the player frame laid out once at login (its cast bar mode set before the login layout), not three times
+local playerLaid = 0
+local realSetSize = Widget.SetSize
+function Widget:SetSize(...)
+    if self.fuiUnit == "player" and not self.fuiSample and self.Cast then playerLaid = playerLaid + 1 end
+    return realSetSize(self, ...)
+end
 UF:Init()
+Widget.SetSize = realSetSize
+assert(playerLaid == 1, "the player frame laid out once at login, not " .. playerLaid)
+assert(raidRefreshed == 0, "login lays out no raid tile again")
+-- (12-16) the frame after login: spots and fading again, not a second full layout
+ui:flushTimers()
+UF.Refresh = realRefresh
+assert(refreshes == 1, "one full layout at login")
+ui.combat = true
+UF.SettleAfterLogin()
+ui.combat = false
+assert(refreshes == 1, "in a fight: nothing moved, a Refresh waits")
+ns.RaidFrames = nil
 local player, target = UF:GetUnitButton("player"), UF:GetUnitButton("target")
 assert(UF.initialized and moduleEvents.PLAYER_REGEN_ENABLED and not UF:GetUnitButton("focus"))
 do
@@ -324,28 +348,127 @@ targetDebuffs.groups[harm].opts.initializeFrame(aura)
 assert(aura.auraIcon == aura.FlareUI_Icon and aura.duration == aura.FlareUI_Duration)
 assert(ns.auraTipKind[aura] == "solo")
 
+-- (12-16) health, heal and power events mark the frame; one driver draws it once a frame
+local function flush() UF.pendDriver:RunScript("OnUpdate", 0) end
+do
+    local draws, Fill = 0, player.Health.SetMinMaxValues
+    player.Health.SetMinMaxValues = function(...) draws = draws + 1 return Fill(...) end
+    player:RunScript("OnEvent", "UNIT_HEALTH", "player")
+    player:RunScript("OnEvent", "UNIT_HEAL_PREDICTION", "player")
+    player:RunScript("OnEvent", "UNIT_MAXHEALTH", "player")
+    assert(draws == 0 and UF.pending[player], "marked, not drawn yet")
+    flush()
+    assert(draws == 1 and not UF.pending[player], "three events: one draw")
+    -- a power tick moves the value and text only: no new maximum
+    local maxes, SetMax = 0, player.Power.SetMinMaxValues
+    player.Power.SetMinMaxValues = function(...) maxes = maxes + 1 return SetMax(...) end
+    ui.time = 100.5   -- (a new frame: the same-frame power check lets it through)
+    player:RunScript("OnEvent", "UNIT_POWER_FREQUENT", "player", "MANA"); flush()
+    assert(maxes == 0, "a power tick sets no maximum")
+    player:RunScript("OnEvent", "UNIT_MAXPOWER", "player", "MANA")
+    assert(maxes == 1, "a new maximum redraws in full")
+    -- hidden (Hide Player Frame in a group): nothing drawn, all of it as it shows
+    player:Hide()
+    draws = 0
+    player:RunScript("OnEvent", "UNIT_HEALTH", "player"); flush()
+    assert(draws == 0 and player.missedHot, "hidden: nothing drawn")
+    player:Show()
+    assert(draws == 1 and not player.missedHot, "drawn as it shows")
+    player.Health.SetMinMaxValues, player.Power.SetMinMaxValues = Fill, SetMax
+end
+-- (12-16, performance audit F6) roster, leader and flag events in one frame: the icons drawn once, after them
+do
+    local icon = assert(player.LeaderIcon, "the player frame's leader icon")
+    local runs, Hide, Show = 0, icon.Hide, icon.Show
+    icon.Hide = function(...) runs = runs + 1 return Hide(...) end
+    icon.Show = function(...) runs = runs + 1 return Show(...) end
+    player:RunScript("OnEvent", "GROUP_ROSTER_UPDATE")
+    player:RunScript("OnEvent", "PARTY_LEADER_CHANGED")
+    player:RunScript("OnEvent", "PLAYER_FLAGS_CHANGED", "player")
+    player:RunScript("OnEvent", "GROUP_ROSTER_UPDATE")
+    assert(runs == 0 and UF.pending[player], "marked, not drawn yet")
+    flush()
+    assert(runs == 1 and not UF.pending[player] and not player.pendIndicators, "four events: one pass")
+    -- hidden by then: nothing (its OnShow draws them)
+    player:RunScript("OnEvent", "PLAYER_UPDATE_RESTING")
+    player:Hide()
+    runs = 0
+    flush()
+    assert(runs == 0, "hidden: not drawn")
+    player:Show()
+    assert(runs == 1, "drawn as it shows")
+    icon.Hide, icon.Show = nil, nil
+end
+-- (12-16, F1) no heal and no shield: a health tick leaves the overlays; a new maximum or unreadable totals never do
+do
+    local heals, absorbs = env.UnitGetIncomingHeals, env.UnitGetTotalAbsorbs
+    env.UnitGetIncomingHeals, env.UnitGetTotalAbsorbs = function() return 0 end, function() return 0 end
+    assert(UF.PredictionArmed("player") == false)
+    env.UnitGetTotalAbsorbs = function() return 5 end
+    assert(UF.PredictionArmed("player") == true, "a shield")
+    env.UnitGetTotalAbsorbs = function() error("secret") end
+    assert(UF.PredictionArmed("player") == true, "unreadable: drawn")
+    local f = { fuiUnit = "player", predArmed = false }
+    UF.MarkPending(f, "health")
+    assert(f.pendHealth and not f.pendPred, "health tick, nothing incoming: no overlays")
+    UF.MarkPending(f, "maxhealth")
+    assert(f.pendPred, "a new maximum: the overlays' range")
+    UF.pending[f] = nil
+    env.UnitGetIncomingHeals, env.UnitGetTotalAbsorbs = heals, absorbs
+end
+-- (12-16, F12) the target with Threat Glow and Threat Text off: threat events do nothing
+do
+    -- (the target button from above)
+    if target and not UF.ThreatWanted(target) then
+        local runs, Percent = 0, UF.UpdateThreatPercent
+        UF.UpdateThreatPercent = function(...) runs = runs + 1 return Percent(...) end
+        target:RunScript("OnEvent", "UNIT_THREAT_LIST_UPDATE", "target")
+        assert(runs == 0, "no threat option: no threat work")
+        UF.UpdateThreatPercent = Percent
+    end
+end
+-- (12-16, F9) the range check runs only while a frame has Range Check on; a frame with it off is skipped
+do
+    local units = ns.db.profile.unitframes.units
+    local saved = {}
+    for _, unit in ipairs(UF.RANGE_UNITS) do
+        saved[unit] = { units[unit], units[unit] and units[unit].rangeCheck }
+        units[unit] = units[unit] or {}
+        units[unit].rangeCheck = false
+    end
+    UF.SyncRangeTicker()
+    assert(not UF.rangeTicker and UF.rangeIdle.target, "Range Check off everywhere: no check")
+    units.target.rangeCheck = true
+    UF.SyncRangeTicker()
+    assert(UF.rangeTicker and not UF.rangeIdle.target and UF.rangeIdle.pet, "on for the target: checked, the pet skipped")
+    for _, unit in ipairs(UF.RANGE_UNITS) do
+        units[unit] = saved[unit][1]
+        if units[unit] then units[unit].rangeCheck = saved[unit][2] end
+    end
+    UF.SyncRangeTicker()
+end
 state.player.health = 50
-player:RunScript("OnEvent", "UNIT_HEALTH", "player")
+player:RunScript("OnEvent", "UNIT_HEALTH", "player"); flush()
 assert(player.Health:GetValue() == 50 and player.Health.testGlide and player.DamageTrail:GetValue() == 95)
 ui.time = 101
 UF.trailDriver:RunScript("OnUpdate", 1)
 assert(player.DamageTrail:GetValue() == 50 and not UF.trailDriver:GetScript("OnUpdate"))
 state.player.dead, state.player.health = true, 0
-player:RunScript("OnEvent", "UNIT_HEALTH", "player")
+player:RunScript("OnEvent", "UNIT_HEALTH", "player"); flush()
 assert(player.HealthText:GetText() == "Dead" and player.PowerText:GetText() == "" and not player.Health.testGlide)
 state.player.dead, state.player.health, state.player.power = false, 90, 35
-player:RunScript("OnEvent", "UNIT_HEALTH", "player")
+player:RunScript("OnEvent", "UNIT_HEALTH", "player"); flush()
 assert(player.HealthText:GetText() == "90 / 100" and player.PowerText:GetText() == "35")
 state.player.power = 31
-player:RunScript("OnEvent", "UNIT_POWER_FREQUENT", "player", "ENERGY")
+player:RunScript("OnEvent", "UNIT_POWER_FREQUENT", "player", "ENERGY"); flush()
 assert(player.Power:GetValue() == 35)
-player:RunScript("OnEvent", "UNIT_POWER_FREQUENT", "player", "MANA")
+player:RunScript("OnEvent", "UNIT_POWER_FREQUENT", "player", "MANA"); flush()
 assert(player.Power:GetValue() == 31)
 state.player.power = 29
-player:RunScript("OnEvent", "UNIT_POWER_UPDATE", "player", "MANA")
+player:RunScript("OnEvent", "UNIT_POWER_UPDATE", "player", "MANA"); flush()
 assert(player.Power:GetValue() == 31, "power work is deduplicated on the same frame")
 ui.time = 102
-player:RunScript("OnEvent", "UNIT_POWER_UPDATE", "player", "MANA")
+player:RunScript("OnEvent", "UNIT_POWER_UPDATE", "player", "MANA"); flush()
 assert(player.Power:GetValue() == 29)
 
 state.gcd = { startTime = 102, duration = 1.5 }
@@ -795,6 +918,21 @@ do
     env.C_SpellBook.IsSpellKnown = function(id) return id == 2139 end
     KICK.Learn()
     assert(KICK.Active() == 2139 and KICK.IsReady() == true)
+    -- (12-16) Kick Ready None everywhere (the default): a cooldown event reads no interrupt cooldown
+    do
+        local plates, reads = UF.kickPlates, 0
+        local read = env.C_Spell.GetSpellCooldown
+        env.C_Spell.GetSpellCooldown = function(...) reads = reads + 1 return read(...) end
+        UF.kickPlates = nil
+        assert(KICK.Wanted() == false, "None everywhere")
+        KICK.events:GetScript("OnEvent")(KICK.events, "SPELL_UPDATE_COOLDOWN")
+        assert(reads == 0, "nothing read while Kick Ready is None")
+        UF.kickPlates = function() return true end
+        assert(KICK.Wanted() == true)
+        KICK.events:GetScript("OnEvent")(KICK.events, "SPELL_UPDATE_COOLDOWN")
+        assert(reads > 0, "a plate type with Kick Ready: read")
+        UF.kickPlates, env.C_Spell.GetSpellCooldown = plates, read
+    end
     -- Kick Ready, each frame's own (Edit Mode Cast Bar: target, focus, boss):
     -- None until picked; the cast bar carries its frame's pick; the colour follows Frame Colours
     do

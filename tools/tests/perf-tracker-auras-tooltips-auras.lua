@@ -101,7 +101,7 @@ end
 
 local function removal(id) ui:emit("UNIT_AURA", "player", { removedAuraInstanceIDs = { id } }) end
 
--- Arrival Animation off: a removal is only noted
+-- Arrival Animation off: a removal is not even heard
 do
     local buff = auraButton(buffs)
     assert(buff.arrival == nil and not auras.arriveButtons[buff], "off: no animation on the button")
@@ -110,13 +110,20 @@ do
     for i = 1, 20 do removal(i) end   -- (a pet's twenty hidden auras going at once)
     assert(#ui.timers == 0, "off: no timer per removal (" .. #ui.timers .. " started)")
     assert(not auras.arriveOff, "off: nothing taken off")
-    assert(auras.auraGoneAt == 300, "the removal is still noted")
+    -- (12-16, U12) off everywhere, the player's UNIT_AURA isn't even heard
+    assert(not auras.arrivalEvents:IsEventRegistered("UNIT_AURA"), "off: not listening")
+    assert(auras.auraGoneAt == nil, "off: the removals never reach the module")
 end
 
--- switched on: a button set up within the half second has its first play stopped, as before
+-- switched on: a button set up within half a second of a removal has its first play stopped, as before
 do
     db.arrive = true
     auras:Refresh()
+    ui.timers = {}
+    local first = auraButton(buffs)
+    assert(first.FlareUI_Arrive and auras.arrivalEvents:IsEventRegistered("UNIT_AURA"), "on: listening again")
+    removal(29)
+    ui.timers[1].callback()   -- (its put-back)
     ui.timers = {}
     ui.time = 300.2
     local buff = auraButton(buffs)

@@ -12,7 +12,25 @@ local env = setmetatable({
     C_Spell = { GetSpellName = function(id) asked = asked + 1 return names[id] end },
 }, { __index = _G })
 local ns = {}
+local frameTime, clock = 1, 0
+env.GetTime = function() return frameTime end
+env.debugprofilestop = function() return clock end
 setfenv(assert(loadfile("Shared.lua")), env)("FlareUI", ns)
+
+-- (12-16) queued work shares one time budget a frame: one item always, then more while time is left
+do
+    assert(ns.WorkLeft(0) == true, "a queue always does one item")
+    clock = 2; assert(ns.WorkLeft(1) == true, "time left")
+    clock = 7; assert(ns.WorkLeft(3) == false, "budget spent")
+    assert(ns.WorkLeft(0) == true, "a second queue the same frame still does one")
+    clock = 8; assert(ns.WorkLeft(1) == false, "and shares the spent budget")
+    frameTime = 2
+    assert(ns.WorkLeft(0) and ns.WorkLeft(1), "a new frame, a new budget")
+    -- no clock: a count per frame
+    env.debugprofilestop, frameTime = nil, 3
+    assert(ns.WorkLeft(0) and ns.WorkLeft(4, 5) and not ns.WorkLeft(5, 5) and not ns.WorkLeft(1))
+    env.debugprofilestop = function() return clock end
+end
 
 -- the eight bars in order, the GCD spells, the queued attacks
 assert(#ns.ACTION_BAR_PREFIXES == 8 and ns.ACTION_BAR_PREFIXES[1] == "ActionButton" and ns.ACTION_BAR_PREFIXES[8] == "MultiBar7Button")

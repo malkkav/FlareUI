@@ -991,6 +991,13 @@ end
 DamageMeter.ROW_ICON = { border = "Interface\\AddOns\\FlareUI\\Media\\Auras\\IconBorder",
                          mask = "Interface\\AddOns\\FlareUI\\Media\\Auras\\IconMask", inset = 6 / 128 * 6 / 7,
                          size = 24 }   -- (Blizzard's icon frame, DamageMeterEntry.xml)
+-- the bar height every meter window uses (Edit Mode's setting), or nil
+function DamageMeter.MeterBarHeight()
+    local meter = _G.DamageMeter
+    if not (meter and meter.GetBarHeight) then return nil end
+    local ok, height = pcall(meter.GetBarHeight, meter)
+    if ok and canaccessvalue(height) and type(height) == "number" and height > 0 then return height end
+end
 function DamageMeter.KeepIconSize(entry, height)
     if not entry or (entry.IsForbidden and entry:IsForbidden()) then return end
     entry.fuiBarHeight = height
@@ -1026,8 +1033,10 @@ function DamageMeter.RowIcon(entry, db)
         holder.fuiIcon = p
     end
     -- the icon as tall as the row (not Blizzard's 24 px beside taller bars); the height
-    -- comes from SetBarHeight (the window's setting, a plain number), never read off the row
-    local height = entry.fuiBarHeight
+    -- comes from SetBarHeight (the window's setting, a plain number), never read off the row. A row set up before
+    -- that hook (or whose call it missed) takes the meter's own setting: it fell back to 24 px, an icon smaller than
+    -- its bar (12-16)
+    local height = entry.fuiBarHeight or DamageMeter.MeterBarHeight()
     local size = (on and type(height) == "number" and height > 0) and height or DamageMeter.ROW_ICON.size
     if p.size ~= size then
         p.size, p.on = size, nil

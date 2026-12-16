@@ -2532,7 +2532,7 @@ L["The frame around the square minimap:\n* None: no frame, only the map\n* Bronz
 L["The frame round the FlareUI XP Bar."] = "A moldura em volta da barra de XP do FlareUI."
 L["The frame whose fonts show below."] = "O frame cujas fontes aparecem abaixo."
 L["The frame's colour and glow switches in one list. Tick the ones you want."] = "As opções de cor e brilho do frame numa lista só. Marque as que quiser."
-L["The game's target zoom is off with FlareUI's plates. Set your target's size here."] = "O zoom de alvo do jogo fica desativado com as placas do FlareUI. Defina o tamanho do seu alvo aqui."
+L["Your target's size uses the game's own target zoom, so it grows and shrinks smoothly."] = "O tamanho do seu alvo usa o zoom de alvo do próprio jogo, então ele cresce e diminui suavemente."
 L["The gap between the two frames."] = "O espaço entre os dois frames."
 L["The guild line on players' tooltips, with or without their rank."] = "A linha da guilda nos tooltips de jogadores, com ou sem o posto deles."
 L["The health and cast bars' texture."] = "A textura das barras de vida e das cast bars."

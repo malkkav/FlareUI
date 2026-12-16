@@ -158,4 +158,16 @@ env.MainActionBar:UpdateDividers()
 assert(tinted == 1, "own bars off: its dividers are tinted after each redraw")
 bars.TintRegions = tintRegions
 
+-- (12-16, audit C4) the global cooldown is read once a frame for every button that asks
+do
+    local reads, real = 0, env.C_Spell.GetSpellCooldown
+    env.C_Spell.GetSpellCooldown = function(id, ...) if id == ns.GCD_SPELL then reads = reads + 1 end return real(id, ...) end
+    ns.gcdSeen.at = nil
+    for _ = 1, 4 do ns.GcdInfo() end
+    assert(reads == 1, "one read a frame")
+    ui.time = (ui.time or 0) + 1
+    ns.GcdInfo()
+    assert(reads == 2, "the next frame reads again")
+    env.C_Spell.GetSpellCooldown = real
+end
 print("PASS: own bars' cooldown pass runs on the action bar cooldown event only; dim and Flash When Ready follow it")

@@ -607,7 +607,9 @@ local function InitTile(header, name)
     -- LB + D-pad group targeting in the Gamepad UI (PadGroupTargeting.lua); the main tanks are
     -- already in their groups
     if header.ctx ~= tankCtx and ns.PadGroupTargeting then ns.PadGroupTargeting.Add(f) end
-    if not InCombatLockdown() then pcall(Tile.Layout, f) end
+    -- (made at login, RF.starting: the pass a frame later lays out every tile once, RF:Init. Laying each out here,
+    -- then again in that pass, was ~200 layouts for ~50 tiles: most of FlareUI's login freeze, 12-16)
+    if not InCombatLockdown() and not RF.starting then pcall(Tile.Layout, f) end
 end
 
 local function NewHeader(name, parent, ctx, count)
@@ -663,25 +665,27 @@ local function AddGroupLabel(h, k)
     end)
 end
 
+-- a group's header and its five tiles (RF:Build makes them one a frame out of a raid)
+function RF.MakeGroupHeader(k)
+    if headers[k] then return end
+    local h = NewHeader("FlareUI_RaidGroup" .. k, holder, raidCtx, GROUP_SIZE)
+    h:SetAttribute("groupFilter", tostring(k))
+    -- one column of five, as the group is: without a limit Precreate in a raid (a reload there)
+    -- makes five tiles and one more per member
+    h:SetAttribute("unitsPerColumn", GROUP_SIZE)
+    h:SetAttribute("maxColumns", 1)
+    headers[k] = h
+    AddGroupLabel(h, k)
+    Precreate(h)
+    -- the group's first tile tells the layout snippet whether the group is in use
+    holder:SetFrameRef("g" .. k, h)
+    holder:SetFrameRef("c" .. k, h[1])
+    SecureHandlerWrapScript(h[1], "OnAttributeChanged", holder, WRAP_SNIPPET)
+end
+
 local function EnsureHeaders()
     if Mode() == "group" then
-        for k = 1, MAX_GROUPS do
-            if not headers[k] then
-                local h = NewHeader("FlareUI_RaidGroup" .. k, holder, raidCtx, GROUP_SIZE)
-                h:SetAttribute("groupFilter", tostring(k))
-                -- one column of five, as the group is: without a limit Precreate in a raid (a reload there)
-                -- makes five tiles and one more per member
-                h:SetAttribute("unitsPerColumn", GROUP_SIZE)
-                h:SetAttribute("maxColumns", 1)
-                headers[k] = h
-                AddGroupLabel(h, k)
-                Precreate(h)
-                -- the group's first tile tells the layout snippet whether the group is in use
-                holder:SetFrameRef("g" .. k, h)
-                holder:SetFrameRef("c" .. k, h[1])
-                SecureHandlerWrapScript(h[1], "OnAttributeChanged", holder, WRAP_SNIPPET)
-            end
-        end
+        for k = 1, MAX_GROUPS do RF.MakeGroupHeader(k) end
     elseif not headers.all then
         local h = NewHeader("FlareUI_RaidAll", holder, raidCtx, MAX_RAID)
         h:SetAttribute("groupFilter", "1,2,3,4,5,6,7,8")
@@ -1099,6 +1103,9 @@ local function Refresh()
             local header = f:GetParent()
             if header and not header:IsShown() then
                 if f.fuiUnit then Tile.SetUnit(f, nil) end
+            elseif RF.starting then
+                -- (login: nothing yet. The pass a frame later, RF:Init, lays out every tile of a shown header once,
+                -- with a unit or not: a group formed in a fight shows tiles laid out before it)
             elseif sliced then
                 RF.QueueTile(f, "layout")
             else
@@ -1510,7 +1517,8 @@ function RF.RunTileJobs()
     -- Edit Mode lays out its samples and hides the live tiles: their work goes
     if IsEditing() then RF.ClearTileJobs() end
     local order, done = RF.jobOrder, 0
-    while #order > 0 and done < RF.TILES_PER_FRAME do
+    -- (the frame's shared time budget, ns.WorkLeft; RF.TILES_PER_FRAME only where no clock can be read)
+    while #order > 0 and ns.WorkLeft(done, RF.TILES_PER_FRAME) do
         local f = table.remove(order, 1)
         local job = RF.jobs[f]
         RF.jobs[f] = nil
@@ -1674,42 +1682,74 @@ function RF:ShouldLoad()
     return db and db.enabled and db.raid and db.raid.enabled and Tile and true or false
 end
 
+-- Out of a raid at login, the raid frames are built a moment later (RF.BUILD_DELAY seconds, out of a fight), or at
+-- once when a raid forms first: their ~50 tiles were the biggest piece of FlareUI's login frame left (~85 ms,
+-- 12-16). In a raid at login (a /reload in one), at once as before. Secure frames: never built in a fight.
+RF.BUILD_DELAY = 3
 function RF:Init()
-    if self.initialized or not (K and Tile) then return end
+    if self.initialized or self.buildQueued or not (K and Tile) then return end
+    if IsInRaid() then return self:Build() end
+    self.buildQueued = true
+    local waiter = CreateFrame("Frame")
+    RF.buildWaiter = waiter
+    waiter:RegisterEvent("GROUP_ROSTER_UPDATE")
+    waiter:SetScript("OnEvent", function() if IsInRaid() then RF:Build() end end)
+    C_Timer.After(RF.BUILD_DELAY, function() RF:Build() end)
+end
+function RF:Build()
+    if self.initialized then return end
+    if RF.buildWaiter then RF.buildWaiter:UnregisterAllEvents() RF.buildWaiter = nil end
     if InCombatLockdown() then
         -- secure frames cannot be created in combat (a /reload mid-fight): wait for it to end
         self:RegisterEvent("PLAYER_REGEN_ENABLED", function()
             self:UnregisterEvent("PLAYER_REGEN_ENABLED")
-            self:Init()
+            self:Build()
         end)
         return
     end
+    RF.starting = true   -- (until the first Refresh below: tiles made meanwhile wait for the queue)
+    if not holder then
+        RF.MergeSizeText()   -- (Health / Power Text kept under a Raid Size by older saves: back once)
+        holder = CreateFrame("Frame", "FlareUI_Raid", UIParent, "SecureHandlerStateTemplate")
+        holder:SetFrameStrata("LOW")
+        holder:SetClampedToScreen(true)
+        holder:SetSize(400, 400)
+        holder.editModeName = "FlareUI " .. L["Raid Frames"]
+        holder:SetAttribute("layout", LAYOUT_SNIPPET)
+
+        tankHolder = CreateFrame("Frame", "FlareUI_RaidTanks", UIParent, "SecureHandlerStateTemplate")
+        tankHolder:SetFrameStrata("LOW")
+        tankHolder:SetClampedToScreen(true)
+        tankHolder:SetSize(110, 120)
+        tankHolder.editModeName = "FlareUI " .. L["Main Tanks"]
+        local tanks = NewHeader("FlareUI_RaidTanksHeader", tankHolder, tankCtx, MAX_TANKS)
+        tanks:SetAttribute("groupFilter", "MAINTANK")
+        -- no more than the frame has room for, and tiles can't be made in combat
+        tanks:SetAttribute("unitsPerColumn", MAX_TANKS)
+        tanks:SetAttribute("maxColumns", 1)
+        headers.tanks = tanks
+        Precreate(tanks)
+    end
+    -- Out of a raid, the groups one a frame (five tiles each): all of them in one frame were a 68 ms stutter
+    -- after the loading screen (12-16). In a raid (or one formed meanwhile), the rest at once.
+    if Mode() == "group" and not IsInRaid() then
+        for k = 1, MAX_GROUPS do
+            if not headers[k] then
+                RF.MakeGroupHeader(k)
+                C_Timer.After(0, function() RF:Build() end)
+                return
+            end
+        end
+    end
     self.initialized = true
-    RF.MergeSizeText()   -- (Health / Power Text kept under a Raid Size by older saves: back once)
     -- its Fading (Visibility.lua): the holder exists now
     if ns.Visibility and ns.Visibility.Refresh then C_Timer.After(0, function() ns.Visibility:Refresh() end) end
 
-    holder = CreateFrame("Frame", "FlareUI_Raid", UIParent, "SecureHandlerStateTemplate")
-    holder:SetFrameStrata("LOW")
-    holder:SetClampedToScreen(true)
-    holder:SetSize(400, 400)
-    holder.editModeName = "FlareUI " .. L["Raid Frames"]
-    holder:SetAttribute("layout", LAYOUT_SNIPPET)
-
-    tankHolder = CreateFrame("Frame", "FlareUI_RaidTanks", UIParent, "SecureHandlerStateTemplate")
-    tankHolder:SetFrameStrata("LOW")
-    tankHolder:SetClampedToScreen(true)
-    tankHolder:SetSize(110, 120)
-    tankHolder.editModeName = "FlareUI " .. L["Main Tanks"]
-    local tanks = NewHeader("FlareUI_RaidTanksHeader", tankHolder, tankCtx, MAX_TANKS)
-    tanks:SetAttribute("groupFilter", "MAINTANK")
-    -- no more than the frame has room for, and tiles can't be made in combat
-    tanks:SetAttribute("unitsPerColumn", MAX_TANKS)
-    tanks:SetAttribute("maxColumns", 1)
-    headers.tanks = tanks
-    Precreate(tanks)
-
-    Refresh()
+    local ok, err = pcall(Refresh)
+    RF.starting = nil
+    -- (the raid size known now: PLAYER_ENTERING_WORLD, in this same frame, starts no second pass unless it changes)
+    RF.lastTier = RF.SizeTier()
+    if not ok then error(err, 0) end
 
     LEM:AddFrame(holder, Mover("layouts"), DEFAULT_POSITION, holder.editModeName)
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)

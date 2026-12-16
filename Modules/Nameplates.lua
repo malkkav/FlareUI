@@ -968,20 +968,10 @@ function NP.Build(parent, sample)
         end
     end
 
-    -- aura containers (live plates only: the preview draws plain icons)
+    -- aura containers (live plates only: the preview draws plain icons): made by the first whole-plate layout,
+    -- NP.EnsureAuras, not here
     if not sample and K and K.HasAuraSupport and K.HasAuraSupport() then
-        p.auras = {}
-        for _, place in ipairs({ "debuffs", "buffs", "cc", "defensives" }) do
-            local ok, container = pcall(CreateFrame, "AuraContainer", nil, root, "CustomAuraContainerTemplate")
-            if ok and container then
-                container:SetFrameLevel(root:GetFrameLevel() + 12)
-                -- (Blizzard's template turns on its Edit Mode sample auras: a plate shows the unit's own)
-                pcall(container.SetEditModePreviewEnabled, container, false)
-                if ns.AuraPolicy and ns.AuraPolicy.ApplyPolicy then ns.AuraPolicy.ApplyPolicy(container, "none") end
-                -- (a group per look, up to 3: a plate that changes kind of unit restyles no icons, ns.AuraGroups.Add)
-                p.auras[place] = { container = container, keepLooks = 3 }
-            end
-        end
+        p.wantsAuras = true
     elseif sample then
         p.sampleIcons = {}
     end
@@ -1717,6 +1707,27 @@ function NP.ClearAuras(p)
     end
 end
 
+-- NEW ROWS ONE A FRAME (12-16). A row's first group makes Blizzard build ten buttons at once (it hides how many auras
+-- a unit has), so a live plate's first layout cost 18-38 ms: a pull showing new plates was one long frame. A live
+-- plate's rows never built come one a frame, debuffs first, in the frame's time budget (ns.WorkLeft); the rest
+-- wait in NP.RowQueue. Built rows, samples and Test in Game: all at once, as before.
+C.AURA_ROW_ORDER = { "debuffs", "cc", "buffs", "defensives" }
+NP.RowQueue = { list = {}, driver = CreateFrame("Frame"), done = 0 }
+NP.RowQueue.driver:Hide()
+-- whether one more new row fits in this frame (the first always does)
+function NP.RowAllowed()
+    local q, now = NP.RowQueue, GetTime()
+    if q.at ~= now then q.at, q.done = now, 0 end
+    return ns.WorkLeft(q.done, 1)
+end
+function NP.QueueRows(p)
+    if p.rowsQueued then return end
+    p.rowsQueued = true
+    local q = NP.RowQueue
+    q.list[#q.list + 1] = p
+    q.driver:Show()
+end
+
 local function LayoutAuras(p, db)
     if not p.auras then return end
     p.testAuras = nil   -- (Test in Game draws its sample auras again, to the new layout)
@@ -1727,10 +1738,31 @@ local function LayoutAuras(p, db)
         if list then list[#list + 1] = lane end
     end
     local sortMethod, sortDirection = ns.AuraOrder.Options("default", false, true)
+    -- (the one new row this layout may build, if any: NEW ROWS ONE A FRAME above)
+    local stagger = (p.unit or p.claimUnit) and not p.sample and not NP.testKind and not p.nameOnly
+    local allowNew, pending
+    if stagger then
+        for _, place in ipairs(C.AURA_ROW_ORDER) do
+            local entry = p.auras[place]
+            if entry and not entry.all and #byPlace[place] > 0 then
+                if NP.RowAllowed() then
+                    allowNew = place
+                    NP.RowQueue.done = NP.RowQueue.done + 1
+                end
+                break
+            end
+        end
+    end
     for place, entry in pairs(p.auras) do
         local container = entry.container
         local list = byPlace[place]
-        if p.nameOnly then
+        if stagger and not entry.all and #list > 0 and place ~= allowNew then
+            -- (a later frame: NP.RowQueue)
+            pending = true
+            entry.used = false
+            pcall(container.SetEnabled, container, false)
+            container:SetShown(false)
+        elseif p.nameOnly then
             -- Name Only: no auras, crowd control or defensives. Its groups aren't built (10 buttons a look,
             -- ~0.5 ms each: a fight start with a crowd of friendly Name Only plates built them all in one frame),
             -- and the rows listen to no unit (NP.SetAuraUnits). A whole plate later builds them as it is laid out.
@@ -1738,6 +1770,7 @@ local function LayoutAuras(p, db)
             pcall(container.SetEnabled, container, false)
             container:SetShown(false)
         else
+            entry.changedOnly = true   -- (only the setters whose value changed: Core.lua ns.AuraGroups.Add)
             ns.AuraGroups.Begin(entry)
             local size = (place == "cc" or place == "defensives") and db.ccSize or (place == "buffs" and db.buffSize or db.debuffSize)
             local max = (place == "cc" and 1) or (place == "defensives" and 2) or NP.AuraCount(p, db, size, place == "buffs" and db.buffMax or db.debuffMax)
@@ -1799,7 +1832,29 @@ local function LayoutAuras(p, db)
             container:SetShown(on)
         end
     end
+    if pending then NP.QueueRows(p) end
 end
+
+-- the next new row of each waiting plate, in the frame's budget
+function NP.MoreRows(p)
+    LayoutAuras(p, PDB(p))
+    NP.PlaceSides(p)
+    if not p.aurasQueued then NP.SetAuraUnits(p) end
+end
+NP.RowQueue.driver:SetScript("OnUpdate", function(self)
+    local list = NP.RowQueue.list
+    while list[1] do
+        if not NP.RowAllowed() then return end
+        local p = table.remove(list, 1)
+        p.rowsQueued = nil
+        -- (let go meanwhile, or Name Only now: its next layout builds them)
+        if p.auras and p.unit and not p.nameOnly then
+            local ok, err = pcall(NP.MoreRows, p)
+            if not ok then ns.LogError("Nameplates Layout", err) end
+        end
+    end
+    self:Hide()
+end)
 
 -- A plate's (or level box's) dark background, bgIn px inside the frame, its corners cut on a slant
 -- that ends cut px from the frame's edge (no cut when cut <= bgIn). Seven pieces: a middle column,
@@ -1887,9 +1942,40 @@ function NP.CastBorder(db)
     return file, math.min(ns.BorderEdgeSize(file, C.PLATE_EDGE), math_max(6, db.castHeight or 12))
 end
 
+-- A plate's four aura rows, made as it is first laid out as a whole plate (12-16). Every plate made them at login,
+-- 40 plates x 4 containers, and laid their groups out then (10 styled buttons each): most of the nameplates' share
+-- of the login freeze. Containers made later show auras, in a fight too (tested in game 12-16, /fui perf auras).
+-- A Name Only plate makes none until it shows the whole plate.
+function NP.EnsureAuras(p)
+    if p.auras or not p.wantsAuras then return end
+    local root = p.root
+    p.auras = {}
+    for _, place in ipairs({ "debuffs", "buffs", "cc", "defensives" }) do
+        local ok, container = pcall(CreateFrame, "AuraContainer", nil, root, "CustomAuraContainerTemplate")
+        if ok and container then
+            container:SetFrameLevel(root:GetFrameLevel() + 12)
+            -- (Blizzard's template turns on its Edit Mode sample auras: a plate shows the unit's own)
+            pcall(container.SetEditModePreviewEnabled, container, false)
+            if ns.AuraPolicy and ns.AuraPolicy.ApplyPolicy then ns.AuraPolicy.ApplyPolicy(container, "none") end
+            -- (a group per look, up to 3: a plate that changes kind of unit restyles no icons, ns.AuraGroups.Add)
+            -- (unit "none": NP.SetAuraUnits gives the plate's unit to the rows in use)
+            p.auras[place] = { container = container, keepLooks = 3, unit = "none" }
+        end
+    end
+end
+
+function NP.WantsAuraRows(p, db)
+    if not p.wantsAuras or p.auras then return false end
+    if not (p.unit or p.claimUnit or p.sample or NP.testKind) then return false end
+    return not (db.plate == "name" and not NP.ShowsFull(db.kind, p))
+end
+
 function NP.Layout(p)
     local db = PDB(p)
     if not db then return end
+    -- (its aura rows: made by the first layout that shows the whole plate for a unit. A spare laid out after login
+    -- makes none: 40 spares made them all again, 12-16 profile. NP.Claim lays out a plate that still needs them)
+    if NP.WantsAuraRows(p, db) then NP.EnsureAuras(p) end
     -- (a plate kept on its last game plate goes to the parking frame first: it can't be measured there)
     if p.parkedOn then NP.Park(p) end
     p.barDirty, p.borderDirty = true, true   -- (painted again after a layout: NP.BarColor, NP.PaintBorder)
@@ -2372,7 +2458,9 @@ function NP.ApplyScale(p, targetState)
     -- The settings preview stays at the size of its box.
     local k = 1
     if not p.sample then
-        if p.targetShown then k = db.targetScale or 1
+        -- your target: the same size as the others (Not Targeted) here, the game's own target zoom grows it the rest
+        -- of the way, animated by the game (NP.EngineTargetScale). One target to another: nothing to do here.
+        if p.targetShown then k = tonumber(db.notTargetScale) or 1
         elseif p.softShown and (tonumber(db.softTargetScale) or 0) > 0 then k = db.softTargetScale   -- (0: Off)
         else k = OtherPlateValue(targetState, db.notTargetScale, db.noTargetScale) end
         if db.threatScale and state.role == "tank" and p.threatKey then k = k * (C.THREAT_SCALE[p.threatKey] or 1) end
@@ -3636,18 +3724,68 @@ function NP.ShowsFull(kind, p)
     if p.sample then return p.sampleTarget or false end
     return NP.IsTarget(p.claimUnit or p.unit)
 end
--- A fight began or ended: only the plates on screen whose look changes (a Name Only type picked in
--- Show Plates in Combat) come off and are claimed again, which lays them out (no settings or game
--- options touched: fine in a fight). Spare plates are laid out when claimed (NP.Claim checks layFull).
+-- A fight began or ended (or a target change, When It Fights, Outside Cities): only the plates on screen whose look
+-- changes (Name Only <-> the whole plate) are laid out again, where they stand: no letting go and claiming again
+-- (Blizzard's frame, events, auras and scale all stay). Your target's plate and a few more at once, the rest a few a
+-- frame, so a pull doesn't lay out every plate in one frame. No settings or game options touched: fine in a fight.
+-- Spare plates are laid out when claimed (NP.Claim checks layFull).
+C.LAYOUTS_PER_FRAME = 4
+NP.toLayOut = {}
 function NP.Relayout()
     if not NP.ready then return end
-    local stale = {}
     for _, p in pairs(byPlate) do
-        if p.layFull ~= NP.ShowsFull(p.layKind, p) then stale[#stale + 1] = p end
+        if p.layFull ~= NP.ShowsFull(p.layKind, p) then NP.toLayOut[p] = true end
     end
-    if #stale == 0 then return end
-    for _, p in ipairs(stale) do NP.ReleasePlate(p) end
-    NP.Sync()
+    if next(NP.toLayOut) then NP.LayOutSome() end
+end
+function NP.QueueLayOut(p)
+    NP.toLayOut[p] = true
+    if not NP.layOutWaiting then
+        NP.layOutWaiting = true
+        C_Timer.After(0, NP.LayOutSome)
+    end
+end
+function NP.LayOutSome()
+    NP.layOutWaiting = false
+    local list, done = NP.toLayOut, 0
+    local targetPlate = C_NamePlate.GetNamePlateForUnit("target")
+    local target = targetPlate and byPlate[targetPlate]
+    if target and list[target] then
+        list[target] = nil
+        NP.LayOutHeld(target)
+        done = 1
+    end
+    for p in pairs(list) do
+        if done >= C.LAYOUTS_PER_FRAME then break end
+        list[p] = nil   -- (an existing key cleared while pairs() walks: allowed)
+        NP.LayOutHeld(p)
+        done = done + 1
+    end
+    if next(list) and not NP.layOutWaiting then
+        NP.layOutWaiting = true
+        C_Timer.After(0, NP.LayOutSome)
+    end
+end
+-- one held plate, laid out again on its game plate (as NP.Claim does: measured while parked, then put back)
+function NP.LayOutHeld(p)
+    local plate, unit = p.gamePlate, p.unit
+    -- (let go meanwhile, or its look turned back before its turn)
+    if not (plate and unit) or byPlate[plate] ~= p or plate:IsForbidden() then return end
+    if p.layFull == NP.ShowsFull(p.layKind, p) then return end
+    NP.Park(p)
+    local ok, err = pcall(NP.Layout, p)
+    if not ok then ns.LogError("Nameplates Layout", err) end
+    if NP.Sab then pcall(NP.Sab.Prepare, p, unit) end
+    p.holder:SetParent(plate)
+    p.holder:ClearAllPoints()
+    p.holder:SetAllPoints(plate)
+    p.root:ClearAllPoints()
+    p.root:SetPoint("CENTER", plate, "CENTER", 0, -(p.nameRoom or 0) / 2)
+    p.rootRoom = p.nameRoom or 0
+    p.root:SetShown(not (p.hiddenPlate or p.unitHidden))
+    local okU, errU = pcall(NP.UpdateAll, p)
+    if not okU then ns.LogError("Nameplates Layout", errU) end
+    if NP.ComboPlateChanged then pcall(NP.ComboPlateChanged) end
 end
 
 -- Combo Points per type: asked before the points go on your target's plate (NameplateExtras.lua)
@@ -3680,7 +3818,9 @@ function NP.UpdateQuest(p)
     local textChanged = p.questText:IsShown() ~= showText
     if iconChanged then p.quest:SetShown(showIcon) end
     if textChanged then p.questText:SetShown(showText) end
-    if iconChanged or textChanged or (artChanged and showIcon) or (paint.plate == p and paint.PlaceSides) then
+    if iconChanged or textChanged or (artChanged and showIcon) or (paint.plate == p and paint.PlaceSides)
+        or p.questSidesStale then
+        p.questSidesStale = nil
         RequestSideLayout(p, showIcon, showText)
     end
 end
@@ -3713,7 +3853,11 @@ function NP.UpdateFade(p, targetState)
     elseif p.softShown and (tonumber(db.softTargetAlpha) or -1) >= 0 then alpha = db.softTargetAlpha   -- (-1: Off)
     else alpha = OtherPlateValue(targetState, db.nonTargetAlpha, db.noTargetAlpha) end
     if alpha < 1 and not p.targetShown and (state.mouseover == p or (p.cast and p.cast:IsShown())) then alpha = 1 end
-    p.root:SetAlpha(alpha)
+    -- (written only when it changes: nothing else sets the root's opacity)
+    if p.fadeAlpha ~= alpha then
+        p.fadeAlpha = alpha
+        p.root:SetAlpha(alpha)
+    end
 end
 
 -- Out of Range Opacity: your class's spells by name (any rank); in range if any one is. A secret
@@ -3762,18 +3906,35 @@ function NP.UpdateRange(p)
     NP.SetRangeAlpha(p, out and alpha or 1)
 end
 
-function NP.UpdateAll(p)
+-- claim: a plate just given its unit (NP.Claim). Its title and quest mark read the unit's tooltip, the dearest part
+-- of a plate showing up (12-16, performance audit N5): they come with the plate queue a frame later, and hide
+-- until then so nothing of the last unit shows. A crowd of plates arriving at once spreads that work.
+function NP.UpdateAll(p, claim)
     if not p.unit then return end
     NP.UpdateHealth(p, false)
     NP.UpdateHeals(p)
     if not p.healthTint then NP.UpdateColor(p) end
     NP.UpdateName(p)
-    NP.UpdateTitle(p)
+    if claim then
+        if p.npcTitle then p.npcTitle:Hide() end
+        if p.guildName then p.guildName:Hide() end
+    else
+        NP.UpdateTitle(p)
+    end
     NP.UpdateLevel(p)
     NP.UpdateRaid(p)
     NP.UpdateTarget(p, C_NamePlate.GetNamePlateForUnit("target"))
     NP.UpdateCast(p)
-    NP.UpdateQuest(p)
+    if claim then
+        if p.quest:IsShown() or p.questText:IsShown() then
+            p.quest:Hide()
+            p.questText:Hide()
+            p.questSidesStale = true   -- (NP.UpdateQuest places the sides again, quest or none)
+        end
+        NP.QueuePlate(p, bor(D.NAME, D.QUEST))
+    else
+        NP.UpdateQuest(p)
+    end
     NP.UpdateFade(p)
     NP.UpdateRange(p)
 end
@@ -3862,9 +4023,7 @@ local function OnUnitEvent(self, event, unit)
         end
         -- When It Fights: the unit began or stopped fighting
         if p.layKind and NP.FightList()[p.layKind] and p.layFull ~= NP.ShowsFull(p.layKind, p) then
-            local unit = p.unit
-            NP.ReleasePlate(p)
-            NP.Claim(unit)
+            NP.QueueLayOut(p)   -- (laid out again where it stands, next frame: a pull sends many)
             return
         end
         if event == "UNIT_FLAGS" and C.FRIENDLY[p.kind] then NP.DispelSide(p) end
@@ -3966,7 +4125,11 @@ C.QUIET = {
               "UNIT_THREAT_SITUATION_UPDATE", "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_FLAGS", "UNIT_FACTION",
               "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_CONNECTION", "UNIT_PHASE",
               "UNIT_IN_RANGE_UPDATE", "UNIT_DISTANCE_CHECK_UPDATE", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED",
-              "RAID_TARGET_UPDATE" },
+              "RAID_TARGET_UPDATE",
+              -- (12-16: each mouseover and soft-target change redrew every held frame's highlight, name and widget set,
+              -- as the target change above; behind-camera only shows an icon on the hidden frame)
+              "UPDATE_MOUSEOVER_UNIT", "PLAYER_SOFT_ENEMY_CHANGED", "PLAYER_SOFT_FRIEND_CHANGED",
+              "NAME_PLATE_UNIT_BEHIND_CAMERA_CHANGED" },
     cast = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
              "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_UPDATE",
              "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" },
@@ -4312,7 +4475,11 @@ function NP.Claim(unit)
     if not p then stats.given = stats.given + 1 return end
     p.kind, p.tdb = kind, NP.TypeDB(look, true)
     p.unitHidden = NP.UnitHidden(unit, kind)
-    if p.layKind ~= look or p.layFull ~= full then
+    p.claimUnit = unit
+    -- (laid out as a spare, its aura rows not made yet: NP.WantsAuraRows)
+    local rows = NP.WantsAuraRows(p, PDB(p) or {})
+    p.claimUnit = nil
+    if p.layKind ~= look or p.layFull ~= full or rows then
         p.claimUnit = unit
         local okL, errL = pcall(NP.Layout, p)
         p.claimUnit = nil
@@ -4371,7 +4538,7 @@ function NP.Claim(unit)
         p.scaleNow, p.threatKey, p.threatRGB, p.scaleFresh = 1, nil, nil, true
         p.deadHidden = false
         p.root:SetShown(not (p.hiddenPlate or p.unitHidden))
-        NP.UpdateAll(p)
+        NP.UpdateAll(p, true)
         -- Plus discovers health-named fields on the game plate and rechecks cached bar ancestry.
         -- Original DoesItDie does not recheck ancestry: keep its existing behavior when also loaded.
         if _G.UsefulPlatesAndTooltips_API and not _G.DoesItDie
@@ -4575,10 +4742,14 @@ end
 
 local function FlushTarget(p, targetPlate)
     local isTarget = p.gamePlate == targetPlate
+    local hasTarget = targetPlate ~= nil
     if p.targetShown ~= isTarget or (p.softShown or false) ~= NP.IsSoft(p, isTarget) then
+        p.seenHasTarget = hasTarget
         NP.UpdateTarget(p, targetPlate)
-    else
-        -- Other plates' scale and opacity also depend on whether you have a target.
+    elseif p.seenHasTarget ~= hasTarget then
+        -- Other plates' scale and opacity also depend on whether you have a target: only when that changed
+        -- (one target to another leaves them as they are)
+        p.seenHasTarget = hasTarget
         ApplyVisual(p, "ApplyScale")
         ApplyVisual(p, "UpdateFade")
     end
@@ -4711,10 +4882,19 @@ function NP:OnEvent(event, unit)
         -- (your own quest log changed: NPC kinds with no objective of yours are read again)
         -- (the log can fill after that event, at login or on accepting: a new number of quests counts too)
         local count = NP.QuestCount()
-        if (event == "UNIT_QUEST_LOG_CHANGED" and unit == "player") or count ~= state.questCount then
+        local mine = (event == "UNIT_QUEST_LOG_CHANGED" and unit == "player") or count ~= state.questCount
+        if mine then
             state.questCount = count
             wipe(NP.questNone)
             NP.questIDs = nil
+        else
+            -- (any other update: QUEST_LOG_UPDATE comes with each kill, loot and group member's change. One pass a
+            -- second at most for those; your own log changing is read at once)
+            if not state.questWait then
+                state.questWait = true
+                C_Timer.After(C.QUEST_WAIT, NP.QuestWaitOver)
+            end
+            return
         end
         -- Once scheduled, finish the pass even if quest marks were turned off:
         -- UpdateQuest also removes marks that are already on screen.
@@ -4725,6 +4905,12 @@ function NP:OnEvent(event, unit)
     elseif event == "SPELLS_CHANGED" then
         QueueWorld(D.SPELLS)
     end
+end
+
+C.QUEST_WAIT = 1
+function NP.QuestWaitOver()
+    state.questWait = false
+    if NP.ready and band(queue.world, D.QUEST) == 0 and NP.QuestOn() then QueueWorld(D.QUEST) end
 end
 
 -- Out of Range Opacity: a few plates per tick, in turn
@@ -5465,6 +5651,9 @@ end
 
 function NP:Refresh()
     if not NP.ready then return end
+    -- (Kick Ready may have just been picked: the interrupts' state read now, UnitFrames.lua KICK.Wanted)
+    local kick = UF and UF.KICK
+    if kick and next(kick.known) and UF.kickPlates and UF.kickPlates() then pcall(kick.Refresh, false) end
     if pendingSettings then
         CachePendingSettings()
         return
@@ -5475,8 +5664,8 @@ function NP:Refresh()
     if NP.ApplyLevelBox then NP.ApplyLevelBox() end
 end
 
--- The game's own plate zoom (distance, target, larger plates) is set to 1 while the module is on, so
--- Target Scale is the only zoom, and its fades with distance and for plates that aren't your
+-- The game's own plate zoom (distance, larger plates) is set to 1 while the module is on, and its target zoom to
+-- what Target Scale needs on top of Not Targeted Scale (NP.EngineTargetScale), so those two are the only zoom, and its fades with distance and for plates that aren't your
 -- target are off, so Out of Range, Out of Sight and the target options are the only ones. Each setting is backed up first and put back when the module is off
 -- (at the next login: ShouldLoad runs either way) or stands down.
 C.ZOOM_CVARS = { "nameplateSelectedScale", "nameplateMinScale", "nameplateMaxScale", "nameplateLargerScale",
@@ -5495,6 +5684,13 @@ end
 -- The game settings FlareUI sets while the module is on: the plate zoom at 1, Out of Sight opacity
 -- (once picked) and Keep Target on Screen. Each is backed up first and put back when FlareUI stops
 -- setting it (the setting turned off, the module off at the next login, or standing down).
+-- Target Scale through the game's own target zoom (Malkkav 12-16: the game animates it, no Lua per frame). The
+-- target plate keeps Not Targeted Scale in Lua, as the others, so the game's zoom is the ratio of the two.
+function NP.EngineTargetScale(db)
+    local target, other = tonumber(db and db.targetScale) or 1, tonumber(db and db.notTargetScale) or 1
+    if other <= 0 then other = 1 end
+    return target / other
+end
 function NP.PinZoom()
     -- (once the game has loaded its own settings: a backup taken before could be a default)
     if NP.HoldForSettings("pin", NP.PinZoom) then return end
@@ -5502,6 +5698,7 @@ function NP.PinZoom()
     local db = SharedSettings() or {}
     local want = {}
     for _, name in ipairs(C.ZOOM_CVARS) do want[name] = C.ZOOM_VALUES[name] or "1" end
+    want.nameplateSelectedScale = string.format("%.3f", NP.EngineTargetScale(db))
     if db.obscuredAlpha then want.nameplateOccludedAlphaMult = string.format("%.2f", db.obscuredAlpha) end
     local clamp = NP.ClampCVar()
     if clamp and db.clampTarget then want[clamp] = "1" end
@@ -5699,20 +5896,46 @@ function NP:ShouldLoad()
     return true
 end
 
--- the pool, all at once: aura containers made after login never show
+-- the pool, all at once (their aura rows wait for their first layout: NP.EnsureAuras)
 local function BuildPool()
     -- laid out for the types as they usually come, so the first ones need no layout as they appear
     local share = { "enemyNpc", "friendlyNpc", "enemyNpc", "friendlyPlayer", "enemyNpc", "minion", "enemyNpc", "enemyPlayer" }
+    -- (none laid out in the login frame: after it, in the frame's time budget, NP.LayOutSpares. A plate claimed
+    -- before its turn is laid out by the claim, as any spare of another type)
+    local later = {}
     for i = 1, C.POOL do
         local p = NP.Build(hidden, false)
         p.kind = share[(i - 1) % #share + 1]
         p.tdb = NP.TypeDB(p.kind, true)
-        local ok, err = pcall(NP.Layout, p)
-        if not ok then ns.LogError("Nameplates Layout", err) end
+        if i <= C.POOL_AT_LOGIN then
+            local ok, err = pcall(NP.Layout, p)
+            if not ok then ns.LogError("Nameplates Layout", err) end
+        else
+            later[#later + 1] = p
+        end
         pool[#pool + 1] = p
         spare[#spare + 1] = p
     end
+    NP.sparesToLayOut = later
+    if #later > 0 then C_Timer.After(0, NP.LayOutSpares) end
 end
+C.POOL_AT_LOGIN = 0
+C.SPARES_PER_FRAME = 1   -- (a plate's layout is 10-35 ms at login: 4 a frame were 40-136 ms hitches)
+function NP.LayOutSpares()
+    local list, done = NP.sparesToLayOut, 0
+    -- (the frame's shared time budget, ns.WorkLeft; C.SPARES_PER_FRAME only where no clock can be read)
+    while #list > 0 and ns.WorkLeft(done, C.SPARES_PER_FRAME) do
+        local p = table.remove(list, 1)
+        -- (claimed meanwhile, or laid out by a settings change: nothing to do)
+        if not p.unit and not p.laid then
+            local ok, err = pcall(NP.Layout, p)
+            if not ok then ns.LogError("Nameplates Layout", err) end
+            done = done + 1
+        end
+    end
+    if #list > 0 then C_Timer.After(0, NP.LayOutSpares) end
+end
+
 
 function NP:Init()
     if self.initialized then return end
@@ -5753,6 +5976,14 @@ function NP:Init()
     C_Timer.NewTicker(C.SYNC, NP.Sync)
     C_Timer.NewTicker(0.1, NP.RangeTick)
     state.execAt = NP.ExecuteAt({ execute = "auto" })
+    -- whether any plate type shows Kick Ready (UnitFrames.lua KICK.Wanted: the cooldown reads only then)
+    UF.kickPlates = function()
+        for _, kind in ipairs(C.KINDS) do
+            local tdb = NP.TypeDB(kind, true)
+            if tdb and (tdb.kickReady or tdb.castKickMark) then return true end
+        end
+        return false
+    end
     -- Kick Ready: casts on screen take the new colour when your interrupt comes back or goes
     UF.onKickChanged = function()
         -- (per type: each plate checks its own)

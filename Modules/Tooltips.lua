@@ -899,6 +899,100 @@ TIP.GATHER_NAMES = {
     ["Hakkari Thorium Vein"] = { 186, 275 }, ["Small Obsidian Chunk"] = { 186, 305 },
     ["Large Obsidian Chunk"] = { 186, 305 },
 }
+-- Vein names in every client language: [required skill] = { names }. The world object tooltip carries no
+-- entry on Forever, so a vein is known by its name (ruRU 12-15). The game's own names, read from Wowhead's
+-- classic, TBC, Wrath and retail data for each vein entry above (12-16): both spellings where the versions
+-- differ. Two Chinese Ooze Covered names follow their siblings, unconfirmed. A vein the game never
+-- translated shows its English name, which GATHER_NAMES finds on every client.
+TIP.GATHER_VEINS = {
+    [1] = {
+        "Copper Vein", "Filon de cuivre", "Filón de cobre", "Kupferader", "Kupfervorkommen", "Veio de Cobre",
+        "Vena di Rame", "Медная жила", "銅礦", "銅礦脈", "铜矿", "铜矿脉", "구리 광맥",
+    },
+    [65] = {
+        "Filon d'incendicite", "Filon d'étain", "Filón de estaño", "Filón de incendicita",
+        "Incendicite Mineral Vein", "Pyrophor-Mineralvorkommen", "Pyrophormineralvorkommen", "Tin Vein",
+        "Veio de Estanho", "Veio de Incendicita", "Vena di Stagno", "Zinnader", "Zinnvorkommen",
+        "Ароматитовая жила", "Оловянная Жила", "Оловянная жила", "火岩矿脉", "火岩礦脈", "錫礦", "錫礦脈", "锡矿", "锡矿脉",
+        "발연 광맥", "주석 광맥",
+    },
+    [75] = {
+        "Brühschlammbedecktes Silbervorkommen", "Depósito de Pedra-sangrenta Menor",
+        "Depósito de Petrosangre inferior", "Depósito de sangrita inferior", "Filon d'argent",
+        "Filon d'argent couvert de limon", "Filón de plata", "Filón de plata cubierto de moco",
+        "Geringe Blutsteinablagerung", "Geringes Blutsteinvorkommen", "Gisement de pierre de sang inférieure",
+        "Lesser Bloodstone Deposit", "Ooze Covered Silver Vein", "Schlammbedecktes Silbervorkommen",
+        "Silberader", "Silbervorkommen", "Silver Vein", "Veio de Prata", "Veio de Prata Coberto de Gosma",
+        "Vena d'Argento", "Малое месторождение кровавого камня", "Покрытая слизью серебряная жила",
+        "Серебряная жила", "次級血石礦脈", "次级血石矿脉", "软泥覆盖的银矿脉", "銀礦", "銀礦脈", "银矿", "은 광맥", "저급 혈석 광맥",
+        "진흙으로 덮인 은 광맥",
+    },
+    [125] = {
+        "Deposito di Ferro", "Depósito de Ferro", "Depósito de hierro", "Eisenvorkommen", "Gisement de fer",
+        "Iron Deposit", "Ooze Covered Iron Deposit", "Залежи железа", "鐵礦床", "鐵礦石", "铁矿石", "철 광맥",
+    },
+    [150] = {
+        "Filon d'indurium", "Filón de indurio", "Indurium Mineral Vein", "Indurium-Mineralvorkommen",
+        "Induriummineralvorkommen", "Veio de Indúrio", "Индарилиевая жила", "精鐵礦脈", "精铁矿脉", "인듀리움 광맥",
+    },
+    [155] = {
+        "Brühschlammbedecktes Goldvorkommen", "Filon d'or", "Filon d'or couvert de limon", "Filón de oro",
+        "Filón de oro cubierto de moco", "Gold Vein", "Goldader", "Goldvorkommen", "Ooze Covered Gold Vein",
+        "Schlammbedecktes Goldvorkommen", "Veio de Ouro", "Veio de Ouro Coberto de Gosma", "Vena d'Oro",
+        "Золотая жила", "Покрытая слизью золотая жила", "软泥覆盖的金矿脉", "金矿", "金矿石", "金礦石", "金礦脈", "금 광맥",
+        "진흙으로 덮인 금 광맥",
+    },
+    [175] = {
+        "Brühschlammbedeckte Mithrilablagerung", "Deposito di Mithril", "Depósito de Mithril",
+        "Depósito de Mithril Coberto de Gosma", "Depósito de mitril", "Depósito de mitril cubierto de moco",
+        "Gisement de mithril", "Gisement de mithril couvert de vase", "Mithril Deposit", "Mithrilablagerung",
+        "Mithrilvorkommen", "Ooze Covered Mithril Deposit", "Schlammbedeckte Mithrilablagerung",
+        "Мифриловые залежи", "Покрытые слизью мифриловые залежи", "秘銀礦床", "秘銀礦脈", "秘银矿脉", "軟泥覆蓋的祕銀礦脈",
+        "軟泥覆蓋的秘銀礦脈", "软泥覆盖的秘银矿脉", "미스릴 광맥", "진흙으로 덮인 미스릴 광맥",
+    },
+    [230] = {
+        "Brühschlammbedeckte Echtsilberablagerung", "Dark Iron Deposit", "Deposito di Ferroscuro",
+        "Deposito di Verargento", "Deposito di Verargento Coperto di Melma", "Depósito de Ferro Negro",
+        "Depósito de Veraprata", "Depósito de Veraprata Coberto de Gosma", "Depósito de hierro negro",
+        "Depósito de los Hierro Negro", "Depósito de veraplata", "Depósito de veraplata cubierta de moco",
+        "Dunkeleisenablagerung", "Dunkeleisenvorkommen", "Echtsilberablagerung", "Echtsilbervorkommen",
+        "Gisement de sombrefer", "Gisement de vrai-argent", "Gisement de vrai-argent couvert de vase",
+        "Ooze Covered Truesilver Deposit", "Schlammbedeckte Echtsilberablagerung",
+        "Schlammbedecktes Echtsilbervorkommen", "Truesilver Deposit", "Залежи истинного серебра",
+        "Залежи черного железа", "Покрытые слизью залежи истинного серебра", "真銀礦床", "真銀礦石", "真银矿石", "真银矿脉",
+        "軟泥覆蓋的真銀礦脈", "软泥覆盖的真银矿脉", "黑鐵礦床", "黑鐵礦脈", "黑铁矿脉", "검은무쇠 광맥", "진은 광맥", "진흙으로 덮인 진은 광맥",
+    },
+    [245] = {
+        "Brühschlammbedecktes Thoriumvorkommen", "Filon de thorium couvert de limon",
+        "Filón de torio cubierto de moco", "Filón pequeño de torio", "Kleine Thoriumader",
+        "Kleines Thoriumvorkommen", "Ooze Covered Thorium Vein", "Petit filon de thorium",
+        "Schlammbedeckte Thoriumader", "Schlammbedecktes Thoriumvorkommen", "Small Thorium Vein",
+        "Veio de Tório Coberto de Gosma", "Veio de Tório Escasso", "Vena Piccola di Torio",
+        "Vena di Torio Coperta di Melma", "Малая ториевая жила", "Покрытая слизью ториевая жила", "瑟銀礦脈",
+        "瑟银矿脉", "軟泥覆蓋的瑟銀礦脈", "软泥覆盖的瑟银矿脉", "작은 토륨 광맥", "진흙으로 덮인 토륨 광맥",
+    },
+    [275] = {
+        "Brühschlammbedecktes reiches Thoriumvorkommen", "Filon de thorium Hakkari", "Filon de thorium hakkari",
+        "Filon de torio de Hakkari", "Filón de torio de Hakkari", "Filón de torio enriquecido",
+        "Filón de torio enriquecido cubierto de moco", "Hakkari Thorium Vein", "Hakkari Thoriumvorkommen",
+        "Ooze Covered Rich Thorium Vein", "Reiche Thoriumader", "Reiches Thoriumvorkommen", "Rich Thorium Vein",
+        "Riche filon de thorium", "Riche filon de thorium couvert de limon",
+        "Schlammbedecktes reiches Thoriumvorkommen", "Thoriumvorkommen der Hakkari", "Veio de Tório Abundante",
+        "Veio de Tório Abundante e Coberto de Gosma", "Veio de Tório Hakkari", "Vena Ricca di Torio",
+        "Богатая ториевая жила", "Покрытая слизью богатая ториевая жила", "Ториевая жила Хаккари",
+        "Ториевая жила племени Хаккари", "哈卡莱瑟银矿脉", "哈卡萊瑟銀礦脈", "富瑟銀礦", "富瑟銀礦脈", "富瑟银矿", "軟泥覆蓋的富瑟銀礦脈",
+        "软泥覆盖的富瑟银矿脉", "진흙으로 덮인 풍부한 토륨 광맥", "풍부한 토륨 광맥", "학카리 토륨 광맥",
+    },
+    [305] = {
+        "Frammento Grande d'Ossidiana", "Frammento Piccolo d'Ossidiana", "Grand morceau d'obsidienne",
+        "Grande Estilhaço de Obsidiana", "Großer Obsidianbrocken", "Kleiner Obsidianbrocken",
+        "Large Obsidian Chunk", "Pequeno Estilhaço de Obsidiana", "Petit morceau d'obsidienne",
+        "Small Obsidian Chunk", "Trozo de Obsidiano grande", "Trozo de obsidiana grande",
+        "Trozo de obsidiana pequeño", "Trozo pequeño de obsidiano", "Большая обсидиановая глыба",
+        "Маленький кусочек обсидиана", "大型黑曜石碎块", "大黑曜石塊", "小型黑曜石碎块", "小黑曜石塊", "작은 흑요석 덩어리", "커다란 흑요석 덩어리",
+    },
+}
+
 -- A herb node bears its herb's name, so the herb item names it in every language (the world object
 -- tooltip carries no entry on Forever: ruRU 12-15). [herb item] = the node's English name above
 TIP.GATHER_HERBS = {
@@ -938,6 +1032,19 @@ function TIP.HerbByName(name)
             end
         end
         TIP.herbsLeft = left
+    end
+    return map[TIP.GatherKey(name)]
+end
+
+-- a vein's name in any client language: { Mining, required skill }, or nil
+function TIP.VeinByName(name)
+    local map = TIP.veinNames
+    if not map then
+        map = {}
+        for required, list in pairs(TIP.GATHER_VEINS) do
+            for _, vein in ipairs(list) do map[TIP.GatherKey(vein)] = { 186, required } end
+        end
+        TIP.veinNames = map
     end
     return map[TIP.GatherKey(name)]
 end
@@ -1016,10 +1123,9 @@ function TIP.GatherNode(data)
     local name = title and Readable(title:GetText())
     if type(name) ~= "string" or name == "" then return nil end
     -- a herb by its herb's name, any language; the rest (veins) by their English names
-    node = TIP.HerbByName(name)
+    node = TIP.HerbByName(name) or TIP.VeinByName(name)
     if node then return node end
-    local locale = GetLocale()
-    if locale ~= "enUS" and locale ~= "enGB" then return nil end
+    -- (any client: a node the game never translated shows its English name)
     return TIP.GATHER_NAMES[name]
 end
 

@@ -120,6 +120,8 @@ assert(ns.db.profile.visibility.elements.rb_health.show == "combat")
 local function send(event, ...)
     assert(rb.events:IsEventRegistered(event), "event not registered: " .. event)
     rb.events:RunScript("OnEvent", event, ...)
+    -- (12-16) values are drawn once a frame, after its events (RB.pendDriver): the end of this "frame"
+    if rb.pendDriver:IsShown() then rb.pendDriver:RunScript("OnUpdate", 0) end
 end
 state.health = 20
 send("UNIT_HEALTH", "player")
@@ -405,5 +407,41 @@ do
     again.callback()
     assert(asked == 1 and rb.IsSwingRangePolling(), "the shown bar's range is asked again")
     ns.TargetInRange, env.UnitExists = was, wasExists
+end
+-- (12-16, audit R1/R2/R4) drawn once a frame; overlays only while a heal or shield is up; events only for built bars
+do
+    assert(not rb.events:IsEventRegistered("GROUP_ROSTER_UPDATE") and not rb.events:IsEventRegistered("UPDATE_SHAPESHIFT_FORM")
+        and not rb.events:IsEventRegistered("PLAYER_IN_COMBAT_CHANGED"), "the Show conditions are Visibility's")
+    assert(rb.events:IsEventRegistered("UNIT_HEALTH") and rb.events:IsEventRegistered("UNIT_POWER_FREQUENT"))
+    assert(not rb.EventWanted(function() return nil end) and rb.EventWanted(true))
+    local hp = rb:GetHolder("health")
+    assert(hp:IsShown(), "the health bar is up here")
+    do
+        -- two events in one frame: one draw
+        local draws, real = 0, ns.SetBarValue
+        ns.SetBarValue = function(bar, ...) if bar == hp.Bar then draws = draws + 1 end return real(bar, ...) end
+        rb.events:RunScript("OnEvent", "UNIT_HEALTH", "player")
+        rb.events:RunScript("OnEvent", "UNIT_HEALTH", "player")
+        assert(draws == 0 and rb.pendDriver:IsShown(), "waits for the frame's drawing")
+        rb.pendDriver:RunScript("OnUpdate", 0)
+        assert(draws == 1, "drawn once")
+        ns.SetBarValue = real
+        -- no heal and no shield: a health tick leaves the overlays
+        local heals, absorbs = env.UnitGetIncomingHeals, env.UnitGetTotalAbsorbs
+        env.UnitGetIncomingHeals, env.UnitGetTotalAbsorbs = function() return 0 end, function() return 0 end
+        send("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+        assert(hp.predArmed == false, "nothing to show: not armed")
+        local overlays, realSet = 0, hp.HealBar.SetMinMaxValues
+        hp.HealBar.SetMinMaxValues = function(...) overlays = overlays + 1 return realSet(...) end
+        send("UNIT_HEALTH", "player")
+        assert(overlays == 0, "a health tick skips them")
+        env.UnitGetTotalAbsorbs = function() return 8 end
+        send("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+        assert(overlays == 1 and hp.predArmed, "a shield: drawn and armed")
+        send("UNIT_HEALTH", "player")
+        assert(overlays == 2, "armed: a health tick draws them")
+        hp.HealBar.SetMinMaxValues = nil
+        env.UnitGetIncomingHeals, env.UnitGetTotalAbsorbs = heals, absorbs
+    end
 end
 print("PASS: resource health, shapeshift power, swing timing, mirror timers and Edit Mode")

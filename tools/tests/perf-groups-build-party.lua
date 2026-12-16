@@ -41,6 +41,18 @@ assert(has("power"), "a Power Height: power events")
 unit.party1.power = 33
 a:RunScript("OnEvent", "UNIT_POWER_UPDATE", "party1")
 assert(a.Power:GetValue() == 33, "the power bar follows the event")
+-- (12-16, F12) Only Mana Power Bars: a warrior shows no bar, so gets no power events; a mana user keeps them
+if not (a.ringKind and ns.UFRing.Plate(a)) then
+    party.classic.powerManaOnly = true
+    unit.party1.class = "WARRIOR"
+    pf:Refresh()
+    assert(not has("power"), "Only Mana Power Bars on a warrior: no power events")
+    unit.party1.class = "HUNTER"
+    pf:Refresh()
+    assert(has("power"), "a hunter: power events")
+    party.classic.powerManaOnly = nil
+    pf:Refresh()
+end
 -- Threat Glow off: none (unless a ring); changed in a fight: at once
 ui.combat = true
 party.classic.threatGlow = false
@@ -57,4 +69,29 @@ assert(not has("portrait"), "Raid Style: no portrait events")
 party.style = "classic"
 pf:Refresh()
 assert(has("portrait"))
-print("PASS: party tile unit events follow Power Height, Threat Glow and the portrait")
+-- (12-16, performance audit F6) a burst of GROUP_ROSTER_UPDATE: one pass next frame; the same player behind a tile
+-- keeps it (leader, role, threat, power only), another player is drawn in full
+do
+    assert(a:IsVisible(), "party1's tile shows")
+    local names, SetText = 0, a.Name.SetText
+    a.Name.SetText = function(...) names = names + 1 return SetText(...) end
+    ui.timers = {}
+    for _ = 1, 5 do pf:OnGlobalEvent("GROUP_ROSTER_UPDATE") end
+    assert(names == 0 and #ui.timers == 1, "five events: nothing drawn yet, one pass waiting")
+    ui:flushTimers()
+    assert(names == 0, "the same player: not drawn in full")
+    unit.party1.guid = "GUID-someone-else"
+    pf:OnGlobalEvent("GROUP_ROSTER_UPDATE")
+    ui:flushTimers()
+    assert(names >= 1 and a.paintedGUID == "GUID-someone-else", "another player: drawn in full")
+    names = 0
+    pf:OnGlobalEvent("GROUP_ROSTER_UPDATE")
+    ui:flushTimers()
+    assert(names == 0, "and kept after that")
+    unit.party1.guid = nil
+    pf:OnGlobalEvent("PLAYER_ENTERING_WORLD")
+    assert(names >= 1, "a loading screen still draws in full at once")
+    a.Name.SetText = nil
+    ui.timers = {}
+end
+print("PASS: party tile unit events follow Power Height, Threat Glow and the portrait; one roster pass a burst")

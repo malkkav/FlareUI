@@ -75,6 +75,9 @@ S:Row{ key = "cdm.barColor", section = "cdm.look", kind = "button", half = true,
 
 -- ICONS: the Essential and Utility icons, in pairs: the action buttons' two (keys and presses), then
 -- the two about a running effect
+-- Cooldown Flash: the action bars' flash on an icon as its cooldown ends, with the same choices (CM.CheckFlash)
+S:Row{ key = "cdm.cooldownFlash", kind = "choice", section = "cdm.icons", path = "cooldownmanager.cooldownFlash",
+    choices = { "off", "0", "10", "30", "60", "120" }, apply = Refresh, disabled = BlizzardOff, needs = "cdm.blizzard" }
 S:Row{ key = "cdm.keybinds", section = "cdm.icons", path = "cooldownmanager.keybinds", half = true, apply = Refresh, disabled = BlizzardOff, needs = "cdm.blizzard" }
 S:Row{ key = "cdm.press", section = "cdm.icons", path = "cooldownmanager.press", half = true, apply = Refresh, disabled = BlizzardOff, needs = "cdm.blizzard" }
 S:Row{ key = "cdm.softOverlay", section = "cdm.icons", path = "cooldownmanager.softOverlay", half = true, apply = Refresh, disabled = BlizzardOff, needs = "cdm.blizzard" }

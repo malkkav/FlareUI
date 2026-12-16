@@ -44,7 +44,8 @@ env.C_ActionBar = {
     IsAttackAction = function() return false end,
 }
 env.C_Spell = { GetSpellName = function(id) return id == 5487 and "Bear Form" or nil end }
-function env.GetActionInfo() return "spell", 5487 end
+env.actionKind = "spell"   -- (the module keeps its own GetActionInfo: a test switch, not a swap)
+function env.GetActionInfo() if env.actionKind == "macro" then return "macro", 7 end return env.actionKind, env.actionKind == "spell" and 5487 or 133 end
 env.EventUtil = { ContinueOnAddOnLoaded = noop }
 env.C_AddOns.IsAddOnLoaded = function() return false end
 env.C_CVar = { GetCVar = function() return "1" end, SetCVar = noop }
@@ -73,7 +74,29 @@ bars:Init()
 local function lit(i) return buttons[i].FlareUI_Active and buttons[i].FlareUI_Active:IsShown() or false end
 assert(lit(1) and lit(2), "Bear Form lights both buttons")
 local driver = assert(ui:find(function(frame) return frame.events.UPDATE_SHAPESHIFT_FORM and frame:GetScript("OnEvent") end))
-local function event(name) driver:RunScript("OnEvent", name) end
+-- (a form event here stands for a real form change: the repeat check is tested on its own below)
+local function event(name)
+    if name == "UPDATE_SHAPESHIFT_FORM" then ns.formSeen.form, ns.formSeen.at = nil, nil end
+    local reads = formReads
+    driver:RunScript("OnEvent", name)
+    formReads = reads   -- (the repeat check's own read at the event: the counts below are per pass)
+end
+-- (12-16) the first pass is a full one: every button, and which of them can ever light; the passes below walk those
+assert(bars.activeAll == true)
+for _, t in ipairs(timers) do t.fn() end
+timers = {}
+event("UPDATE_SHAPESHIFT_FORMS")
+for _, t in ipairs(timers) do t.fn() end
+assert(bars.activeAll == false and bars.activeFew[buttons[1]] and bars.activeFew[buttons[2]], "both lit: both on the short list")
+do
+    env.actionKind = "plain"
+    assert(bars.CanLight(buttons[1], {}) == false, "a plain spell never lights")
+    assert(bars.CanLight(buttons[1], {}) == false and bars.CanLight({ action = "pet" }, {}) == true, "stance and pet buttons always")
+    env.actionKind = "macro"
+    assert(bars.CanLight(buttons[1], {}) == true, "a macro: its spell can change")
+    env.actionKind = "spell"
+    assert(bars.CanLight(buttons[1], { ["Bear Form"] = true }) == true, "a form spell")
+end
 timers, scans, formReads = {}, 0, 0
 
 -- 100 events in one frame: no work yet, one pass next frame and one safety pass later.
@@ -140,6 +163,44 @@ do
     buttons[1].flareSameMacro = nil
     assert(#timers == 0, "its SetChecked during that redraw: no pass")
     env.GetActionInfo, ui.time = info, nil
+end
+
+-- (12-16 audit) the same checked state set again queues nothing: the button library sets it twice per update and
+-- on every pet aura, flag or pet bar change. A change still queues the pass.
+do
+    for _, entry in ipairs(timers) do entry.fn() end
+    timers = {}
+    buttons[1]:SetChecked(false)
+    for _, entry in ipairs(timers) do entry.fn() end
+    timers = {}
+    buttons[1]:SetChecked(false)
+    buttons[1]:SetChecked(false)
+    assert(#timers == 0, "repeats: no pass")
+    buttons[1]:SetChecked(true)
+    assert(#timers > 0, "a change: the pass")
+    for _, entry in ipairs(timers) do entry.fn() end
+    timers = {}
+end
+
+-- (12-16) the same form again in a flood of UPDATE_SHAPESHIFT_FORM: no pass
+do
+    for _, entry in ipairs(timers) do entry.fn() end
+    timers = {}
+    ui.time = 500
+    ns.formSeen.form, ns.formSeen.at = nil, nil
+    driver:RunScript("OnEvent", "UPDATE_SHAPESHIFT_FORM")
+    assert(#timers > 0, "the first: a pass")
+    for _, entry in ipairs(timers) do entry.fn() end
+    timers = {}
+    ui.time = 500.1
+    driver:RunScript("OnEvent", "UPDATE_SHAPESHIFT_FORM")
+    assert(#timers == 0, "the same form: none")
+    ui.time = 500.2
+    form = 2
+    driver:RunScript("OnEvent", "UPDATE_SHAPESHIFT_FORM")
+    assert(#timers > 0, "another form: a pass")
+    for _, entry in ipairs(timers) do entry.fn() end
+    timers, form, ui.time = {}, 1, nil
 end
 
 -- Switched off: the lights go out, and the SetChecked hooks that stay queue nothing more.

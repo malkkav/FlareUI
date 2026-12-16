@@ -1557,7 +1557,7 @@ function Ring.Layout(f)
     local level = f:GetFrameLevel()
     local left = g.side == "LEFT"
     local blizz = BLIZZ[Kind(f)]
-    if not f.fuiSample then frames[f] = true end
+    if not f.fuiSample then frames[f] = true Ring.SyncEvents() end
 
     -- bottom to top above the frame's own levels: portrait, ring, (+11: the Dispel Highlight's copy of
     -- the ring, Ring.SyncDispelTint), icons, level disc, PvP crest (the combo gems above all)
@@ -2103,6 +2103,7 @@ function Ring.Reset(f)
     local ring = f.RingFrame
     if not ring then return end
     frames[f] = nil
+    Ring.SyncEvents()
     local level = f:GetFrameLevel()
     ring:Hide()
     RemoveBarHole(ring)
@@ -2392,15 +2393,23 @@ local function ApplyTint(ring, color)
         end
         local shape = ring.flaring and FIGHT_PULSE.FLARE or (color == STATUS_RESTING and STATUS_PULSE or FIGHT_PULSE)
         local reshaped = SetPulseShape(f, shape)
-        ring.Tint:SetVertexColor(color[1], color[2], color[3])
-        ring.Tint:Show()
+        -- (threat events come often in a fight: the same colour again isn't written again. 12-16, performance
+        -- audit F7)
+        if not ring.Tint:IsShown() or ring.tintR ~= color[1] or ring.tintG ~= color[2] or ring.tintB ~= color[3] then
+            ring.tintR, ring.tintG, ring.tintB = color[1], color[2], color[3]
+            ring.Tint:SetVertexColor(color[1], color[2], color[3])
+            ring.Tint:Show()
+        end
         Ring.PlateGlow(f, color)
         if reshaped or not ring.Pulse:IsPlaying() then Ring.SyncPulses(f) end
     elseif ring.Tint then
-        ring.flarePending, ring.flaring = nil, nil
-        ring.flareToken = (ring.flareToken or 0) + 1
-        ring.Tint:Hide()
-        ring.Pulse:Stop()
+        -- (already off, nothing flaring: only the plate's glow, which checks itself. 12-16, performance audit F7)
+        if ring.Tint:IsShown() or ring.flarePending or ring.flaring or ring.Pulse:IsPlaying() then
+            ring.flarePending, ring.flaring = nil, nil
+            ring.flareToken = (ring.flareToken or 0) + 1
+            ring.Tint:Hide()
+            ring.Pulse:Stop()
+        end
         Ring.PlateGlow(f, nil)
     end
 end
@@ -2500,16 +2509,31 @@ do
         end
     end
     local events, focusEvents = CreateFrame("Frame"), CreateFrame("Frame")
-    for _, event in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_UPDATE_RESTING", "PVP_TIMER_UPDATE" }) do
-        pcall(events.RegisterEvent, events, event)
-    end
-    for _, event in ipairs({ "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE", "UNIT_CLASSIFICATION_CHANGED",
-            "UNIT_FACTION", "PLAYER_FLAGS_CHANGED" }) do
-        pcall(events.RegisterUnitEvent, events, event, "player", "target")
-        pcall(focusEvents.RegisterUnitEvent, focusEvents, event, "focus", "pet")
-    end
     events:SetScript("OnEvent", OnEvent)
     focusEvents:SetScript("OnEvent", OnEvent)
+    -- Heard only while some frame is drawn in a ring style (Ring.Layout adds it to frames, Ring.Reset takes it
+    -- out): in Addon Style every threat event of a fight still woke this listener for nothing. 12-16,
+    -- performance audit F7
+    Ring.eventFrames = { events, focusEvents }
+    function Ring.SyncEvents()
+        local want = next(frames) ~= nil
+        if Ring.listening == want then return end
+        Ring.listening = want
+        for _, event in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_UPDATE_RESTING", "PVP_TIMER_UPDATE" }) do
+            if want then pcall(events.RegisterEvent, events, event) else events:UnregisterEvent(event) end
+        end
+        for _, event in ipairs({ "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE", "UNIT_CLASSIFICATION_CHANGED",
+                "UNIT_FACTION", "PLAYER_FLAGS_CHANGED" }) do
+            if want then
+                pcall(events.RegisterUnitEvent, events, event, "player", "target")
+                pcall(focusEvents.RegisterUnitEvent, focusEvents, event, "focus", "pet")
+            else
+                events:UnregisterEvent(event)
+                focusEvents:UnregisterEvent(event)
+            end
+        end
+    end
+    Ring.SyncEvents()
 
     -- (a frame left in combat is laid out again when it ends, which sets this too)
     local function SetHitMouse(on)

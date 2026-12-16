@@ -959,6 +959,7 @@ local defaults = {
             skin = true,                -- Skin Cooldown Manager: FlareUI's look on the Tracked Bars and the icons
             softOverlay = false,        -- Soften Active Overlay: a faint swipe while an ability's effect runs
             effectCooldown = false,     -- Show Cooldown During Effect: the ability's own cooldown in the icon's corner
+            cooldownFlash = "off",      -- Cooldown Flash: off | "0" (any length) | shortest cooldown in seconds, as the action bars'
             -- Bar Colour (Pick Your Colours): palette "custom" with customColors.bar, else FlareUI's (CM.COLORS)
             -- size 0: Auto, the size Blizzard gave the text
             stackFont = { face = "__global", size = 0, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
@@ -1149,7 +1150,7 @@ local defaults = {
             bgOpacity = 90,             -- the bar's background, in percent (the unit frames' value)
             -- Bar Effects (the unit frames' three, all off): Animations (health glides), Edge Glow, Damage Trail
             smoothBars = false, edgeGlow = false, damageTrail = false,
-            targetScale = 1.2,         -- your target's plate grows this much (the game's own zoom is set to 1: NP.PinZoom)
+            targetScale = 1.2,         -- your target's plate grows this much (through the game's own target zoom: NP.EngineTargetScale)
             healthColor = "class",      -- Health Colour: off (Blizzard's) | reaction | class (Class & Reaction) | health
             threat = "groups",          -- Threat Colours: off | groups | always
             role = "auto",              -- Role: auto | tank | damage
@@ -2342,14 +2343,28 @@ function ns.AuraGroups.Add(container, store, lane, look, filter, options)
             for button in pairs(group.bare) do ns.AuraGroups.StyleBare(group, button) end
         end
         group.max = max
+        -- store.changedOnly (the nameplates): a setter only when its value changed since the group last got it.
+        -- Some make Blizzard rebuild the container's auras, and a plate laid out again handed every group the
+        -- same six values. (Off where other code sets a group's values itself: the player buffs' maximum.)
+        local was = store.changedOnly and group.applied or nil
+        local now = store.changedOnly and {} or nil
+        local sortMethod = options.sortMethod or groupDefaults.sortMethod
+        local sortDirection = options.sortDirection or groupDefaults.sortDirection
         local ok, err = pcall(function()
-            container:SetAuraGroupFilterString(key, filter)
-            container:SetAuraGroupMaxFrameCount(key, options.maxFrameCount or groupDefaults.maxFrameCount)
-            container:SetAuraGroupCandidateFilters(key, options.candidateFilters)
-            container:SetAuraGroupSortMethod(key, options.sortMethod or groupDefaults.sortMethod, options.sortDirection or groupDefaults.sortDirection)
-            container:SetAuraGroupLayout(key, options.layout)
-            container:SetAuraGroupEnabled(key, true)
+            if now then
+                now.filter, now.max = filter, options.maxFrameCount or groupDefaults.maxFrameCount
+                now.cands = ns.AuraGroups.Sig(options.candidateFilters)
+                now.sort = tostring(sortMethod) .. "/" .. tostring(sortDirection)
+                now.layout = ns.AuraGroups.Sig(options.layout)
+            end
+            if not was or was.filter ~= now.filter then container:SetAuraGroupFilterString(key, filter) end
+            if not was or was.max ~= now.max then container:SetAuraGroupMaxFrameCount(key, options.maxFrameCount or groupDefaults.maxFrameCount) end
+            if not was or was.cands ~= now.cands then container:SetAuraGroupCandidateFilters(key, options.candidateFilters) end
+            if not was or was.sort ~= now.sort then container:SetAuraGroupSortMethod(key, sortMethod, sortDirection) end
+            if not was or was.layout ~= now.layout then container:SetAuraGroupLayout(key, options.layout) end
+            if not was then container:SetAuraGroupEnabled(key, true) end
         end)
+        group.applied = ok and now or nil
         if not ok then return nil, err end
     else
         store.count = (store.count or 0) + 1
@@ -2391,6 +2406,12 @@ function ns.AuraGroups.Finish(container, store)
         if not store.used[key] then
             pcall(container.SetAuraGroupEnabled, container, key, false)
             pcall(container.SetAuraGroupMaxFrameCount, container, key, 0)
+        end
+    end
+    -- (a group switched off here gets every value again when next used: store.changedOnly)
+    for _, kept in pairs(store.kept or {}) do
+        for _, group in ipairs(kept) do
+            if not store.used[group.key] then group.applied = nil end
         end
     end
 end
@@ -2840,16 +2861,33 @@ do
     function AP.Watch(container)
         if container then watched[container] = true end
     end
+    -- The re-reads go in the frame's shared time budget (ns.WorkLeft): a fight's end in a raid re-read some 120
+    -- containers in one frame. Arrival Animation is taken off first (ns.Auras.AuraGone), so the buffs don't all
+    -- replay it as they are handed out again. (12-16, performance audit B7)
+    AP.rereads = {}
+    function AP.RunRereads()
+        local list, done = AP.rereads, 0
+        while #list > 0 and (not ns.WorkLeft or ns.WorkLeft(done, 8)) do
+            local container = table.remove(list, 1)
+            if not InCombatLockdown() and container:IsShown() then pcall(container.UpdateAllAuras, container) end
+            done = done + 1
+        end
+        if #list > 0 then C_Timer.After(0, AP.RunRereads) end
+    end
     local function Flush()
         local all, units = allDue, due
         allDue, due = false, {}
         if ns.EditPreviewing and ns.EditPreviewing() then return end
+        local list, was = AP.rereads, #AP.rereads
         for container in pairs(watched) do
             local unit = container.GetUnit and container:GetUnit()
             if container:IsShown() and ((all and not container.FlareUI_SelfRefresh) or (unit and units[unit])) then
-                pcall(container.UpdateAllAuras, container)
+                list[#list + 1] = container
             end
         end
+        if #list == was then return end
+        if ns.Auras and ns.Auras.AuraGone then pcall(ns.Auras.AuraGone) end
+        if was == 0 then AP.RunRereads() end
     end
     local function Queue(unit)
         local first = not allDue and next(due) == nil
@@ -2923,7 +2961,14 @@ do
     watcher:RegisterEvent("UNIT_AURA")
     watcher:RegisterEvent("GROUP_ROSTER_UPDATE")
     watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+    -- (in a fight the watch never acts, but a global UNIT_AURA still woke it for every unit and nameplate: it
+    -- stops listening for the fight and starts again at its end, when what was seen is cleared anyway. 12-16,
+    -- performance audit B8)
+    watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
+    AP.watcher = watcher
     watcher:SetScript("OnEvent", function(_, event, unit, info)
+        if event == "PLAYER_REGEN_DISABLED" then watcher:UnregisterEvent("UNIT_AURA") return end
+        if event == "PLAYER_REGEN_ENABLED" then watcher:RegisterEvent("UNIT_AURA") end
         if not next(watched) then return end
         if event == "GROUP_ROSTER_UPDATE" then
             -- (party tokens point at other players now. No re-read: a tile whose unit changed already rebuilds
@@ -2937,6 +2982,9 @@ do
             return
         end
         if InCombatLockdown() or not (Readable(unit) and type(unit) == "string") then return end
+        -- (solo there is one caster: a spell gone and back is a recast the container follows, Demonic Knowledge every
+        -- ~5 s rebuilt the Buffs frame and the player frame. 12-16, performance audit B4)
+        if not InGroup() then return end
         if not MaySwap(info) or not Watching(unit) then return end
         if Swapped(unit, info) then Queue(unit) end
     end)

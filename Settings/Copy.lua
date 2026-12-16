@@ -1080,6 +1080,14 @@ ns.Copy = {
             tags = { "cooldown settings", "tracked spells", "cdm" },
             tip = L["`/cdm` opens it too."],
         },
+        ["cdm.cooldownFlash"] = {
+            choices = { L["Off"], L["Any Length"], L["10 Seconds"], L["30 Seconds"], L["1 Minute"], L["2 Minutes"] },
+            desc = L["Flashes an Essential or Utility icon when its cooldown ends:\n* Any Length: every cooldown longer than the global cooldown\n* 10 Seconds to 2 Minutes: only cooldowns at least this long"],
+            label = L["Cooldown Flash"],
+            section = "cdm.icons",
+            tags = { "flash when ready", "cooldown ready", "cooldown finish", "glow", "light up", "pulse" },
+            tip = L["Action Bars > Cooldown Flash does the same on your buttons."],
+        },
         ["cdm.effectCooldown"] = {
             desc = L["Shows the ability's own cooldown in the icon's corner while its effect runs."],
             label = L["Show Cooldown During Effect"],
@@ -2261,7 +2269,7 @@ ns.Copy = {
             label = L["Scale"],
             section = "np.scaleSection",
             tags = { "scale", "size", "target scale", "target size", "zoom" },
-            tip = L["The game's target zoom is off with FlareUI's plates. Set your target's size here."],
+            tip = L["Your target's size uses the game's own target zoom, so it grows and shrinks smoothly."],
         },
         ["np.targetArrows"] = {
             choices = { L["Off"], L["Both Sides"], L["Left"], L["Right"], L["Top"] },

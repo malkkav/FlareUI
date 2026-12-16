@@ -126,8 +126,12 @@ function CM.Started()
     return startedOn
 end
 
+-- (asked by every icon at every global cooldown, up to three times each: the game's option is kept, not read
+-- each time. The CVAR_UPDATE watch and CM:Refresh ask it again. 12-16, audit C1)
 local function On()
-    return CM.Enabled() and CM.BlizzardOn()
+    if not CM.Enabled() then return false end
+    if CM.blizzOn == nil then CM.blizzOn = CM.BlizzardOn() end
+    return CM.blizzOn
 end
 
 --------------------------------------------------
@@ -423,6 +427,12 @@ local function Move(item, viewer, point, x, y)
     if not Own(p, viewer, was, relative, wasX, wasY) then
         p.b1, p.b2, p.b3, p.b4, p.b5 = was, relative, relativePoint, wasX, wasY
     end
+    -- (already there, by FlareUI's last move: nothing to do. Each icon shown or hidden moved every icon again,
+    -- and each SetPoint lays the icon out again. 12-16, audit C2)
+    if relativePoint == point and Own(p, viewer, was, relative, wasX, wasY)
+        and math_abs(x - wasX) < 0.01 and math_abs(y - wasY) < 0.01 then
+        return
+    end
     item:ClearAllPoints()
     item:SetPoint(point, viewer, point, x, y)
     p.moved, p.movedPoint, p.movedX, p.movedY = true, point, x, y
@@ -713,6 +723,56 @@ local function EffectCooldown(item)
     p.effect:SetCooldownFromDurationObject(duration)
 end
 
+-- Cooldown Flash (MITTS 12-16): the action bars' burst on an Essential or Utility icon as its ability's
+-- cooldown ends, by the same rules (ActionBars.lua OnUpdateCooldown): the cooldown is timed here, from seen to
+-- its end seen, and only one at least the picked length (never a global cooldown, nor one ending with it)
+-- flashes. Saved as "off", or the shortest cooldown in seconds ("0": any length past the global cooldown).
+function CM.FlashSpan(db)
+    local v = db and db.cooldownFlash
+    if v == nil or v == "off" then return nil end
+    local AB = ns.ActionBars
+    return math.max(AB and AB.GCD_LOCK or 2, tonumber(v) or 0)
+end
+function CM.CheckFlash(item)
+    local p = Pieces(item)
+    local AB = ns.ActionBars
+    local span = CM.FlashSpan(GetDb())
+    if not (span and On() and AB and AB.PlayBurst) then p.cdAt = nil return end
+    local info = item.cooldownInfo
+    local id = type(info) == "table" and (Readable(info.overrideSpellID) and info.overrideSpellID or info.spellID) or nil
+    if not (Readable(id) and type(id) == "number") then p.cdAt, p.cdSpell = nil, nil return end
+    local ok, cd = pcall(C_Spell.GetSpellCooldown, id)
+    if not (ok and type(cd) == "table" and Readable(cd.isActive)) then return end
+    local onCD = cd.isActive and not (AB.IsGlobalLock and AB.IsGlobalLock(cd)) or false
+    -- (another spell on the frame is no cooldown ending)
+    local same = p.cdSpell == id
+    p.cdSpell = id
+    local now = GetTime()
+    if onCD then
+        if not (p.cdAt and same) then p.cdAt = now end
+    elseif p.cdAt then
+        local at = p.cdAt
+        p.cdAt = nil
+        if same and now - at >= span and not (AB.EndsWithGcd and AB.EndsWithGcd(now))
+            and not (AB.BurstQuiet and AB.BurstQuiet(now)) then
+            AB.PlayBurst(item)
+        end
+    end
+end
+-- the game sends no event as a cooldown ends: the icon's cooldown frame says it, and a moment later the
+-- client may still report it running
+function CM.HookFlash(item)
+    local p = Pieces(item)
+    local cooldown = item.Cooldown
+    if p.flashHooked or not (cooldown and cooldown.HookScript) then return end
+    p.flashHooked = true
+    if ns.ActionBars and ns.ActionBars.WatchGcd then ns.ActionBars.WatchGcd() end
+    cooldown:HookScript("OnCooldownDone", function()
+        CM.CheckFlash(item)
+        if p.cdAt then C_Timer.After(0.1, function() CM.CheckFlash(item) end) end
+    end)
+end
+
 -- (after each pass of Blizzard's over the icon's cooldown, where it paints the swipe again or clears
 -- the cooldown: the icon may show another spell, or nothing, by then)
 local function HookSwipe(item)
@@ -722,6 +782,7 @@ local function HookSwipe(item)
     hooksecurefunc(item, "RefreshSpellCooldownInfo", function()
         Soften(item)
         EffectCooldown(item)
+        CM.CheckFlash(item)
     end)
 end
 
@@ -846,6 +907,7 @@ local function WatchKeys()
         keyWatch:SetScript("OnEvent", function(_, event, slot)
             -- a mouseover macro drawn again: the same spell on the same key (Shared.lua)
             if event == "ACTIONBAR_SLOT_CHANGED" and ns.MacroRedraw(slot) then return end
+            if event == "UPDATE_SHAPESHIFT_FORM" and ns.FormRepeat() then return end   -- (the same form again)
             keysStale = true
             if keysQueued then return end
             keysQueued = true
@@ -960,9 +1022,12 @@ local function ApplyItem(name, item)
     if db.skin then VIEWERS[name](item) end
     if Grow(name) ~= "blizzard" then HookArrange(name, item) end
     if ABILITY_VIEWERS[name] then
-        if db.softOverlay or db.effectCooldown then HookSwipe(item) end
+        local flash = CM.FlashSpan(db) ~= nil
+        if db.softOverlay or db.effectCooldown or flash then HookSwipe(item) end
+        if flash then CM.HookFlash(item) end
         Soften(item)
         EffectCooldown(item)
+        CM.CheckFlash(item)
         UpdateKey(item)
         -- (a frame Blizzard hands to another spell while its key is held)
         local push = Pieces(item).push
@@ -979,6 +1044,7 @@ end
 
 -- every frame showing now (a settings change, or the viewer was already up)
 function CM:Refresh()
+    CM.blizzOn = nil   -- (On asks the game's option again)
     styleRun = styleRun + 1
     -- (switched on but not started yet: the frames would be styled without the hooks that keep them so)
     if not (self.initialized and On()) then return end
@@ -1089,6 +1155,7 @@ function CM:Init()
     watch:SetScript("OnEvent", function(_, _, name)
         -- turned on in Blizzard's options later this session: skinned from then on
         if name ~= "cooldownViewerEnabled" then return end
+        CM.blizzOn = nil   -- (On asks the option again)
         if On() then EventUtil.ContinueOnAddOnLoaded("Blizzard_CooldownViewer", Hook) end
         if ns.SettingsPanel and ns.SettingsPanel.Refresh then pcall(ns.SettingsPanel.Refresh, ns.SettingsPanel) end
     end)

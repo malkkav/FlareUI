@@ -108,7 +108,11 @@ local function auraButton(holder)
     holder.container.groups[holder.groupKey].opts.initializeFrame(frame)
     return frame
 end
+-- (12-16, performance audit U12) the player's UNIT_AURA is heard only while a button has Arrival Animation on
+local arrivalEvents = auras.arrivalEvents
+assert(not arrivalEvents:IsEventRegistered("UNIT_AURA"), "no button with Arrival Animation yet: not listening")
 local buff, debuff = auraButton(buffs), auraButton(debuffs)
+assert(arrivalEvents:IsEventRegistered("UNIT_AURA"), "a button with Arrival Animation: listening")
 assert(buff.auraIcon == buff.FlareUI_Icon and buff.auraCooldown == buff.FlareUI_Cooldown)
 assert(buff.arrival and buff.cancelClick == "RightButtonUp" and not debuff.cancelClick)
 -- an aura re-applied (gone and back within half a second) skips Arrival Animation; a new one plays it.
@@ -151,7 +155,42 @@ do
     assert(buff.arrival == arrive and late.arrival == late.FlareUI_Arrive, "the last timer should put it back")
     ui.timers = {}
 end
+-- (12-16) a fight: the buttons refuse the animation calls, so an aura going touches none, and a put-back waiting
+-- from before the fight waits for its end
 do
+    local arrive = buff.FlareUI_Arrive
+    local secret = false
+    env.C_Secrets = { ShouldAurasBeSecret = function() return secret end }
+    ui.timers = {}
+    ui:emit("UNIT_AURA", "player", { removedAuraInstanceIDs = { 11 } })
+    assert(buff.arrival == nil and #ui.timers == 1)
+    local putBack = ui.timers[1].callback
+    secret = true
+    ui.timers = {}
+    ui:emit("UNIT_AURA", "player", { removedAuraInstanceIDs = { 12 } })
+    assert(#ui.timers == 0, "in a fight an aura going sets no timer and touches no button")
+    putBack()
+    assert(buff.arrival == nil and #ui.timers == 1, "the put-back waits for the fight to end")
+    secret = false
+    ui.timers[1].callback()
+    assert(buff.arrival == arrive, "and puts it back after")
+    ui.timers, env.C_Secrets = {}, nil
+end
+do
+    -- (12-16, U12) the last button with Arrival Animation switched off: the player's UNIT_AURA isn't heard any more
+    local on = {}
+    for b in pairs(auras.arriveButtons) do on[b] = true; auras.arriveButtons[b] = nil end
+    auras.SyncArrivalEvent()
+    assert(not arrivalEvents:IsEventRegistered("UNIT_AURA"), "Arrival Animation off everywhere: not listening")
+    for b in pairs(on) do auras.arriveButtons[b] = true end
+    auras.SyncArrivalEvent()
+    assert(arrivalEvents:IsEventRegistered("UNIT_AURA"), "on again: listening")
+end
+do
+    -- (12-16, B3) a buff's border is coloured once, never handed to Blizzard; a debuff's follows its type
+    assert(buff.dispelTextures[buff.FlareUI_Border] == nil, "buff border: not a dispel-type texture")
+    assert(buff.FlareUI_Border:IsShown(), "buff border shown")
+    assert(debuff.dispelTextures[debuff.FlareUI_Border], "debuff border: coloured by its type")
     local options = debuff.dispelTextures[debuff.FlareUI_DispelIcon]
     local assets = options.customDispelAssetMap
     assert(options.style == env.Enum.CustomAuraButtonDispelTypeTextureStyle.CustomAsset and not options.showWhenHelpful)
@@ -201,6 +240,27 @@ do
     env.C_Item.GetWeaponEnchantInfo = getInfo
     ui:emit("UNIT_INVENTORY_CHANGED", "player")
     for _, name in ipairs({ "SetAuraGroupCandidateFilters", "SetAuraGroupEnabled", "SetAuraGroupLayout", "SetAuraGroupFilterString" }) do c[name] = nil end
+end
+-- (12-16, performance audit B5) the same enchant on an inventory event: nothing written again, the swipe not
+-- restarted, the timer's script not set again; a charge used is drawn at once (poisons)
+do
+    local b = buffs.enchants[1]
+    local cooldowns, scripts, counts = 0, 0, 0
+    local setCooldown, setScript, setText = b.FlareUI_Cooldown.SetCooldown, buffs.SetScript, b.FlareUI_Count.SetText
+    b.FlareUI_Cooldown.SetCooldown = function(...) cooldowns = cooldowns + 1; return setCooldown(...) end
+    buffs.SetScript = function(...) scripts = scripts + 1; return setScript(...) end
+    b.FlareUI_Count.SetText = function(...) counts = counts + 1; return setText(...) end
+    ui:emit("UNIT_INVENTORY_CHANGED", "player")
+    ui:emit("PLAYER_EQUIPMENT_CHANGED")
+    assert(cooldowns == 0 and scripts == 0 and counts == 0, "an unchanged enchant isn't drawn again")
+    assert(b:IsShown() and b.FlareUI_Count:GetText() == "5" and buffs:GetScript("OnUpdate"))
+    weapon.charges = 4
+    ui:emit("UNIT_INVENTORY_CHANGED", "player")
+    assert(cooldowns == 1 and b.FlareUI_Count:GetText() == "4" and scripts == 0, "a charge used shows at once")
+    weapon.charges = 5
+    ui:emit("UNIT_INVENTORY_CHANGED", "player")
+    b.FlareUI_Cooldown.SetCooldown, buffs.SetScript, b.FlareUI_Count.SetText = nil, nil, nil
+    assert(b.FlareUI_Cooldown.SetCooldown == setCooldown and buffs.SetScript == setScript)
 end
 weapon.timeLeft, weapon.charges = 15000, 1
 ui:emit("WEAPON_ENCHANT_CHANGED")

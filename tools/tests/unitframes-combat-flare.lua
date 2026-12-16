@@ -66,6 +66,51 @@ update()
 ui:flushTimers()
 assert(not ring.Tint:IsShown() and not ring.flaring)
 
+-- (12-16, performance audit F7) the same threat colour again isn't written again; a new one is
+do
+    combat, threat = true, 2
+    update()
+    ui:flushTimers()
+    local writes = 0
+    local tint = ring.Tint
+    local set = tint.SetVertexColor
+    tint.SetVertexColor = function(...) writes = writes + 1; return set(...) end
+    for _ = 1, 5 do Ring.UpdateThreat(f) end
+    assert(writes == 0 and tint:IsShown(), "the same threat: the tint left as it is")
+    env.GetThreatStatusColor = function() return 1, 0, 0 end
+    Ring.UpdateThreat(f)
+    assert(writes == 1, "a new threat colour is drawn")
+    env.GetThreatStatusColor = function() return 1, 0.6, 0 end
+    tint.SetVertexColor = nil
+    combat, threat = false, nil
+    update()
+    assert(not tint:IsShown())
+    update()
+    assert(not tint:IsShown() and not ring.Pulse:IsPlaying(), "off and off again: still off")
+    combat = true
+    ui.timers = {}
+    update()
+    assert(tint:IsShown() and #ui.timers == 1, "and the next fight still flares")
+    ui:flushTimers()
+    combat = false
+    update()
+end
+
+-- (12-16, F7) the ring's state events are heard only while a frame is drawn in a ring style
+do
+    local events = Ring.eventFrames[1]
+    Ring.Layout(f)
+    assert(events:IsEventRegistered("UNIT_THREAT_LIST_UPDATE") and events:IsEventRegistered("PLAYER_REGEN_DISABLED"),
+        "a ring frame: listening")
+    assert(Ring.eventFrames[2]:IsEventRegistered("PLAYER_FLAGS_CHANGED"), "focus and pet too")
+    Ring.Reset(f)
+    assert(not events:IsEventRegistered("UNIT_THREAT_LIST_UPDATE") and not events:IsEventRegistered("PLAYER_REGEN_DISABLED"),
+        "no ring frame left: not listening")
+    assert(not Ring.eventFrames[2]:IsEventRegistered("PLAYER_FLAGS_CHANGED"))
+    Ring.Layout(f)
+    assert(events:IsEventRegistered("UNIT_THREAT_LIST_UPDATE"), "a ring again: listening again")
+end
+
 -- Combat Glow off: no tint and no flare
 db.units.player.combatGlow = false
 combat = true

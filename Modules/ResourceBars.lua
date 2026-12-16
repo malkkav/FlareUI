@@ -426,6 +426,9 @@ end
 local function UpdateHealPrediction(holder)
     local heal, absorb = holder.HealBar, holder.AbsorbBar
     if not heal then return end
+    -- (no heal coming and no shield: a health tick skips the overlays, UpdateHealthValue; a heal or shield event
+    -- draws them and arms it. As the unit frames, UnitFrames.lua UF.PredictionArmed. 12-16, audit R1)
+    holder.predArmed = (not K.PredictionArmed) or K.PredictionArmed("player")
     local max = UnitHealthMax("player")
     heal:SetMinMaxValues(0, max)
     absorb:SetMinMaxValues(0, max)
@@ -464,7 +467,11 @@ local function UpdateHealthValue(holder, glide)
         local slots = RB.Slots(holder)
         if slots then RB.FillSlots(holder, K.HealthSource("player", slots)) end
     end
-    UpdateHealPrediction(holder)   -- the amounts are clamped by the health missing
+    -- the amounts are clamped by the health missing: redrawn while there are any (or asked for)
+    if holder.predArmed ~= false or holder.pendPred then
+        holder.pendPred = nil
+        UpdateHealPrediction(holder)
+    end
     local low = holder.LowHealth
     if low and low:IsShown() and not pcall(low.SetAlpha, low, LOW_HEALTH.Alpha()) then low:SetAlpha(0) end
     -- Health Colour "By Health": the fill's colour from the health left
@@ -476,6 +483,7 @@ local function UpdateHealth(holder, glide)
     bar:SetMinMaxValues(0, UnitHealthMax("player"))
     bar:SetStatusBarColor(RB.HealthColor())
     holder.ready = true
+    holder.pendPred = true   -- (a full update draws the overlays too)
     local cfg = Cfg("health")
     if holder.LowHealth then
         if LOW_HEALTH.Mode(cfg) == "low" then LOW_HEALTH.Place(holder) else holder.LowHealth:Hide() end
@@ -495,7 +503,16 @@ local function UpdateFsrSpark()
     if mana and mana.FsrSpark then
         mana.FsrSpark:SetShown(running and not onPower and mana:IsShown() and Cfg("mana").fsr == true)
     end
+    -- (R5) the window on the game's timer; Edit Mode's looping sample by the OnUpdate
+    for _, holder in ipairs({ power, mana }) do
+        local spark = holder and holder.FsrSpark
+        if spark and spark:IsShown() then
+            if IsEditing() or not fsrStart then RB.TickSpark(spark)
+            else RB.RunSpark(spark, fsrStart, FSR_SECONDS, RB.FsrSparkDone) end
+        end
+    end
 end
+function RB.FsrSparkDone() UpdateFsrSpark() end
 
 -- Value and text of the power or mana bar. UNIT_POWER_UPDATE and UNIT_POWER_FREQUENT often come
 -- in the same frame (GetTime() does not move within one) with the same readable value: the second
@@ -554,6 +571,47 @@ local function UpdateManaValue(holder, glide)
     SetPowerValue(holder, MANA, glide)
 end
 
+-- Health, the heal and shield overlays, power and mana: drawn once a frame, after that frame's events. A heal
+-- lands as health and prediction together; UNIT_POWER_UPDATE and UNIT_POWER_FREQUENT come in pairs, and in a
+-- fight the power value is secret, so the old same-value check let both redraw in full. As the unit frames
+-- (UnitFrames.lua UF.MarkPending). 12-16, audit R1/R2
+RB.pending = {}
+RB.pendDriver = CreateFrame("Frame")
+RB.pendDriver:Hide()
+function RB.MarkPending(holder, part)
+    if part == "health" then holder.pendHealth = true
+    elseif part == "pred" then holder.pendPred = true
+    else holder.pendPower = true end
+    RB.pending[holder] = true
+    RB.pendDriver:Show()
+end
+function RB.DrawPending(holder)
+    -- (hidden since: its show draws it in full, ApplyShown; Edit Mode draws its samples)
+    if not holder:IsShown() or IsEditing() then
+        holder.pendHealth, holder.pendPred, holder.pendPower = nil, nil, nil
+        return
+    end
+    if holder.pendHealth then
+        holder.pendHealth = nil
+        if holder.ready then UpdateHealthValue(holder, true) else UpdateHealth(holder, true) end
+    elseif holder.pendPred then
+        holder.pendPred = nil
+        UpdateHealPrediction(holder)
+    end
+    if holder.pendPower then
+        holder.pendPower = nil
+        if holder.key == "mana" then UpdateManaValue(holder, true) else UpdatePowerValue(holder, true) end
+    end
+end
+RB.pendDriver:SetScript("OnUpdate", function(self)
+    self:Hide()
+    for holder in pairs(RB.pending) do
+        RB.pending[holder] = nil
+        local ok, err = pcall(RB.DrawPending, holder)
+        if not ok then geterrorhandler()(err) end
+    end
+end)
+
 -- Segment count; each segment is a bar from i - 1 to i fed the (possibly secret) point count
 local function ComboCount()
     local max = readable(UnitPowerMax("player", COMBO_POWER))
@@ -609,21 +667,119 @@ local function SwingZone(holder)
     end
 end
 
+-- (12-16, R3/R5) Bars the game runs: a duration object armed on the bar moves its fill, and a text binding
+-- writes the time; Lua runs only at the ends (one C_Timer). Where the client lacks them: an OnUpdate, as before.
+function RB.CanTime(bar)
+    return C_DurationUtil and C_DurationUtil.CreateDuration and C_DurationUtil.CreateDurationTextBinding
+        and Enum.StatusBarTimerDirection and Enum.StatusBarInterpolation and bar and bar.SetTimerDuration and true or false
+end
+function RB.ArmTimer(bar, start, length, remaining)
+    local d = bar.fuiDuration
+    if not d then
+        d = C_DurationUtil.CreateDuration()
+        bar.fuiDuration = d
+    end
+    d:SetTimeFromStart(start, length)
+    local D = Enum.StatusBarTimerDirection
+    bar:SetTimerDuration(d, Enum.StatusBarInterpolation.Immediate, remaining and D.RemainingTime or D.ElapsedTime)
+    bar.fuiTimed = true
+    return d
+end
+-- A still value on a bar a timer ran (a plain SetValue may not repaint it): a finished timer for empty or full,
+-- one too long to move for the rest
+function RB.StillValue(bar, value)
+    if bar.fuiTimed then
+        local now = GetTime()
+        if value >= 1 then RB.ArmTimer(bar, now - 1, 1)
+        elseif value <= 0 then RB.ArmTimer(bar, now - 1, 1, true)
+        else RB.ArmTimer(bar, now - value * 1e6, 1e6) end
+    end
+    bar:SetValue(value)
+end
+-- the swing time as the game writes it ("%.1f", as before); nil where it can't
+function RB.TimeText(holder)
+    if holder.timeBinding ~= nil then return holder.timeBinding or nil end
+    holder.timeBinding = false
+    if not RB.CanTime(holder.Bar) then return nil end
+    local fmt = RB.timeFormat
+    if fmt == nil then
+        RB.timeFormat = false
+        local ok, f = pcall(C_StringUtil.CreateNumericRuleFormatter)
+        if ok and f and pcall(f.SetBreakpoints, f, { { threshold = 0, format = "%.1f" } }) then RB.timeFormat = f end
+        fmt = RB.timeFormat
+    end
+    if not fmt then return nil end
+    local ok, b = pcall(C_DurationUtil.CreateDurationTextBinding)
+    if not (ok and b) then return nil end
+    pcall(b.SetFontString, b, holder.Text)
+    pcall(b.SetFormatter, b, fmt)
+    pcall(b.SetZeroDurationText, b, "")
+    pcall(b.SetUpdateInterval, b, 0.05)
+    holder.timeBinding = b
+    return b
+end
+-- (R5) a spark frame's track: a bar with an unseen fill the game moves; the spark rides its edge
+function RB.SparkTrack(frame, holder)
+    local track = CreateFrame("StatusBar", nil, frame)
+    if not RB.CanTime(track) then return end
+    track:SetAllPoints(holder.Bar)
+    local fill = track:CreateTexture(nil, "ARTWORK")
+    fill:SetColorTexture(1, 1, 1, 0)
+    track:SetStatusBarTexture(fill)
+    track:SetMinMaxValues(0, 1)
+    track:SetValue(0)
+    frame.Track = track
+end
+-- runs a spark from start for length seconds: on the game's timer (onEnd at the end), else its OnUpdate
+function RB.RunSpark(frame, start, length, onEnd)
+    if not frame.Track then
+        frame:SetScript("OnUpdate", frame.tick)
+        return
+    end
+    frame:SetScript("OnUpdate", nil)
+    if frame.armedAt == start and frame.armedFor == length then return end
+    frame.armedAt, frame.armedFor = start, length
+    RB.ArmTimer(frame.Track, start, length)
+    frame.Spark:SetPoint("CENTER", frame.Track:GetStatusBarTexture(), "RIGHT", 0, 0)
+    if frame.endTimer then frame.endTimer:Cancel() end
+    frame.endTimer = C_Timer.NewTimer(math_max(start + length - GetTime(), 0) + 0.02, function()
+        frame.endTimer, frame.armedAt = nil, nil
+        onEnd(frame)
+    end)
+end
+-- Edit Mode's samples move by the OnUpdate (only there)
+function RB.TickSpark(frame)
+    if frame.endTimer then frame.endTimer:Cancel() end
+    frame.endTimer, frame.armedAt = nil, nil
+    frame:SetScript("OnUpdate", frame.tick)
+end
+
+-- stops the game writing the time (the idle and sample texts are ours)
+function RB.StopTimeText(holder)
+    local b = holder.timeBinding
+    if b then pcall(b.Disable, b) end
+end
+
 -- An idle swing bar: empty, or with Waiting State full and grey while auto attack is on
 local function SwingIdle(holder)
     local cfg = Cfg(holder.key)
     holder.waiting = (cfg and cfg.waiting and AutoAttacking(holder.key)) and true or false
     holder.Bar:SetMinMaxValues(0, 1)
-    holder.Bar:SetValue(holder.waiting and 1 or 0)
+    RB.StillValue(holder.Bar, holder.waiting and 1 or 0)
+    RB.StopTimeText(holder)
     holder.Text:SetText(holder.waiting and L["Waiting"] or "")
     holder.Spark:Hide()
     SwingZone(holder)
     SwingColor(holder)
 end
 
-local function SwingOnUpdate(holder)
-    local remaining = holder.swingEnd - GetTime()
-    if remaining <= 0 then
+-- the swing is over (its timer, a weapon gone, your death)
+function RB.SwingEnd(holder)
+    if holder.swingTimer then
+        holder.swingTimer:Cancel()
+        holder.swingTimer = nil
+    end
+    do
         holder.swingEnd, holder.swingDuration, holder.swingTenth = nil, nil, nil
         holder:SetScript("OnUpdate", nil)
         SwingIdle(holder)
@@ -638,6 +794,30 @@ local function SwingOnUpdate(holder)
                 end
             end)
         end
+    end
+end
+
+-- the swing on the game's timer, from swingEnd and swingDuration (again after a haste change or a parry)
+function RB.ArmSwing(holder)
+    if not holder.swingEnd then return end
+    local d = RB.ArmTimer(holder.Bar, holder.swingEnd - holder.swingDuration, holder.swingDuration)
+    local b = holder.timeBinding
+    if b then
+        pcall(b.SetDuration, b, d)
+        pcall(b.Enable, b)
+    end
+    if holder.swingTimer then holder.swingTimer:Cancel() end
+    holder.swingTimer = C_Timer.NewTimer(math_max(holder.swingEnd - GetTime(), 0), function()
+        holder.swingTimer = nil
+        RB.SwingEnd(holder)
+    end)
+end
+
+-- (where the client has no bar timers) the swing every frame
+local function SwingOnUpdate(holder)
+    local remaining = holder.swingEnd - GetTime()
+    if remaining <= 0 then
+        RB.SwingEnd(holder)
         return
     end
     holder.Bar:SetValue((holder.swingDuration - remaining) / holder.swingDuration)
@@ -667,7 +847,7 @@ local function StartSwing(holder, duration)
     if holder.key == "swingMain" and RB.UpdateQueued then RB.UpdateQueued() end
     SwingColor(holder)
     SwingZone(holder)
-    holder:SetScript("OnUpdate", SwingOnUpdate)
+    if RB.TimeText(holder) then RB.ArmSwing(holder) else holder:SetScript("OnUpdate", SwingOnUpdate) end
 end
 
 local function SetSwingRange(holder, outOfRange)
@@ -754,6 +934,7 @@ local function ApplyPreview(holder)
         -- GCD Spark: a still sample
         if holder.Gcd then
             holder.Gcd.preview = cfg.gcd and true or nil
+            RB.TickSpark(holder.Gcd)
             holder.Gcd:SetShown(cfg.gcd and true or false)
         end
     elseif kind == "mana" then
@@ -779,17 +960,22 @@ local function ApplyPreview(holder)
         bar:SetStatusBarColor(c[1], c[2], c[3])
     elseif kind == "swing" then
         holder:SetScript("OnUpdate", nil)
+        if holder.swingTimer then
+            holder.swingTimer:Cancel()
+            holder.swingTimer = nil
+        end
+        RB.StopTimeText(holder)
         holder.swingEnd = nil
         holder.Spark:Show()
         holder.Label:SetText(BARS[holder.key].text)
         holder.waiting = cfg.waiting and true or false
         holder.queued = nil   -- (the sample in its own colour; asked again after Edit Mode)
         if holder.waiting then
-            bar:SetValue(1)
+            RB.StillValue(bar, 1)
             holder.Spark:Hide()
             holder.Text:SetText(L["Waiting"])
         else
-            bar:SetValue(0.6)
+            RB.StillValue(bar, 0.6)
             holder.Text:SetText("1.4")
         end
         SetSwingRange(holder, false)
@@ -1200,7 +1386,8 @@ local function CreateHolder(key, parent)
             local h = holder.Bar:GetHeight()
             self.Spark:SetSize(math_max(h, 8), math_max(h * 2.2, 18))
         end)
-        gcd:SetScript("OnUpdate", function(self)
+        RB.SparkTrack(gcd, holder)
+        gcd.tick = function(self)
             if self.preview then   -- Edit Mode: a still spark
                 self.Spark:SetPoint("CENTER", holder.Bar, "LEFT", holder.Bar:GetWidth() * 0.4, 0)
                 return
@@ -1211,7 +1398,8 @@ local function CreateHolder(key, parent)
                 return
             end
             self.Spark:SetPoint("CENTER", holder.Bar, "LEFT", holder.Bar:GetWidth() * elapsed / RB.gcdDuration, 0)
-        end)
+        end
+        gcd:SetScript("OnUpdate", gcd.tick)
         holder.Gcd = gcd
     end
 
@@ -1229,7 +1417,8 @@ local function CreateHolder(key, parent)
             local h = holder.Bar:GetHeight()
             self.Spark:SetSize(math_max(h, 8), math_max(h * 2.2, 18))
         end)
-        fsr:SetScript("OnUpdate", function(self)
+        RB.SparkTrack(fsr, holder)
+        fsr.tick = function(self)
             local elapsed = fsrStart and (GetTime() - fsrStart)
             if IsEditing() then elapsed = GetTime() % FSR_SECONDS end
             if not elapsed or elapsed >= FSR_SECONDS then
@@ -1238,7 +1427,8 @@ local function CreateHolder(key, parent)
                 return
             end
             self.Spark:SetPoint("CENTER", holder.Bar, "LEFT", holder.Bar:GetWidth() * elapsed / FSR_SECONDS, 0)
-        end)
+        end
+        fsr:SetScript("OnUpdate", fsr.tick)
         holder.FsrSpark = fsr
     end
 
@@ -1556,7 +1746,7 @@ local function RestartSwings()
                 local speed = swingType == SWING.OffHand and off or (swingType == SWING.Ranged and ranged or main)
                 StartSwing(holder, speed)   -- an unreadable speed leaves the old swing running
             else
-                holder.swingEnd = GetTime()   -- SwingOnUpdate clears the bar on its next frame
+                RB.SwingEnd(holder)
             end
         end
     end
@@ -1580,6 +1770,7 @@ local function RescaleSwings()
                 holder.swingDuration = holder.swingDuration * ratio
                 holder.swingSpeed = new
                 SwingZone(holder)
+                if holder.swingTimer then RB.ArmSwing(holder) end
             end
         end
     end
@@ -1597,6 +1788,7 @@ local function ParryHaste()
     elseif remaining > 0.2 * speed then
         holder.swingEnd = now + 0.2 * speed
     end
+    if holder.swingTimer then RB.ArmSwing(holder) end
 end
 
 -- * finishing a spell with a cast time (Slam, a heal, Aimed Shot) restarts the swing; Auto Shot is
@@ -1646,6 +1838,9 @@ end
 -- GCD Spark (power bar): the global cooldown, read from a spell that only has the GCD; only when
 -- its times can be read
 local GCD_SPELLS = ns.GCD_SPELLS   -- (Core.lua)
+function RB.GcdSparkDone(frame)
+    if not frame.preview then frame:Hide() end
+end
 local function UpdateGcd()
     local power = bars.power
     local cfg = Cfg("power")
@@ -1655,7 +1850,9 @@ local function UpdateGcd()
         local start, duration = info and readable(info.startTime), info and readable(info.duration)
         if start and duration and duration > 0 and duration <= 2 then
             RB.gcdStart, RB.gcdDuration = start, duration
+            power.Gcd.preview = nil
             power.Gcd:Show()
+            RB.RunSpark(power.Gcd, start, duration, RB.GcdSparkDone)
             return
         end
     end
@@ -1677,7 +1874,44 @@ local function ClearManaCostIfDone()
     RefreshManaCost()
 end
 
+-- arg2 is the changed power's token: each bar takes only its own power (a cat's energy bar skips mana regen, the
+-- combo bar skips energy), as Blizzard's class power bars do; with no readable token every bar updates. A max
+-- change draws in full at once; a value change waits for the frame's drawing (RB.MarkPending)
+function RB.PowerEvent(powerToken, maxChange)
+    local token = readable(powerToken)
+    local power = bars.power
+    if power and power:IsShown() then
+        local _, own = UnitPowerType("player")
+        if token == nil or own == nil or token == own then
+            if maxChange then UpdatePower(power, true) else RB.MarkPending(power, "power") end
+        end
+    end
+    local mana = bars.mana
+    if mana and mana:IsShown() and (token == nil or token == "MANA") then
+        if maxChange then UpdateMana(mana, true) else RB.MarkPending(mana, "power") end
+    end
+    if bars.combo and bars.combo:IsShown() and (token == nil or token == "COMBO_POINTS") then
+        UpdateCombo(bars.combo)
+    end
+end
+-- the events that come many times a fight second: straight to the drawing queue, before anything else
+RB.HOT_EVENTS = { UNIT_HEALTH = true, UNIT_HEAL_PREDICTION = true, UNIT_ABSORB_AMOUNT_CHANGED = true,
+    UNIT_POWER_UPDATE = true, UNIT_POWER_FREQUENT = true }
 function RB:OnEvent(event, arg1, arg2, arg3)
+    if RB.HOT_EVENTS[event] then
+        if IsEditing() then return end
+        if event == "UNIT_HEALTH" then
+            local h = bars.health
+            if h and h:IsShown() then
+                if h.ready then RB.MarkPending(h, "health") else UpdateHealth(h, true) end
+            end
+        elseif event == "UNIT_HEAL_PREDICTION" or event == "UNIT_ABSORB_AMOUNT_CHANGED" then
+            if bars.health and bars.health:IsShown() then RB.MarkPending(bars.health, "pred") end
+        else
+            RB.PowerEvent(arg2, false)
+        end
+        return
+    end
     -- the auto attack state is kept in Edit Mode too, for the bars after it
     if event == "PLAYER_ENTER_COMBAT" or event == "PLAYER_LEAVE_COMBAT" then
         RB.auto.melee = event == "PLAYER_ENTER_COMBAT"
@@ -1689,31 +1923,10 @@ function RB:OnEvent(event, arg1, arg2, arg3)
         RB.auto.melee, RB.auto.ranged = false, false
     end
     if IsEditing() then return end
-    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
-        if bars.health and bars.health:IsShown() then
-            if event == "UNIT_MAXHEALTH" or not bars.health.ready then UpdateHealth(bars.health, true)
-            else UpdateHealthValue(bars.health, true) end
-        end
-    elseif event == "UNIT_HEAL_PREDICTION" or event == "UNIT_ABSORB_AMOUNT_CHANGED" then
-        if bars.health and bars.health:IsShown() then UpdateHealPrediction(bars.health) end
-    elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
-        local maxChange = event == "UNIT_MAXPOWER"
-        -- arg2 is the changed power's token: each bar takes only its own power (a cat's energy bar
-        -- skips mana regen, the combo bar skips energy), as Blizzard's class power bars do; with no
-        -- readable token every bar updates
-        local token = readable(arg2)
-        if bars.power and bars.power:IsShown() then
-            local _, own = UnitPowerType("player")
-            if token == nil or own == nil or token == own then
-                if maxChange then UpdatePower(bars.power, true) else UpdatePowerValue(bars.power, true) end
-            end
-        end
-        if bars.mana and bars.mana:IsShown() and (token == nil or token == "MANA") then
-            if maxChange then UpdateMana(bars.mana, true) else UpdateManaValue(bars.mana, true) end
-        end
-        if bars.combo and bars.combo:IsShown() and (token == nil or token == "COMBO_POINTS") then
-            UpdateCombo(bars.combo)
-        end
+    if event == "UNIT_MAXHEALTH" then
+        if bars.health and bars.health:IsShown() then UpdateHealth(bars.health, true) end
+    elseif event == "UNIT_MAXPOWER" then
+        RB.PowerEvent(arg2, true)
     elseif event == "UNIT_DISPLAYPOWER" then
         -- a shapeshift: the mana and combo bars come or go
         ApplyAllShown()
@@ -1785,10 +1998,10 @@ function RB:OnEvent(event, arg1, arg2, arg3)
         EnableSwingRange()
         ApplyAllVisibility(true)
     elseif event == "PLAYER_DEAD" then
-        -- no swing runs on a corpse: SwingOnUpdate clears each bar on its next frame
+        -- no swing runs on a corpse
         for _, key in ipairs(SWING_KEYS) do
             local holder = bars[key]
-            if holder and holder.swingEnd then holder.swingEnd = GetTime() end
+            if holder and holder.swingEnd then RB.SwingEnd(holder) end
         end
     elseif event == "COMBO_TARGET_CHANGED" then
         -- points moved to a new target keep their count, so no power event fires (Forever's own
@@ -1812,23 +2025,42 @@ function RB:OnEvent(event, arg1, arg2, arg3)
     end
 end
 
+-- Each event is heard only when a bar that uses it was built (bars are built at login: RB:Init). The group, mount,
+-- form and flight Show conditions are Visibility.lua's, which listens itself: the bars stopped listening (each
+-- one redrew the swing, flight and seal bars for nothing; a druid's form change comes as UNIT_DISPLAYPOWER).
+-- PLAYER_IN_COMBAT_CHANGED only repeated PLAYER_REGEN_DISABLED. 12-16, audit R4
+local function AnySwing() return bars.swingMain or bars.swingOff or bars.swingRanged end
+local function AnyPower() return bars.power or bars.mana or bars.combo end
 local UNIT_EVENTS = {
-    "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED",
-    "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
-    "UNIT_SPELLCAST_SUCCEEDED", "UNIT_ATTACK_SPEED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_COMBAT",
-    "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
-    "UNIT_INVENTORY_CHANGED",   -- as Blizzard's swing timers: the weapon events miss the login
+    UNIT_HEALTH = function() return bars.health end, UNIT_MAXHEALTH = function() return bars.health end,
+    UNIT_HEAL_PREDICTION = function() return bars.health end, UNIT_ABSORB_AMOUNT_CHANGED = function() return bars.health end,
+    UNIT_POWER_UPDATE = AnyPower, UNIT_POWER_FREQUENT = AnyPower, UNIT_MAXPOWER = AnyPower,
+    UNIT_DISPLAYPOWER = true,
+    -- casts: the mana cost and Five-Second Rule (power, mana), a hard cast restarting the swing
+    UNIT_SPELLCAST_SUCCEEDED = function() return bars.power or bars.mana or AnySwing() end,
+    UNIT_SPELLCAST_START = function() return bars.power or bars.mana or AnySwing() end,
+    UNIT_SPELLCAST_INTERRUPTED = function() return bars.power or bars.mana or AnySwing() end,
+    UNIT_SPELLCAST_STOP = function() return bars.power or bars.mana or AnySwing() end,
+    UNIT_SPELLCAST_FAILED = function() return bars.power or bars.mana or AnySwing() end,
+    UNIT_ATTACK_SPEED = AnySwing,
+    UNIT_COMBAT = function() return bars.swingMain end,   -- (a parry speeds up the main-hand swing)
+    UNIT_INVENTORY_CHANGED = AnySwing,   -- as Blizzard's swing timers: the weapon events miss the login
 }
 local EVENTS = {
-    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD",
-    "PLAYER_SWING", "PLAYER_SWING_RANGE_UPDATE", "WEAPON_SLOT_CHANGED", "PLAYER_IN_COMBAT_CHANGED",
-    "COMBO_TARGET_CHANGED",   -- Forever: points moved to a new target (no power event)
-    "PLAYER_DEAD",
-    "SPELL_UPDATE_COOLDOWN", "CURRENT_SPELL_CAST_CHANGED", "ACTIONBAR_UPDATE_STATE",
-    "PLAYER_ENTER_COMBAT", "PLAYER_LEAVE_COMBAT", "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL",
-    -- the In a group and Not mounted Show conditions (flight paths: control lost and gained)
-    "GROUP_ROSTER_UPDATE", "PLAYER_MOUNT_DISPLAY_CHANGED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
+    PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, PLAYER_TARGET_CHANGED = true, PLAYER_ENTERING_WORLD = true,
+    PLAYER_SWING = AnySwing, PLAYER_SWING_RANGE_UPDATE = AnySwing, WEAPON_SLOT_CHANGED = AnySwing,
+    COMBO_TARGET_CHANGED = function() return bars.combo end,   -- Forever: points moved to a new target (no power event)
+    PLAYER_DEAD = true,
+    SPELL_UPDATE_COOLDOWN = function() return bars.power end,   -- (the GCD Spark)
+    CURRENT_SPELL_CAST_CHANGED = function() return bars.swingMain and RB.HasQueued() end,
+    ACTIONBAR_UPDATE_STATE = function() return bars.swingMain and RB.HasQueued() end,
+    PLAYER_ENTER_COMBAT = true, PLAYER_LEAVE_COMBAT = true, START_AUTOREPEAT_SPELL = true, STOP_AUTOREPEAT_SPELL = true,
 }
+RB.UNIT_EVENTS, RB.EVENTS = UNIT_EVENTS, EVENTS
+function RB.EventWanted(rule)
+    if rule == true then return true end
+    return rule() and true or false
+end
 
 --------------------------------------------------
 -- 10b. FLIGHT TIMER
@@ -2720,10 +2952,11 @@ function RB:Init()
 
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", function(_, event, ...) RB:OnEvent(event, ...) end)
-    for _, event in ipairs(UNIT_EVENTS) do pcall(events.RegisterUnitEvent, events, event, "player") end
-    local queued = RB.HasQueued()
-    for _, event in ipairs(EVENTS) do
-        if queued or not RB.QUEUE_EVENTS[event] then pcall(events.RegisterEvent, events, event) end
+    for event, rule in pairs(UNIT_EVENTS) do
+        if RB.EventWanted(rule) then pcall(events.RegisterUnitEvent, events, event, "player") end
+    end
+    for event, rule in pairs(EVENTS) do
+        if RB.EventWanted(rule) then pcall(events.RegisterEvent, events, event) end
     end
     self.events = events
 
@@ -2742,9 +2975,22 @@ function RB:Init()
         sealEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
         -- (the bar is built on every class; only a paladin's auras can teach a seal: Seal.Learn)
         local class = ClassFile()
-        if class == nil or class == "PALADIN" then sealEvents:RegisterUnitEvent("UNIT_AURA", "player") end
+        local paladin = class == nil or class == "PALADIN"
+        -- (R8) not in a fight, where Seal.Learn reads nothing: every aura change there made a timer for nothing
+        if paladin then
+            if not InCombatLockdown() then sealEvents:RegisterUnitEvent("UNIT_AURA", "player") end
+            sealEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+        end
+        RB.sealEvents = sealEvents
         sealEvents:SetScript("OnEvent", function(_, event)
-            if event == "PLAYER_REGEN_ENABLED" and Seal.pendingBuild then ApplyShown(bars.seal) end
+            if event == "PLAYER_REGEN_DISABLED" then
+                sealEvents:UnregisterEvent("UNIT_AURA")
+                return
+            end
+            if event == "PLAYER_REGEN_ENABLED" then
+                if Seal.pendingBuild then ApplyShown(bars.seal) end
+                if paladin then sealEvents:RegisterUnitEvent("UNIT_AURA", "player") end
+            end
             if not Seal.learnPending then
                 Seal.learnPending = true
                 C_Timer.After(1, function() Seal.learnPending = nil; Seal.Learn() end)

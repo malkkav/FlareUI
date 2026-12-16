@@ -338,7 +338,7 @@ end
 -- The clock is GetTimePreciseSec: debugprofilestart (any addon may call it) resets debugprofilestop.
 --------------------------------------------------
 do
-    local Prof = { TOP = 25, SLOW = 10, MAX_LEVEL = 3 }
+    local Prof = { TOP = 25, SLOW = 10, MAX_LEVEL = 3, FRAME_PARTS = 6 }
     Perf.Profile = Prof
 
     -- ns tables left alone: this file's, the error and taint tools', the saved settings, panel pages
@@ -364,6 +364,8 @@ do
     local run                       -- the run in progress or the last one
     local frameMS, frameTop, frameTopMS = 0, nil, 0
     local frameEvents, frameEventN = {}, 0
+    local frameBy = {}              -- this frame's top-level calls: stat -> ms (a slow frame lists its biggest)
+    local function ClearFrameBy() for k in pairs(frameBy) do frameBy[k] = nil end end
     local driver
 
     local function Stat(key, label)
@@ -400,6 +402,7 @@ do
             if fight then run.topFight = run.topFight + with end
             frameMS = frameMS + with
             if with > frameTopMS then frameTop, frameTopMS = stat, with end
+            frameBy[stat] = (frameBy[stat] or 0) + with
             if ev then
                 ev.ms = ev.ms + with
                 if frameEventN < 6 then
@@ -605,7 +608,13 @@ do
     local function KeepSlowFrame()
         local slow = run.slow
         if #slow >= Prof.SLOW and frameMS <= slow[#slow].ms then return end
+        local parts = {}
+        for stat, ms in pairs(frameBy) do parts[#parts + 1] = { stat.label, ms } end
+        table.sort(parts, function(a, b) return a[2] > b[2] end)
+        local most = {}
+        for i = 1, math.min(Prof.FRAME_PARTS, #parts) do most[i] = ("%s %.2f"):format(parts[i][1], parts[i][2]) end
         slow[#slow + 1] = {
+            parts = table.concat(most, ", "),
             at = GetTime() - run.started, ms = frameMS, fight = fight,
             top = frameTop and frameTop.label or "?", topMS = frameTopMS,
             events = table.concat(frameEvents, ", ", 1, frameEventN),
@@ -621,6 +630,7 @@ do
         if r.lastMetric then r.game = r.game + (P.GetAddOnMetric(ADDON_NAME, r.lastMetric) or 0) end
         if frameMS > 0 then KeepSlowFrame() end
         frameMS, frameTop, frameTopMS, frameEventN = 0, nil, 0, 0
+        ClearFrameBy()
         depth = 0
     end
     Prof.OnFrame = OnFrame
@@ -636,6 +646,7 @@ do
         local cost = (now() - t0) / 1000
         run = saved
         frameMS, frameTop, frameTopMS, frameEventN = 0, nil, 0, 0
+        ClearFrameBy()
         return cost > 0 and cost or 0
     end
 
@@ -737,6 +748,7 @@ do
         for _, f in ipairs(r.slow) do
             Add(("  %.1f%s | %.2f | %s (%.2f ms) | %s"):format(f.at, f.fight and " (fight)" or "", f.ms, f.top, f.topMS,
                 f.events ~= "" and f.events or "-"))
+            if f.parts and f.parts ~= "" then Add("      most: " .. f.parts) end
         end
         if #r.slow == 0 then Add("  none") end
         Add("")
@@ -802,6 +814,103 @@ do
 end
 
 --------------------------------------------------
+-- 4b. AURA CONTAINER TEST (12-16): does a Blizzard aura container made now, long after login, show auras? FlareUI
+-- builds every nameplate's aura rows and every raid tile's at login, on an old finding that ones made later never
+-- show; other addons make them later. /fui perf auras, with a target that has buffs or debuffs: a row of its auras
+-- at the top of the screen for 20 s, a line in chat, and the result saved (auraTests) for the developer.
+--------------------------------------------------
+Perf.AURA_TEST_SECONDS = 20
+Perf.loginAt = GetTime()   -- (the file loads at login: "how long after login" in the result)
+function Perf.AuraTest()
+    if not UnitExists("target") then Say("Target something with buffs or debuffs first, then type |cffffff00/fui perf auras|r again.") return end
+    local result = { at = date("%Y-%m-%d %H:%M:%S"), fight = InCombatLockdown() and true or false, since = math.floor(GetTime() - (Perf.loginAt or 0)),
+        made = false, groups = 0, buttons = 0, shown = 0 }
+    local holder = CreateFrame("Frame", nil, UIParent)
+    holder:SetSize(1, 1)
+    holder:SetPoint("TOP", UIParent, "TOP", 0, -140)
+    holder:SetFrameStrata("HIGH")
+    local ok, container = pcall(CreateFrame, "AuraContainer", nil, holder, "CustomAuraContainerTemplate")
+    local buttons = {}
+    if ok and container then
+        result.made = true
+        pcall(container.SetEditModePreviewEnabled, container, false)
+        if ns.AuraPolicy and ns.AuraPolicy.ApplyPolicy then pcall(ns.AuraPolicy.ApplyPolicy, container, "none") end
+        container:SetPoint("TOP", holder, "TOP")
+        for index, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
+            local key = "flareTest" .. index
+            local added, err = pcall(container.AddAuraGroup, container, key, filter, {
+                maxFrameCount = 8,
+                -- (Blizzard's aura button is empty: no size, no icon. Styled as FlareUI's unit frames style theirs, or it
+                -- shows nothing even when it works: the first version of this test, 12-16)
+                initializeFrame = function(button)
+                    buttons[#buttons + 1] = button
+                    local kit = ns.UnitFrames and ns.UnitFrames.Kit
+                    if kit and kit.InitAuraButton then
+                        local styled, err = pcall(kit.InitAuraButton, button, 32, filter == "HARMFUL", "target", nil, false)
+                        if not styled then result.err = result.err or tostring(err) end
+                    else
+                        result.err = result.err or "Unit Frames are off: the icons can't be drawn"
+                    end
+                end,
+                layout = { elementWidth = 32, elementHeight = 32, elementSpacing = 2, lineSpacing = 2,
+                    groupSpacing = 8, groupLineSpacing = 2, layoutIndex = index, forceNewLine = false },
+            })
+            if added then
+                result.groups = result.groups + 1
+                pcall(container.SetAuraGroupEnabled, container, key, true)
+            else
+                result.err = tostring(err)
+            end
+        end
+        local set, err = pcall(container.SetUnit, container, "target")
+        if not set then result.err = result.err or tostring(err) end
+    else
+        result.err = tostring(container)
+    end
+    C_Timer.After(1, function()
+        result.buttons = #buttons
+        -- (an aura button's shown state is secret for a unit's auras, and the button forbidden in a fight: counted apart)
+        result.secret = 0
+        for _, button in ipairs(buttons) do
+            -- (in a fight the buttons are forbidden to addon code: even IsVisible errors, 12-16)
+            local read, visible = pcall(button.IsVisible, button)
+            if not read or not canaccessvalue(visible) then result.secret = result.secret + 1
+            elseif visible then result.shown = result.shown + 1 end
+        end
+        local global = ns.db and ns.db.global
+        if global then
+            global.auraTests = global.auraTests or {}
+            table.insert(global.auraTests, 1, result)
+            for i = #global.auraTests, 6, -1 do global.auraTests[i] = nil end
+        end
+        Say(("Aura test (%s, %d s after login): container %s, %d groups, %d buttons made, %d showing, %d unreadable%s. Do your target's auras show at the top of the screen?")
+            :format(result.fight and "in a fight" or "out of a fight", result.since, result.made and "made" or "NOT made",
+                result.groups, result.buttons, result.shown, result.secret, result.err and (", error: " .. result.err) or ""))
+    end)
+    C_Timer.After(Perf.AURA_TEST_SECONDS, function()
+        if container then pcall(container.SetUnit, container, "none") end
+        holder:Hide()
+    end)
+end
+
+-- /fui perf timers (developer, 12-16, performance audit B2): how often Blizzard redraws an aura's timer text by
+-- default. A fresh binding set to its defaults has the interval every aura button's binding starts with (0 = every
+-- frame). Saved as global.timerInterval, and printed.
+function Perf.TimerInterval()
+    local util = C_DurationUtil
+    if not (util and util.CreateDurationTextBinding) then Say("No duration text bindings on this client.") return end
+    local ok, binding = pcall(util.CreateDurationTextBinding)
+    if not ok or not binding then Say("Couldn't make a duration text binding.") return end
+    if binding.SetToDefaults then pcall(binding.SetToDefaults, binding) end
+    local read, interval = pcall(binding.GetUpdateInterval, binding)
+    if not read or not canaccessvalue(interval) then Say("The timer interval can't be read.") return end
+    if ns.db and ns.db.global then ns.db.global.timerInterval = interval end
+    Say(("Aura timer text: redrawn every %s by default."):format(
+        interval == 0 and "frame" or (tostring(interval) .. " s")))
+    return interval
+end
+
+--------------------------------------------------
 -- 5. COMMAND (from Launcher.lua's /fui)
 --------------------------------------------------
 function Perf.Command(args)
@@ -809,6 +918,8 @@ function Perf.Command(args)
     word = word:lower()
     -- (the function profile has its own clock: it doesn't need Blizzard's profiler)
     if word == "profile" then Perf.Profile.Command(rest) return end
+    if word == "auras" then Perf.AuraTest() return end
+    if word == "timers" then Perf.TimerInterval() return end
     if not Available() then Say("Blizzard's addon profiler isn't available on this client.") return end
     if word == "" then
         PrintSnapshot()

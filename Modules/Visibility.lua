@@ -1097,6 +1097,13 @@ end
 Visibility.MarkAllDirty = MarkAllDirty   -- (for listeners defined above it: Visibility.WatchCasts)
 
 local CHECK_INTERVAL = 0.05  -- seconds between condition checks
+-- a group the pointer (or the chat's own reasons: typing, new messages) can bring back at any moment
+function Fader.Live(members)
+    for _, data in ipairs(members) do
+        if data.mouseOK or data.hold then return true end
+    end
+    return false
+end
 Fader.SAFETY = 0.2
 function Fader.SafetyTick()
     if Fader.updateEnabled or not next(Fader.groups) then return end
@@ -1119,10 +1126,14 @@ Fader.UpdateScript = function(self, elapsed)
     -- between checks only a running fade has work to do
     if not check and not self.fading then return end
     local tick = self.updateTimer
-    local repair = false
+    local repair, full = false, false
     if check then
         wipe(self.ruleCache)
         self.updateTimer = 0
+        -- every group's conditions at least each Fader.SAFETY (the ones no event reports); in between only the groups
+        -- the pointer can change (Fader.Live), a group an event marked, or one whose Fade Delay is running down
+        self.fullTimer = (self.fullTimer or 0) + tick
+        if self.fullTimer >= Fader.SAFETY then self.fullTimer = 0 full = true end
         self.repairTimer = self.repairTimer + tick
         if self.repairTimer >= REPAIR_INTERVAL then
             self.repairTimer = 0
@@ -1134,7 +1145,8 @@ Fader.UpdateScript = function(self, elapsed)
     local editMode, spellbook   -- read once, on the first group checked
 
     for groupName, members in pairs(self.groups) do
-        if check or self.shows[groupName] == nil then
+        if (check and (full or repair or self.dirty[groupName] or self.counting[groupName] or Fader.Live(members)))
+            or self.shows[groupName] == nil then
             if editMode == nil then
                 -- Quick Keybind mode too: Blizzard closes Edit Mode for it, and faded bars need binding
                 editMode = (_G.EditModeManagerFrame and _G.EditModeManagerFrame:IsShown())

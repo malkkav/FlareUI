@@ -177,8 +177,24 @@ do
     show({ "Кадгаров ус", "Травничество" }, nil)
     assert(line(2):GetText() == "Травничество: 185", "Khadgar's Whisker too (apostrophe-free here)")
     assert(tooltips.GatherKey("Khadgar\226\128\153s Whisker") == "khadgar's whisker", "typographic apostrophes and case")
+    -- veins by the game's names in each language (Wowhead's data, 12-16); both spellings where versions differ
+    skills[186] = { "Горное дело", 120 }
     show({ "Медная жила", "Горное дело" }, nil)
-    assert(line(2):GetText() == "Горное дело" and tip.added == nil, "a vein: no name source in Russian, untouched")
+    assert(line(2):GetText() == "Горное дело: 1" and tip.added[1].text == "Your skill: 120", "a Russian vein")
+    skills[186] = nil
+    for name, required in pairs({ ["Kupfervorkommen"] = 1, ["Kupferader"] = 1, ["Filon d'argent"] = 75,
+            ["Filon d\226\128\153argent"] = 75, ["Залежи истинного серебра"] = 230, ["秘银矿脉"] = 175,
+            ["真銀礦床"] = 230, ["Vena Ricca di Torio"] = 275, ["풍부한 토륨 광맥"] = 275, ["Veio de Tório Escasso"] = 245 }) do
+        tip.lineCount = 1
+        line(1):SetText(name)
+        local node = tooltips.GatherNode({})
+        assert(node and node[1] == 186 and node[2] == required, name)
+    end
+    -- a vein the game never translated keeps its English name, on any client
+    line(1):SetText("Ooze Covered Iron Deposit")
+    assert(tooltips.GatherNode({})[2] == 125, "Ooze Covered Iron Deposit: English in every language")
+    line(1):SetText("Hakkari Thorium Vein")
+    assert(tooltips.GatherNode({})[2] == 275, "English on a Russian client")
     skills[182] = nil
     env.C_Item = nil
     locale = "deDE"

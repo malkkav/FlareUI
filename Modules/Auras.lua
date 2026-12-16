@@ -476,7 +476,13 @@ local function HookButton(button, look)
     ns.SetAuraDurationText(button, durationText, look.timerColor and look.timer ~= "none", look.timerKind)
     pcall(button.ClearDispelTypeTextures, button)
     -- Blizzard tints the border from the colour map, so a secret dispel type is never read by Lua
-    if Enum.CustomAuraButtonDispelTypeTextureStyle then
+    -- A buff's border is the same colour for every type: set once here, not handed to Blizzard, which recoloured it
+    -- on every update of every buff button (12-16, performance audit B3). Debuffs keep their type colours.
+    if look.isDebuff == false and look.colors and look.colors.None then
+        local c = look.colors.None
+        border:SetVertexColor(c.r, c.g, c.b, c.a or 1)
+        border:Show()
+    elseif Enum.CustomAuraButtonDispelTypeTextureStyle then
         local options = {
             style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
             showAlways = true,
@@ -520,8 +526,16 @@ AU.arriveGen = 0
 function AU.AnyRemoved(info)
     return info and info.removedAuraInstanceIDs and #info.removedAuraInstanceIDs > 0
 end
+-- While auras are secret (a fight) Blizzard's buttons refuse the animation calls: each one failed, twice per button
+-- for every aura that went (12-16). The animation stays as it is then, and goes back on once they can be touched.
+function AU.Locked()
+    if not (C_Secrets and C_Secrets.ShouldAurasBeSecret) then return false end
+    local ok, secret = pcall(C_Secrets.ShouldAurasBeSecret)
+    return ok and secret == true
+end
 function AU.RestoreArrival(gen)
     if gen ~= AU.arriveGen then return end   -- another aura went since: its own timer puts them back
+    if AU.Locked() then C_Timer.After(1, function() AU.RestoreArrival(gen) end) return end
     AU.arriveOff = nil
     for button in pairs(AU.arriveButtons) do
         if button.FlareUI_Arrive then pcall(button.AddAuraShownAnimation, button, button.FlareUI_Arrive) end
@@ -530,6 +544,8 @@ end
 function AU.AuraGone()
     local now = GetTime()
     AU.auraGoneAt = now
+    -- (a fight: nothing can be taken off. The generation stays, so a put-back still waiting runs after it)
+    if AU.Locked() then return end
     AU.arriveGen = AU.arriveGen + 1
     -- Arrival Animation off everywhere, nothing taken off and nothing playing: no animation to take off or
     -- put back, so no timer (the player's auras go many times a minute). A button switched on in the next
@@ -545,8 +561,25 @@ function AU.AuraGone()
     C_Timer.After(ARRIVE_REFRESH, function() AU.RestoreArrival(gen) end)
     -- the container may show the returning icon before this event reaches us: stop what started this frame
     for g, at in pairs(AU.arrivedAt) do
-        if at == now and g:IsPlaying() then g:Stop() end
+        if at == now then
+            local ok, playing = pcall(g.IsPlaying, g)
+            if ok and playing == true then pcall(g.Stop, g) end
+        end
         AU.arrivedAt[g] = nil
+    end
+end
+-- The player's UNIT_AURA is heard only while some button has Arrival Animation on: with it off everywhere,
+-- each of the player's aura changes woke the frame for nothing. (12-16, performance audit B8 / U12)
+function AU.SyncArrivalEvent()
+    local events = AU.arrivalEvents
+    if not events then return end   -- (Init sets it up, then calls this once)
+    local want = next(AU.arriveButtons) ~= nil
+    if AU.arrivalListening == want then return end
+    AU.arrivalListening = want
+    if want then
+        pcall(events.RegisterUnitEvent, events, "UNIT_AURA", "player")
+    else
+        events:UnregisterEvent("UNIT_AURA")
     end
 end
 local function ArrivalStarted(g)
@@ -557,6 +590,7 @@ end
 local function SetArrival(button, on)
     pcall(button.ClearAuraShownAnimations, button)
     AU.arriveButtons[button] = on and true or nil
+    AU.SyncArrivalEvent()
     if not on then return end
     local g = button.FlareUI_Arrive
     if not g then
@@ -910,7 +944,13 @@ local function EnchantTimer(holder)
     for _, b in ipairs(holder.enchants or {}) do
         if b:IsShown() and b.enchant then
             local left = math_max(0, b.enchant.expires - now)
-            b.FlareUI_Duration:SetText(ns.FormatAuraTime(left))
+            -- (the text changes once a minute for a long poison: the same text isn't written again every
+            -- half second. 12-16, performance audit B8)
+            local text = ns.FormatAuraTime(left)
+            if b.FlareUI_EnchantText ~= text then
+                b.FlareUI_EnchantText = text
+                b.FlareUI_Duration:SetText(text)
+            end
         end
     end
 end
@@ -1037,22 +1077,47 @@ function AU.ShowEnchants(holder, list, look)
             -- restyled only after a layout (a look or size change), not on
             -- every inventory event: poison charges and durability fire those often in fights
             local stamp = holder.lookStamp or 0
-            if b.FlareUI_LookStamp ~= stamp then StyleButton(b, look); b.FlareUI_LookStamp = stamp end
+            if b.FlareUI_LookStamp ~= stamp then
+                StyleButton(b, look); b.FlareUI_LookStamp = stamp
+                b.FlareUI_EnchantWas, b.FlareUI_EnchantText = nil, nil   -- (restyled: everything written again)
+            end
             local icon = GetInventoryItemTexture("player", e.weapon.inv)
             if GetCVarBool and GetCVarBool("displayTemporaryEnchantIcon") and (e.iconID or 0) > 0 then icon = e.iconID end
-            b.FlareUI_Icon:SetTexture(icon or 134400)
-            b.FlareUI_Border:SetVertexColor(look.colors.None:GetRGBA())
-            b.FlareUI_Count:SetText(e.charges > 1 and tostring(e.charges) or "")
-            b.FlareUI_Cooldown:SetCooldown(e.expires - e.duration, e.duration)
+            icon = icon or 134400
+            -- the same enchant as last time (inventory events come often: poison charges, durability, looting):
+            -- nothing is written again, and the swipe isn't restarted. The end time is read anew each time, so
+            -- it only counts as changed past a second. 12-16, performance audit B5
+            local was = b.FlareUI_EnchantWas
+            if not (was and b:IsShown() and was.icon == icon and was.charges == e.charges and was.duration == e.duration
+                and was.inv == e.weapon.inv and was.type == e.type and math.abs(was.expires - e.expires) < 1) then
+                b.FlareUI_Icon:SetTexture(icon)
+                b.FlareUI_Border:SetVertexColor(look.colors.None:GetRGBA())
+                b.FlareUI_Count:SetText(e.charges > 1 and tostring(e.charges) or "")
+                b.FlareUI_Cooldown:SetCooldown(e.expires - e.duration, e.duration)
+                b.FlareUI_EnchantWas = {
+                    icon = icon, charges = e.charges, duration = e.duration, inv = e.weapon.inv, type = e.type, expires = e.expires,
+                }
+                b:Show()
+            end
             b.enchant = e
-            b:Show()
         elseif b then
-            b.enchant = nil
+            b.enchant, b.FlareUI_EnchantWas, b.FlareUI_EnchantText = nil, nil, nil
             b:Hide()
         end
     end
-    holder:SetScript("OnUpdate", #list > 0 and EnchantOnUpdate or nil)
+    -- (the timer's script set only when the icons come or all go. 12-16, performance audit B5)
+    local ticking = #list > 0
+    if holder.FlareUI_EnchantTicking ~= ticking then
+        holder.FlareUI_EnchantTicking = ticking
+        holder:SetScript("OnUpdate", ticking and EnchantOnUpdate or nil)
+    end
     EnchantTimer(holder)
+end
+-- The look the Buffs frame's enchant icons are styled in: built again only after a layout (holder.lookStamp)
+function AU.EnchantLook(holder, kind)
+    if holder.enchantLook and holder.enchantLookStamp == holder.lookStamp then return holder.enchantLook end
+    holder.enchantLook, holder.enchantLookStamp = Look(kind), holder.lookStamp
+    return holder.enchantLook
 end
 AU.ReadEnchants = ActiveEnchants
 
@@ -1061,7 +1126,7 @@ local function UpdateEnchants(kind)
     if not (holder and kdb) or KINDS[kind].isDebuff then return end
     local list = Previewing() and {} or ActiveEnchants()
     holder.enchantsHung = AU.Centred(kdb)
-    AU.ShowEnchants(holder, list, Look(kind))
+    AU.ShowEnchants(holder, list, AU.EnchantLook(holder, kind))
     AU.PlaceEnchants(holder, kdb)
     -- the buffs make room (combat included)
     if #list ~= (holder.leadCount or 0) then
@@ -1406,7 +1471,9 @@ function AU:Init()
     -- no weapon event follows the resurrection (an enchant still on would lose its icon)
     local AFTER_DEATH = { PLAYER_DEAD = true, PLAYER_ALIVE = true, PLAYER_UNGHOST = true, PLAYER_ENTERING_WORLD = true }
     for event in pairs(AFTER_DEATH) do pcall(events.RegisterEvent, events, event) end
-    pcall(events.RegisterUnitEvent, events, "UNIT_AURA", "player")   -- Arrival Animation's refresh check
+    -- Arrival Animation's refresh check: the player's UNIT_AURA, while a button has it on (AU.SyncArrivalEvent)
+    AU.arrivalEvents = events
+    AU.SyncArrivalEvent()
     events:SetScript("OnEvent", function(_, event, _, info)
         if event == "UNIT_AURA" then
             -- (as Blizzard's own bars read it: removedAuraInstanceIDs ~= nil and #... > 0)

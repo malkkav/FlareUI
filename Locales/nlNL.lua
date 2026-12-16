@@ -2528,7 +2528,7 @@ L["The frame around the square minimap:\n* None: no frame, only the map\n* Bronz
 L["The frame round the FlareUI XP Bar."] = "Het frame rond de FlareUI XP-balk."
 L["The frame whose fonts show below."] = "Het frame waarvan de lettertypen hieronder staan."
 L["The frame's colour and glow switches in one list. Tick the ones you want."] = "De schakelaars voor kleur en gloed van het frame in één lijst. Vink aan welke je wilt."
-L["The game's target zoom is off with FlareUI's plates. Set your target's size here."] = "De doelwitzoom van het spel staat uit met de plaatjes van FlareUI. Stel de grootte van je doelwit hier in."
+L["Your target's size uses the game's own target zoom, so it grows and shrinks smoothly."] = "De grootte van je doelwit gebruikt de doelwitzoom van het spel, dus het groeit en krimpt vloeiend."
 L["The gap between the two frames."] = "De tussenruimte tussen de twee frames."
 L["The guild line on players' tooltips, with or without their rank."] = "De guildregel op tooltips van spelers, met of zonder hun rang."
 L["The health and cast bars' texture."] = "De textuur van de gezondheids- en spreukbalken."

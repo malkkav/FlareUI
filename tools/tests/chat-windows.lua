@@ -1040,4 +1040,42 @@ do
     assert(not chat.FadeHold(false, false))
     ui.fadeDelay = nil
 end
+-- (12-16) the window ticker skips a pass while nothing moves and no hold ran out; a hold running out runs one
+do
+    for key in pairs(chat.windowHolds) do chat.windowHolds[key] = nil end
+    local passes, real = 0, chat.ApplyWindowFades
+    chat.ApplyWindowFades = function() passes = passes + 1 return false end
+    ui.time = 600
+    chat.windowHolds.dock = 602
+    chat.StartWindowTicker()
+    local ticker = chat.windowTicker
+    local tick = ticker:GetScript("OnUpdate")
+    tick(ticker, 0.06)
+    assert(passes == 1 and ticker:IsShown(), "the first pass runs; the hold keeps it")
+    ui.time = 600.5
+    tick(ticker, 0.06)
+    assert(passes == 1 and ticker:IsShown(), "nothing moving, nothing ran out: skipped")
+    ui.time = 602.1
+    tick(ticker, 0.06)
+    assert(passes == 2 and not ticker:IsShown(), "the hold ran out: one pass, then it stops")
+    chat.ApplyWindowFades = real
+    chat.windowHolds.dock = nil
+end
+-- (12-16) the fader's pass with nothing changed is skipped; a new hold or a new alpha runs it
+do
+    local passes, real = 0, chat.ApplyWindowFades
+    chat.ApplyWindowFades = function(...) passes = passes + 1 return real(...) end
+    chat:FadeApply(0.8)
+    local first = passes
+    chat:FadeApply(0.8)
+    chat:FadeApply(0.8)
+    assert(passes == first, "the same alpha, nothing new: no pass")
+    chat:FadeApply(0.7)
+    assert(passes == first + 1, "a new alpha: one pass")
+    chat.windowsChanged = true
+    chat:FadeApply(0.7)
+    assert(passes == first + 2 and not chat.windowsChanged, "a window newly held: one pass")
+    chat.ApplyWindowFades = real
+    chat:FadeApply(1)
+end
 print("PASS: chat window styling, dock tabs, edit box history, previews and independent fading")
