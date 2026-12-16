@@ -1,3 +1,45 @@
+# FlareUI 7.3.11
+
+This update is mostly under the hood. We went through the action bars, nameplates, unit frames, resource bars and Cooldown Manager piece by piece, measured what each one costs, and cut whatever wasn't needed. Loading and /reload are much faster, and FlareUI uses far less of your PC's time in fights and big pulls. Along the way we fixed several bugs that only showed up under heavy load. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Scrolling Combat Text:** **Only First Names** (Healing Received) is gone. The game hides who healed you from addons, so the option never had a name to shorten and did nothing.
+- **Nameplates:** **Targeted Scale** now uses the game's own target zoom. Sizes stay the same, but moving from one target to another is smoother.
+
+## Highlights
+- **Faster loading:** the freeze when you log in or /reload is much shorter. Raid frames, boss frames and nameplates now set themselves up a little at a time in the seconds after the loading screen.
+- **Smoother fights:** action bars, nameplates, unit frames and resource bars do far less work in combat.
+
+## New
+- **Action Bars:** stance bar **Growth** (Centre) in Edit Mode: Centre, Right/Down or Left/Up.
+- **Action Bars:** SpellCoda's numbers show on FlareUI's own bars.
+- **Cooldown Manager:** **Cooldown Flash** (Off) flashes an Essential or Utility icon when its cooldown ends. Pick which cooldowns flash: any length, or 10 s, 30 s, 1 min or 2 min and longer.
+- **Damage Meter:** the separate Threat Meter has its own **Fade Delay** (0 s).
+- **Loot Rolls:** **Growth** (Down) in Edit Mode. It's the same setting as Bags & Looting > Loot Roll Window.
+
+## Changed
+- **Buff Reminders:** Divine Spirit now reminds you for every group member, including warriors and rogues.
+- **Tooltips:** herb and mining tooltips no longer show "Your skill" once you're at 300.
+- **Action Bars:** less work when you change page, form or stance, and on cooldown, range and usable changes.
+- **Nameplates:** new plates no longer stutter when a big pull comes into view. A plate switching between Name Only and the whole plate updates in place.
+- **Unit Frames, Party and Raid:** health, power and icons are redrawn at most once a frame in fights.
+- **Resource Bars:** swing timers and the GCD and Five-Second Rule sparks now run on the game's own timer.
+
+## Fixed
+- **Action Bars:** the mouseover-macro lag fix from 7.3.8 was switched off by mistake in 7.3.10. It works again.
+- **Action Bars:** a stance or form change in a fight no longer causes a stutter when the fight ends.
+- **Action Bars:** with **Clean Keybinds** off, a keybind addon's text now shows on FlareUI's own bars.
+- **Edit Mode:** turning on **Bar Frame Art** for action bar 2 no longer causes an error.
+- **Meters:** the class icon always matches the bar's height.
+- **Minimap:** OpenMap - MiniMap works again when FlareUI's Minimap is off or round.
+- **Minimap:** clicking the square minimap in a dungeon or raid no longer causes an error.
+- **Minimap:** with **Addon Buttons Only on Mouseover**, a button that its addon shows again stays faded.
+- **Nameplates:** faint Blizzard bars no longer show under names after PvP.
+- **Raid Frames:** Group Order "Group, Tanks First" no longer causes an error.
+- **Tooltips:** buff tooltips use FlareUI's colours and scale.
+- **Tooltips:** herb and mining nodes show their required skill in every language.
+- **Translations:** French updated for 7.3.10. By Brainc3ll.
+
 # FlareUI 7.3.10
 
 Smoother mouseover macros over a crowd, chat that keeps working in raids, and two more addon buttons that line up on the square minimap.
@@ -71,40 +113,3 @@ Party pets move closer to their owners, and two fixes from your reports.
 ## Fixed
 - **Buff Reminders:** with **In Combat** on, a weapon or pet reminder no longer comes back in later fights once you've put the buff on or have your pet back.
 - **Action Bars:** less lag when you move the mouse over a crowd with mouseover macros on your bars.
-
-# FlareUI 7.3.6
-
-Combat text you can move, every phrase translated in all 12 languages, and fixes for freezes and lag from your reports.
-
-## Heads up
-- **Restart the game fully after updating.** There is a new file.
-- **Auto Accept Quests** and **Auto Turn-In Quests** moved to **Quest Tracker > Behaviour > Quests**. Your settings carry over, but they now need FlareUI's Quest Tracker on. With the tracker off, they stop.
-
-## New
-- **Quality of Life > Gameplay:** **Scrolling Combat Text** (off). Splits Blizzard's combat text about you into three boxes you can move in Edit Mode:
-  - **Damage Taken**
-  - **Healing Received**
-  - **Other Messages**
-- **Scrolling Combat Text:** each box has its own options in Edit Mode:
-  - **Alignment** (Centre) and **Font Size** (20)
-  - **Line Gap** (0) and **Max Lines** (9)
-  - **Direction** (Up)
-  - **Line Time** (1.9 seconds) and **Fade Time** (0.6 seconds)
-  - **Drifting Lines** (off)
-- **Quality of Life > Fonts:** a font for **Scrolling Combat Text** (Default, Blizzard's font).
-- **Unit frames:** **Mirror Portrait** (on) in Edit Mode, for frames with the portrait on the right. Turn it off to see the portrait the way the game draws it.
-- **Bags & Looting > Fonts:** **Loot Window** has its own font. It starts as a copy of your Loot Rolls font.
-
-## Changed
-- **Action Bars:** in Status Colours, Disabled is now called **Range Check Off**. Out of range, only the keybind turns red. Icons still turn blue without enough mana and grey when you can't use the spell.
-- **Unit frames and nameplates:** unfriendly units are now orange, as in Blizzard's UI. Hostile units stay red.
-- **Quality of Life > Gameplay:** new order: Convenience, Map & Mail, Combat. **Skip Gossip** and **Train All Skills** are now in Convenience.
-- **Translations:** every phrase is now translated in all 12 languages. French by Brainc3ll (#305).
-
-## Fixed
-- **Party and raid frames:** the game no longer freezes at the first pull after a reload (#302).
-- **Action Bars:** no more lag when you sweep the mouse over a crowd with mouseover macros on your bars.
-- **Nameplates:** quest marks no longer go missing on enemies that only drop a quest item.
-- **Chat:** your tab order stays the same after you log in again.
-- **Setup tour:** it now names the right Nameplates heading, **Plate Types**.
-- **German and Korean:** corrected a few wrong option names.

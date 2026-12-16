@@ -52,6 +52,7 @@ Settings.NEW = {
     ["ab.spells"] = "7.3",
     ["ab.xpRestStyle"] = "7.3",
     ["bl.font.lootWindow"] = "7.3",
+    ["cdm.cooldownFlash"] = "7.3",
     ["ch.sounds"] = "7.3",
     ["np.classIcon"] = "7.3",
     ["np.font.auras"] = "7.3",
