@@ -76,6 +76,8 @@ S:Row{ key = "qol.way", half = true, tab = "gameplay", section = "qol.mapMail", 
 S:Row{ key = "qol.mapFade", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mapFade", apply = Refresh }
 S:Row{ key = "qol.mailBook", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mailBook", apply = Refresh }
 S:Row{ key = "qol.zoneLevels", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.zoneLevels" }
+S:Row{ key = "qol.mapReveal", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mapReveal",
+    apply = function() if ns.MapReveal then ns.MapReveal:Refresh() end end }
 -- the flight list (by parchinskiy)
 S:Row{ key = "qol.flightDestinations", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.flightDestinations",
     apply = function() if ns.FlightDestinations then ns.FlightDestinations:Refresh() end end }

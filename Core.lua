@@ -1320,6 +1320,7 @@ local defaults = {
             rumbleWhispers = false,     -- Rumble on whispers: a player or Battle.net whisper
             mapFade = false,            -- Fade Map While Moving: Blizzard's mapFade CVar
             zoneLevels = false,         -- Zone Levels on the World Map: a zone's level range under its name
+            mapReveal = false,          -- Show Unexplored Map Areas: a zone map's unexplored parts, a little darker (MapReveal.lua)
             keyDown = false,            -- Cast on Key Press: Blizzard's ActionButtonUseKeyDown CVar
             skipGossip = false,         -- Skip Gossip: a lone banker / vendor / trainer... option is picked at once (Tweaks.lua GOSSIP_SHOW)
             deleteJunkWhenFull = false, -- Delete Junk When Full: bags full, a loot click deletes the cheapest grey item first (JunkDelete.lua)

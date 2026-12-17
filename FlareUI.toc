@@ -83,6 +83,8 @@ Modules\BossFrames.lua
 Modules\FlagCarriers.lua
 Modules\ResourceBars.lua
 Modules\FlightDestinations.lua
+Modules\MapReveal.lua
+Modules\MapRevealData.lua
 Modules\Totems.lua
 Modules\Auras.lua
 Modules\CooldownManager.lua
