@@ -89,7 +89,9 @@ end
 local function Attach()
     local map = _G.WorldMapFrame
     if pin or not (map and map.EnumeratePinsByTemplate) then return end
-    for found in map:EnumeratePinsByTemplate("MapExplorationPinTemplate") do pin = found break end
+    -- the map keeps a single exploration pin: take the first one the pool gives
+    local nextPin, pool, start = map:EnumeratePinsByTemplate("MapExplorationPinTemplate")
+    pin = nextPin(pool, start)
     if not pin then return end
     -- the pin redraws for another zone, when the map opens and when you explore
     hooksecurefunc(pin, "RefreshOverlays", Draw)
