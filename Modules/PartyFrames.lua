@@ -1403,7 +1403,9 @@ function PF.NewDispelHighlight(f)
 end
 
 -- Aura buttons inside the frame pass clicks through to it and keep their tooltip
+PF.clicksWait = setmetatable({}, { __mode = "k" })
 local function PassClicks(button)
+    if InCombatLockdown() then PF.clicksWait[button] = true return end
     if button.SetPropagateMouseClicks then pcall(button.SetPropagateMouseClicks, button, true) end
 end
 
@@ -1457,6 +1459,10 @@ do
     fight:SetScript("OnEvent", function(_, event)
         inFight = event == "PLAYER_REGEN_DISABLED"
         PF.ApplyAuraMouse()
+        if not inFight then
+            for button in pairs(PF.clicksWait) do PassClicks(button) end
+            wipe(PF.clicksWait)
+        end
     end)
 end
 
