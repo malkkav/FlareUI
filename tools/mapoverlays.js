@@ -11,11 +11,20 @@ if (!/^\d+\.\d+\.\d+\.\d+$/.test(build || '')) throw new Error('usage: node tool
 // one CSV line to its fields (zone names may be quoted)
 const fields = (line) => [...line.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map((m) => m[1].replace(/^"|"$/g, '').replace(/""/g, '"'));
 
+// the columns read below: a page that isn't the table, or a table that changed, stops here
+const COLUMNS = {
+  UiMap: ['ID', 'Name_lang'],
+  UiMapXMapArt: ['UiMapArtID', 'UiMapID'],
+  WorldMapOverlay: ['ID', 'UiMapArtID', 'TextureWidth', 'TextureHeight', 'OffsetX', 'OffsetY'],
+  WorldMapOverlayTile: ['WorldMapOverlayID', 'LayerIndex', 'RowIndex', 'ColIndex', 'FileDataID'],
+};
+
 async function table(name) {
   const response = await fetch(`https://wago.tools/db2/${name}/csv?build=${build}`);
   if (!response.ok) throw new Error(`${name} for ${build}: HTTP ${response.status}`);
   const [head, ...rows] = (await response.text()).replace(/^﻿/, '').trim().split(/\r?\n/);
   const names = fields(head);
+  for (const column of COLUMNS[name]) if (!names.includes(column)) throw new Error(`${name} for ${build}: no ${column} column`);
   return rows.map((row) => {
     const values = fields(row);
     return Object.fromEntries(names.map((key, i) => [key, key === 'Name_lang' ? values[i] : Number(values[i])]));
@@ -23,7 +32,7 @@ async function table(name) {
 }
 
 (async () => {
-  const [maps, mapArts, overlays, tiles] = await Promise.all(['UiMap', 'UiMapXMapArt', 'WorldMapOverlay', 'WorldMapOverlayTile'].map(table));
+  const [maps, mapArts, overlays, tiles] = await Promise.all(Object.keys(COLUMNS).map(table));
   const zoneName = new Map(maps.map((m) => [m.ID, m.Name_lang]));
 
   const filesOf = new Map();
@@ -43,6 +52,7 @@ async function table(name) {
     lines.push(`    [${art}] = "${text}",   -- ${zoneName.get(map) || 'map ' + map}`);
   }
 
+  if (!lines.length) throw new Error(`no zone map pieces for ${build}: the old file stays`);
   fs.writeFileSync(path.join(__dirname, '../Modules/MapRevealData.lua'), [
     'local _, ns = ...',
     '',

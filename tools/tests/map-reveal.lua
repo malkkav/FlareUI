@@ -2,8 +2,9 @@
 -- Run from the repository root with LuaJIT.
 local ART, MAP = 2153, 1429     -- Elwynn Forest, from the real data
 
-local function Texture(layer, subLevel)
-    local t = { layer = layer, subLevel = subLevel, shown = true }
+local function Texture()
+    local t = { shown = true }
+    function t:SetDrawLayer(layer, subLevel) self.layer, self.subLevel = layer, subLevel end
     function t:SetTexture(file) self.file = file end
     function t:SetTexCoord(...) self.coords = { ... } end
     function t:SetSize(w, h) self.w, self.h = w, h end
@@ -16,21 +17,28 @@ end
 
 -- A fresh world: the map's pin, the game's answers, and the module loaded as the game loads it
 local function World(enabled)
-    local w = { explored = {}, textures = {}, mapID = MAP, artID = ART, hooks = 0 }
+    local w = { explored = {}, textures = {}, mapID = MAP, artID = ART, hooks = 0, open = true }
     w.tweaks = { enabled = true, mapReveal = enabled }
     local map = {}
     local pin = { dataProvider = { GetDrawLayer = function() return "ARTWORK", 0 end } }
     w.pin = pin
-    function pin:GetMap() return map end
-    function pin:CreateTexture(_, layer, _, subLevel)
-        local t = Texture(layer, subLevel)
+    function pin:GetMap() return not w.pinReleased and map or nil end
+    function pin:CreateTexture()
+        local t = Texture()
         w.textures[#w.textures + 1] = t
         return t
     end
     function pin:RemoveAllData() end
     function pin:RefreshOverlays() self:RemoveAllData() end
     function map:GetMapID() return w.mapID end
-    function map:GetCanvasContainer() return { GetCurrentLayerIndex = function() return 1 end } end
+    function map:IsVisible() return w.open end
+    -- (Blizzard's map answers with your zone before it was ever open, but has no zoom levels until then)
+    function map:GetCanvasContainer()
+        return { GetCurrentLayerIndex = function()
+            assert(w.open, "the zoom levels were read before the map opened")
+            return 1
+        end }
+    end
     function map:EnumeratePinsByTemplate(name)
         assert(name == "MapExplorationPinTemplate")
         return pairs({ [pin] = true })
@@ -80,6 +88,20 @@ function cases.unexplored_zone_shows_every_piece()
     local files, count = w:shown()
     assert(count == 18, "Elwynn Forest has 18 files, shown " .. count)
     assert(files[8061955] and files[8061984])
+end
+
+function cases.zone_never_visited_shows_every_piece()
+    local w = World(true)
+    w.explored = nil        -- the game answers nothing at all
+    w:start()
+    assert(select(2, w:shown()) == 18)
+end
+
+function cases.pieces_leave_when_blizzard_clears_the_map()
+    local w = World(true)
+    w:start()
+    w.pin:RemoveAllData()
+    assert(select(2, w:shown()) == 0)
 end
 
 function cases.explored_pieces_are_left_to_blizzard()
@@ -172,6 +194,34 @@ function cases.switch_works_at_once()
     assert(select(2, w:shown()) == 0)
     w.pin:RefreshOverlays()
     assert(select(2, w:shown()) == 0, "the map stays as Blizzard draws it")
+end
+
+function cases.closed_map_waits_until_it_opens()
+    local w = World(true)
+    w.open = false
+    w:start()               -- at login
+    w.reveal:Refresh()      -- and from the settings
+    assert(#w.textures == 0)
+    w.open = true
+    w.pin:RefreshOverlays()
+    assert(select(2, w:shown()) == 18)
+end
+
+function cases.switching_off_with_the_map_closed_clears_it()
+    local w = World(true)
+    w:start()
+    w.open = false
+    w.tweaks.mapReveal = false
+    w.reveal:Refresh()
+    assert(select(2, w:shown()) == 0)
+end
+
+function cases.pin_removed_by_another_addon_is_left_alone()
+    local w = World(true)
+    w:start()
+    w.pinReleased = true
+    w.reveal:Refresh()
+    assert(select(2, w:shown()) == 0)
 end
 
 function cases.data_has_a_file_for_every_tile()

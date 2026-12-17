@@ -45,10 +45,11 @@ local function DrawPiece(width, height, x, y, files, tileWidth, tileHeight, laye
         used = used + 1
         local texture = textures[used]
         if not texture then
-            texture = pin:CreateTexture(nil, layer, nil, subLevel)
+            texture = pin:CreateTexture()
             texture:SetVertexColor(SHADE, SHADE, SHADE)
             textures[used] = texture
         end
+        texture:SetDrawLayer(layer, subLevel)
         texture:SetTexture(tonumber(file), nil, nil, "TRILINEAR")
         texture:SetTexCoord(0, w / fileWidth, 0, h / fileHeight)
         texture:SetSize(w, h)
@@ -61,7 +62,9 @@ end
 local function Draw()
     Clear()
     if not Reveal:ShouldLoad() then return end
+    -- a closed map has no zoom levels to ask for yet; it redraws as it opens
     local map = pin:GetMap()
+    if not (map and map:IsVisible()) then return end
     local mapID = map:GetMapID()
     local pieces = mapID and Reveal.OVERLAYS[C_Map.GetMapArtID(mapID)]
     if not pieces then return end

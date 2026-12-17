@@ -238,6 +238,10 @@ assert(setting("tweaks.cameraMaxZoom") == nil and row("qol.cameraMaxZoom"):Get()
 assert(S.rows["qol.mapCoords"] == nil)
 set("qol.flightDestinations", true)
 assert(setting("tweaks.flightDestinations") == true and row("qol.flightDestinations"):Get())
+-- Show Unexplored Map Areas: an open map follows the switch
+ns.MapReveal = { Refresh = record("reveal") }
+set("qol.mapReveal", true)
+assert(setting("tweaks.mapReveal") == true and row("qol.mapReveal"):Get() and calls.reveal == 1)
 -- the gryphons left Quality of Life: Blizzard's Edit Mode option hides them
 assert(not S.rows["qol.gryphons"])
 
@@ -703,6 +707,7 @@ end
 do
     local got = PageOrder("qol", "gameplay", "^qol%.", "qol.mapMail")
     assert(got:find("qol.taxiMap|$"), got)
+    assert(got:find("qol.mapReveal qol.flightDestinations|", 1, true), "the two flight options share a row: " .. got)
 end
 -- Quality of Life > Convenience: Alert Sounds before Double Click to Fish, Fishing Sounds after it
 do
