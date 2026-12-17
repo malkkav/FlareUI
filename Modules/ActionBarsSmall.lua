@@ -140,7 +140,12 @@ function SB.Make(def)
     end
     -- (Visibility.lua fades and takes the mouse by this list; the totem bar has none, as Blizzard's)
     if not def.totem then holder.actionButtons = SB.Buttons(def) end
-    if def.key == "pet" then holder:SetScript("OnUpdate", SB.PetRange) end
+    if def.key == "pet" then
+        holder:SetScript("OnUpdate", SB.PetRange)
+        holder:HookScript("OnShow", SB.PetRangeAgain)
+        local bar = _G.PetActionBar
+        if bar and bar.Update then hooksecurefunc(bar, "Update", SB.PetRangeAgain) end
+    end
     holder:Hide()   -- (until a layout is known: OB.Activate)
     SB.holders[def.key] = holder
     OB.holders[def.key] = holder
@@ -254,7 +259,9 @@ function SB.TurnTotems(holder)
     if not (vertical or back or holder.turned) then return end
     local summon, slot1 = _G.MultiCastSummonSpellButton, _G.MultiCastSlotButton1
     if not (summon and slot1) then return end
-    if InCombatLockdown() then OB.pending = true return end
+    -- (Blizzard's totem update runs in fights: after it only the totem bar is turned again, not every bar laid out)
+    if InCombatLockdown() then SB.totemPending = true return end
+    SB.totemPending = nil
     holder.turned = true
     local edge, step = SB.TOTEM_EDGE, SB.SIZE + SB.TOTEM_GAP
     local w, h = SB.TotemBox(s)
@@ -366,7 +373,9 @@ end
 function SB.Layout(def, layoutName)
     local holder = SB.holders[def.key]
     if not holder then return end
-    if InCombatLockdown() then OB.pending = true return end
+    -- (after the fight only this bar again: SB.AfterCombat)
+    if InCombatLockdown() then SB.layoutPending[def.key] = layoutName or true return end
+    SB.layoutPending[def.key] = nil
     local s = OB.Settings(def, layoutName)
     local scale, w, h
     local grid = holder.grid
@@ -413,6 +422,19 @@ function SB.LayoutAll(layoutName)
     for _, def in ipairs(SB.BARS) do SB.Layout(def, layoutName) end
 end
 
+-- what waited for a fight's end (OB's PLAYER_REGEN_ENABLED): a bar's layout, or the totem bar's turn
+SB.layoutPending = {}
+function SB.AfterCombat()
+    if InCombatLockdown() then return end
+    for _, def in ipairs(SB.BARS) do
+        local layoutName = SB.layoutPending[def.key]
+        if layoutName then SB.Layout(def, layoutName ~= true and layoutName or nil) end
+    end
+    local totem = SB.totemPending and SB.holders.totem
+    if totem then SB.TurnTotems(totem) end
+    SB.totemPending = nil
+end
+
 --------------------------------------------------
 -- SHOWN OR NOT: a state driver per bar, as Blizzard decides (the stance bar with forms and not while possessing,
 -- the pet bar with a pet, the possess bar while possessing). Hide Bars hides it for good, even in Edit Mode
@@ -440,7 +462,7 @@ end
 function SB.UpdateVisibility(def)
     local holder = SB.holders[def.key]
     if not holder or not OB.swapped then return end
-    if InCombatLockdown() then OB.pending = true return end
+    if InCombatLockdown() then OB.visibilityPending = true return end   -- (after the fight: OB.UpdateVisibilityAll)
     local driver = SB.Driver(def)
     if holder.flareDriver == driver then return end
     holder.flareDriver = driver
@@ -453,16 +475,43 @@ end
 
 -- The pet bar's red key text out of range: Blizzard checks it in its bar's OnUpdate, which stops with the bar
 -- parked. The same check here, on FlareUI's frame (it runs only while shown). Only the key text's colour changes.
+-- A button is painted only when its answer or its key text changed (Blizzard's paints all ten each time, and
+-- FlareUI's colour hook then repaints each); with no target nothing is in or out of range, so after one pass the
+-- check rests until there is one.
 function SB.PetRange(holder, elapsed)
     holder.rangeTimer = (holder.rangeTimer or 0) - elapsed
     if holder.rangeTimer > 0 then return end
     holder.rangeTimer = SB.RANGE_TIME
     local update = _G.ActionButton_UpdateRangeIndicator
     if not (update and GetPetActionInfo) then return end
+    local target = UnitExists("target") and true or false
+    if not target and holder.flareNoTarget then return end
+    holder.flareNoTarget = not target
     for i, button in ipairs(holder.actionButtons) do
-        local _, _, _, _, _, _, _, checksRange, inRange = GetPetActionInfo(i)
-        if button.HotKey then pcall(update, button, checksRange, inRange) end
+        local hotkey = button.HotKey
+        if hotkey then
+            local _, _, _, _, _, _, _, checksRange, inRange = GetPetActionInfo(i)
+            local text, shown = hotkey:GetText(), hotkey:IsShown()
+            local known = canaccessvalue(checksRange) and canaccessvalue(inRange) and canaccessvalue(text)
+            if not (known and button.flareRangeChecks == checksRange and button.flareRangeIn == inRange
+                and button.flareRangeText == text and button.flareRangeShown == shown) then
+                pcall(update, button, checksRange, inRange)
+                if known then
+                    button.flareRangeChecks, button.flareRangeIn = checksRange, inRange
+                    button.flareRangeText, button.flareRangeShown = text, hotkey:IsShown()
+                else
+                    button.flareRangeChecks, button.flareRangeIn, button.flareRangeText = nil, nil, nil
+                end
+            end
+        end
     end
+end
+-- Blizzard's pet bar redrew its buttons (a pet summoned, its spells changed): every key text checked again
+function SB.PetRangeAgain()
+    local holder = SB.holders.pet
+    if not holder then return end
+    holder.flareNoTarget, holder.rangeTimer = nil, 0
+    for _, button in ipairs(holder.actionButtons or {}) do button.flareRangeChecks = nil end
 end
 
 --------------------------------------------------

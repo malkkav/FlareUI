@@ -2786,6 +2786,19 @@ ns.Copy = {
             tags = { "quest icon", "quest icons", "focus button", "focus dot", "voice button", "play button", "question mark", "focus", "super track" },
             tip = L["Quest Icon and Focus Button do the same, so pick one. With neither, the focused quest's name turns blue."],
         },
+        ["qt.questLevelNpc"] = {
+            desc = L["Shows each quest's level before its name in the list of quests an NPC offers or waits for."],
+            label = L["Quest Levels in NPC Dialogs"],
+            section = "qt.quests",
+            tags = { "quest level", "level", "gossip", "npc", "dialog" },
+        },
+        ["qt.questLevelWindow"] = {
+            desc = L["Shows the quest's level before its name when an NPC offers it to you."],
+            label = L["Quest Levels in Quest Window"],
+            section = "qt.quests",
+            tags = { "quest level", "level", "quest window", "offer" },
+            tip = L["The tracker has its own Show Quest Level, in Display."],
+        },
         ["qt.recipes"] = {
             desc = L["Lists your tracked recipes, with the reagents you carry."],
             label = L["Tracked Recipes"],

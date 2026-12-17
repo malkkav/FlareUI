@@ -270,6 +270,13 @@ do
     assert(option(holder, "Width").get() == shared, "a size never changed shows the shared Width")
     option(holder, "Width").set("Modern", 70)
     assert(db.sizes.large.width == 70 and db.width == shared, "its own copy; the shared value stays")
+    -- (12-17, vyf) and per Edit Mode layout on top: the Raid layout keeps its own large Width
+    option(holder, "Width").set("Raid", 90)
+    edit.callbacks.layout("Modern")
+    assert(db.sizes.large.width == 70 and db.width == shared, "back in Modern: its own")
+    edit.callbacks.layout("Raid")
+    assert(db.sizes.large.width == 90, "the Raid layout keeps its own")
+    edit.callbacks.layout("Modern")
     ui.editing = false
     edit.callbacks.exit()
     E.GetNumGroupMembers = function() return 30 end

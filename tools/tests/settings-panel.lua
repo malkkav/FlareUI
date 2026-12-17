@@ -38,6 +38,16 @@ opacity.slider:SetValue(36)
 assert(opacity.value:GetText() == "35%" and row("ch.opacity"):Get() == nil, "dragging previews opacity before saving")
 opacity.slider:RunScript("OnMouseUp")
 assert(row("ch.opacity"):Get() == 0.35, "releasing writes the selected opacity once")
+-- (12-17, aiurjordan) Chat Sounds: each kind's submenu scrolls once a sound pack makes it long
+do
+    local wasShared = ns.SharedSounds
+    local many = {}
+    for i = 1, 30 do many[i] = "Pack " .. i end
+    ns.SharedSounds = function() return many end
+    local subs = widgetFor("ch.sounds").control:OpenMenu().entries
+    assert(subs[1].entries and #subs[1].entries > 30 and subs[1].scrollHeight, "a long sound submenu scrolls")
+    ns.SharedSounds = wasShared
+end
 local frameStyle = widgetFor("ch.frameStyle")
 local styles = frameStyle.control:OpenMenu().entries
 assert(#styles == 2 and styles[2].selected(styles[2].data), "the choice control selects the saved style")

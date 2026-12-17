@@ -240,6 +240,7 @@ end
 local stanceBar = SmallBar("StanceBar", "StanceButton", 10)
 stanceBar.actionButtons[1].container:SetScale(1.5)
 local petBar = SmallBar("PetActionBar", "PetActionButton", 10)
+function petBar:Update() end   -- (Blizzard's redraw of its buttons: the range check starts over after it)
 petBar.isHorizontal, petBar.numRows = false, 2
 petBar.rect = { 100, 400, 64, 160 }
 petBar:ClearAllPoints()
@@ -424,10 +425,16 @@ do
     -- in a fight Blizzard's update replaces recall's point, never adds one; the fight's end puts it back
     ui.combat, OB.pending = true, nil
     env.MultiCastActionBarFrame_Update(totemBar)
-    assert(OB.pending and recall:GetNumPoints() == 1 and select(3, recall:GetPoint(1)) == "RIGHT")
+    -- (12-17, A2) only the totem bar waits for the fight's end, not the whole swap (~30 ms after every fight)
+    assert(OB.Small.totemPending and not OB.pending, "the totem bar's turn waits, not the swap")
+    -- a bar's layout in a fight: only that bar after it
+    OB.Small.Layout(OB.Small.BY_KEY.totem)
+    assert(OB.Small.layoutPending.totem and not OB.pending, "the totem bar's layout waits")
+    assert(recall:GetNumPoints() == 1 and select(3, recall:GetPoint(1)) == "RIGHT")
     assert(select(2, at(slot1)) == 159, "the totems stay put")
     ui.combat = false
     ui:emit("PLAYER_REGEN_ENABLED")
+    assert(not OB.Small.layoutPending.totem and not OB.Small.totemPending, "done after the fight")
     spots(down, "after the fight")
     -- without the summon spell the totems start at the end
     summon:Hide()
@@ -537,7 +544,10 @@ assert(store.pet.pin == nil and select(2, pet:GetPoint(1)) == env.UIParent)
 
 -- 8. The pet bar's range colour goes on while Blizzard's bar is parked (its OnUpdate stops there)
 local ranged = {}
-env.GetPetActionInfo = function(i) return nil, nil, nil, nil, nil, nil, nil, true, i ~= 2 end
+local far, target = 2, true
+env.UnitExists = function(unit) return unit == "target" and target end
+env.canaccessvalue = env.canaccessvalue or function() return true end
+env.GetPetActionInfo = function(i) return nil, nil, nil, nil, nil, nil, nil, true, i ~= far end
 env.ActionButton_UpdateRangeIndicator = function(button, checks, inRange) ranged[#ranged + 1] = { button, checks, inRange } end
 local onUpdate = pet:GetScript("OnUpdate")
 assert(onUpdate and stance:GetScript("OnUpdate") == nil)
@@ -545,7 +555,29 @@ onUpdate(pet, 1)
 assert(#ranged == 10 and ranged[2][1] == env.PetActionButton2 and ranged[2][3] == false and ranged[1][3] == true)
 onUpdate(pet, 0.05)
 assert(#ranged == 10, "every 0.2 s")
+-- (12-17, R3) a button is painted again only when its answer changed (FlareUI's colour hook repaints each one)
 onUpdate(pet, 0.2)
-assert(#ranged == 20)
+assert(#ranged == 10, "nothing changed: nothing painted")
+far = 3
+onUpdate(pet, 0.2)
+assert(#ranged == 12 and ranged[11][1] ~= ranged[12][1], "buttons 2 and 3 changed: those two painted")
+-- the key text hidden or rewritten since (Blizzard's SetHotkeys hides the range dot): painted again
+env.PetActionButton5.HotKey:Hide()
+onUpdate(pet, 0.2)
+assert(#ranged == 13 and ranged[13][1] == env.PetActionButton5, "a hidden key text: painted again")
+-- no target: one pass, then the check rests until there is one
+target = false
+local flip = 0
+env.GetPetActionInfo = function() flip = flip + 1 return nil, nil, nil, nil, nil, nil, nil, true, flip % 3 == 0 end
+onUpdate(pet, 0.2)
+local rested = #ranged
+assert(rested > 13, "the target gone: one pass")
+onUpdate(pet, 0.2) onUpdate(pet, 0.2)
+assert(#ranged == rested, "no target: nothing checked")
+-- Blizzard's pet bar redrew its buttons (a new pet): every button painted at the next check
+petBar:Update()
+onUpdate(pet, 0.01)
+assert(#ranged == rested + 10, "after Blizzard's redraw: all ten again")
+target = true
 
 print("PASS: own stance, pet, possess and totem bars: grid, build, swap, per-layout copy, forms, visibility, Hide Bars, Edit Mode rows, pins, pet range")

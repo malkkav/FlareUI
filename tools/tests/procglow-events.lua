@@ -568,6 +568,34 @@ local function macroRedraw()
     assert(reads() > before + 2, "another spell under the macro: the buttons are read again")
 end
 
+-- (12-17 pass 2) V3: a new target matters only to classes with reaction abilities; V2: a pass with nothing to light
+-- and no glow up walks no button
+local function quietPasses()
+    local t = setup("MAGE", { { "spell", 133 }, { "spell", 133 } })
+    t.enable(true)
+    assert(not t.registered("PLAYER_TARGET_CHANGED"), "a mage: no target event")
+    local w = setup("WARRIOR", { { "spell", 6573 } })
+    w.enable(true)
+    assert(w.registered("PLAYER_TARGET_CHANGED"), "a warrior (Revenge): the target event")
+    -- nothing flagged and no glow up: the pass walks no button
+    local walked = 0
+    t.ns.ActionBars = { Dormant = function() walked = walked + 1 return false end }
+    t.advance(1)
+    t.send("UNIT_AURA", "player")
+    t.send("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 133)
+    t.advance(0.2)
+    assert(walked == 0, "nothing to light, nothing lit: no walk")
+    -- a glow up, the flag gone: the walk still puts it out
+    t.send("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 133)
+    t.advance(0)
+    assert(t.shown(1) and t.ns.ProcGlow.lit[t.buttons[1]], "lit and known")
+    t.send("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 133)
+    t.advance(0)
+    assert(not t.shown(1) and next(t.ns.ProcGlow.lit) == nil, "out, and forgotten")
+    t.enable(false)
+end
+
+quietPasses()
 revenge()
 gameOnly()
 mage()

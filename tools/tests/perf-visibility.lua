@@ -136,4 +136,29 @@ assert(reads == 4)
 settle()
 for i = 1, 3 do assert(bars[i]:GetAlpha() == 1) end
 
+-- (12-17, D2) FlareUI's own bar on Never is hidden by its state driver: Visibility names it, and each Refresh out of a
+-- fight lets the bars' drivers follow a changed choice
+do
+    db.elements.bar2 = { show = "never" }
+    assert(vis.OwnBarNever("bar2"), "bar 2 on Never")
+    assert(not vis.OwnBarNever("bar4"), "Mouseover: still shown (faded)")
+    assert(not vis.OwnBarNever("bar1"), "In a Group: shown")
+    profile.fcm = { bars = { bar2 = { enabled = true } } }
+    assert(not vis.OwnBarNever("bar2"), "a Fake CM bar follows its own rule")
+    profile.fcm = nil
+    profile.actionbars.enabled = false
+    assert(not vis.OwnBarNever("bar2"), "Action Bars off: nothing of ours to hide")
+    profile.actionbars.enabled = true
+    local updates = 0
+    ns.OwnBars = { UpdateVisibilityAll = function() updates = updates + 1 end }
+    vis:Refresh()
+    assert(updates >= 1, "Refresh: the own bars' drivers follow")
+    updates = 0
+    ui.combat = true
+    vis:Refresh()
+    assert(updates == 0, "not in a fight (secure drivers)")
+    ui.combat = false
+    ns.OwnBars = nil
+    db.elements.bar2 = { show = "ingroup" }
+end
 print("PASS: visibility shares true/false rule results per pass, preserves uncached callers and invalidates dirty passes")

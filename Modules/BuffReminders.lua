@@ -1287,8 +1287,11 @@ local function WeaponMissing(slot, kind, before, mode)
         if not (Readable(has) and Readable(enchantType) and Readable(id) and Readable(left)) then return false end
         -- a timed enchant of this kind (by its type, or a known ID; no ID: can't tell, so it counts), an
         -- oil or stone (not when the class's own was picked), or any at all (Any Weapon Buff)
-        local own = families[id] or (kind == "oil" and enchantType == TEMPORARY) or (kind ~= "oil" and enchantType == IMBUE)
-        local oil = OIL_ENCHANTS[id] or enchantType == TEMPORARY
+        -- (a warlock's Firestone / Spellstone is a temporary enchant too, but no oil: it never meets the oil
+        -- reminder. 12-17, Боёк: putting the stone on hid the oil reminder)
+        local classStone = kind == "oil" and id ~= nil and WEAPON_ENCHANTS.stone[id] ~= nil
+        local own = not classStone and (families[id] or (kind == "oil" and enchantType == TEMPORARY) or (kind ~= "oil" and enchantType == IMBUE))
+        local oil = not classStone and (OIL_ENCHANTS[id] or enchantType == TEMPORARY)
         local counts = id == nil or own or (mode ~= "class" and oil and not carriesOwn) or mode == "any"
         -- only with time left: a worn-off enchant can stay listed with none, and that hand
         -- never reminded again (the other one did). Every weapon buff is timed.

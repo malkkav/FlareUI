@@ -104,6 +104,17 @@ unit.boss3.name, unit.boss3.guid, unit.boss3.health = "New Guardian", "Boss-GUID
 ui:flushTimers()
 assert(c.Name:GetText() == "New Guardian" and c.Health:GetValue() == 68, "the next-frame refresh tracks a slot reassignment")
 
+-- (12-17, vyf) Width per Edit Mode layout: the Modern layout keeps 185, another layout its own size
+do
+    option("Width").set("Raid", 240)
+    assert(db.width == 240 and holder:GetWidth() == 240)
+    edit.callbacks.layout("Modern")
+    assert(db.width == 185 and holder:GetWidth() == 185, "back in Modern: its own width")
+    edit.callbacks.layout("Raid")
+    assert(db.width == 240 and holder:GetWidth() == 240, "the other layout keeps its width")
+    edit.callbacks.layout("Modern")
+end
+
 -- High Level Skull: the switch's saved value reaches the tiles through their settings view
 do
     local was = db.icons

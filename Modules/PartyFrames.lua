@@ -205,6 +205,10 @@ function PF.EdgeBackdrop(f)
     return ns.EdgeBackdropOf(file, ns.BorderEdgeSize(file, K.BORDER_SIZE or 16))
 end
 
+-- Width, Height and Cast Bar Height per Edit Mode layout, each style its own (ProfileLayout.lua, vyf 12-17)
+PF.LAYOUT_SIZES = { width = true, height = true, castHeight = true }
+PF.LAYOUT_SIZE_FIELDS = { "width", "height", "castHeight" }
+
 -- The settings of the style in use
 local function S()
     local party = GetPartyDb()
@@ -1697,7 +1701,11 @@ end
 function PF.LeadEnchants(f, perPos)
     local had = f.enchantLead
     f.enchantLead = nil
-    if f.fuiUnit == "player" and not f.ctx and not IsEditing() then
+    -- (not while the buffs hang past the debuffs, PF.PlaceStackedAuras: their row has no fixed spot)
+    local st = TS(f)
+    local _, far = PF.AuraStack(st)
+    local hung = far == "buffs" and st.buffs ~= st.debuffs
+    if f.fuiUnit == "player" and not f.ctx and not IsEditing() and not hung then
         for _, pos in ipairs(AURA_POSITIONS) do
             local list = perPos[pos]
             local first = list and list[1]
@@ -1729,21 +1737,23 @@ function PF.AddEnchantLead(f, pos, container, entry, lane, index, inside)
     f.enchantStamp = (f.enchantStamp or 0) + 1   -- the icons restyle once
     PF.enchantTile = f
 end
--- the icons in the room the spacer keeps: from the row's start, one step each the way the row grows
+-- the icons in the room the spacer keeps: from the row's start, one step each the way the row grows.
+-- Anchored where the buffs container is (the tile or its health bar), never to the container itself:
+-- the game refuses an addon's frame anchored to an aura container (UntrustedLayoutScriptExecution,
+-- 7.3.12 errors). The player frame does the same (UnitFrames.lua UF.PlaceEnchants).
 function PF.PlaceEnchants(f)
     local lead, holder = f.enchantLead, f.FlareUI_Enchants
     if not (lead and holder) then return end
-    local point, _, _, _, _, growH = AuraAnchor(f, lead.pos)
-    local flow = (point == "LEFT" or point == "RIGHT") and ("TOP" .. point) or point
+    local point, rel, relPoint, x, y, growH = AuraAnchor(f, lead.pos)
     local step = (lead.size + AURA_SPACING) * (growH == AnchorUtil.FlowDirection.Left and -1 or 1)
     local n = 0
     for _, b in ipairs(holder.enchants or {}) do
         if b.enchant then
-            local spot = lead.pos .. flow .. n * step
-            if b.FlareUI_PFSpot ~= spot or b.FlareUI_PFOn ~= lead.container then
-                b.FlareUI_PFSpot, b.FlareUI_PFOn = spot, lead.container
+            local spot = point .. relPoint .. (x + n * step) .. ":" .. y
+            if b.FlareUI_PFSpot ~= spot or b.FlareUI_PFOn ~= rel then
+                b.FlareUI_PFSpot, b.FlareUI_PFOn = spot, rel
                 b:ClearAllPoints()
-                b:SetPoint(flow, lead.container, flow, n * step, 0)
+                b:SetPoint(point, rel, relPoint, x + n * step, y)
             end
             n = n + 1
         end
@@ -4213,10 +4223,17 @@ local function BuildSettings()
         end
     end
     local function setS(key)
-        return function(_, value)
+        return function(layoutName, value)
             local st = OwnS()
             if not st then return end
-            st[key] = value
+            -- Width and Height per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua, vyf 12-17)
+            local party = GetPartyDb()
+            if PF.LAYOUT_SIZES[key] and party and ns.SetLayoutSize then
+                party.layouts = party.layouts or {}
+                ns.SetLayoutSize(party.layouts, layoutName or LEM:GetActiveLayoutName() or "Modern", builtKey .. ":" .. key, st, key, value)
+            else
+                st[key] = value
+            end
             Refresh()
         end
     end
@@ -4915,6 +4932,11 @@ function PF:Init()
     LEM:RegisterCallback("layout", function(layoutName)
         -- Forever Style's Scale, saved per layout (ProfileLayout.lua); Refresh waits for a fight's end
         local party = GetPartyDb()
+        -- sizes first: on the plate its Scale sets the height after them
+        local st, styleKey = S()
+        local resized = party and st and party.layouts and ns.ApplyLayoutSizes
+            and ns.ApplyLayoutSizes(party.layouts, layoutName, styleKey .. ":", st, PF.LAYOUT_SIZE_FIELDS)
+        if resized then Refresh() end
         if party and party.layouts and ns.ApplyLayoutPlateScale and PlateStyle() and not IsRaidStyle()
             and ns.ApplyLayoutPlateScale(party.layouts, layoutName, "scale", (S())) then
             Refresh()

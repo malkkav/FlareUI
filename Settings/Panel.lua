@@ -894,6 +894,8 @@ local function SetupChoiceMenu(dropdown, f)
         if row.slots then
             for _, s in ipairs(row.slots) do
                 local sub = root:CreateButton(s.text)
+                -- (each submenu scrolls past 20, as a plain list: sound packs add dozens. aiurjordan 12-17)
+                if #choices > 20 and sub.SetScrollMode then sub:SetScrollMode(20 * 20) end
                 for _, c in ipairs(choices) do
                     if c.divider then
                         ns.MenuDivider(sub)

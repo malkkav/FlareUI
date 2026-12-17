@@ -1478,6 +1478,8 @@ local function Relayout(key)
     UpdateFsrSpark()
 end
 
+RB.LAYOUT_SIZES = { width = true, height = true }
+RB.LAYOUT_SIZE_FIELDS = { "width", "height" }
 local function BuildSettings(key)
     local info = BARS[key]
     local defaults = ns.defaults and ns.defaults.profile.unitframes.resource.bars[key] or {}
@@ -1490,10 +1492,17 @@ local function BuildSettings(key)
         end
     end
     local function set(field)
-        return function(_, value)
+        return function(layoutName, value)
             local cfg = Cfg(key)
             if not cfg then return end
-            cfg[field] = value
+            -- Width and Height per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua, vyf 12-17)
+            local rdb = GetResourceDb()
+            if RB.LAYOUT_SIZES[field] and rdb and ns.SetLayoutSize then
+                rdb.layouts = rdb.layouts or {}
+                ns.SetLayoutSize(rdb.layouts, layoutName or LEM:GetActiveLayoutName() or "Modern", key .. ":" .. field, cfg, field, value)
+            else
+                cfg[field] = value
+            end
             Relayout(key)
         end
     end
@@ -2932,6 +2941,59 @@ local function RaiseCombatText()
     if CombatText then CombatText:SetFrameLevel(COMBAT_TEXT_LEVEL) end
 end
 
+-- The health bar opens your menu on a right-click and targets you on a left-click, as the player frame does.
+-- The click layer is a secure button, so it sits beside the bar, not in it (the bar still shows and hides itself
+-- in a fight). Out of a fight it copies the bar's place, size and shown state; a bar faded out takes no clicks
+-- (right-drag still turns the camera there). In a fight it keeps what it had.
+function RB.AddClickMenu(holder)
+    local b = CreateFrame("Button", "FlareUI_ResourceHealthClick", UIParent, "SecureUnitButtonTemplate,PingableUnitFrameTemplate")
+    b:SetAttribute("unit", "player")
+    b:SetAttribute("*type1", "target")
+    b:SetAttribute("*type2", "togglemenu")
+    b:RegisterForClicks("AnyUp")
+    if type(b.SetRolesets) == "function" then pcall(b.SetRolesets, b, "unitFrames") end
+    b:SetFrameStrata(holder:GetFrameStrata())
+    b:Hide()
+    _G.ClickCastFrames = _G.ClickCastFrames or {}
+    _G.ClickCastFrames[b] = true
+    holder.clickMenu = b
+    local queued
+    local function Sync()
+        queued = nil
+        if InCombatLockdown() then RB.clickPending = true return end
+        RB.clickPending = nil
+        local left, bottom, w, h = holder:GetRect()
+        local alpha = holder.GetEffectiveAlpha and holder:GetEffectiveAlpha() or holder:GetAlpha()
+        b:ClearAllPoints()
+        if left and w and w > 0 and holder:IsVisible() and alpha > 0 and not IsEditing() then
+            local s = holder:GetEffectiveScale() / UIParent:GetEffectiveScale()
+            b:SetFrameLevel(holder:GetFrameLevel() + 8)
+            b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * s, bottom * s)
+            b:SetSize(w * s, h * s)
+            b:Show()
+        else
+            b:Hide()
+        end
+    end
+    -- (once per frame, after the bar settles: a move is ClearAllPoints, then SetPoint)
+    local function Queue()
+        if queued then return end
+        queued = true
+        C_Timer.After(0, Sync)
+    end
+    RB.SyncClickMenu = Sync
+    holder:HookScript("OnShow", Queue)
+    holder:HookScript("OnHide", Queue)
+    holder:HookScript("OnSizeChanged", Queue)
+    hooksecurefunc(holder, "SetPoint", Queue)
+    hooksecurefunc(holder, "SetScale", Queue)
+    hooksecurefunc(holder, "SetAlpha", Queue)
+    local events = CreateFrame("Frame")
+    events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    events:SetScript("OnEvent", function() if RB.clickPending then Queue() end end)
+    Queue()
+end
+
 function RB:Init()
     if self.initialized or not K then return end
     self.initialized = true
@@ -2949,6 +3011,7 @@ function RB:Init()
             LEM:AddFrameSettings(holder, function() return BuildSettings(key) end)
         end
     end
+    if bars.health then RB.AddClickMenu(bars.health) end
 
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", function(_, event, ...) RB:OnEvent(event, ...) end)
@@ -2961,10 +3024,17 @@ function RB:Init()
     self.events = events
 
     LEM:RegisterCallback("layout", function(layoutName)
-        for _, holder in pairs(bars) do ApplyPosition(holder, layoutName) end
+        local rdb = GetResourceDb()
+        for k, holder in pairs(bars) do
+            if rdb and rdb.layouts and ns.ApplyLayoutSizes
+                and ns.ApplyLayoutSizes(rdb.layouts, layoutName, k .. ":", Cfg(k), RB.LAYOUT_SIZE_FIELDS) then
+                Relayout(k)
+            end
+            ApplyPosition(holder, layoutName)
+        end
     end)
-    LEM:RegisterCallback("enter", function() ApplyAllShown() end)
-    LEM:RegisterCallback("exit", function() ApplyAllShown() end)
+    LEM:RegisterCallback("enter", function() ApplyAllShown() if RB.SyncClickMenu then RB.SyncClickMenu() end end)
+    LEM:RegisterCallback("exit", function() ApplyAllShown() if RB.SyncClickMenu then RB.SyncClickMenu() end end)
     ns.OnEditFight(function() ApplyAllShown() end)
 
     HideBlizzardCounterparts()

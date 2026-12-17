@@ -745,6 +745,18 @@ do
     end
     br.Update()
     assert(not iconFor("stone"), "both on: nothing to remind")
+    -- (12-17, Боёк) the other way round: the Spellstone alone never stands in for the oil
+    local wasOil, wasScope = db.weaponOil, db.weaponScope
+    db.weaponOil, db.weaponScope = true, "always"
+    br.Resolve()
+    env.C_Item.GetWeaponEnchantInfo = function(slot)
+        if slot ~= 0 then return {} end
+        return { { hasEnchant = true, enchantType = 2, enchantID = 8059, timeLeft = 1200000 } }
+    end
+    -- (the stone goes on as an item, like an oil: a temporary enchant)
+    br.Update()
+    assert(not iconFor("stone") and iconFor("oil"), "the Spellstone on: the oil still reminds")
+    db.weaponOil, db.weaponScope = wasOil, wasScope
     class, known = wasClass, wasKnown
     br.Resolve()
 end

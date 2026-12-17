@@ -317,25 +317,18 @@ do
     assert(under() == p.cast, "plate back with its cast: under the cast bar again")
 end
 ui.time = 0.4
-plates.Pulse.driver:RunScript("OnUpdate", 0.1)
-assert(p.cast.important.edge:GetAlpha() < 0.3)
--- the clock looks up what shows five times a second, not every frame
+-- the pulse is the game's own looping alpha animation on the pulsing frame: no Lua clock each frame
 do
-    local edge, asked = p.cast.important.edge, 0
-    local see = edge.IsVisible
-    edge.IsVisible = function(self) asked = asked + 1 return see(self) end
-    plates.Pulse.wait = 0
-    for _ = 1, 60 do plates.Pulse.driver:RunScript("OnUpdate", 1 / 60) end
-    assert(asked >= 5 and asked <= 6, "a second of frames: " .. asked)
-    edge.IsVisible = nil
+    local pulse = p.cast.important.pulse
+    assert(pulse:IsPlaying() and pulse:GetParent() == p.cast.important.edge, "Important Casts pulses on its border")
+    assert(pulse:GetObjectType() == "AnimationGroup", "an animation, not a Lua clock")
     local other = plates.ClockPulse(env.CreateFrame("Frame", nil, env.UIParent))
+    assert(not other:IsPlaying())
     other:Play()
-    plates.Pulse.driver:RunScript("OnUpdate", 0.01)
-    assert(#plates.Pulse.live >= 2, "a pulse just played joins at once")
-    local n = #plates.Pulse.live
+    assert(other:IsPlaying())
     other:Stop()
-    plates.Pulse.driver:RunScript("OnUpdate", 0.01)
-    assert(#plates.Pulse.live == n - 1)
+    assert(not other:IsPlaying())
+    assert(plates.Pulse == nil, "no shared pulse clock")
 end
 
 -- the bar starts where the border's line ends: no gap, and no corner past the slanted border
@@ -856,12 +849,12 @@ do
     local glow = live.cast.important
     local wasShown = live.cast:IsShown()
     live.cast:Hide()
-    assert(not plates.Pulse.set[glow.edge] and not glow.pulse:IsPlaying(), "no cast: not on the pulse clock")
+    assert(not glow.pulse:IsPlaying(), "no cast: no pulse")
     if glow.pulseWanted then
         live.cast:Show()
-        assert(plates.Pulse.set[glow.edge] and glow.pulse:IsPlaying(), "a cast shows: it pulses")
+        assert(glow.pulse:IsPlaying(), "a cast shows: it pulses")
         live.cast:Hide()
-        assert(not plates.Pulse.set[glow.edge], "the cast ends: off the clock")
+        assert(not glow.pulse:IsPlaying(), "the cast ends: the pulse stops")
     end
     if wasShown then live.cast:Show() end
 end
@@ -1452,7 +1445,7 @@ do
     assert(plates.BigSide({ ccSwap = true }, "cc") == "left" and plates.BigSide({ ccSwap = true }, "defensives") == "right")
     -- (this client builds no aura containers: two stand-ins)
     local auras = live.auras
-    live.auras = { cc = { container = env.CreateFrame("Frame") }, defensives = { container = env.CreateFrame("Frame") } }
+    live.auras = { cc = { container = env.CreateFrame("Frame"), used = true }, defensives = { container = env.CreateFrame("Frame"), used = true } }
     local tdb = live.tdb
     live.tdb = setmetatable({ ccSwap = true }, { __index = tdb })
     plates.PlaceSides(live)
@@ -1460,6 +1453,10 @@ do
     live.tdb = tdb
     plates.PlaceSides(live)
     assert(live.auras.cc.container:GetPoint(1) == "LEFT" and live.auras.defensives.container:GetPoint(1) == "RIGHT", "back")
+    -- a row not in use keeps no anchors: it is not laid out again as the plate moves
+    live.auras.defensives.used = false
+    plates.PlaceSides(live)
+    assert(live.auras.cc.container:GetNumPoints() == 1 and live.auras.defensives.container:GetNumPoints() == 0, "unused: unanchored")
     live.auras = auras
 end
 -- Deliver a whole frame's worth of work through the live event handlers. Count the
@@ -1813,7 +1810,17 @@ end
 -- Threat Text's side is the player's pick, always further out than the level: past the
 -- level box on the same side, beside the bar with the level across or Follow Name
 do
-    local function Rel() return select(2, live.threatBox:GetPoint(1)) end
+    -- (the box keeps no anchors while hidden: they are put on as it shows)
+    local function Rel()
+        local box = live.threatBox
+        assert(not box:IsShown() and box:GetNumPoints() == 0, "hidden: unanchored")
+        box:Show()
+        local point, rel = box:GetPoint(1)
+        live.lastThreatPoint = point
+        box:Hide()
+        assert(box:GetNumPoints() == 0, "hidden again: unanchored")
+        return rel
+    end
     local function Side(level, levelSide, side)
         plates.TypeSet("enemyNpc", "level", level)
         plates.TypeSet("enemyNpc", "levelSide", levelSide)
@@ -1823,7 +1830,7 @@ do
     Side("box", "right", "right")
     assert(live.threatSide == "right" and Rel() == live.levelAnchor, "both right: past the level box")
     Side("box", "left", "left")
-    assert(live.threatSide == "left" and Rel() == live.levelAnchor and (live.threatBox:GetPoint(1)) == "RIGHT",
+    assert(live.threatSide == "left" and Rel() == live.levelAnchor and live.lastThreatPoint == "RIGHT",
         "both left: past the level box, on its left")
     Side("box", "left", "right")
     assert(Rel() == live.box, "the level across: beside the bar")

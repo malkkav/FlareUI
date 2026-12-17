@@ -214,6 +214,35 @@ local function GetDb()
     return RawDb() and sizeView or nil
 end
 RF.SettingsView = sizeView   -- (tests)
+-- Width and Height per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua, vyf 12-17), on top of the
+-- Raid Size: each Raid Size (and All Sizes, and the main tanks: w / h) keeps one per layout. settings: the table
+-- the value is written to; tier: its name in the layout store
+RF.LAYOUT_SIZES = { width = true, height = true, w = true, h = true }
+RF.LAYOUT_SIZE_FIELDS = { "width", "height" }
+RF.TANK_SIZE_FIELDS = { "w", "h" }
+function RF.SetSize(layoutName, settings, tier, key, value)
+    local db = RawDb()
+    if not (RF.LAYOUT_SIZES[key] and db and ns.SetLayoutSize) then settings[key] = value return end
+    db.layouts = db.layouts or {}
+    ns.SetLayoutSize(db.layouts, layoutName or LEM:GetActiveLayoutName() or "Modern", tier .. ":" .. key, settings, key, value)
+    -- (All Sizes drops every Raid Size's own copy: their per-layout ones go with it)
+    if tier == "all" then
+        for _, own in pairs(type(db.sizes) == "table" and db.sizes or {}) do
+            if type(own) == "table" and type(own.sizeBase) == "table" then own.sizeBase[key] = nil end
+        end
+    end
+end
+-- the layout's sizes on every table that keeps them; true when one changed
+function RF.ApplySizes(layoutName)
+    local db = RawDb()
+    if not (db and db.layouts and ns.ApplyLayoutSizes) then return false end
+    local changed = ns.ApplyLayoutSizes(db.layouts, layoutName, "all:", db, RF.LAYOUT_SIZE_FIELDS)
+    for tier, own in pairs(type(db.sizes) == "table" and db.sizes or {}) do
+        if type(own) == "table" and ns.ApplyLayoutSizes(db.layouts, layoutName, tier .. ":", own, RF.LAYOUT_SIZE_FIELDS) then changed = true end
+    end
+    if type(db.mainTanks) == "table" and ns.ApplyLayoutSizes(db.layouts, layoutName, "tanks:", db.mainTanks, RF.TANK_SIZE_FIELDS) then changed = true end
+    return changed
+end
 -- All Sizes: the shared value, and no raid size keeps its own copy of it
 function RF.SetAllSizes(db, key, value)
     db[key] = value
@@ -1209,17 +1238,18 @@ local function BuildSettings()
         end
     end
     local function set(key)
-        return function(_, value)
+        return function(layoutName, value)
             local raw = RawDb()
             if not raw then return end
             if RF.SHARED[key] then
                 raw[key] = value
             elseif sampleRaid == "all" then
                 RF.SetAllSizes(raw, key, value)
+                RF.SetSize(layoutName, raw, "all", key, value)
             else
                 raw.sizes = raw.sizes or {}
                 raw.sizes[sampleRaid] = raw.sizes[sampleRaid] or {}
-                raw.sizes[sampleRaid][key] = value
+                RF.SetSize(layoutName, raw.sizes[sampleRaid], sampleRaid, key, value)
             end
             Refresh()
         end
@@ -1402,11 +1432,11 @@ local function BuildTankSettings()
         end
     end
     local function set(key)
-        return function(_, value)
+        return function(layoutName, value)
             local db = GetDb()
             if not db then return end
             db.mainTanks = db.mainTanks or {}
-            db.mainTanks[key] = value
+            RF.SetSize(layoutName, db.mainTanks, "tanks", key, value)
             Refresh()
         end
     end
@@ -1760,7 +1790,10 @@ function RF:Build()
 
     for _, event in ipairs(GLOBAL_EVENTS) do self:RegisterEvent(event, "OnGlobalEvent") end
 
-    LEM:RegisterCallback("layout", function(layoutName) ApplyPosition(layoutName) end)
+    LEM:RegisterCallback("layout", function(layoutName)
+        if RF.ApplySizes(layoutName) then Refresh() end
+        ApplyPosition(layoutName)
+    end)
     LEM:RegisterCallback("enter", function()
         Refresh()
         StackGroupFrames()

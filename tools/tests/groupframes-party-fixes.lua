@@ -88,8 +88,10 @@ do
     pf.UpdateEnchants()
     local holder = assert(me.FlareUI_Enchants)
     assert(shownCount == 1 and holder.leadCount == 1, "one enchant shown, room for one")
+    -- (7.3.12: anchored to the aura container, the game refused it. On the tile, where the row starts)
     local _, rel = holder.enchants[1]:GetPoint(1)
-    assert(rel == lead.container, "the icon sits in the buffs row's container")
+    assert(rel ~= lead.container, "never anchored to the aura container")
+    assert(rel == me or rel == me.Health, "anchored where the buffs row starts")
     enchants[1] = nil
     pf.UpdateEnchants()
     assert(shownCount == 0 and holder.leadCount == 0, "gone with the enchant")

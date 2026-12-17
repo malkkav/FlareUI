@@ -457,9 +457,14 @@ function OB.RefreshMouse()
     OB.mousePending = nil
     OB.mouseControl:Execute([[ self:RunAttribute("Refresh") ]])
 end
--- the drag out of a fight, should Blizzard's bar 1 not say it
+-- the drag out of a fight, should Blizzard's bar 1 not say it. A secure run over every button: only when the drag
+-- changed since the last one, or the grid changed in a fight (the secure code then set it on its own)
 function OB.SetDrag(on)
-    if not OB.mouseControl or InCombatLockdown() then return end
+    if not OB.mouseControl then return end
+    if InCombatLockdown() then OB.dragFought = true return end
+    on = on and true or false
+    if on == OB.dragOn and not OB.dragFought then return end
+    OB.dragOn, OB.dragFought = on, nil
     OB.mouseControl:Execute(on and [[ self:RunAttribute("SetDrag", true) ]] or [[ self:RunAttribute("SetDrag", false) ]])
 end
 -- Visibility.lua's faded bar: no clicks at all; back to the empty-slot rule after
@@ -553,19 +558,16 @@ function OB.MakeButtons(def)
         -- LibActionButton holds the press back for a pickup only with this
         button:SetAttribute("unlockedpreventdrag", true)
         if twin then OB.byTwin[twin] = button end
-        -- the loss of control swipe, as on Blizzard's buttons (LibActionButton leaves it off outside Retail)
-        if C_ActionBar and C_ActionBar.GetActionLossOfControlCooldownInfo then
-            button.GetLoCCooldownInfo = OB.LossOfControl
-        end
+        OB.SlimCooldowns(button)
+        OB.QuietShow(button)
         OB.SetupQuickKeybind(button)
         if button.SpellCastAnimFrame then button.SpellCastAnimFrame:HookScript("OnHide", OB.CastAnimDone) end
         -- every page written at once (SetState would update the button once per page): bar 1 every page the game can
-        -- give it, bars 2-8 every page Paging can pick (ActionBarsPaging.lua)
-        for state = 1, def.main and OB.STATES or OB.PAGED_STATES do
-            local slotID = (state - 1) * 12 + i
-            button:SetStateFromHandlerInsecure(state, "action", slotID)
-            button:SetAttribute("labtype-" .. state, "action")
-            button:SetAttribute("labaction-" .. state, slotID)
+        -- give it; bars 2-8 their own page, and the pages Paging picks for them when it applies them (OB.WritePages)
+        if def.main then
+            for state = 1, OB.STATES do OB.WriteState(button, state, i) end
+        else
+            OB.WriteState(button, page, i)
         end
         OB.AddMouseButton(button)
         button:SetState(0, "action", ((def.main and 1 or page) - 1) * 12 + i)
@@ -574,6 +576,33 @@ function OB.MakeButtons(def)
     OB.buttons[def.key] = buttons
     holder.actionButtons = buttons   -- (Visibility.lua fades, dims the texts and takes the mouse by this list)
     def.lazy = nil
+    def.pagesWritten = not def.main and { [page] = true } or nil
+end
+
+-- one page's state on a button (out of combat: secure attributes)
+function OB.WriteState(button, state, i)
+    local slotID = (state - 1) * 12 + i
+    button:SetStateFromHandlerInsecure(state, "action", slotID)
+    button:SetAttribute("labtype-" .. state, "action")
+    button:SetAttribute("labaction-" .. state, slotID)
+end
+
+-- Bars 2-8 hold their own page's state from the start, and each page Paging picks for them is written before their
+-- driver can turn to it (OB.ApplyBarPaging, out of combat; picks change only there). Writing all 15 for every bar cost
+-- ~5,000 calls at login for pages nobody pages to.
+function OB.WritePages(def)
+    local written = def.pagesWritten
+    local buttons = OB.buttons[def.key]
+    if not (written and buttons and buttons[1]) or InCombatLockdown() then return end
+    local picks = OB.Picks and OB.Picks(def.key)
+    if not picks then return end
+    for _, value in pairs(picks) do
+        local page = tonumber(value)
+        if page and page >= 1 and page <= OB.PAGED_STATES and page == math.floor(page) and not written[page] then
+            written[page] = true
+            for i, button in ipairs(buttons) do OB.WriteState(button, page, i) end
+        end
+    end
 end
 
 -- which bars were switched off when last seen, per character (OB.UpdateVisibility keeps it)
@@ -840,9 +869,17 @@ function OB.BarOn(def)
     return true
 end
 
+-- Visibility > Never: hidden by the driver, not only faded, so its buttons do no work while out of sight (their keys
+-- still press Blizzard's hidden buttons). Edit Mode shows it, to be found and set back. Mouseover stays shown.
+function OB.NeverShown(def)
+    local V = ns.Visibility
+    return V and V.OwnBarNever and V.OwnBarNever(def.key) and true or false
+end
+
 function OB.VisibilityDriver(def, s)
     if not OB.BarOn(def) then return "hide" end   -- (even in Edit Mode)
     if OB.editing then return "show" end
+    if OB.NeverShown(def) then return "hide" end
     local base = def.main and "[petbattle] hide; " or "[petbattle][vehicleui][overridebar] hide; "
     return base .. "show"
 end
@@ -850,7 +887,7 @@ end
 function OB.UpdateVisibility(def)
     local holder = OB.holders[def.key]
     if not holder or not OB.swapped then return end   -- (Blizzard's bars still up: Activate)
-    if InCombatLockdown() then OB.pending = true return end
+    if InCombatLockdown() then OB.visibilityPending = true return end
     if not def.main then
         local on = OB.BarOn(def)
         OB.OffBars()[def.key] = (not on) or nil   -- (the next login makes no buttons for it: MakeBar)
@@ -1069,10 +1106,119 @@ function OB.CastAnimDone(frame)
     end
 end
 
+-- The library's cooldown update asks every filled button for its cooldown, charges and loss of control, each as a
+-- table and again as a duration object (asked even when nothing runs): six reads and six new objects per button, the
+-- ~3 ms pass of the 12-17 player log. Our buttons answer through their own methods (the library calls them on the
+-- button), with the same result on screen:
+-- * loss of control: read only while one is on you (OB.locOn, from the game's count), else none. The library leaves
+--   it off outside Retail; ours have it, as Blizzard's buttons do
+-- * a duration object only for a cooldown or charge the read just before found running (isActive: the library itself
+--   branches on it, so it is never secret); a stopped one is cleared on nil, as before
+-- * charges: a slot seen with one charge or none is not asked again until it is redrawn or the spellbook changes
+-- Each read that finds something running keeps the cooldown pass awake (OB.cdLive).
+local function ActionSlot(button)
+    return button._state_type == "action" and button._state_action or nil
+end
+function OB.Running(active)
+    if not canaccessvalue(active) then return nil end
+    return active and true or false
+end
+function OB.CooldownInfo(button)
+    local slot = ActionSlot(button)
+    if not slot then button.flareCDActive = false return nil end
+    local info = C_ActionBar.GetActionCooldown(slot)
+    local active = OB.Running(info and info.isActive)
+    button.flareCDActive, button.flareCDInfo, button.flareCDStamp = active, info, OB.cdStamp
+    if active ~= false then OB.cdSeen, OB.cdLive = true, true end
+    return info
+end
+function OB.CooldownDuration(button)
+    local slot = ActionSlot(button)
+    if not slot or button.flareCDActive == false then return nil end
+    return C_ActionBar.GetActionCooldownDuration(slot)
+end
+function OB.ChargeInfo(button)
+    local slot = ActionSlot(button)
+    if not slot or (button.flareNoChargeSlot == slot and button.flareNoChargeGen == OB.chargeGen) then
+        button.flareChargeActive = false
+        return nil
+    end
+    local info = C_ActionBar.GetActionCharges(slot)
+    local active = OB.Running(info and info.isActive)
+    button.flareChargeActive = active
+    if active ~= false then
+        OB.cdSeen, OB.cdLive = true, true
+    else
+        local most = info and info.maxCharges
+        if info == nil or (canaccessvalue(most) and type(most) == "number" and most <= 1) then
+            button.flareNoChargeSlot, button.flareNoChargeGen = slot, OB.chargeGen
+        end
+    end
+    return info
+end
+function OB.ChargeDuration(button)
+    local slot = ActionSlot(button)
+    if not slot or button.flareChargeActive == false then return nil end
+    return C_ActionBar.GetActionChargeDuration(slot)
+end
 function OB.LossOfControl(button)
-    if button._state_type ~= "action" or not button._state_action then return nil end
-    local ok, info = pcall(C_ActionBar.GetActionLossOfControlCooldownInfo, button._state_action)
-    return ok and info or nil
+    button.flareLoCActive = false
+    local slot = ActionSlot(button)
+    if not (slot and OB.locOn) then return nil end
+    local ok, info = pcall(C_ActionBar.GetActionLossOfControlCooldownInfo, slot)
+    if not ok then return nil end
+    button.flareLoCActive = OB.Running(info and info.isActive)
+    return info
+end
+function OB.LossOfControlDuration(button)
+    local slot = ActionSlot(button)
+    if not (slot and OB.locOn) or button.flareLoCActive == false then return nil end
+    local ok, duration = pcall(C_ActionBar.GetActionLossOfControlCooldownDuration, slot)
+    return ok and duration or nil
+end
+-- is a loss of control on you? (unknown: yes, read as before)
+function OB.ReadLoC()
+    local count = C_LossOfControl and C_LossOfControl.GetActiveLossOfControlDataCount
+    local ok, n = false, nil
+    if count then ok, n = pcall(count) end
+    OB.locOn = not (ok and canaccessvalue(n) and type(n) == "number" and n == 0)
+    if OB.locOn then OB.cdLive = true end
+    return OB.locOn
+end
+-- a redraw may hold another spell: its charges are asked again
+function OB.ForgetCharges(button)
+    button.flareNoChargeSlot = nil
+end
+OB.chargeGen = 0
+OB.cdStamp = 0
+function OB.SlimCooldowns(button)
+    local A = C_ActionBar
+    if not A then return end
+    if A.GetActionCooldown then button.GetCooldownInfo = OB.CooldownInfo end
+    if A.GetActionCooldownDuration then button.GetCooldownDuration = OB.CooldownDuration end
+    if A.GetActionCharges then button.GetChargeInfo = OB.ChargeInfo end
+    if A.GetActionChargeDuration then button.GetChargeDuration = OB.ChargeDuration end
+    if A.GetActionLossOfControlCooldownInfo then button.GetLoCCooldownInfo = OB.LossOfControl end
+    if A.GetActionLossOfControlCooldownDuration then button.GetLoCCooldownDuration = OB.LossOfControlDuration end
+end
+
+-- A bar back in sight (a vehicle left, a pet battle over, Alt-Z, Edit Mode) has the library redraw each button in
+-- full, and out of combat that redraw ends in a secure run per button for the empty-slot mouse rule: up to 96 in
+-- one frame. That rule already follows every slot change while the bar is hidden (OB.QueueMouse), so the redraw
+-- on show leaves it out, as the light redraw does (OB.WatchSlot).
+function OB.OnButtonShow(self)
+    local header = self.header
+    self.header = OB.NO_HEADER
+    OB.ForgetCharges(self)
+    local ok, err = pcall(self.flareLabShow, self)
+    self.header = header
+    if not ok then geterrorhandler()(err) end
+end
+function OB.QuietShow(button)
+    local show = button:GetScript("OnShow")
+    if not show or show == OB.OnButtonShow then return end
+    button.flareLabShow = show
+    button:SetScript("OnShow", OB.OnButtonShow)
 end
 
 -- A key on a flyout slot presses Blizzard's hidden button, and Blizzard opens the flyout on it, out of sight. Keys
@@ -1088,14 +1234,14 @@ function OB.UpdateFlyoutKeys()
         OB.flyoutOwner = owner
     end
     if not (GetActionInfo and GetBindingKey) then return end
-    local want = {}
+    -- (one list kept, no table per button)
+    local want = OB.flyoutWant
+    wipe(want)
     for _, def in ipairs(OB.BARS) do
         for _, button in ipairs(OB.buttons[def.key] or {}) do
             local action = button._state_type == "action" and button._state_action
             if action and button.commandName and GetActionInfo(action) == "flyout" then
-                for _, key in ipairs({ GetBindingKey(button.commandName) }) do
-                    want[#want + 1] = key .. "\t" .. button:GetName()   -- (a tab: "=" is a key name)
-                end
+                OB.AddFlyoutKeys(want, button:GetName(), GetBindingKey(button.commandName))
             end
         end
     end
@@ -1110,10 +1256,21 @@ function OB.UpdateFlyoutKeys()
     end
 end
 
+OB.flyoutWant = {}
+-- each bound key with the button it clicks (a tab between: "=" is a key name)
+function OB.AddFlyoutKeys(want, name, key, ...)
+    if key == nil then return end
+    want[#want + 1] = key .. "\t" .. name
+    return OB.AddFlyoutKeys(want, name, ...)
+end
+function OB.FlushFlyoutKeys()
+    OB.flyoutQueued = nil
+    OB.UpdateFlyoutKeys()
+end
 function OB.QueueFlyoutKeys()
     if OB.flyoutQueued then return end
     OB.flyoutQueued = true
-    C_Timer.After(0, function() OB.flyoutQueued = nil OB.UpdateFlyoutKeys() end)
+    C_Timer.After(0, OB.FlushFlyoutKeys)
 end
 
 -- the Leave Vehicle button (flight paths) is a child of Blizzard's bar 1: it stays out when that bar is parked
@@ -1686,6 +1843,7 @@ function OB.LightRedraw(button, slot)
         local ok, count = pcall(button.GetDisplayCount, button)
         if ok then button.Count:SetText(count) end
     end
+    OB.ForgetCharges(button)
     if button.UpdateAlpha then button:UpdateAlpha() end   -- (LibActionButton's cooldown update)
     if ns.ActionBars and ns.ActionBars.OnUpdateCooldown then ns.ActionBars.OnUpdateCooldown(button) end
 end
@@ -1694,6 +1852,7 @@ function OB.WatchSlot(button)
     if not redraw then return end
     local function full(self)
         self.flareLightTexture = nil
+        OB.ForgetCharges(self)
         local header = self.header
         self.header, self.flareSameMacro = OB.NO_HEADER, true
         local ok, err = pcall(redraw, self)
@@ -1704,6 +1863,8 @@ function OB.WatchSlot(button)
         button.flareRedrawQueued = nil
         local start, last = button.flareStormStart, button.flareStormLast
         if not start then return end
+        -- (hidden since: the library redraws it in full as it shows)
+        if not OB.InSight(button) then button.flareStormStart = nil return end
         local now = GetTime()
         local due = math.min(last + OB.REDRAW_GAP, start + OB.REDRAW_MAX)
         if now < due then
@@ -1716,6 +1877,10 @@ function OB.WatchSlot(button)
         full(button)
     end
     button.OnActionBarSlotChanged = function(self)
+        -- A button out of sight (its bar hidden or switched off, a pet battle, a vehicle) is not drawn: the library
+        -- draws it in full as it shows (its OnShow), so it comes back up to date.
+        if not OB.InSight(self) then return end
+        OB.ForgetCharges(self)
         local slot = self._state_type == "action" and self._state_action or nil
         local kind = slot and (GetActionInfo(slot))
         if not canaccessvalue(kind) then kind = nil end
@@ -1746,9 +1911,11 @@ end
 -- handler again, and the bars work as before, without these):
 -- * ACTIONBAR_SLOT_CHANGED: it walks every button it made to find the slot's. Over a crowd mouseover macros send
 --   hundreds a second; its index of buttons by action (buttonsByAction) gives the same buttons at once.
--- * ACTIONBAR_UPDATE_COOLDOWN: the game sends it as a mouseover macro changes spells too, and each one reads every
---   button's cooldown. While the mouse sweeps (a light redraw within REDRAW_GAP), at most one pass each
---   COOLDOWN_GAP, and one more after the last. The macro's own button has its cooldown from the light redraw.
+-- * ACTIONBAR_UPDATE_COOLDOWN: each one reads every filled button's cooldown (~3 ms a pass with a full set of bars,
+--   12-17 player log), and a fight or a mouseover macro sends many. At most one pass each COOLDOWN_GAP, the ones in
+--   between folded into one more after it, so the bars always end drawn as the game has them. The player's own cast
+--   (OB.CAST_EVENTS) lets the next one through at once: its global cooldown shows in the same frame. A mouseover
+--   macro's own button has its cooldown from the light redraw.
 OB.COOLDOWN_GAP = 0.1
 function OB.Sweeping()
     return OB.lastLight ~= nil and GetTime() - OB.lastLight < OB.REDRAW_GAP
@@ -1795,17 +1962,76 @@ function OB.KeepRangeChecks(lib)
         end
     end)
 end
+-- (no range switching here: the game counts EnableActionRangeCheck calls per slot, and unbalanced addon calls broke
+-- that count past a /reload, up to a client crash. Range stays as Blizzard and the library set it)
+-- Each bar keeps whether it is in sight (flareShown, from its own show and hide, which Alt-Z, a vehicle and
+-- Visibility > Never all go through): the passes ask one flag per bar, not the game once per button.
+function OB.OnBarShow(holder)
+    if type(holder) == "table" then holder.flareShown = true end
+    -- the Active Highlight walks skip hidden buttons: one full pass for the bar back in sight
+    local AB = ns.ActionBars
+    if AB and AB.ShownAgain then AB.ShownAgain() end
+end
+function OB.OnBarHide(holder)
+    holder.flareShown = false
+end
+-- one of our buttons in sight: its bar's flag (a button without one of our bars: the game's answer)
+function OB.InSight(button)
+    local holder = button.flareBar and OB.holders[button.flareBar]
+    local shown = holder and holder.flareShown
+    if shown ~= nil then return shown end
+    return button:IsVisible()
+end
 -- the cooldown pass rides on the library's own handler (true while that handler is ours: ActionBars.lua's fallback
 -- frame stands down)
 function OB.CooldownWrapped()
     local frame = OB.lib and OB.lib.eventFrame
     return frame ~= nil and frame.flareWrapped ~= nil and frame:GetScript("OnEvent") == frame.flareWrapped
 end
--- after the library's own cooldown reads: FlareUI's dim, Flash When Ready and Fake Cooldown Manager on its filled
--- buttons only (not all 96 again)
-function OB.AfterCooldowns(lib)
+-- The library's cooldown pass, done here: the same reads on every filled button but those out of sight (the library
+-- redraws a button in full as it shows), with FlareUI's dim, Flash When Ready and Fake Cooldown Manager in the same
+-- walk (asked once a pass whether any of them is on). The tooltip of the button under the mouse is refreshed, as the
+-- library does. The pass also learns whether anything of ours is cooling down (OB.cdLive: the idle sleep).
+function OB.CooldownPass(lib)
+    local filled = lib.actionButtons
+    if not filled then return end
     local AB = ns.ActionBars
-    if AB and AB.OwnCooldownPass and lib.actionButtons then AB.OwnCooldownPass(lib.actionButtons) end
+    local after = AB and AB.OnUpdateCooldown
+    local watch = not (AB and AB.CooldownWatched) or AB.CooldownWatched()
+    local tip = GameTooltip
+    local owner = tip and not tip:IsForbidden() and tip:GetOwner() or nil
+    OB.ReadLoC()
+    OB.cdStamp = OB.cdStamp + 1
+    OB.cdSeen, OB.cdInPass = false, true
+    for button in pairs(filled) do
+        local own = button.flareBar
+        if not own then OB.cdSeen = true end   -- (another addon's button: its cooldowns are not ours to know)
+        if not own or OB.InSight(button) then
+            if button.UpdateAlpha then button:UpdateAlpha() end   -- (the library's cooldown update)
+            if owner == button and button.UpdateTooltip then button:UpdateTooltip() end
+            if after and own and (watch or button.FlareUI_OnCD) then after(button) end
+        end
+    end
+    OB.cdInPass = false
+    OB.cdLive = (OB.cdSeen or OB.locOn) and true or false
+end
+-- ACTION_USABLE_CHANGED without the slots only hidden buttons of ours hold (no table per event)
+OB.usableKeep = {}
+function OB.UsableInSight(lib, changes)
+    local keep, n = OB.usableKeep, 0
+    for i = #keep, 1, -1 do keep[i] = nil end
+    for _, change in ipairs(changes) do
+        local slot = change.slot
+        local list = canaccessvalue(slot) and lib.buttonsByAction[slot]
+        local wanted = not list
+        if list then
+            for button in pairs(list) do
+                if not button.flareBar or OB.InSight(button) then wanted = true break end
+            end
+        end
+        if wanted then n = n + 1 keep[n] = change end
+    end
+    return keep, n
 end
 function OB.KeysAgain()
     local AB = ns.ActionBars
@@ -1843,37 +2069,115 @@ function OB.HoldsSpell(button, spellID)
     local base = FindBaseSpellByID and FindBaseSpellByID(id)
     return canaccessvalue(base) and base == spellID or false
 end
+
+-- IDLE SLEEP: the game sends the cooldown event often with nothing changing (standing still too). While the last pass
+-- found nothing of ours cooling down (OB.cdLive false) and none of CD_WAKE came in the last CD_AWAKE seconds, a
+-- cooldown event draws nothing. Any of them (a cast, a slot, usable, charges, loss of control, gear, a form, a vehicle,
+-- a loading screen) wakes it again; a bar coming into sight redraws itself in full.
+OB.CD_AWAKE = 2
+OB.CD_WAKE = { ACTIONBAR_SLOT_CHANGED = true, ACTION_USABLE_CHANGED = true, SPELL_UPDATE_CHARGES = true,
+    LOSS_OF_CONTROL_ADDED = true, LOSS_OF_CONTROL_UPDATE = true, UNIT_SPELLCAST_SENT = true,
+    UNIT_SPELLCAST_START = true,
+    UNIT_SPELLCAST_SUCCEEDED = true, UNIT_SPELLCAST_INTERRUPTED = true, UNIT_SPELLCAST_CHANNEL_START = true,
+    UNIT_SPELLCAST_EMPOWER_START = true, PLAYER_EQUIPMENT_CHANGED = true, UNIT_INVENTORY_CHANGED = true,
+    UPDATE_SHAPESHIFT_FORM = true, UPDATE_VEHICLE_ACTIONBAR = true, PLAYER_ENTERING_WORLD = true, SPELLS_CHANGED = true,
+    PET_BAR_UPDATE = true }
+-- the slots' charges are asked again (a spell learnt or changed in place, a vehicle's bar, a loading screen)
+OB.CHARGES_AGAIN = { SPELLS_CHANGED = true, UPDATE_VEHICLE_ACTIONBAR = true, PLAYER_ENTERING_WORLD = true }
+-- these only hide a ground-target circle: with none up there is nothing to do (OB.reticleLive)
+OB.RETICLE_HIDE = { UNIT_SPELLCAST_SENT = true, UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_RETICLE_CLEAR = true }
+function OB.ReticleUp(lib)
+    for button in pairs(lib.buttonRegistry or lib.activeButtons or OB.usableKeep) do
+        local reticle = button.TargetReticleAnimFrame
+        if reticle and reticle:IsShown() then return true end
+    end
+    return false
+end
+OB.cdSeq, OB.cdPassSeq = 0, 0
+OB.mountList, OB.mountPool, OB.mountSeen = {}, {}, {}
+-- PLAYER_MOUNT_DISPLAY_CHANGED: the library tints every filled button again, hidden ones too. The slots of buttons in
+-- sight go through its usable path with no answer (it asks the game). Another kind of button: its own walk.
+function OB.MountUsable(lib, frame, original, ...)
+    local list, pool, seen, n = OB.mountList, OB.mountPool, OB.mountSeen, 0
+    wipe(seen)
+    for button in pairs(lib.activeButtons) do
+        if button._state_type ~= "action" then n = -1 break end
+        local slot = button._state_action
+        if slot and not seen[slot] and (not button.flareBar or OB.InSight(button)) then
+            seen[slot] = true
+            n = n + 1
+            local change = pool[n] or {}
+            pool[n] = change
+            change.slot = slot
+            list[n] = change
+        end
+    end
+    if n < 0 then
+        wipe(list)
+        return original(frame, "PLAYER_MOUNT_DISPLAY_CHANGED", ...)
+    end
+    local ok, err = true, nil
+    if n > 0 then ok, err = pcall(original, frame, "ACTION_USABLE_CHANGED", list) end
+    wipe(list)
+    if not ok then error(err, 0) end
+end
+-- the player's cast arrived after a cooldown event that is waiting for its turn: that pass in the next frame (the
+-- global cooldown's swipe shows then, not up to COOLDOWN_GAP later)
+function OB.KickCooldown()
+    OB.cdKicked = nil
+    if OB.FlushCooldown then OB.FlushCooldown() end
+end
 function OB.WrapLibraryEvents(lib)
     local frame = lib and lib.eventFrame
     local original = frame and frame:GetScript("OnEvent")
     if not original or frame.flareWrapped == original then return end
     OB.lib = lib
+    -- (the library's own pass only if its list of filled buttons is missing)
+    local function cooldowns()
+        if lib.actionButtons then OB.CooldownPass(lib) else original(frame, "ACTIONBAR_UPDATE_COOLDOWN") end
+    end
+    local function pass(now)
+        OB.cooldownAt = now + OB.COOLDOWN_GAP
+        OB.cdPassSeq = OB.cdSeq
+        cooldowns()
+    end
+    -- a waiting pass: none if a pass came since the last event (a cast let one through at once)
     local function flushCooldown()
         OB.cooldownQueued = nil
-        OB.cooldownAt = GetTime() + OB.COOLDOWN_GAP
-        original(frame, "ACTIONBAR_UPDATE_COOLDOWN")
-        OB.AfterCooldowns(lib)
+        if OB.cdSeq == OB.cdPassSeq then return end
+        pass(GetTime())
     end
+    OB.FlushCooldown = flushCooldown
     local function handler(self, event, arg1, ...)
+        if OB.CD_WAKE[event] then OB.cdAwakeUntil = GetTime() + OB.CD_AWAKE end
+        if OB.CHARGES_AGAIN[event] then OB.chargeGen = OB.chargeGen + 1 end
         if event == "ACTIONBAR_SLOT_CHANGED" and lib.buttonsByAction and canaccessvalue(arg1)
             and type(arg1) == "number" and arg1 > 0 then
             OB.SlotButtons(lib, arg1)
             return
         end
-        if event == "ACTIONBAR_UPDATE_COOLDOWN" and OB.Sweeping() then
+        -- the cooldown event, and the loss of control ones (the library ran those uncapped over every button, hidden
+        -- ones too): one capped pass over the buttons in sight
+        if event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "LOSS_OF_CONTROL_ADDED"
+            or event == "LOSS_OF_CONTROL_UPDATE" then
+            local loc = event ~= "ACTIONBAR_UPDATE_COOLDOWN"
+            if loc and not lib.actionButtons then return original(self, event, arg1, ...) end
             local now = GetTime()
-            if OB.cooldownAt and now < OB.cooldownAt then
+            if loc then
+                OB.ReadLoC()
+            elseif OB.cdLive == false and not OB.castOpen and lib.actionButtons and (OB.cdAwakeUntil or 0) <= now then
+                return   -- (asleep)
+            end
+            OB.cdSeq = OB.cdSeq + 1
+            if OB.cooldownAt and now < OB.cooldownAt and not OB.castOpen then
                 if not OB.cooldownQueued then
                     OB.cooldownQueued = true
                     C_Timer.After(OB.cooldownAt - now, flushCooldown)
                 end
                 return
             end
-            OB.cooldownAt = now + OB.COOLDOWN_GAP
-        end
-        if event == "ACTIONBAR_UPDATE_COOLDOWN" then
-            original(self, event, arg1, ...)
-            OB.AfterCooldowns(lib)
+            OB.castOpen = nil
+            pass(now)
             return
         end
         -- the library has just written every button's raw key ("SHIFT-R"): FlareUI's key text at once, in the
@@ -1887,7 +2191,10 @@ function OB.WrapLibraryEvents(lib)
         -- need it (the event names the base spell; none named: all, as before)
         if event == "SPELL_UPDATE_ICON" and canaccessvalue(arg1) and type(arg1) == "number" and lib.activeButtons then
             for button in pairs(lib.activeButtons) do
-                if OB.HoldsSpell(button, arg1) then button:UpdateAction(true) end
+                if OB.HoldsSpell(button, arg1) then
+                    OB.ForgetCharges(button)
+                    button:UpdateAction(true)
+                end
             end
             return
         end
@@ -1900,11 +2207,57 @@ function OB.WrapLibraryEvents(lib)
                 end
             end
             OB.usableNow = bySlot
-            local ok, err = pcall(original, self, event, arg1, ...)
+            -- (only the slots a button in sight holds: a hidden one is redrawn as it shows)
+            local keep, n = OB.UsableInSight(lib, arg1)
+            local ok, err = true, nil
+            if n > 0 then ok, err = pcall(original, self, event, keep, ...) end
+            for i = n, 1, -1 do keep[i] = nil end
             OB.usableNow = nil
             wipe(bySlot)
             if not ok then error(err, 0) end
             return
+        end
+        -- the pet's auras and flags: the library redraws every button's checked and flash state for its pet buttons.
+        -- Ours are action buttons whose checked look the game drives (actionButtonUI); the attack flash has its own
+        -- events. Only while no button of another kind is in the library
+        if (event == "UNIT_AURA" or event == "UNIT_FLAGS") and lib.nonActionButtons
+            and not next(lib.nonActionButtons) then
+            return
+        end
+        if OB.RETICLE_HIDE[event] then
+            if not OB.reticleLive then return end
+            original(self, event, arg1, ...)
+            OB.reticleLive = OB.ReticleUp(lib)
+            return
+        end
+        if event == "UNIT_SPELLCAST_RETICLE_TARGET" then
+            original(self, event, arg1, ...)
+            OB.reticleLive = true
+            return
+        end
+        -- charges: the count of every filled button, hidden ones too, and several times a frame (regeneration ticks).
+        -- Once a frame, the buttons in sight (a hidden one is redrawn as it shows)
+        if event == "SPELL_UPDATE_CHARGES" and lib.activeButtons then
+            local now = GetTime()
+            if OB.chargesAt == now then return end
+            OB.chargesAt = now
+            for button in pairs(lib.activeButtons) do
+                if (not button.flareBar or OB.InSight(button)) and button.Count and button.GetDisplayCount then
+                    button.Count:SetText(button:GetDisplayCount())
+                end
+            end
+            return
+        end
+        -- a vehicle's bar or a loading screen: the library redraws every button it made in full. The ones in sight
+        -- now; a hidden one is redrawn as it shows
+        if (event == "UPDATE_VEHICLE_ACTIONBAR" or event == "PLAYER_ENTERING_WORLD") and lib.buttonRegistry then
+            for button in pairs(lib.buttonRegistry) do
+                if not button.flareBar or OB.InSight(button) then button:UpdateAction(true) end
+            end
+            return
+        end
+        if event == "PLAYER_MOUNT_DISPLAY_CHANGED" and lib.activeButtons then
+            return OB.MountUsable(lib, self, original, arg1, ...)
         end
         return original(self, event, arg1, ...)
     end
@@ -1913,26 +2266,42 @@ function OB.WrapLibraryEvents(lib)
 end
 
 -- one pass a frame, however many slots changed in it
+function OB.FlushMouse()
+    OB.mouseQueued = nil
+    OB.RefreshMouse()
+end
 function OB.QueueMouse()
     if OB.mouseQueued then return end
     OB.mouseQueued = true
-    C_Timer.After(0, function() OB.mouseQueued = nil OB.RefreshMouse() end)
+    C_Timer.After(0, OB.FlushMouse)
 end
 
 local events = CreateFrame("Frame")
+-- the player's casts: sent (its global cooldown), done (the spell's own cooldown), cut short (the global cooldown given
+-- back): each lets the next cooldown pass through at once
+OB.CAST_EVENTS = { UNIT_SPELLCAST_SENT = true, UNIT_SPELLCAST_SUCCEEDED = true, UNIT_SPELLCAST_INTERRUPTED = true }
 OB.FLYOUT_EVENTS = { ACTIONBAR_SLOT_CHANGED = true, UPDATE_BINDINGS = true, ACTIONBAR_PAGE_CHANGED = true,
     UPDATE_BONUS_ACTIONBAR = true, UPDATE_SHAPESHIFT_FORM = true, SPELLS_CHANGED = true }
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "PLAYER_REGEN_ENABLED" then
         if OB.waitingToBuild then OB.waitingToBuild = nil OB.Build() end
+        -- Only what waited for the fight's end: a layout (the whole swap again), else the paging, else which bars show.
+        -- A shapeshift in a fight runs Blizzard's MultiActionBar_Update, and that alone ran the whole swap after
+        -- every fight (~30 ms, 12-17 player log).
         if OB.pending then
-            OB.pending = nil
+            OB.pending, OB.visibilityPending = nil, nil
             OB.Activate()   -- (its first swap pages the bars itself, clearing pagingPending)
             if OB.pagingPending and OB.swapped then OB.ApplyPaging() end
+        else
+            if OB.pagingPending and OB.swapped then OB.ApplyPaging() end
+            if OB.visibilityPending then OB.visibilityPending = nil OB.UpdateVisibilityAll() end
         end
+        -- (the stance, pet and totem bars: only their own layout, not the whole swap)
+        if OB.Small and OB.Small.AfterCombat then OB.Small.AfterCombat() end
         if OB.lockPending then OB.UpdateLock() end
         if OB.flyoutPending then OB.UpdateFlyoutKeys() end
-        -- (a drop in a fight went unheard out here: the drag is whatever the cursor holds now)
+        -- (a drop in a fight went unheard out here: the drag is whatever the cursor holds now; OB.SetDrag runs only
+        -- on a change)
         if OB.mouseControl then OB.SetDrag(GetCursorInfo() ~= nil) end
         if OB.mousePending then OB.RefreshMouse() end
     elseif event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
@@ -1945,6 +2314,12 @@ events:SetScript("OnEvent", function(_, event, arg1)
             OB.QueueMouse()   -- (a slot filled or emptied: its mouse follows)
         end
         OB.QueueFlyoutKeys()
+    elseif OB.CAST_EVENTS[event] then
+        OB.castOpen = true   -- (the cooldown pass it brings goes at once: OB.WrapLibraryEvents)
+        if OB.cooldownQueued and not OB.cdKicked then
+            OB.cdKicked = true
+            C_Timer.After(0, OB.KickCooldown)
+        end
     elseif event == "CVAR_UPDATE" then
         if arg1 == "lockActionBars" then OB.UpdateLock() end
     elseif event == "ADDON_LOADED" then
@@ -1977,6 +2352,13 @@ end
 function OB.QuietTwins()
     if OB.twinsQuiet then return end
     OB.twinsQuiet = true
+    -- the parked ones known at once: the global cooldown hook and the per-button hooks leave them on one lookup
+    for _, def in ipairs(OB.BARS) do
+        for i = 1, 12 do
+            local twin = BlizzardButton(def, i)
+            if twin then OB.Parked(twin) end
+        end
+    end
     local actionFrame = _G.ActionBarActionEventsFrame
     if actionFrame and type(actionFrame.frames) == "table" and actionFrame.RegisterFrame then
         for frame in pairs(actionFrame.frames) do
@@ -1990,6 +2372,18 @@ function OB.QuietTwins()
     local class = UnitClass and select(2, UnitClass("player"))
     if not (buttonFrame and buttonFrame.UnregisterEvent) or class == "SHAMAN" then return end
     for _, event in ipairs(OB.TWIN_QUIET) do buttonFrame:UnregisterEvent(event) end
+end
+
+-- (Blizzard calls MultiActionBar_Update in bursts, ~60 times over a login: the bars are checked once, the next frame)
+function OB.FlushVisibility()
+    OB.visibilityQueued = nil
+    if InCombatLockdown() then OB.visibilityPending = true else OB.UpdateVisibilityAll() end
+end
+function OB.QueueVisibility()
+    if InCombatLockdown() then OB.visibilityPending = true return end
+    if OB.visibilityQueued then return end
+    OB.visibilityQueued = true
+    C_Timer.After(0, OB.FlushVisibility)
 end
 
 function OB.Build()
@@ -2006,10 +2400,14 @@ function OB.Build()
     for _, def in ipairs(OB.BARS) do
         local holder = MakeBar(def, not def.main and off[def.key] == true)
         holder:Hide()   -- (until a layout is known: Activate)
+        holder.flareShown = false
+        holder:HookScript("OnShow", OB.OnBarShow)
+        holder:HookScript("OnHide", OB.OnBarHide)
     end
     -- (after the buttons: the library sets its event handler as its first button is made, so wrapping it before
     -- found nothing and the slot, cooldown and key text work below never ran. Found 12-16)
     OB.WrapLibraryEvents(LAB)
+    OB.ReadLoC()
     for _, c in ipairs(OB.CAPS) do MakeCap(c):Hide() end
     OB.built = true
     -- (Blizzard's copies are quieted at the swap, OB.Activate: until then they are the bars on screen, 12-16)
@@ -2036,22 +2434,14 @@ function OB.Build()
     for event in pairs(OB.FLYOUT_EVENTS) do events:RegisterEvent(event) end
     events:RegisterEvent("CVAR_UPDATE")
     events:RegisterEvent("ADDON_LOADED")
+    for event in pairs(OB.CAST_EVENTS) do events:RegisterUnitEvent(event, "player") end
     events:RegisterEvent("ACTIONBAR_SHOWGRID")
     events:RegisterEvent("ACTIONBAR_HIDEGRID")
     OB.QueueFlyoutKeys()
 
     -- a bar switched on or off in the game's options (Action Bars), or a vehicle / override bar
     if _G.MultiActionBar_Update then
-        -- (Blizzard calls it in bursts, ~60 times over a login: the bars are checked once, the next frame. 12-16)
-        hooksecurefunc("MultiActionBar_Update", function()
-            if InCombatLockdown() then OB.pending = true return end
-            if OB.visibilityQueued then return end
-            OB.visibilityQueued = true
-            C_Timer.After(0, function()
-                OB.visibilityQueued = nil
-                if InCombatLockdown() then OB.pending = true else OB.UpdateVisibilityAll() end
-            end)
-        end)
+        hooksecurefunc("MultiActionBar_Update", OB.QueueVisibility)
     end
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -2062,6 +2452,7 @@ function OB.Build()
         if not button.flareBar then return end
         local action = button._state_type == "action" and button._state_action or nil
         button.action = action
+        button.flareLightTexture = nil   -- (drawn in full: the next light redraw draws again)
         OB.SyncSpellCoda(button)
         -- (no art here: painted once, OB.FixedArt)
         if ns.ActionBars and ns.ActionBars.OwnButtonUpdated then ns.ActionBars.OwnButtonUpdated(button) end

@@ -83,6 +83,7 @@ function Widget:GetTop() return self.top or 500 end
 function Widget:GetBottom() return self.bottom or (self:GetTop() - self:GetHeight()) end
 function Widget:GetLeft() return self.left or 0 end
 function Widget:GetRight() return self.right or (self:GetLeft() + self:GetWidth()) end
+function Widget:GetRect() return self:GetLeft(), self:GetBottom(), self:GetWidth(), self:GetHeight() end
 function Widget:GetCenter() return (self:GetLeft() + self:GetRight()) / 2, (self:GetBottom() + self:GetTop()) / 2 end
 function Widget:SetScale(value) self.scale = value end
 function Widget:GetScale() return self.scale or 1 end

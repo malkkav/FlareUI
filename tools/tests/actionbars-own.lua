@@ -65,6 +65,11 @@ function LAB:CreateButton(id, name, header, config)
         self.header:Execute("self:GetName()")
         LAB.callbacks.OnButtonUpdate[2](nil, self)
     end
+    -- (its OnShow: the full update, ending in the secure run on its header out of combat)
+    button:SetScript("OnShow", function(self)
+        self.showUpdates = (self.showUpdates or 0) + 1
+        self.header:Execute("self:GetName()")
+    end)
     function button:UpdateConfig(c) self.config = c; self.configUpdates = self.configUpdates + 1 end
     function button:SetButtonState(state) self.buttonState = state end
     -- the template's frame and slot textures
@@ -137,7 +142,8 @@ env.GetCursorInfo = function() return nil end
 local lockSetting = true
 env.Settings = { GetValue = function(key) if key == "lockActionBars" then return lockSetting end end, SetOnValueChangedCallback = noop }
 env.C_ActionBar = { HasAction = function(slot) return env.HasAction(slot) end,
-    GetActionLossOfControlCooldownInfo = function(slot) return slot == 5 and { startTime = 10 } or nil end }
+    GetActionLossOfControlCooldownInfo = function(slot) return slot == 5 and { startTime = 10 } or nil end,
+    GetActionCooldown = function() return { isActive = false } end, GetActionCharges = function() return nil end }
 local glowing = {}
 env.GlowingBars = { RegisterButton = function(button, bar) glowing[#glowing + 1] = { button, bar } end }
 local manaRise = {}
@@ -388,6 +394,20 @@ for _, key in ipairs({ "checkselfcast", "checkfocuscast", "checkmouseovercast", 
     assert(b1[1]:GetAttribute(key) == true, key)
 end
 assert(b1[1].config.spellCastVFX == true and b1[1].config.actionButtonUI == true)
+-- (12-17, C1) the library's cooldown reads go through the button's own methods
+assert(b1[5].GetCooldownInfo == OB.CooldownInfo and b1[5].GetChargeInfo == OB.ChargeInfo)
+-- (12-17, P6) a button shown again: the library's full update, without the secure run per button
+do
+    local button = b1[7]
+    local header = button.header
+    local runs, execute = 0, header.Execute
+    header.Execute = function() runs = runs + 1 end
+    button.flareNoChargeSlot = 7
+    button:GetScript("OnShow")(button)
+    assert(button.showUpdates == 1 and runs == 0 and button.header == header, "updated, no secure run, header back")
+    assert(button.flareNoChargeSlot == nil, "its charges asked again")
+    header.Execute = execute
+end
 -- the loss of control swipe reads the button's slot
 assert(b1[5].GetLoCCooldownInfo == OB.LossOfControl)
 b1[5]._state_type, b1[5]._state_action = "action", 5
@@ -507,10 +527,13 @@ local left, right2 = OB.Cap("capLeft"), OB.Cap("capRight")
 assert(left:IsShown() and right2:IsShown() and left.Texture.texCoord[3] == OB.CAP_COORDS.Alliance.Left[3])
 assert(left:GetFrameLevel() == 501 and left:GetPoint(1) == "BOTTOMLEFT")
 
--- bars 2-8 keep their own page while nothing is picked: no page driver, but every page Paging can pick is ready
+-- bars 2-8 keep their own page while nothing is picked: no page driver, and (12-17, A4) only their own page's state
+-- written (Paging writes each picked page as it applies it)
 do
     local h2 = OB.Holder("bar2")
-    assert(not (h2.grid.drivers and h2.grid.drivers.page) and OB.Buttons("bar2")[3].states[7] ~= nil)
+    assert(not (h2.grid.drivers and h2.grid.drivers.page) and OB.Buttons("bar2")[3].states[6] ~= nil)
+    assert(OB.Buttons("bar2")[3].states[7] == nil and OB.Buttons("bar2")[3]:GetAttribute("labtype-7") == nil,
+        "a page nothing picks is not written")
     assert(h2.grid:GetAttribute("state-page") == "6" and h2.grid:GetAttribute("_onstate-page") == OB.BAR_PAGE_SNIPPET)
     assert(h2.grid:GetAttribute("flare-base") == 6 and h2.grid.refs.twin1 == env.MultiBarBottomLeftButton1)
 end
@@ -718,6 +741,27 @@ do
     Choose(h2, "Stances and Forms", "Cat Form", "Action Bar 6")
     Choose(h2, "Held Keys", "Alt", "Action Bar 3")
     assert(g2.drivers.page == "[mod:alt] 5; [form:2,nostealth] 13; [bonusbar:1] 13; 6", g2.drivers.page)
+    -- (12-17, A4) the picked pages are written on bar 2's buttons as the driver comes; other pages stay unwritten
+    local b2s = OB.Buttons("bar2")
+    assert(b2s[1].states[5] and b2s[12].states[13] and b2s[12]:GetAttribute("labaction-13") == 156,
+        "pages 5 and 13 written before the driver can turn to them")
+    assert(b2s[1].states[7] == nil, "page 7: nothing picks it")
+    -- (12-17, A3) the same driver again, Blizzard's buttons on the page ours show: nothing redone (a loading screen)
+    do
+        local registers, register = 0, env.RegisterStateDriver
+        env.RegisterStateDriver = function(...) registers = registers + 1 return register(...) end
+        g2:SetAttribute("state-page", "5")
+        g2:SetAttribute("flare-page", 6)   -- (the secure snippet, which this test does not run: its own page)
+        OB.ApplyBarPaging(OB.BY_KEY.bar2)
+        assert(registers == 0 and g2:GetAttribute("state-page") == "5", "unchanged: the driver stands")
+        env.MultiBarBottomLeftButton4:SetAttribute("actionpage", 9)
+        OB.ApplyBarPaging(OB.BY_KEY.bar2)
+        assert(registers == 1, "a Blizzard button on another page (another pager): applied again")
+        env.MultiBarBottomLeftButton4:SetAttribute("actionpage", nil)   -- (the snippet puts it right)
+        OB.ApplyBarPaging(OB.BY_KEY.bar2)
+        assert(registers == 1, "and then it stands")
+        env.RegisterStateDriver = register
+    end
     Row(h2, "Stances and Forms").set(nil, nil, true)
     Choose(h2, "Held Keys", "Alt", "No Change")
     assert(g2.drivers.page == nil and g2:GetAttribute("state-page") == "6", "nothing picked: its own page again")
@@ -1085,9 +1129,10 @@ do
     blizz.isShownExternal = true
     ui.combat = true
     OB.UpdateVisibility(def)
-    assert(#OB.Buttons("bar7") == 0 and OB.pending, "switched on in a fight: made after it")
+    assert(#OB.Buttons("bar7") == 0 and OB.visibilityPending, "switched on in a fight: made after it")
+    assert(not OB.pending, "(12-17) only which bars show waits, not the whole swap")
     ui.combat = false
-    OB.pending = nil
+    OB.visibilityPending = nil
     OB.UpdateVisibility(def)
     assert(#OB.Buttons("bar7") == 12 and not def.lazy and holder.actionButtons == OB.buttons.bar7, "on: its 12 buttons")
     assert(char.ownBarsOff.bar7 == nil, "and noted on")
@@ -1194,6 +1239,8 @@ do
         assert(passes == 3 and next(OB.slotKinds) == nil, "slot 0: every slot")
         OB.RefreshMouse = refresh
     end
+    -- (the state driver double shows nothing: bar 1 shown by hand for the redraw cases below)
+    OB.Holder("bar1"):Show()
     -- the same event on the button itself: a macro followed by a macro is drawn again without the secure run
     do
         local button, kinds, oldInfo = OB.Buttons("bar1")[5], {}, env.GetActionInfo
@@ -1275,10 +1322,27 @@ do
         Hover()
         Hover()
         assert(button.redraws == 10, "another macro in the slot: drawn in full at once")
+        -- (12-17, D1) a bar out of sight: no redraw of any kind; the queued full one is dropped too
+        Hover() Hover()
+        assert(button.flareRedrawQueued, "a full redraw queued")
+        local redraws, lights = button.redraws, cooldowns
+        OB.Holder("bar1"):Hide()
+        texture = 135924   -- (a light redraw would draw this)
+        for _ = 1, 10 do Hover() end
+        assert(button.redraws == redraws and cooldowns == lights, "hidden: not drawn at all")
+        ui.time = ui.time + OB.REDRAW_GAP
+        ui:flushTimers()
+        assert(button.redraws == redraws and not button.flareStormStart, "hidden: the queued full redraw dropped")
+        -- (a full redraw, as the library's OnShow does, forgets the last light icon: the next light one draws)
+        OB.Holder("bar1"):Show()
+        button.flareLightTexture = 136197
+        LAB.callbacks.OnButtonUpdate[2](nil, button)
+        assert(button.flareLightTexture == nil, "drawn in full: the light icon forgotten")
         ns.ActionBars.OwnButtonUpdated, ns.ActionBars.OnUpdateCooldown = looks, dim
         env.GetActionInfo, env.GetActionTexture, ui.time, button.icon, button.UpdateAlpha = oldInfo, oldTexture, oldTime, icon, nil
         button._state_type, button._state_action, button.flareMacroSlot, button.flareStormStart = nil, nil, nil, nil
     end
+    OB.Holder("bar1"):Hide()
     -- the library's own events: a slot change goes only to that slot's buttons; cooldown passes while the mouse
     -- sweeps come at most each COOLDOWN_GAP, with one more after the last; a newer library's handler is left alone
     do
@@ -1302,28 +1366,78 @@ do
         local oldTime = ui.time
         ui.time, OB.lastLight, OB.cooldownAt = 900, nil, nil
         ui:flushTimers()
+        -- (12-17, player log: 3 ms a pass) every cooldown event, in a fight or not: one pass each COOLDOWN_GAP
         wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
-        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
-        assert(#passes == 3, "not sweeping: every cooldown event")
-        OB.lastLight = ui.time
-        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
-        assert(#passes == 4, "sweeping: the first goes at once")
-        for _ = 1, 5 do ui.time = ui.time + 0.01 OB.lastLight = ui.time wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN") end
-        assert(#passes == 4 and OB.cooldownQueued and #ui.timers == 1, "the rest wait for one pass")
+        assert(#passes == 2, "the first goes at once")
+        for _ = 1, 5 do ui.time = ui.time + 0.01 wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN") end
+        assert(#passes == 2 and OB.cooldownQueued and #ui.timers == 1, "the rest wait for one pass")
         ui.time = ui.time + OB.COOLDOWN_GAP
         ui:flushTimers()
-        assert(#passes == 5 and passes[5] == "ACTIONBAR_UPDATE_COOLDOWN:nil" and not OB.cooldownQueued, "and one after the last")
+        assert(#passes == 3 and passes[3] == "ACTIONBAR_UPDATE_COOLDOWN:nil" and not OB.cooldownQueued, "and one after the last")
+        -- the player's own cast: its cooldown event goes at once (the global cooldown shows in the same frame)
+        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
+        assert(#passes == 3, "within the gap: waits")
+        ui:emit("UNIT_SPELLCAST_SENT", "player")
+        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
+        assert(#passes == 4 and not OB.castOpen, "after a cast: at once")
+        ui.time = ui.time + OB.COOLDOWN_GAP
+        ui:flushTimers()
+        -- (12-17, C5) the pass the cast let through drew what the waiting one would: it is dropped
+        assert(#passes == 4 and not OB.cooldownQueued, "the waiting pass dropped: no event since the last pass")
+        -- an event after that pass, within its gap: the waiting pass still comes
+        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
+        ui.time = ui.time + OB.COOLDOWN_GAP
+        ui:flushTimers()
+        assert(#passes == 5, "the one that waited still comes")
+        -- (12-17, C6) the cast comes after its cooldown event, in the same frame: that event waits for its turn,
+        -- and the cast draws it in the next frame, not a gap later
+        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
+        assert(#passes == 6, "out of the gap: at once")
+        ui.time = ui.time + 0.01
+        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
+        assert(#passes == 6 and OB.cooldownQueued, "the global cooldown's event, before the cast: waits")
+        ui:emit("UNIT_SPELLCAST_SENT", "player")
+        local due
+        for _, t in ipairs(ui.timers) do if t.callback == OB.KickCooldown then due = true end end
+        assert(due, "the cast moves the waiting pass to the next frame (a timer of 0)")
+        ui:flushTimers()
+        assert(#passes == 7, "drawn in the next frame")
+        ui.time = ui.time + OB.COOLDOWN_GAP
+        ui:flushTimers()
+        assert(#passes == 7, "and not again a gap later")
+        OB.castOpen = nil
         wrapped(frame, "SPELL_UPDATE_COOLDOWN")
-        assert(#passes == 6, "other events pass")
+        assert(#passes == 8, "other events pass")
+        OB.cooldownAt = nil
         -- (12-16 audit) FlareUI's cooldown pass rides on the library's: after it, over its filled buttons only
-        local AB, cdPasses, keyed = ns.ActionBars, {}, {}
-        local oldPass, oldKeys = AB.OwnCooldownPass, AB.UpdateHotkeyText
-        AB.OwnCooldownPass = function(filled) cdPasses[#cdPasses + 1] = filled end
+        -- (12-17, D3) the library's walk is ours: its cooldown read on each filled button but our hidden ones, and
+        -- FlareUI's dim in the same walk
+        local AB, dims, keyed, reads = ns.ActionBars, {}, {}, {}
+        local oldDim, oldKeys = AB.OnUpdateCooldown, AB.UpdateHotkeyText
+        AB.OnUpdateCooldown = function(button) dims[#dims + 1] = button end
         AB.UpdateHotkeyText = function(button) keyed[#keyed + 1] = button end
-        lib.actionButtons = { [five] = true }
+        local function Filled(name, bar, visible)
+            local fb = { name = name, flareBar = bar }
+            function fb:IsVisible() return visible end
+            function fb:UpdateAlpha() reads[#reads + 1] = name end
+            return fb
+        end
+        -- (bars with no holder of ours: the game's IsVisible answers; the holders' own flag is tested below)
+        local shownOwn, hiddenOwn, other = Filled("shown", "barA", true), Filled("hidden", "barB", false), Filled("other", nil, false)
+        lib.actionButtons = { [shownOwn] = true, [hiddenOwn] = true, [other] = true }
         OB.lastLight = nil
         wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
-        assert(#passes == 7 and #cdPasses == 1 and cdPasses[1] == lib.actionButtons, "the pass follows the library's")
+        table.sort(reads)
+        assert(#passes == 8, "the library's own walk does not run as well")
+        assert(#reads == 2 and reads[1] == "other" and reads[2] == "shown", "a hidden own button waits for its OnShow")
+        assert(#dims == 1 and dims[1] == shownOwn, "FlareUI's dim in the same walk, on own buttons in sight")
+        local tipped
+        shownOwn.UpdateTooltip = function() tipped = true end
+        env.GameTooltip.owner = shownOwn
+        OB.cooldownAt = nil
+        wrapped(frame, "ACTIONBAR_UPDATE_COOLDOWN")
+        assert(tipped, "the tooltip of the button under the mouse, as the library does")
+        env.GameTooltip.owner = nil
         assert(OB.CooldownWrapped(), "ActionBars.lua's own cooldown frame stands down")
         -- the usable answers of ACTION_USABLE_CHANGED reach FlareUI's colour hook while the library paints
         local seen
@@ -1333,10 +1447,27 @@ do
         frame:GetScript("OnEvent")(frame, "ACTION_USABLE_CHANGED", { { slot = 5, usable = false, noMana = true } })
         assert(seen[1] == false and seen[2] == true, "the event's answer, not asked again")
         assert(OB.UsableFor(5) == nil, "only while the library paints")
+        -- (12-17, D3) a slot only a hidden own button holds is left out; none left: the library is not called
+        local got
+        frame.flareWrapped = nil
+        frame:SetScript("OnEvent", function(_, event, changes)
+            got = {}
+            for _, c in ipairs(type(changes) == "table" and changes or {}) do got[#got + 1] = c.slot end
+            passes[#passes + 1] = event
+        end)
+        OB.WrapLibraryEvents(lib)
+        lib.buttonsByAction[7] = { [hiddenOwn] = true }
+        local before = #passes
+        frame:GetScript("OnEvent")(frame, "ACTION_USABLE_CHANGED", { { slot = 7, usable = true, noMana = false } })
+        assert(#passes == before, "only hidden: no pass")
+        frame:GetScript("OnEvent")(frame, "ACTION_USABLE_CHANGED",
+            { { slot = 7, usable = true, noMana = false }, { slot = 5, usable = true, noMana = false } })
+        assert(#got == 1 and got[1] == 5, "slot 5 kept, slot 7 left out")
+        lib.buttonsByAction[7] = nil
         -- a binding change: the raw keys the library just wrote get FlareUI's text in the same frame
         frame:GetScript("OnEvent")(frame, "UPDATE_BINDINGS")
         assert(#keyed > 0 and keyed[1].fuiKeysDone == nil, "keys again, at once")
-        AB.OwnCooldownPass, AB.UpdateHotkeyText = oldPass, oldKeys
+        AB.OnUpdateCooldown, AB.UpdateHotkeyText = oldDim, oldKeys
         frame:SetScript("OnEvent", function() end)   -- (a newer copy of the library sets its handler again)
         assert(frame:GetScript("OnEvent") ~= wrapped)
         assert(not OB.CooldownWrapped(), "replaced: the fallback frame takes over")
@@ -1367,7 +1498,8 @@ do
             local parkedA, parkedB, extraBtn = { name = "A" }, { name = "B" }, { name = "extra" }
             local saved = { ns.ActionBars.IsParkedTwin, env.ActionBarActionEventsFrame, env.ActionBarButtonEventsFrame,
                 env.ExtraActionBarFrame, env.OverrideActionBar, env.UnitClass, env.hooksecurefunc }
-            ns.ActionBars.IsParkedTwin = function(f) return f == parkedA or f == parkedB end
+            local asked = {}
+            ns.ActionBars.IsParkedTwin = function(f) asked[f] = true return f == parkedA or f == parkedB end
             local actionFrame = { frames = { [parkedA] = parkedA, [extraBtn] = extraBtn } }
             function actionFrame:RegisterFrame(f) self.frames[f] = f end
             local hooks = {}
@@ -1393,6 +1525,8 @@ do
             OB.twinsQuiet, OB.twinFrame, OB.twinEventsOn = nil, nil, nil
             OB.QuietTwins()
             assert(actionFrame.frames[parkedA] == nil and actionFrame.frames[extraBtn] == extraBtn, "parked off, extra kept")
+            -- (12-17, D4) every bar's Blizzard buttons asked once at the swap: the hooks then know them by one lookup
+            assert(asked[env.ActionButton1] and asked[env.MultiBar7Button12], "bars 1-8's buttons noted at the swap")
             actionFrame:RegisterFrame(parkedB)
             assert(actionFrame.frames[parkedB] == nil, "a slot change adding one back: off again")
             actionFrame:RegisterFrame(extraBtn)
@@ -1426,6 +1560,8 @@ do
             local states = {}
             env.C_ActionBar.EnableActionRangeCheck = function(s, on) states[#states + 1] = { s, on } end
             five.flareBar = "bar1"
+            local fiveShown = true
+            function five:IsVisible() return fiveShown end
             OB.rangeKept = nil
             OB.KeepRangeChecks(lib)
             env.C_ActionBar.EnableActionRangeCheck(5, false)
@@ -1435,6 +1571,206 @@ do
             env.C_ActionBar.EnableActionRangeCheck(9, false)
             assert(#states == 4, "no buttons at all: left off")
             env.C_ActionBar.EnableActionRangeCheck, five.flareBar = nil, nil
+        end
+        -- (12-17 pass 2) the library's other events, through a fresh wrap
+        do
+            local f2, got = env.CreateFrame("Frame"), {}
+            f2:SetScript("OnEvent", function(_, event, arg1) got[#got + 1] = { event, arg1 } end)
+            local reads = 0
+            local function Own(slot, shown)
+                local b = { _state_type = "action", _state_action = slot, flareBar = shown and "barA" or "barB",
+                    Count = { SetText = function(self, t) self.text = t end } }
+                function b:IsVisible() return shown end
+                function b:UpdateAlpha() reads = reads + 1 end
+                function b:GetDisplayCount() return "3" end
+                function b:UpdateAction(force) self.updated = (self.updated or 0) + 1 end
+                return b
+            end
+            local seen, unseen = Own(1, true), Own(2, false)
+            local lib2 = { eventFrame = f2, buttonsByAction = {}, actionButtons = { [seen] = true, [unseen] = true },
+                activeButtons = { [seen] = true, [unseen] = true }, buttonRegistry = { [seen] = true, [unseen] = true },
+                nonActionButtons = {} }
+            OB.WrapLibraryEvents(lib2)
+            local h = f2:GetScript("OnEvent")
+            local AB, oldWatched, oldDim = ns.ActionBars, ns.ActionBars.CooldownWatched, ns.ActionBars.OnUpdateCooldown
+            local dims = 0
+            AB.OnUpdateCooldown = function() dims = dims + 1 end
+            -- C7: whether the dim / Flash When Ready / Fake Cooldown Manager is on, asked once a pass
+            local asked = 0
+            AB.CooldownWatched = function() asked = asked + 1 return false end
+            local oldLoC = env.C_LossOfControl
+            local locCount = 0
+            env.C_LossOfControl = { GetActiveLossOfControlDataCount = function() return locCount end }
+            OB.cdLive, OB.cooldownAt, OB.castOpen, OB.cooldownQueued = nil, nil, nil, nil
+            ui.time = 2000
+            h(f2, "ACTIONBAR_UPDATE_COOLDOWN")
+            assert(reads == 1 and asked == 1 and dims == 0, "one read in sight, asked once, no dim with all off")
+            seen.FlareUI_OnCD = true
+            OB.cooldownAt, OB.cdLive = nil, nil
+            h(f2, "ACTIONBAR_UPDATE_COOLDOWN")
+            assert(dims == 1, "a button still dimmed: its dim ends even with the options off")
+            seen.FlareUI_OnCD = nil
+            -- C3: the pass found nothing of ours running and no loss of control: asleep after the wake window
+            assert(OB.cdLive == false and OB.locOn == false, "nothing running")
+            ui.time = ui.time + OB.CD_AWAKE + 1
+            OB.cooldownAt = nil
+            local before = reads
+            h(f2, "ACTIONBAR_UPDATE_COOLDOWN")
+            assert(reads == before and #ui.timers == 0, "asleep: the heartbeat draws nothing")
+            h(f2, "PLAYER_EQUIPMENT_CHANGED")
+            h(f2, "ACTIONBAR_UPDATE_COOLDOWN")
+            assert(reads == before + 1, "gear changed: awake")
+            -- a cooldown read running keeps it awake (OB.CooldownInfo)
+            local cdActive = true
+            local oldCD = env.C_ActionBar.GetActionCooldown
+            env.C_ActionBar.GetActionCooldown = function() return { isActive = cdActive } end
+            OB.CooldownInfo(seen)
+            assert(OB.cdLive == true and seen.flareCDActive == true and seen.flareCDStamp == OB.cdStamp)
+            cdActive = false
+            OB.cdLive = false
+            OB.CooldownInfo(seen)
+            assert(OB.cdLive == false and seen.flareCDActive == false)
+            -- C1: no duration object asked for a stopped cooldown (the library clears it on nil)
+            local durations = 0
+            env.C_ActionBar.GetActionCooldownDuration = function() durations = durations + 1 return {} end
+            assert(OB.CooldownDuration(seen) == nil and durations == 0, "stopped: no duration read")
+            cdActive = true
+            OB.CooldownInfo(seen)
+            assert(OB.CooldownDuration(seen) ~= nil and durations == 1, "running: read")
+            -- another addon's button: its cooldowns are not ours to know, the pass stays awake
+            local foreign = { _state_type = "action", _state_action = 3, UpdateAlpha = function() reads = reads + 1 end }
+            lib2.actionButtons[foreign] = true
+            cdActive = false
+            OB.cooldownAt = nil
+            ui.time = ui.time + OB.CD_AWAKE + 1
+            h(f2, "ACTIONBAR_UPDATE_COOLDOWN")
+            assert(OB.cdLive == true, "a foreign button keeps it awake")
+            lib2.actionButtons[foreign] = nil
+            env.C_ActionBar.GetActionCooldown, env.C_ActionBar.GetActionCooldownDuration = oldCD, nil
+            -- C1: charges: a slot with one charge or none is not asked again until redrawn or the spellbook changes
+            local charges, oldCharges = 0, env.C_ActionBar.GetActionCharges
+            env.C_ActionBar.GetActionCharges = function() charges = charges + 1 return { isActive = false, maxCharges = 1 } end
+            OB.ForgetCharges(seen)
+            OB.ChargeInfo(seen) OB.ChargeInfo(seen)
+            assert(charges == 1 and OB.ChargeInfo(seen) == nil, "one charge: asked once")
+            OB.ForgetCharges(seen)
+            OB.ChargeInfo(seen)
+            assert(charges == 2, "redrawn: asked again")
+            h(f2, "SPELLS_CHANGED")
+            OB.ChargeInfo(seen)
+            assert(charges == 3, "the spellbook changed: asked again")
+            env.C_ActionBar.GetActionCharges = function() charges = charges + 1 return { isActive = false, maxCharges = 2 } end
+            OB.ForgetCharges(seen)
+            OB.ChargeInfo(seen) OB.ChargeInfo(seen)
+            assert(charges == 5, "two charges: asked each time")
+            env.C_ActionBar.GetActionCharges = oldCharges
+            -- C1/C4: loss of control read only while one is on the player; its events go through the capped pass
+            local locReads, oldLoCInfo = 0, env.C_ActionBar.GetActionLossOfControlCooldownInfo
+            env.C_ActionBar.GetActionLossOfControlCooldownInfo = function() locReads = locReads + 1 return { isActive = true } end
+            OB.ReadLoC()
+            assert(OB.LossOfControl(seen) == nil and locReads == 0, "no loss of control: not read")
+            locCount = 1
+            OB.cooldownAt, OB.cdLive = nil, false
+            local gotBefore, readsBefore = #got, reads
+            h(f2, "LOSS_OF_CONTROL_ADDED")
+            assert(#got == gotBefore and reads == readsBefore + 1, "the library's uncapped walk replaced by one pass in sight")
+            assert(OB.locOn and OB.cdLive, "a stun keeps the pass awake")
+            assert(OB.LossOfControl(seen).isActive and locReads == 1)
+            h(f2, "LOSS_OF_CONTROL_UPDATE")
+            assert(#ui.timers == 1 and OB.cooldownQueued, "within the gap: waits, as the cooldown event does")
+            ui:flushTimers()
+            locCount = 0
+            env.C_ActionBar.GetActionLossOfControlCooldownInfo = oldLoCInfo
+            -- C1/C6 kick and C5 drop are tested above; P1: the pet's auras and flags, with no pet buttons in the library
+            gotBefore = #got
+            h(f2, "UNIT_AURA", "pet")
+            h(f2, "UNIT_FLAGS", "pet")
+            assert(#got == gotBefore, "no pet buttons: dropped")
+            lib2.nonActionButtons[{}] = true
+            h(f2, "UNIT_AURA", "pet")
+            assert(#got == gotBefore + 1, "a pet button in the library: passed on")
+            lib2.nonActionButtons = {}
+            -- P2: a cast hides a ground-target circle only once one is up
+            gotBefore = #got
+            h(f2, "UNIT_SPELLCAST_SENT", "player")
+            h(f2, "UNIT_SPELLCAST_FAILED", "player")
+            assert(#got == gotBefore, "no circle up: nothing to hide")
+            local circle = { shown = false, IsShown = function(self) return self.shown end }
+            seen.TargetReticleAnimFrame = circle
+            h(f2, "UNIT_SPELLCAST_RETICLE_TARGET", "player")
+            circle.shown = true
+            assert(#got == gotBefore + 1 and OB.reticleLive, "a circle up")
+            h(f2, "UNIT_SPELLCAST_FAILED", "player")
+            assert(#got == gotBefore + 2 and OB.reticleLive, "passed on: still up")
+            circle.shown = false
+            h(f2, "UNIT_SPELLCAST_RETICLE_CLEAR", "player")
+            assert(#got == gotBefore + 3 and not OB.reticleLive, "passed on, and down now")
+            h(f2, "UNIT_SPELLCAST_SENT", "player")
+            assert(#got == gotBefore + 3)
+            seen.TargetReticleAnimFrame = nil
+            -- P3: charges once a frame, the buttons in sight
+            gotBefore = #got
+            h(f2, "SPELL_UPDATE_CHARGES")
+            unseen.Count.text = nil
+            seen.Count.text = nil
+            h(f2, "SPELL_UPDATE_CHARGES")
+            assert(#got == gotBefore and seen.Count.text == nil, "the same frame: once")
+            ui.time = ui.time + 0.01
+            h(f2, "SPELL_UPDATE_CHARGES")
+            assert(seen.Count.text == "3" and unseen.Count.text == nil, "next frame: in sight only")
+            -- P4: a vehicle's bar or a loading screen: the buttons in sight redrawn now
+            h(f2, "UPDATE_VEHICLE_ACTIONBAR")
+            h(f2, "PLAYER_ENTERING_WORLD")
+            assert(seen.updated == 2 and unseen.updated == nil and #got == gotBefore, "in sight only")
+            -- P5: mounting: the usable tint through the library's slot path, for slots in sight only
+            local last
+            f2.flareWrapped = nil
+            f2:SetScript("OnEvent", function(_, event, list)
+                last = { event = event, n = type(list) == "table" and #list or 0, slot = type(list) == "table" and list[1] and list[1].slot }
+            end)
+            OB.WrapLibraryEvents(lib2)
+            h = f2:GetScript("OnEvent")
+            h(f2, "PLAYER_MOUNT_DISPLAY_CHANGED")
+            assert(last.event == "ACTION_USABLE_CHANGED" and last.n == 1 and last.slot == 1, "slot 1 only")
+            lib2.activeButtons[{ _state_type = "item" }] = true
+            h(f2, "PLAYER_MOUNT_DISPLAY_CHANGED")
+            assert(last.event == "PLAYER_MOUNT_DISPLAY_CHANGED", "another kind of button: the library's own walk")
+            AB.CooldownWatched, AB.OnUpdateCooldown, env.C_LossOfControl = oldWatched, oldDim, oldLoC
+            OB.cdLive, OB.locOn, OB.reticleLive = nil, true, nil
+        end
+        -- V1: a bar's buttons are in sight by its holder's flag, from its show and hide
+        do
+            local holder = OB.Holder("bar3")
+            local button = OB.Buttons("bar3")[1]
+            holder:Hide()
+            assert(holder.flareShown == false and not OB.InSight(button))
+            holder:Show()
+            assert(holder.flareShown == true and OB.InSight(button))
+            holder:Hide()
+        end
+        -- A1: the drag's secure run only on a change
+        do
+            local runs, execute = 0, OB.mouseControl.Execute
+            OB.mouseControl.Execute = function(...) runs = runs + 1 return execute(...) end
+            OB.dragOn, OB.dragFought = nil, nil
+            OB.SetDrag(true) OB.SetDrag(true)
+            assert(runs == 1, "the same drag: once")
+            ui.combat = true
+            OB.SetDrag(false)
+            assert(runs == 1 and OB.dragFought, "in a fight: noted")
+            ui.combat = false
+            OB.SetDrag(true)
+            assert(runs == 2, "after the fight: set again even when the same")
+            OB.SetDrag(false)
+            assert(runs == 3)
+            OB.mouseControl.Execute = execute
+        end
+        -- A6: flyout keys with no table per button
+        do
+            local want = {}
+            OB.AddFlyoutKeys(want, "Btn", "A", "SHIFT-B")
+            OB.AddFlyoutKeys(want, "Btn2")
+            assert(#want == 2 and want[1] == "A\tBtn" and want[2] == "SHIFT-B\tBtn")
         end
         ui.time, OB.lastLight, OB.cooldownAt = oldTime, nil, nil
     end
@@ -1463,6 +1799,55 @@ do
     -- the layout puts Always Show Buttons back
     OB.LayoutAll()
     assert(b:GetAttribute("flare-grid") == true and b:IsMouseEnabled())
+end
+-- (12-17, D2) Visibility > Never hides an own bar by its driver, not only to alpha 0; Edit Mode still shows it,
+-- Mouseover keeps it shown (faded)
+do
+    local h4, def = OB.Holder("bar4"), OB.BY_KEY.bar4
+    local never = {}
+    ns.Visibility.OwnBarNever = function(key) return never[key] == true end
+    OB.UpdateVisibility(def)
+    assert(h4.drivers.visibility == "[petbattle][vehicleui][overridebar] hide; show", "Always: shown")
+    never.bar4 = true
+    OB.UpdateVisibility(def)
+    assert(h4.drivers.visibility == "hide", "Never: hidden outright")
+    OB.editing = true
+    OB.UpdateVisibility(def)
+    assert(h4.drivers.visibility == "show", "Edit Mode: shown, to be found")
+    OB.editing = false
+    ui.combat = true
+    never.bar4 = nil
+    OB.UpdateVisibility(def)
+    assert(h4.drivers.visibility == "show" and OB.visibilityPending and not OB.pending, "in a fight: after it")
+    -- (12-17, player log) after the fight only which bars show is redone, not the whole swap (~30 ms)
+    local activate, activated = OB.Activate, 0
+    OB.Activate = function(...) activated = activated + 1 return activate(...) end
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(activated == 0 and not OB.visibilityPending, "no swap after the fight")
+    assert(h4.drivers.visibility == "[petbattle][vehicleui][overridebar] hide; show", "the bar back")
+    -- paging asked for in a fight: only the paging after it
+    local paging, paged = OB.ApplyPaging, 0
+    OB.ApplyPaging = function() paged = paged + 1 end
+    OB.pagingPending = true
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(activated == 0 and paged == 1, "paging only")
+    OB.ApplyPaging, OB.Activate, OB.pagingPending = paging, activate, nil
+    ns.Visibility.OwnBarNever = nil
+end
+-- (12-17) a bar going out of sight or back in sight never switches range checks itself: the game counts those
+-- calls per slot, and unbalanced addon calls broke that count (a client crash in another addon)
+do
+    local h4 = OB.Holder("bar4")
+    local states = {}
+    local saved = env.C_ActionBar.EnableActionRangeCheck
+    env.C_ActionBar.EnableActionRangeCheck = function(s, on) states[#states + 1] = { s, on } end
+    h4:Show()
+    h4:Hide()
+    h4:Show()
+    h4:Hide()
+    assert(#states == 0, "no range calls from showing or hiding a bar")
+    env.C_ActionBar.EnableActionRangeCheck = saved
 end
 -- (12-16) every bar laid out: one secure mouse run, not one a bar
 do

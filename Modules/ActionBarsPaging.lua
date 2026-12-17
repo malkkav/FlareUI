@@ -311,7 +311,14 @@ function OB.ApplyBarPaging(def)
         grid:SetAttribute("flare-base", def.main and 1 or def.page)
         grid:SetAttribute("_onstate-page", def.main and OB.PAGE_SNIPPET or OB.BAR_PAGE_SNIPPET)
     end
+    -- (bars 2-8: every page the picks can turn to is on the buttons before the driver can turn to it)
+    if OB.WritePages then OB.WritePages(def) end
     local driver = OB.PageDriver(def)
+    -- the same driver as last time, and Blizzard's buttons still on the page ours show: nothing to redo (every
+    -- loading screen asked again, ~1 ms a bar)
+    local want = driver or ("own " .. tostring(def.page))
+    if grid.flarePageDriver == want and OB.TwinsOnPage(def) then return end
+    grid.flarePageDriver = want
     -- emptied first, so the page is written even when the state didn't change
     grid:SetAttribute("state-page", nil)
     if driver then
@@ -323,10 +330,25 @@ function OB.ApplyBarPaging(def)
     end
 end
 
+-- Blizzard's hidden buttons hold the page ours show (bar 1: always written; bars 2-8: only while not their own page),
+-- so a key casts what the button shows. Another addon writing over one is put right by applying the driver again.
+function OB.TwinsOnPage(def)
+    local grid = OB.holders[def.key].grid
+    local page = tonumber(grid:GetAttribute("flare-page"))
+    if not page then return false end
+    local want = page
+    if not def.main and page == def.page then want = nil end
+    for i = 1, 12 do
+        local twin = OB.BlizzardButton(def, i)
+        if twin and tonumber(twin:GetAttribute("actionpage")) ~= want then return false end
+    end
+    return true
+end
+
 function OB.ApplyPaging()
     if not OB.holders.bar1 then return end
     -- (paging again after the fight only when paging was asked for in it: each bar's driver costs ~1 ms)
-    if InCombatLockdown() then OB.pending = true OB.pagingPending = true return end
+    if InCombatLockdown() then OB.pagingPending = true return end   -- (after the fight: ActionBarsOwn.lua)
     OB.pagingPending = nil
     OB.pagedAt = GetTime()   -- (paged in this frame: ActionBars.lua ApplyClassPaging doesn't page again)
     OB.ImportPagers()

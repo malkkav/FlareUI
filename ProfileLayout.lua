@@ -171,6 +171,42 @@ function ns.ApplyLayoutPlateScale(layouts, name, key, settings)
     return true
 end
 
+-- SIZES PER LAYOUT (12-17, vyf): Width and Height, as Blizzard's Edit Mode keeps each frame's size per layout.
+-- The same rule as Scale: a layout with no size of its own uses the base, the value the frame had before any
+-- layout kept its own (settings.sizeBase[field], saved the first time one is; "default" when it was unset).
+-- key: the layout store's name for it ("player:width"). Nothing changes until a player resizes a frame.
+function ns.SetLayoutSize(layouts, name, key, settings, field, value)
+    if type(settings) ~= "table" then return end
+    if type(layouts) == "table" and type(name) == "string" then
+        if type(settings.sizeBase) ~= "table" then settings.sizeBase = {} end
+        if settings.sizeBase[field] == nil then
+            local before = settings[field]
+            if before == nil then before = "default" end
+            settings.sizeBase[field] = before
+        end
+        ns.SetLayoutValue(layouts, name, key, value)
+    end
+    settings[field] = value
+end
+-- The layout's sizes on the settings (prefix .. field in the store); true when one changed
+function ns.ApplyLayoutSizes(layouts, name, prefix, settings, fields)
+    local base = type(settings) == "table" and settings.sizeBase
+    if type(base) ~= "table" then return false end
+    local changed = false
+    for _, field in ipairs(fields) do
+        local b = base[field]
+        if b ~= nil then
+            if b == "default" then b = nil end
+            local want = ns.LayoutValue(layouts, name, prefix .. field, b)
+            if settings[field] ~= want then
+                settings[field] = want
+                changed = true
+            end
+        end
+    end
+    return changed
+end
+
 --------------------------------------------------
 -- THE OFFER
 --------------------------------------------------

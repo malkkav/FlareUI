@@ -620,11 +620,11 @@ do
     assert(setting("minimap.infoBarBelow") == false and row("mm.barBelow"):Get() == "map")
     set("mm.barBelow", saved and "below" or "map")
 end
--- Quest Tracker > Quests: order | order, Show | Show, Collapse Completed | Keep Quest Focus, then the
--- quest helpers (from Quality of Life, same saved values): greyed in the Gamepad UI
+-- Quest Tracker > Quests: order | order, Show | Show, Collapse Completed | Keep Quest Focus, then the quest helpers and the two quest level switches
+-- (the helpers from Quality of Life, same saved values): greyed in the Gamepad UI
 do
     local got = PageOrder("qt", "behaviour", "^qt%.", "qt.quests")
-    assert(got == "qt.sort qt.completeSound qt.completedLast| qt.focusedFirst| qt.untracked| qt.hideFinished| qt.collapseCompleted| qt.keepFocus| qt.autoAcceptQuests| qt.autoTurnInQuests|", got)
+    assert(got == "qt.sort qt.completeSound qt.completedLast| qt.focusedFirst| qt.untracked| qt.hideFinished| qt.collapseCompleted| qt.keepFocus| qt.autoAcceptQuests| qt.autoTurnInQuests| qt.questLevelWindow| qt.questLevelNpc|", got)
     -- Quest Complete Sound: the chat's alert list (Off first); a pick and the speaker play it (default: core-profile-lifecycle)
     do
         local sound, played = row("qt.completeSound"), {}

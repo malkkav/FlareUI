@@ -177,6 +177,7 @@ env.PlayerCastingBarFrame = env.CreateFrame("StatusBar", nil, env.UIParent)
 env.PlayerBottomManagedFrameContainer = env.CreateFrame("Frame", nil, env.PlayerFrame)
 targetDb.rangeCheck = false
 ns.db.profile.auras = {}
+ui:load("ProfileLayout.lua", ns)
 ui:load("Modules/Auras.lua", ns)
 
 -- the party frames' Dispel Highlight, on the player and the target: the shared row, and the saved choice passed on
@@ -504,6 +505,14 @@ moves[player](player, "Modern", "LEFT", 11.2, -24.7)
 callbacks.layout("Modern")
 local point, _, _, x, y = player:GetPoint()
 assert(point == "LEFT" and x == 11 and y == -25)
+-- (12-17, vyf) Width per Edit Mode layout: Modern keeps 260, another layout its own
+width.set("Raid", 300)
+assert(playerDb.width == 300)
+callbacks.layout("Modern")
+assert(playerDb.width == 260 and player:GetWidth() == 260, "back in Modern: its own width")
+callbacks.layout("Raid")
+assert(playerDb.width == 300, "the other layout keeps its own")
+callbacks.layout("Modern")
 
 do  -- the FlareUI Player Cast Bar's Width is what its border wraps, icon included
     local castDb, holder = ns.db.profile.unitframes.playerCastbar, UF.GetPlayerCastHolder()

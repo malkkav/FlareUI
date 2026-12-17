@@ -287,6 +287,29 @@ ns.SetLayoutPlateScale(stores, "Elsewhere", "target", plate, 1.4)
 assert(plate.plateScaleBase == 0.9 and plate.plateScale == 1.4)
 assert(ns.ApplyLayoutPlateScale(stores, "Home", "target", plate) and plate.plateScale == 0.9)
 assert(not ns.ApplyLayoutPlateScale(stores, "Home", "target", plate))
+-- (12-17, vyf) Width and Height per layout, as Blizzard keeps sizes: the base is what the frame had before,
+-- a layout with no size of its own goes back to it, and an unset size goes back to unset (the default)
+do
+    local unit = { width = 200 }
+    ns.SetLayoutSize(stores, "Elsewhere", "player:width", unit, "width", 260)
+    ns.SetLayoutSize(stores, "Elsewhere", "player:height", unit, "height", 50)
+    assert(unit.width == 260 and unit.height == 50 and unit.sizeBase.width == 200 and unit.sizeBase.height == "default")
+    local fields = { "width", "height", "castHeight" }
+    assert(ns.ApplyLayoutSizes(stores, "Home", "player:", unit, fields) and unit.width == 200 and unit.height == nil,
+        "another layout keeps the old size")
+    assert(not ns.ApplyLayoutSizes(stores, "Home", "player:", unit, fields), "nothing changed: no relayout")
+    ns.SetLayoutSize(stores, "Home", "player:width", unit, "width", 180)
+    assert(unit.sizeBase.width == 200, "the base is kept once")
+    assert(ns.ApplyLayoutSizes(stores, "Elsewhere", "player:", unit, fields) and unit.width == 260 and unit.height == 50)
+    assert(ns.ApplyLayoutSizes(stores, "Home", "player:", unit, fields) and unit.width == 180 and unit.height == nil)
+    -- never resized: nothing to apply, nothing changes
+    local untouched = { width = 120 }
+    assert(not ns.ApplyLayoutSizes(stores, "Elsewhere", "target:", untouched, fields) and untouched.width == 120)
+    -- no layout store (a settings preview): the value only
+    local loose = {}
+    ns.SetLayoutSize(nil, nil, "x", loose, "width", 90)
+    assert(loose.width == 90 and loose.sizeBase == nil)
+end
 
 env.Enum = { EditModeLayoutType = { Account = 0, Character = 1 } }
 env.CreateFrame("Frame", "EditModeManagerFrame", env.UIParent)

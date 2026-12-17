@@ -1,6 +1,17 @@
 # FlareUI changelog history
 
-Versions 7.3.7 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.8 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.8
+
+A new Casting choice for Visibility, and two action bar fixes from your reports.
+
+## New
+- **Visibility:** a new choice, **Casting**, on every Visibility list except the chat's. Tick it to show a frame while you cast or channel a spell.
+
+## Fixed
+- **Action Bars:** much less lag from mouseover macros when you move the mouse over a crowd. 7.3.7 fixed only part of it.
+- **Action Bars:** **Cooldown Flash** on **Any Length** no longer flashes an item at the end of every global cooldown, as it did in bear form.
 
 # FlareUI 7.3.7
 

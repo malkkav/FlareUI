@@ -156,6 +156,8 @@ local function Glow(button)
     return glow
 end
 
+-- the buttons whose glow is up (a pass with nothing to light and none of these up has nothing to do)
+PG.lit = {}
 local function HideGlow(button)
     local glow = button.FlareUI_ProcGlow
     if not glow or not glow:IsShown() then return end
@@ -163,6 +165,7 @@ local function HideGlow(button)
     glow.ProcLoop:Stop()
     glow:Hide()
     glow:SetAlpha(1)
+    PG.lit[button] = nil
 end
 
 -- on: a boolean, or a secret "usable" fed to SetAlphaFromBoolean unread
@@ -172,6 +175,7 @@ local function ShowGlow(button, on)
         glow:SetAlphaFromBoolean(on, 1, 0)
         if not glow:IsShown() then
             glow:Show()
+            PG.lit[button] = true
             glow.ProcLoop:Play()
         end
         return
@@ -180,6 +184,7 @@ local function ShowGlow(button, on)
     glow:SetAlpha(1)
     if not glow:IsShown() then
         glow:Show()
+        PG.lit[button] = true
         glow.ProcStartAnim:Play()
         -- Quality of Life's Rumble on Procs (GamepadMode.lua); a secret "usable" above can't be told apart
         -- from a dark button, so only a glow known to be lit rumbles
@@ -702,8 +707,17 @@ local function UpdateAll()
     -- nothing flagged, empowered or reactive: every button ends dark, so no slot needs reading
     local enabled = Enabled() and (next(flagged) or next(boosted) or next(reactive) or next(RS.lit) or next(CT.lit)) ~= nil
     local game = not enabled and next(flagged) ~= nil and GameOnly()
-    for _, button in ipairs(buttons) do UpdateButton(button, enabled, game) end
+    -- (nothing to light and no glow up: every button already ends dark)
+    if not enabled and not game and next(PG.lit) == nil then return end
+    -- (a button out of sight is skipped: its bar showing again asks for a pass, PG.ShownAgain)
+    local AB = ns.ActionBars
+    local dormant = AB and AB.Dormant
+    for _, button in ipairs(buttons) do
+        if not (dormant and dormant(button)) then UpdateButton(button, enabled, game) end
+    end
 end
+
+function PG.ShownAgain() if ScheduleNow then ScheduleNow() end end
 
 local function UpdateThrottled()
     pending = false
@@ -812,11 +826,13 @@ end
 local EVENTS = {
     "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
     "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
-    "UPDATE_SHAPESHIFT_FORM", "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED",
+    "UPDATE_SHAPESHIFT_FORM", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED",
 }
--- only for classes with reaction abilities: they come in bursts
+-- only for classes with reaction abilities: they come in bursts (and a new target only changes those: an Execute
+-- window, a reaction usable on this target)
 local REACTIVE_EVENTS = {
     "ACTIONBAR_UPDATE_USABLE", "SPELL_UPDATE_USABLE", "ACTIONBAR_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN",
+    "PLAYER_TARGET_CHANGED",
 }
 
 --------------------------------------------------

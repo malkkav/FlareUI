@@ -154,7 +154,44 @@ env.GetQuestID = function() return 176 end
 env.C_QuestLog = env.C_QuestLog or {}
 env.C_QuestLog.GetQuestDifficultyLevel = function(id) return id == 176 and 11 or 0 end
 assert(tweaks:ShouldLoad())
+-- (12-17) the NPC dialogs: gossip lines (their info has the level) and the older greeting page
+local gossipBox = { ForEachFrame = function() end, RegisterCallback = function(self, _, cb, owner) self.cb, self.owner = cb, owner end }
+env.GossipFrame = { GreetingPanel = { ScrollBox = gossipBox } }
+env.ScrollBoxListMixin = { Event = { OnInitializedFrame = "OnInitializedFrame" } }
+env.ScrollUtil = { AddInitializedFrameCallback = function(box, cb, owner, iterate)
+    if iterate then box:ForEachFrame(cb) end
+    box:RegisterCallback("OnInitializedFrame", function(o, frame, data) cb(o, frame, data) end, owner)
+end }
+local greetButtons = {}
+env.QuestFrameGreetingPanel = { titleButtonPool = { EnumerateActive = function() return pairs(greetButtons) end } }
+env.QuestFrameGreetingPanel_OnShow = function() end
+env.GetActiveQuestID = function(i) return i == 1 and 176 or 0 end
+env.GetActiveTitle = function() return "Wanted: Hogger" end
+env.GetAvailableQuestInfo = function() return false, 0, false, false, 177 end
+env.GetAvailableTitle = function() return "The Collector" end
+env.C_QuestLog.GetQuestDifficultyLevel = function(id) return (id == 176 and 11) or (id == 177 and 10) or 0 end
+local function line(text, id, active)
+    return { text = text, isActive = active, GetID = function() return id end,
+        GetText = function(self) return self.text end, SetText = function(self, t) self.text = t end,
+        SetTextAndResize = function(self, t) self.text, self.resized = t, true end }
+end
 tweaks:Init()
+-- both off by default: nothing changes
+env.QuestInfo_Display(env.QUEST_TEMPLATE_DETAIL)
+assert(questTitle.text == "Wanted: Hogger", "off by default")
+local g = line("|cff000000Wanted: Hogger|r", 1)
+gossipBox.cb(gossipBox.owner, g, { info = { questID = 176, title = "Wanted: Hogger", questLevel = 11 } })
+assert(g:GetText() == "|cff000000Wanted: Hogger|r", "NPC levels off by default")
+ns.db.profile.tweaks.questLevelWindow, ns.db.profile.tweaks.questLevelNpc = true, true
+gossipBox.cb(gossipBox.owner, g, { info = { questID = 176, title = "Wanted: Hogger", questLevel = 11 } })
+assert(g:GetText() == "|cff000000[11] Wanted: Hogger|r" and g.resized, g:GetText())
+gossipBox.cb(gossipBox.owner, g, { info = { questID = 176, title = "Wanted: Hogger", questLevel = 11 } })
+assert(g:GetText() == "|cff000000[11] Wanted: Hogger|r", "one level, not two")
+greetButtons = { [line("Wanted: Hogger", 1, 1)] = true, [line("The Collector", 1, 0)] = true }
+env.QuestFrameGreetingPanel_OnShow()
+for b in pairs(greetButtons) do
+    assert(b:GetText() == "[11] Wanted: Hogger" or b:GetText() == "[10] The Collector", b:GetText())
+end
 env.QuestInfo_Display(env.QUEST_TEMPLATE_DETAIL)
 assert(questTitle.text == "[11] Wanted: Hogger", questTitle.text)
 env.QuestInfo_Display(env.QUEST_TEMPLATE_REWARD)

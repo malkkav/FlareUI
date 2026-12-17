@@ -136,7 +136,9 @@ bars.OnUpdateCooldown(extra)
 assert(reads == 1 and extra.FlareUI_OnCD, "the extra action button is still watched")
 bars.OnUpdateCooldown(button)
 assert(reads == 2, "and the own buttons")
+-- (own bars stay on for a session once built: a new session, with the remembered answers dropped)
 ns.OwnBars.Active = function() return false end
+bars.ownBarsOn, bars.parkedSet = nil, {}
 bars.OnUpdateCooldown(twin)
 assert(reads == 3 and twin.FlareUI_OnCD, "own bars off: Blizzard's bar 1 is watched again")
 
@@ -154,6 +156,7 @@ bars.TintMainBar()
 env.MainActionBar:UpdateDividers()
 assert(tinted == 0, "own bars on: the parked bar 1 is not tinted")
 ns.OwnBars.Active = function() return false end
+bars.ownBarsOn = nil   -- (a new session)
 env.MainActionBar:UpdateDividers()
 assert(tinted == 1, "own bars off: its dividers are tinted after each redraw")
 bars.TintRegions = tintRegions
@@ -169,5 +172,179 @@ do
     ns.GcdInfo()
     assert(reads == 2, "the next frame reads again")
     env.C_Spell.GetSpellCooldown = real
+end
+-- (12-17, D4 + player log: IsParkedTwin 11116 calls, OwnBarsOn 4880 in one fight) a parked button is known at once;
+-- whether our bars are on is asked once a session
+do
+    local asked = 0
+    ns.OwnBars.Active = function() asked = asked + 1 return true end
+    bars.ownBarsOn, bars.parkedSet = nil, {}
+    local parked = blizzard("ActionButton9")
+    assert(bars.IsParkedTwin(parked) and bars.parkedSet[parked], "parked: remembered")
+    for _ = 1, 20 do bars.OwnBarsOn() bars.IsParkedTwin(extra) end
+    assert(asked == 1, "our bars on: asked once, got " .. asked)
+    ns.OwnBars.Active = function() error("asked again") end
+    bars.ownBarsOn = nil
+    assert(not bars.IsParkedTwin(extra), "a button known not to be one: no question asked")
+    bars.ownBarsOn = true
+    reads = 0
+    bars.OnUpdateCooldown(parked)
+    assert(reads == 0, "the cooldown hook reads nothing for a parked button")
+    local touched
+    local proxy = setmetatable({}, { __index = function(_, k) touched = k end })
+    bars.parkedSet[proxy] = true
+    bars.OnUpdateCooldown(proxy)
+    assert(touched == nil, "left on its first line, nothing of the button read (got " .. tostring(touched) .. ")")
+    bars.parkedSet = {}
+end
+
+-- (12-17, D1/D3) the fallback cooldown frame skips an own button out of sight: the library redraws it as it shows
+do
+    db.colors.enableRange = true
+    ns.OwnBars.Active = function() return true end
+    cd.isActive, cd.startTime, cd.duration = true, 300, 30
+    button:Hide()
+    reads = 0
+    fire()
+    assert(reads == 0, "hidden: no cooldown read")
+    button:Show()
+    fire()
+    assert(reads == 1, "shown: read again")
+end
+
+-- (12-17, D7) the next-frame passes skip a button out of sight that is painted again as it shows
+do
+    local painted = {}
+    local paint = bars.PaintEquipped
+    bars.PaintEquipped = function(b) painted[b] = (painted[b] or 0) + 1 end
+    bars.ForgetButtons()
+    button.flareBar = "bar1"
+    button:Hide()
+    assert(bars.Dormant(button), "an own button out of sight is dormant")
+    local plain = env.CreateFrame("Button", nil, env.UIParent)
+    plain:Hide()
+    assert(not bars.Dormant(plain), "a button nothing repaints on show is never skipped")
+    bars.PaintEquippedAll()
+    assert(not painted[button] and painted[own[2]] == 1, "Equipped Item Border: the hidden button skipped")
+    button:Show()
+    bars.PaintEquippedAll()
+    assert(painted[button] == 1, "and painted once in sight")
+    bars.PaintEquipped = paint
+    -- a bar back in sight asks for one full Active Highlight pass
+    bars.activeAll = false
+    local queued = 0
+    local queue = bars.QueueActive
+    bars.QueueActive = function() queued = queued + 1 end
+    bars.ShownAgain()
+    assert(bars.activeAll and queued == 1, "shown again: a full pass queued")
+    bars.QueueActive = queue
+    button.flareBar = nil
+end
+
+-- (12-17, D8) own bars off: a Blizzard button out of sight is painted as it shows, not on each update
+do
+    bars.ownBarsOn, bars.parkedSet = nil, {}
+    ns.OwnBars.Active = function() return false end
+    local bar = env.CreateFrame("Frame", nil, env.UIParent)
+    local b = env.CreateFrame("Button", "MultiBarLeftButton4", bar)
+    b.icon, b.action, b.HotKey = b:CreateTexture(), 40, b:CreateFontString()
+    local equipped = 0
+    local paint = bars.PaintEquipped
+    bars.PaintEquipped = function() equipped = equipped + 1 end
+    b.Update = noop
+    b.FlareUI_ShowRepaint = true
+    b:HookScript("OnShow", bars.RepaintShown)
+    bar:Hide()
+    assert(bars.Dormant(b), "its bar switched off: dormant")
+    local queue, queued = bars.QueueActive, 0
+    bars.QueueActive = function() queued = queued + 1 end
+    bar:Show()
+    b:RunScript("OnShow")   -- (the client runs a child's OnShow as its parent shows)
+    assert(equipped == 1 and queued == 1, "shown: painted, and a full Active Highlight pass")
+    bars.QueueActive, bars.PaintEquipped = queue, paint
+end
+-- (12-17 pass 2) the own bars' cooldown pass
+do
+    db.colors.enableRange, db.flashReady = true, nil
+    ns.OwnBars.Active = function() return true end
+    bars.ownBarsOn, bars.parkedSet = nil, {}
+    local OB = ns.OwnBars
+    -- C1: in the library's pass the cooldown it just read is used, not read again
+    button.flareBar = "bar1"
+    cd.isActive, cd.isOnGCD, cd.startTime, cd.duration = true, false, 400, 30
+    OB.cdInPass, OB.cdStamp, OB.cdLive = true, 7, false
+    button.flareCDStamp, button.flareCDInfo, button.FlareUI_OnCD = 7, cd, nil
+    reads = 0
+    bars.OnUpdateCooldown(button)
+    assert(reads == 0 and button.FlareUI_OnCD, "the pass's own read")
+    assert(OB.cdLive == true, "a real cooldown keeps the pass awake")
+    button.flareCDStamp = 6
+    bars.OnUpdateCooldown(button)
+    assert(reads == 1, "an older read: asked again")
+    OB.cdInPass = false
+    button.flareCDStamp = 7
+    bars.OnUpdateCooldown(button)
+    assert(reads == 2, "outside the pass: asked")
+    -- C7: one answer a pass for whether anything watches cooldowns
+    assert(bars.CooldownWatched() == true, "Status Colours on")
+    db.colors.enableRange = false
+    assert(bars.CooldownWatched() == false, "all off")
+    db.flashReady = true
+    assert(bars.CooldownWatched() == true, "Flash When Ready on")
+    db.flashReady, db.colors.enableRange = nil, true
+    -- V1: an own button asks its bar's flag
+    button:Hide()
+    OB.InSight = function() return true end
+    assert(not bars.Dormant(button), "its bar's flag says in sight")
+    OB.InSight = function() return false end
+    button:Show()
+    assert(bars.Dormant(button), "its bar's flag says hidden")
+    OB.InSight = nil
+    -- C9/G4: the 0.1 s look after a cooldown ends is one function per button, made once
+    button.cooldown = env.CreateFrame("Cooldown", nil, button)
+    env.C_ActionBar.IsUsableAction = function() return true, false end
+    pcall(bars.OwnButtonUpdated, button)   -- (only its cooldown hook matters here)
+    button.FlareUI_OnCD = 400
+    ui.timers = {}
+    button.cooldown:RunScript("OnCooldownDone")
+    local first = button.FlareUI_CDLater
+    button.FlareUI_OnCD = 400
+    button.cooldown:RunScript("OnCooldownDone")
+    assert(first and button.FlareUI_CDLater == first, "made once")
+    local found = 0
+    for _, t in ipairs(ui.timers) do if t.callback == first then found = found + 1 end end
+    assert(found == 2, "the same function each time")
+    button.flareBar = nil
+    -- G1: the Active Highlight's timers are named functions
+    db.activeHighlight = true
+    ui.timers = {}
+    bars.QueueActive()
+    assert(#ui.timers == 2 and ui.timers[1].callback == bars.ActiveNext and ui.timers[2].callback == bars.ActiveLater)
+    ui:flushTimers()
+    -- G2: one table of form names, kept
+    local forms = bars.formNames
+    bars.activeAll = true
+    bars.QueueActive()
+    ui:flushTimers()
+    assert(bars.formNames == forms, "the same table")
+    db.activeHighlight = nil
+    -- G3: the key text timers too
+    ui.timers = {}
+    bars:OnBindingsUpdate()
+    assert(#ui.timers == 2 and ui.timers[1].callback == bars.ExtraKeysNext and ui.timers[2].callback == bars.KeysNext)
+    ui.timers = {}
+    -- A3: a loading screen between zones skips the settings-time art; the late text passes come once a session
+    local zoned = {}
+    local refresh = bars.Refresh
+    bars.Refresh = function(_, event, zoning) zoned[#zoned + 1] = zoning == true end
+    bars.enteredWorld = nil
+    bars:OnEnteringWorld("PLAYER_ENTERING_WORLD", true, false)
+    assert(zoned[1] == false and #ui.timers == 2 and ui.timers[1].callback == bars.LateTexts, "login: in full, two text passes")
+    ui.timers = {}
+    bars:OnEnteringWorld("PLAYER_ENTERING_WORLD", false, false)
+    assert(zoned[2] == true and #ui.timers == 0, "a zone change: light, no text passes")
+    bars:OnEnteringWorld("PLAYER_ENTERING_WORLD", false, true)
+    assert(zoned[3] == false, "a /reload: in full")
+    bars.Refresh = refresh
 end
 print("PASS: own bars' cooldown pass runs on the action bar cooldown event only; dim and Flash When Ready follow it")

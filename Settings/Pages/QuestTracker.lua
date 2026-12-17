@@ -141,7 +141,7 @@ Quests("collapseCompleted", "collapseCompleted")
 Quests("keepFocus", "keepFocus")
 -- last, the quest helpers (Tweaks.lua 13b; saved with Quality of Life's, where they were): they run with
 -- the tracker on, whatever Quality of Life's switch says. The header's "!" and "?" follow
-for _, key in ipairs({ "autoAcceptQuests", "autoTurnInQuests" }) do
+for _, key in ipairs({ "autoAcceptQuests", "autoTurnInQuests", "questLevelWindow", "questLevelNpc" }) do
     S:Row{ key = "qt." .. key, path = "tweaks." .. key, section = "qt.quests", half = true, tab = "behaviour",
         -- (picked here, so Tweaks:ShouldLoad keeps it: after a profile reset without a reload too)
         apply = function() S:SetPath("tweaks.questsMoved", true) Refresh() end }

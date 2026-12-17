@@ -7207,15 +7207,25 @@ function UF.RefreshResourceBars()
     if ns.ResourceBars and ns.ResourceBars.Refresh then ns.ResourceBars:Refresh() end
 end
 
+-- Width and Height (and Cast Bar Height) per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua, vyf 12-17)
+UF.LAYOUT_SIZES = { width = true, height = true, castHeight = true }
+UF.LAYOUT_SIZE_FIELDS = { "width", "height", "castHeight" }
+function UF.SetSize(layoutName, prefix, settings, key, value)
+    local db = GetDb()
+    if not (db and ns.SetLayoutSize) then settings[key] = value return end
+    db.layouts = db.layouts or {}
+    ns.SetLayoutSize(db.layouts, layoutName or LEM:GetActiveLayoutName() or "Modern", prefix .. key, settings, key, value)
+end
+
 local function BuildPlayerCastSettings()
     local function get(key, default)
         return function() local c = GetPlayerCastDb(); local v = c and c[key]; if v == nil then return default end; return v end
     end
     local function set(key)
-        return function(_, value)
+        return function(layoutName, value)
             local c = GetPlayerCastDb()
             if not c then return end
-            c[key] = value
+            if UF.LAYOUT_SIZES[key] then UF.SetSize(layoutName, "playerCast:", c, key, value) else c[key] = value end
             UF.RedrawPlayerCast()
         end
     end
@@ -7291,10 +7301,10 @@ local function BuildSettings(unit)
     local info = UNITS[unit]
     local function get(key) return function() local u = GetUnitDb(unit); return u and u[key] end end
     local function set(key)
-        return function(_, value)
+        return function(layoutName, value)
             local u = GetUnitDb(unit)
             if not u then return end
-            u[key] = value
+            if UF.LAYOUT_SIZES[key] then UF.SetSize(layoutName, unit .. ":", u, key, value) else u[key] = value end
             local f = frames[unit]
             if f then UF.Redraw(f) end
         end
@@ -8136,6 +8146,17 @@ function UF:Init()
     LEM:RegisterCallback("layout", function(layoutName)
         -- Forever Style's Scale, saved per layout (ProfileLayout.lua); in a fight LayoutFrame waits for its end
         local db = GetDb()
+        -- sizes first: on the plate its Scale sets the height after them
+        if db and db.layouts and ns.ApplyLayoutSizes then
+            for unit, f in pairs(frames) do
+                if ns.ApplyLayoutSizes(db.layouts, layoutName, unit .. ":", GetUnitDb(unit), UF.LAYOUT_SIZE_FIELDS) then
+                    LayoutFrame(f); UpdateAll(f)
+                end
+            end
+            if ns.ApplyLayoutSizes(db.layouts, layoutName, "playerCast:", GetPlayerCastDb(), UF.LAYOUT_SIZE_FIELDS) then
+                UF.RedrawPlayerCast()
+            end
+        end
         if db and db.layouts and ns.ApplyLayoutPlateScale and ns.UFRing and ns.UFRing.PlateOn() then
             for unit, f in pairs(frames) do
                 if ns.UFRing.PLATE_UNITS[unit] and ns.UFRing.Plate(f)

@@ -2256,26 +2256,76 @@ function Tweaks.ZoneLevelText(mapID)
     return color and (RGBTableToColorCode(color) .. text .. FONT_COLOR_CODE_CLOSE) or text
 end
 
--- Quest level on the offer page (Prisma 12-16, always on, no option): the page doesn't show it, so a quest far
--- above or below you was often taken and then abandoned. "[12] Title", as the quest log writes it, from the
--- game's own level for that quest (C_QuestLog.GetQuestDifficultyLevel). Only the offer page: the log and
--- turn-in pages already say it. Runs with Quality of Life off too (quests left that module).
+-- Quest levels (Quests section of the Quest Tracker page, both off by default; Prisma and jolee 12-16/12-17):
+-- Quest Levels in Quest Window puts "[12] Title" on the offer page, which doesn't say it, from the game's own level
+-- for that quest (C_QuestLog.GetQuestDifficultyLevel); the log and turn-in pages already say it. Quest Levels in NPC
+-- Dialogs does the same on each quest an NPC lists (gossip and the older greeting page). Run with Quality of Life off
+-- too (quests left that module). Hooks only: nothing of Blizzard's is written to but the line's text.
+function Tweaks.QuestLevelOn(key)
+    local db = GetDb()
+    return db ~= nil and db[key] == true
+end
 function Tweaks.InitQuestLevel()
-    if Tweaks.questLevelHooked or not (hooksecurefunc and _G.QuestInfo_Display) then return end
+    if Tweaks.questLevelHooked or not hooksecurefunc then return end
     Tweaks.questLevelHooked = true
-    hooksecurefunc("QuestInfo_Display", Tweaks.ShowQuestLevel)
+    if _G.QuestInfo_Display then hooksecurefunc("QuestInfo_Display", Tweaks.ShowQuestLevel) end
+    if _G.QuestFrameGreetingPanel_OnShow then hooksecurefunc("QuestFrameGreetingPanel_OnShow", Tweaks.GreetingLevels) end
+    local box = _G.GossipFrame and _G.GossipFrame.GreetingPanel and _G.GossipFrame.GreetingPanel.ScrollBox
+    if box and ScrollUtil and ScrollUtil.AddInitializedFrameCallback then
+        ScrollUtil.AddInitializedFrameCallback(box, function(_, button, elementData) Tweaks.GossipLevel(button, elementData) end, Tweaks, true)
+    end
+end
+-- "[12] " in front of the title inside a line's text (its colour codes stay around the title)
+function Tweaks.PrefixLevel(text, title, level)
+    if not (canaccessvalue(text) and canaccessvalue(title) and canaccessvalue(level)) then return nil end
+    if type(text) ~= "string" or type(title) ~= "string" or title == "" or type(level) ~= "number" or level <= 0 then return nil end
+    local at, stop = text:find(title, 1, true)
+    if not at or text:sub(at - 5, at - 1):find("%]") then return nil end
+    if title:find("^%[%d+%] ") then return nil end
+    return text:sub(1, at - 1) .. "[" .. level .. "] " .. title .. text:sub(stop + 1)
+end
+function Tweaks.QuestIdLevel(id)
+    if type(id) ~= "number" or id <= 0 or not (C_QuestLog and C_QuestLog.GetQuestDifficultyLevel) then return nil end
+    local ok, level = pcall(C_QuestLog.GetQuestDifficultyLevel, id)
+    return ok and level or nil
 end
 function Tweaks.ShowQuestLevel(template)
-    if template == nil or template ~= _G.QUEST_TEMPLATE_DETAIL then return end
+    if template == nil or template ~= _G.QUEST_TEMPLATE_DETAIL or not Tweaks.QuestLevelOn("questLevelWindow") then return end
     local header = _G.QuestInfoTitleHeader
-    if not (header and GetQuestID and C_QuestLog and C_QuestLog.GetQuestDifficultyLevel) then return end
-    local id = GetQuestID()
-    if type(id) ~= "number" or id <= 0 then return end
-    local ok, level = pcall(C_QuestLog.GetQuestDifficultyLevel, id)
-    if not ok or not canaccessvalue(level) or type(level) ~= "number" or level <= 0 then return end
+    if not (header and GetQuestID) then return end
     local title = header:GetText()
-    if not canaccessvalue(title) or type(title) ~= "string" or title == "" or title:find("^%[%d+%] ") then return end
-    header:SetText("[" .. level .. "] " .. title)
+    local text = Tweaks.PrefixLevel(title, title, Tweaks.QuestIdLevel(GetQuestID()))
+    if text then header:SetText(text) end
+end
+-- a gossip quest line: its info carries the level
+function Tweaks.GossipLevel(button, elementData)
+    if not Tweaks.QuestLevelOn("questLevelNpc") then return end
+    local info = type(elementData) == "table" and elementData.info
+    if type(info) ~= "table" or not info.questID or not (button and button.GetText) then return end
+    local level = info.questLevel
+    if type(level) ~= "number" or level <= 0 then level = Tweaks.QuestIdLevel(info.questID) end
+    local text = Tweaks.PrefixLevel(button:GetText(), info.title, level)
+    if text then
+        if button.SetTextAndResize then button:SetTextAndResize(text) else button:SetText(text) end
+    end
+end
+-- the older greeting page: its lines come from a pool, numbered by the list they are in (isActive)
+function Tweaks.GreetingLevels()
+    if not Tweaks.QuestLevelOn("questLevelNpc") then return end
+    local pool = _G.QuestFrameGreetingPanel and _G.QuestFrameGreetingPanel.titleButtonPool
+    if not (pool and pool.EnumerateActive) then return end
+    for button in pool:EnumerateActive() do
+        local i, id, title = button:GetID(), nil, nil
+        if button.isActive == 1 then
+            id = GetActiveQuestID and GetActiveQuestID(i)
+            title = GetActiveTitle and GetActiveTitle(i)
+        else
+            id = GetAvailableQuestInfo and select(5, GetAvailableQuestInfo(i))
+            title = GetAvailableTitle and GetAvailableTitle(i)
+        end
+        local text = Tweaks.PrefixLevel(button:GetText(), title, Tweaks.QuestIdLevel(id))
+        if text then button:SetText(text) end
+    end
 end
 
 -- Our own line under the map's area label: the label writes the zone's name only when it changes, and

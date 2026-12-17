@@ -1332,6 +1332,8 @@ local defaults = {
             autoDelete = false,         -- DELETE typed into the destroy-item confirmation
             autoAcceptQuests = false,   -- Auto accept quests
             autoTurnInQuests = false,   -- Auto turn-in quests
+            questLevelWindow = false,   -- Quest Levels in Quest Window: [12] on the quest offer page
+            questLevelNpc = false,      -- Quest Levels in NPC Dialogs: [12] on each quest an NPC lists
             trainAll = false,           -- Train All button at trainers
             moveLootToasts = true,      -- FlareUI Loot Rolls / FlareUI Toasts in Edit Mode (Modules/Movers.lua); positions in moverLayouts{}
             moveObjectives = true,      -- FlareUI Battleground Objectives in Edit Mode (Modules/Movers.lua)
@@ -1659,6 +1661,11 @@ local function AuraTimerOptions(kind, coloured)
     local plate = kind == "plate"
     local formatter = TimerFormatter(kind, coloured and plate)
     local options = { textFormatter = formatter }
+    -- (12-17) a template the button copies (Blizzard_CustomAuraButton SetDurationText): the text updates every
+    -- 0.1 s, not every frame. Without it each button takes the binding defaults. The formatter and colour go on top
+    -- (only with our formatter: with a template Blizzard skips its default one. Each aura turns its copy on itself)
+    local okBinding, template = pcall(formatter and C_DurationUtil and C_DurationUtil.CreateDurationTextBinding)
+    if okBinding and template and pcall(template.SetUpdateInterval, template, 0.1) then options.binding = template end
     local P = Enum.DurationTextBindingProperty
     if plate then
         local curve = P and StepCurve({ { 0, 1, 1, 1 }, { 60.5, 1, 1, 1, nil, 0 } })

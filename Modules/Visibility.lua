@@ -647,6 +647,17 @@ function Visibility:GetShow(key)
     return (group and group.show) or cfg.show or fallback
 end
 
+-- FlareUI's own bar on Never (not a Fake CM bar, which follows its own rule): its state driver hides it outright,
+-- not only to alpha 0, so its buttons do no work (ActionBarsOwn.lua OB.VisibilityDriver; Edit Mode still shows it)
+function Visibility.OwnBarNever(key)
+    local e = ELEMENT_BY_KEY[key]
+    if not (e and ElementOn(e)) then return false end
+    local fcm = ns.db and ns.db.profile and ns.db.profile.fcm
+    local fcmBar = fcm and fcm.bars and fcm.bars[key]
+    if fcmBar and fcmBar.enabled then return false end
+    return Visibility:GetShow(key) == "never"
+end
+
 function Visibility:SetShow(key, show)
     local db, cfg = GetDb(), ElementConfig(key, true)
     if not (db and cfg) then return end
@@ -1955,6 +1966,8 @@ function Visibility:Refresh()
     -- Blizzard's is forced. Runs before the ShouldLoad return below.
     local inEditMode = _G.EditModeManagerFrame and _G.EditModeManagerFrame:IsShown()
     local barsOn = ActionBarsOn() and self:ShouldLoad()
+    -- FlareUI's own bars on Never hide by their state drivers (Visibility.OwnBarNever): a choice changed reaches them
+    if not inCombat and ns.OwnBars and ns.OwnBars.UpdateVisibilityAll then ns.OwnBars.UpdateVisibilityAll() end
     for _, pair in ipairs(not inCombat and HIDE_KEYS or {}) do
         local key, settingKey = pair[1], pair[2]
         local hidden = db[settingKey] and Visibility.HidesOn(settingKey)

@@ -17,6 +17,8 @@ local L = ns.L
 --------------------------------------------------
 ns.FlagCarriers = ns.FlagCarriers or {}
 local FC = ns.FlagCarriers
+FC.LAYOUT_SIZES = { width = true, height = true, castHeight = true }   -- per Edit Mode layout (vyf 12-17)
+FC.LAYOUT_SIZE_FIELDS = { "width", "height", "castHeight" }
 ns.modules["FlagCarriers"] = FC
 
 LibStub("AceEvent-3.0"):Embed(FC)
@@ -283,10 +285,16 @@ local function BuildSettings()
         end
     end
     local function set(key)
-        return function(_, value)
+        return function(layoutName, value)
             local db = GetDb()
             if not db then return end
-            db[key] = value
+            -- Width, Height and Cast Bar Height per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua)
+            if FC.LAYOUT_SIZES[key] and ns.SetLayoutSize then
+                db.layouts = db.layouts or {}
+                ns.SetLayoutSize(db.layouts, layoutName or LEM:GetActiveLayoutName() or "Modern", "size:" .. key, db, key, value)
+            else
+                db[key] = value
+            end
             Refresh()
         end
     end
@@ -546,6 +554,10 @@ function FC:Init()
 
     LEM:RegisterCallback("layout", function(layoutName)
         local db = GetDb()
+        -- sizes first: on the plate its Scale sets the height after them
+        if db and db.layouts and ns.ApplyLayoutSizes and ns.ApplyLayoutSizes(db.layouts, layoutName, "size:", db, FC.LAYOUT_SIZE_FIELDS) then
+            Refresh()
+        end
         if db and db.layouts and ns.ApplyLayoutPlateScale and ns.UFRing and ns.UFRing.PlateOn()
             and ns.ApplyLayoutPlateScale(db.layouts, layoutName, "scale", db) then
             Refresh()

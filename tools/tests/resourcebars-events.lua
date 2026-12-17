@@ -89,11 +89,13 @@ local editMode = env.LibStub("FlareEditMode")
 editMode.SettingType = { Slider = 1, Checkbox = 2, Dropdown = 3, Expander = 4 }
 local move, callbacks = {}, {}
 function editMode:AddFrame(frame, moved) move[frame] = moved end
-function editMode:AddFrameSettings() end
+local frameSettings = {}
+function editMode:AddFrameSettings(frame, build) frameSettings[frame] = build end
 function editMode:SetFrameSnapper(frame, snap) frame.snap = snap end
 function editMode:GetActiveLayoutName() return "Modern" end
 function editMode:RegisterCallback(event, callback) callbacks[event] = callback end
 function editMode:Defer() return false end
+ui:load("ProfileLayout.lua", ns)
 ui:load("Modules/ResourceBars.lua", ns)
 local rb = ns.ResourceBars
 config.enabled = false
@@ -103,6 +105,39 @@ assert(rb:ShouldLoad())
 rb:Init()
 local hp, power, mana, combo = rb:GetHolder("health"), rb:GetHolder("power"), rb:GetHolder("mana"), rb:GetHolder("combo")
 local main, ranged, timer = rb:GetHolder("swingMain"), rb:GetHolder("swingRanged"), rb:GetHolder("timer")
+-- (12-17) the health bar: right-click opens your menu, left-click targets you, as the player frame. The secure
+-- click layer sits beside the bar (not in it), copies its place out of a fight, and keeps it in one
+do
+    local click = hp.clickMenu
+    assert(click and click:GetParent() == env.UIParent and click:GetParent() ~= hp, "beside the bar, not in it")
+    assert(click:GetAttribute("unit") == "player" and click:GetAttribute("*type2") == "togglemenu"
+        and click:GetAttribute("*type1") == "target", "the player frame's clicks")
+    hp:Show()
+    hp.left, hp.bottom = 300, 120
+    rb.SyncClickMenu()
+    local point, rel, _, x, y = click:GetPoint(1)
+    assert(click:IsShown() and point == "BOTTOMLEFT" and rel == env.UIParent and x == 300 and y == 120
+        and click:GetWidth() == hp:GetWidth(), "over the bar")
+    hp:SetAlpha(0)
+    rb.SyncClickMenu()
+    assert(not click:IsShown(), "a bar faded out takes no clicks")
+    hp:SetAlpha(1)
+    rb.SyncClickMenu()
+    assert(click:IsShown(), "back with the bar")
+    ui.combat = true
+    hp:Hide()
+    rb.SyncClickMenu()
+    assert(click:IsShown() and rb.clickPending, "in a fight it keeps what it had")
+    ui.combat = false
+    hp:Show()
+    rb.SyncClickMenu()
+    assert(click:IsShown() and not rb.clickPending)
+    ui.editing = true
+    rb.SyncClickMenu()
+    assert(not click:IsShown(), "Edit Mode drags the bar, not the click layer")
+    ui.editing = false
+    hp.left, hp.bottom = nil, nil
+end
 assert(hp.Bar:GetValue() == 82 and hp.LowHealth:GetAlpha() == 0 and hp.HealBar:GetValue() == 4)
 assert(hp.TextMid:GetText() == "82 / 100" and power.Bar:GetValue() == 60)
 -- the shield over the health takes the bar's own shield colour, as the shield after it does
@@ -266,6 +301,26 @@ assert(hp.Bar:GetValue() == 20 and not timer:IsShown() and not main:IsShown())
 move[hp](hp, "Modern", "BOTTOM", 4.4, 20.6)
 callbacks.layout("Modern")
 assert(hp:GetPoint() == "BOTTOM" and select(5, hp:GetPoint()) == 21)
+-- (12-17, vyf) Width per Edit Mode layout: another layout keeps its own
+do
+    local width
+    local function find(list)
+        for _, item in ipairs(list) do
+            if item.name == "Width" and item.set then width = width or item end
+            if type(item.items) == "table" then find(item.items) end
+        end
+    end
+    find(frameSettings[hp]())
+    assert(width, "the health bar has a Width row")
+    width.set("Modern", 300)
+    width.set("Raid", 180)
+    local cfg = ns.db.profile.unitframes.resource.bars.health
+    callbacks.layout("Modern")
+    assert(cfg.width == 300, "Modern keeps its width")
+    callbacks.layout("Raid")
+    assert(cfg.width == 180, "the other layout keeps its own")
+    callbacks.layout("Modern")
+end
 -- a flight started in a conversation (the druids' Moonglade flight): learned by the answer picked
 do
     local flight, global = rb.Flight, ns.db.global

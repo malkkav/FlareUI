@@ -36,4 +36,4 @@ assert(not button.propagate)
 ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(button.propagate, "clicks reach the tile once the fight ends")
-print("ok - party join in combat")
+print("PASS: party join in combat")

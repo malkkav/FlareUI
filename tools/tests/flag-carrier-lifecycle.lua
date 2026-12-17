@@ -72,4 +72,12 @@ ui:flushTimers()
 assert(b.Name:GetText() == "New Runner", "the periodic check detects changes to a carrier GUID")
 
 assert(not a.AuraPos and not b.AuraPos, "their auras are always off: no containers")
+-- (12-17, vyf) Width per Edit Mode layout
+option("Width").set("Raid", 250)
+assert(db.width == 250 and holder:GetWidth() == 250)
+edit.callbacks.layout("Modern")
+assert(db.width == 209 and holder:GetWidth() == 209, "back in Modern: its own width")
+edit.callbacks.layout("Raid")
+assert(db.width == 250, "the other layout keeps its width")
+
 print("PASS: flag carriers follow unit slots, park Blizzard frames and respect combat")

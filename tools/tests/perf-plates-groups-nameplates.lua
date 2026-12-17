@@ -8,9 +8,9 @@ T.claim(token)
 local p = assert(T.parts(plate), "the plate is claimed")
 local base = p.tdb
 
--- Threat Glow: the pulse clock runs only while a threat border shows
+-- Threat Glow: it pulses and is anchored only while a threat border shows
 do
-    local pulse, driver = p.threatFx.pulse, NP.Pulse.driver
+    local pulse = p.threatFx.pulse
     p.tdb = setmetatable({ threatGlow = true, targetBorder = true }, { __index = base })
     local red = { 1, 0, 0 }
     local function paint(threat)
@@ -19,21 +19,22 @@ do
         NP.PaintBorder(p)
     end
     paint(true)
-    assert(p.threatFx:IsShown() and pulse:IsPlaying() and driver:IsShown(), "threat: the border pulses")
+    assert(p.threatFx:IsShown() and pulse:IsPlaying(), "threat: the border pulses")
     paint(false)
-    assert(not p.threatFx:IsShown() and not pulse:IsPlaying(), "threat gone: off the clock")
-    assert(not NP.Pulse.set[p.threatFx.edge] and not driver:IsShown(), "nothing pulses: the clock stops")
+    assert(not p.threatFx:IsShown() and not pulse:IsPlaying(), "threat gone: the pulse stops")
+    local function anchored(f) return f:GetNumPoints() > 0 or f.allPoints ~= nil end
+    assert(not anchored(p.threatFx), "hidden: the threat border keeps no anchors")
     paint(true)
-    assert(pulse:IsPlaying() and driver:IsShown(), "threat back: it pulses again")
-    -- the plate let go while its glow pulsed: off the clock too
+    assert(pulse:IsPlaying() and anchored(p.threatFx), "threat back: anchored and pulsing again")
+    -- the plate let go while its glow pulsed: it stops too
     T.release(token)
-    assert(not T.parts(plate) and not pulse:IsPlaying() and not driver:IsShown(), "released: the clock stops")
+    assert(not T.parts(plate) and not pulse:IsPlaying(), "released: the pulse stops")
     -- claimed again: the border is painted afresh, so the glow pulses again with threat on the new unit
     T.claim(token)
     p = assert(T.parts(plate))
     p.tdb = setmetatable({ threatGlow = true, targetBorder = true }, { __index = base })
     paint(true)
-    assert(p.threatFx:IsShown() and pulse:IsPlaying() and driver:IsShown(), "re-claimed: pulsing with threat")
+    assert(p.threatFx:IsShown() and pulse:IsPlaying(), "re-claimed: pulsing with threat")
     paint(false)
     p.tdb = base
 end
