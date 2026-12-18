@@ -2487,6 +2487,13 @@ ns.Copy = {
             section = "qol.mapMail",
             tip = L["Turning it off restores your own setting."],
         },
+        ["qol.mapReveal"] = {
+            desc = L["Shows the parts of a zone's map you haven't explored yet, a little darker than the rest."],
+            label = L["Show Unexplored Map Areas"],
+            section = "qol.mapMail",
+            tags = { "reveal map", "fog of war", "unexplored", "undiscovered", "exploration" },
+            tip = L["Exploring an area still counts as usual, and it brightens once you find it."],
+        },
         ["qol.merchantKnown"] = {
             desc = L["Recipes and items you already know are greyed out at vendors."],
             label = L["Grey Out Known Items"],
