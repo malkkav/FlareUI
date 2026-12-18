@@ -72,12 +72,30 @@ S:Row{ key = "qol.plateLevel", half = true, tab = "gameplay", section = "qol.oth
     hidden = function() return S:GetPath("nameplates.enabled") and true or false end,
     disabled = function() return ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon() and true or false end }
 -- Map & Mail
+-- World Map (12-18): Stop Fading While Moving, Zone Levels and Unexplored Areas as toggles, each its own saved switch
+-- (were three switches: qol.mapFade, qol.zoneLevels, qol.mapReveal). "fade" saves tweaks.mapNoFade: the old
+-- tweaks.mapFade turned on a fade the game already has (Tweaks.ApplyMapFade)
+local WORLD_MAP = { { "fade", "tweaks.mapNoFade" }, { "zoneLevels", "tweaks.zoneLevels" }, { "reveal", "tweaks.mapReveal" } }
+local WORLD_MAP_SPEC = { exclusive = { "none" }, tokens = { "fade", "zoneLevels", "reveal" }, empty = "none" }
+local function WorldMapValue(read)
+    local on = {}
+    for _, t in ipairs(WORLD_MAP) do if read(t[2]) then on[#on + 1] = t[1] end end
+    return #on > 0 and table.concat(on, ",") or "none"
+end
+S:Row{ key = "qol.worldMap", kind = "dropdown", tab = "gameplay", section = "qol.mapMail", toggles = WORLD_MAP_SPEC,
+    choices = { "none", { divider = true }, "fade", "zoneLevels", "reveal" },
+    get = function() return WorldMapValue(function(p) return S:GetPath(p) end) end,
+    set = function(value)
+        local on = ns.Conditions.Set(value, WORLD_MAP_SPEC)
+        for _, t in ipairs(WORLD_MAP) do S:SetPath(t[2], on[t[1]] and true or false) end
+    end,
+    resetValue = function() return WorldMapValue(function(p) return S:DefaultPath(p) end) end,
+    apply = function()
+        Refresh()
+        if ns.MapReveal then ns.MapReveal:Refresh() end
+    end }
 S:Row{ key = "qol.way", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.way", reload = true, disabled = WayTaken }
-S:Row{ key = "qol.mapFade", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mapFade", apply = Refresh }
 S:Row{ key = "qol.mailBook", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mailBook", apply = Refresh }
-S:Row{ key = "qol.zoneLevels", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.zoneLevels" }
-S:Row{ key = "qol.mapReveal", tab = "gameplay", section = "qol.mapMail", path = "tweaks.mapReveal",
-    apply = function() if ns.MapReveal then ns.MapReveal:Refresh() end end }
 -- the flight list (by parchinskiy)
 S:Row{ key = "qol.flightDestinations", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.flightDestinations",
     apply = function() if ns.FlightDestinations then ns.FlightDestinations:Refresh() end end }

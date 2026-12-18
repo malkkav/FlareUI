@@ -90,6 +90,11 @@ function LW.PlumberOwnsLoot()
     return LW.PlumberLoaded() and type(_G.PlumberDB) == "table" and _G.PlumberDB.LootUI == true or false
 end
 
+-- another addon's loot window takes the loot: FlareUI's stays shut (Plumber, or Compat.lua's lootWindow list)
+function LW.OtherOwnsLoot()
+    return LW.PlumberOwnsLoot() or (ns.Compat and ns.Compat.Owner("lootWindow") and true) or false
+end
+
 function LW:ShouldLoad()
     local db = GetDb()
     -- (at every login, so Fonts > Loot Window holds the copy even while the window is off)
@@ -923,7 +928,7 @@ local function OnEvent(_, event, a, b)
         -- (a real loot in Edit Mode takes the window from the samples, clicks and all)
         if LW.previewing then LW.previewing = nil; LW.PreviewMouse(true) end
         LW.session = (LW.session or 0) + 1
-        if LW.gamepad or LW.blizzard or LW.PlumberOwnsLoot() then return end
+        if LW.gamepad or LW.blizzard or LW.OtherOwnsLoot() then return end
         OpenSound(b)
         -- auto loot too: Blizzard's window opens for every loot (LootFrame.lua OnEvent) and its rows
         -- go as the items are taken, until LOOT_CLOSED hides it. A new loot while the window is still
@@ -966,7 +971,7 @@ end
 -- Mouse off, as Blizzard's), not Blizzard's box beside it; Blizzard's box is see-through and can't be clicked:
 -- frame calls only, none of its Edit Mode fields are written (EditModeManager.lua RefreshLootFrame).
 function LW.EditShown()
-    if LW.PlumberOwnsLoot() then return false end
+    if LW.OtherOwnsLoot() then return false end
     local settings = _G.EditModeManagerFrame and _G.EditModeManagerFrame.AccountSettings
     local box = settings and settings.settingsCheckButtons and settings.settingsCheckButtons.LootFrame
     local ticked = not (box and box.IsControlChecked) or box:IsControlChecked()
@@ -996,7 +1001,7 @@ function LW:Init()
     LEM:RegisterCallback("layout", function(layoutName) ApplyPosition(layoutName) end)
     local function SyncEditMode()
         holder:SetShown(LW.EditShown())
-        LW.HideBlizzardBox(not LW.PlumberOwnsLoot())
+        LW.HideBlizzardBox(not LW.OtherOwnsLoot())
         LW.EditPreview(holder:IsShown())
     end
     -- Loot Under Mouse: nothing to place, so Edit Mode leaves the frame out (as LootFeed.lua's At the Cursor)
@@ -1050,7 +1055,7 @@ function LW:Init()
     -- re-mute them so FlareUI resumes owning loot without opening Blizzard's frame alongside it.
     if LW.PlumberLoaded() and LootFrame.RegisterEvent then   -- (only with Plumber: nothing changes without it)
         hooksecurefunc(LootFrame, "RegisterEvent", function(frame, ev)
-            if (ev == "LOOT_OPENED" or ev == "LOOT_CLOSED") and not (LW.gamepad or LW.blizzard or LW.PlumberOwnsLoot()) then
+            if (ev == "LOOT_OPENED" or ev == "LOOT_CLOSED") and not (LW.gamepad or LW.blizzard or LW.OtherOwnsLoot()) then
                 frame:UnregisterEvent(ev)
             end
         end)

@@ -147,7 +147,7 @@ local first = build()
 assert(colorCalls >= 2, "the name, border and target line each ask for the class colour")
 assert(first and first[1] == 0.4 and first[2] == 0.7 and first[3] == 1, "the border in the class colour")
 assert(tip.NineSlice.borderColor[1] == 0.4, "painted on the tooltip")
-assert(env.GameTooltipTextLeft1:GetText():find("|cff66b2ff", 1, true), "the name in the class colour")
+assert(env.GameTooltipTextLeft1.textColor[1] == 0.4 and env.GameTooltipTextLeft1.textColor[3] == 1, "the name in the class colour")
 local second = build()
 assert(second == first, "the next build reuses the class's colour table")
 -- a colour changed by the game (or another addon): a fresh table with the new values
@@ -156,7 +156,7 @@ local third = build()
 assert(third ~= first and third[1] == 1 and third[2] == 0.5 and third[3] == 0, "a changed colour is read again")
 assert(first[1] == 0.4, "the old table is left as it was (callers may still hold it)")
 assert(tip.NineSlice.borderColor[1] == 1 and tip.NineSlice.borderColor[2] == 0.5, "the tooltip takes the new colour")
-assert(env.GameTooltipTextLeft1:GetText():find("|cffff7f00", 1, true), "and so does the name")
+assert(env.GameTooltipTextLeft1.textColor[1] == 1 and env.GameTooltipTextLeft1.textColor[2] == 0.5, "and so does the name")
 -- the level line of a player: white, from one shared table that is never written
 assert(tooltips.WHITE[1] == 1 and tooltips.WHITE[2] == 1 and tooltips.WHITE[3] == 1, "white stays white")
 

@@ -825,6 +825,49 @@ local FLARE_EVENTS = {
 local QUEST_XP_EVENTS = { QUEST_LOG_UPDATE = true, PLAYER_LEVEL_UP = true, PLAYER_ENTERING_WORLD = true, UNIT_LEVEL = true,
     ZONE_CHANGED_NEW_AREA = true }
 
+-- Watch Gained Reputation (actionbars.xpbar.watchGained, off; 12-18): the watched faction follows the one you just gained
+-- reputation with. All of one frame's gains count together (a quest gives them at once): the biggest wins, and on a tie
+-- the watched faction stays. Losses never switch. Standings are read when the option turns on and on entering the world.
+XPB.repOrder, XPB.repGain = {}, {}
+function XPB.ReadStandings()
+    local R, seen = C_Reputation, {}
+    if R and R.GetNumFactions and R.GetFactionDataByIndex then
+        for i = 1, R.GetNumFactions() or 0 do
+            local d = R.GetFactionDataByIndex(i)
+            if d and d.factionID and d.currentStanding then seen[d.factionID] = d.currentStanding end
+        end
+    end
+    XPB.repSeen = seen
+end
+function XPB.PickGained()
+    local order, gains = XPB.repOrder, XPB.repGain
+    XPB.repOrder, XPB.repGain = {}, {}
+    local R = C_Reputation
+    local w = R and R.GetWatchedFactionData and R.GetWatchedFactionData()
+    local watched = w and w.factionID
+    local best
+    for _, id in ipairs(order) do
+        if not best or gains[id] > gains[best] then best = id end
+        if id == watched and gains[id] == gains[best] then best = id end
+    end
+    if best and best ~= watched and R.SetWatchedFactionByID then pcall(R.SetWatchedFactionByID, best) end
+end
+function XPB.NoteGain(id, standing)
+    local db = GetDb()
+    if not (db and db.watchGained) or type(id) ~= "number" or type(standing) ~= "number" then return end
+    if not XPB.repSeen then XPB.ReadStandings() end
+    local old = XPB.repSeen[id]
+    XPB.repSeen[id] = standing
+    -- (a faction not seen yet, under a collapsed header or new, counts as the smallest gain)
+    if old and standing <= old then return end
+    if not XPB.repGain[id] then
+        XPB.repOrder[#XPB.repOrder + 1] = id
+        XPB.repGain[id] = 0
+        if #XPB.repOrder == 1 then C_Timer.After(0, XPB.PickGained) end
+    end
+    XPB.repGain[id] = XPB.repGain[id] + (old and standing - old or 0)
+end
+
 -- the bar's border, two sections and the pip between them (the bar's and the previews' samples)
 local function BuildParts(f)
     f.Border = CreateFrame("Frame", nil, f, "BackdropTemplate")
@@ -876,7 +919,9 @@ local function BuildFlare()
     -- events come in bursts; one update per frame
     local queued = false
     local function Flush() queued = false; UpdateFlare() end
-    flare:SetScript("OnEvent", function(_, event, cvar)
+    flare:SetScript("OnEvent", function(_, event, cvar, standing)
+        if event == "FACTION_STANDING_CHANGED" then XPB.NoteGain(cvar, standing) return end
+        if event == "PLAYER_ENTERING_WORLD" and GetDb().watchGained then XPB.ReadStandings() end
         if event == "CVAR_UPDATE" and cvar ~= "showHonorAsExperience" then return end
         if QUEST_XP_EVENTS[event] then questXPStale = true end
         if queued then return end
@@ -888,6 +933,8 @@ local function BuildFlare()
     pcall(flare.RegisterUnitEvent, flare, "UNIT_LEVEL", "player", "pet")
     -- Show Pet XP: the pet's XP, and a pet called or dismissed
     pcall(flare.RegisterEvent, flare, "UNIT_PET_EXPERIENCE")
+    -- Watch Gained Reputation (checks its switch itself)
+    pcall(flare.RegisterEvent, flare, "FACTION_STANDING_CHANGED")
     pcall(flare.RegisterUnitEvent, flare, "UNIT_PET", "player")
 
     KeepBlizzardBarsHidden()
@@ -954,6 +1001,9 @@ end
 
 function XPB:Refresh()
     questXPStale = true   -- Quest XP Counts may have changed
+    -- Watch Gained Reputation turned on: today's standings, to measure the next gain against
+    local db = GetDb()
+    if db and db.watchGained then XPB.ReadStandings() else XPB.repSeen = nil end
     XPB.ApplyColors()
     if flare then
         PlaceFlare()

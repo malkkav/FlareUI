@@ -502,7 +502,8 @@ local function CollectEntries()
                     if ns.Minimap and ns.Minimap.PullButtonsIn then ns.Minimap.PullButtonsIn() end
                 end
                 -- (left alone: still "seen", so its compartment entry doesn't slip into the drawer)
-                if not Kept(name) and ParkIcon(frame, name) then
+                -- (one its addon has hidden stays parked, out of the drawer too: 12-18, #322)
+                if not Kept(name) and ParkIcon(frame, name) and not HiddenByAddon(frame) then
                     entries[#entries + 1] = { kind = "ldb", name = name, label = label, object = object, frame = frame }
                 end
                 seen[name:lower()] = true
@@ -875,7 +876,8 @@ local function SetIcon(texture, icon, object)
     if object and object.iconR then texture:SetVertexColor(object.iconR, object.iconG or 1, object.iconB or 1) end
 end
 
--- Beside the badge, towards the middle of the screen
+-- Beside the badge, towards the middle of the screen (Drawer Opens: Automatic), or on the side picked: Left,
+-- Right, or Centre (straight below the badge, above it on a minimap in the lower half)
 local function AnchorPanel()
     -- Blizzard style: beside the compartment button; else beside the badge
     local badge = (Bag.Style() == "blizzard" and badgeButton) or (MinimapCluster and MinimapCluster.DielFrame)
@@ -887,6 +889,16 @@ local function AnchorPanel()
     local top = y and y * k > UIParent:GetHeight() / 2
     panel:ClearAllPoints()
     local v = top and "TOP" or "BOTTOM"
+    local side = (GetDb() or {}).bagSide
+    if side == "center" then
+        if top then
+            panel:SetPoint("TOP", badge, "BOTTOM", 0, -C.GAP)
+        else
+            panel:SetPoint("BOTTOM", badge, "TOP", 0, C.GAP)
+        end
+        return
+    end
+    if side == "left" then right = true elseif side == "right" then right = false end
     if right then
         panel:SetPoint(v .. "RIGHT", badge, v .. "LEFT", -C.GAP, 0)
     else

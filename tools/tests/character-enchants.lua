@@ -30,6 +30,7 @@ local slotIDs = { Head = 1, Neck = 2, Shoulder = 3, Shirt = 4, Chest = 5, Waist 
     SecondaryHand = 17, Ranged = 18, Tabard = 19 }
 local links, lines, itemTypes = {}, {}, {}
 local hooks, onEvent = {}, nil
+local listening = {}   -- the gear events registered now
 local sheet = { shown = true, IsShown = function(self) return self.shown end,
     HookScript = function(_, _, fn) hooks[#hooks + 1] = fn end }
 local db = { profile = { tweaks = { charEnchants = "off" } } }
@@ -46,7 +47,10 @@ local env = setmetatable({
     GameTooltip_Hide = noOp,
     CreateFrame = function(_, _, parent)
         if parent then return Square() end
-        return { RegisterEvent = noOp, RegisterUnitEvent = noOp, SetScript = function(_, _, fn) onEvent = fn end }
+        return { RegisterEvent = function(_, e) listening[e] = true end,
+            RegisterUnitEvent = function(_, e) listening[e] = true end,
+            UnregisterEvent = function(_, e) listening[e] = nil end,
+            SetScript = function(_, _, fn) onEvent = fn end }
     end,
     GetInventoryItemLink = function(_, id) return links[id] end,
     C_TooltipInfo = { GetInventoryItem = function(_, id) return { lines = lines[id] or {} } end },
@@ -64,6 +68,7 @@ chunk("FlareUI", ns)
 local CE = ns.CharacterEnchants
 onEvent(CE.events, "PLAYER_LOGIN")
 assert(#hooks == 1, "the sheet's OnShow refreshes it")
+assert(not listening.UNIT_INVENTORY_CHANGED and not listening.PLAYER_EQUIPMENT_CHANGED, "off: no gear events")
 
 -- gear: an enchanted cloak, a plain chest, a plain neck (takes none), a shield, a wand
 links[15] = "|Hitem:100:249:0|h[Cloak]|h"
@@ -94,6 +99,7 @@ assert(next(CE.icons) == nil, "Off adds nothing to the sheet")
 -- Show Enchants: Enchanting's icon, no X; beside the left column on the model's side; hover names the enchant in green
 db.profile.tweaks.charEnchants = "show"
 CE.Update()
+assert(listening.UNIT_INVENTORY_CHANGED and listening.PLAYER_EQUIPMENT_CHANGED, "on: the gear events")
 local text, back = Shown("Back")
 assert(text == "+3 Agility" and back.icon.texture == CE.ICON and not back.mark.shown, tostring(text))
 assert(back.point[1] == "LEFT" and back.point[3] == "RIGHT", "towards the model")
@@ -142,6 +148,7 @@ assert(CE.Mode() == "show")
 db.profile.tweaks.charEnchants = "off"
 CE.Update()
 assert(not Shown("Back") and not Shown("Chest"))
+assert(not listening.UNIT_INVENTORY_CHANGED and not listening.PLAYER_EQUIPMENT_CHANGED, "off again: events dropped")
 
 -- another language's prefix and colour codes come off
 env.ENCHANTED_TOOLTIP_LINE = "Verzaubert: %s"

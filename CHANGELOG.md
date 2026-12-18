@@ -1,3 +1,63 @@
+# FlareUI 7.3.14
+
+This update fixes the nameplate problems that 7.3.13 brought in, and goes through Tooltips, Quality of Life, Bags and Looting against the best addons for each. Buff tooltips finally take FlareUI's look and settings, quest automation is smarter, and the world map can show the areas you haven't explored yet. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Restart the game fully after updating.** There are new files.
+- **World Map:** **Fade Map While Moving** did nothing, because the game already fades the map while you move. It's now **Stop Fading While Moving**, a choice in the new **World Map** list, and it starts off.
+- **Quests:** **Auto Turn-In** no longer hands in quests that take crafting materials, account-bound items or currency. Hand those in yourself.
+
+## Highlights
+- **Tooltips:** buff and debuff tooltips have FlareUI's look, and **Visibility** and **At the Cursor** now work on FlareUI's buff icons.
+- **World Map:** **Unexplored Areas** shows the parts of a zone you haven't explored, a little darker. By tylxr59.
+
+## New
+- **Quality of Life:** **World Map** (None) in Map & Mail holds **Stop Fading While Moving**, **Zone Levels** and **Unexplored Areas**. Zone Levels is the old Zone Levels on the World Map switch.
+- **Minimap:** **Drawer Opens** (Automatic) picks the side the addon button drawer opens to: Left, Right or Centre.
+- **XP Bar:** **Watch Gained Reputation** (Off) watches the faction you just gained reputation with.
+- **Scrolling Combat Text:** each box (Damage Taken, Healing Received, Other Messages) has its own Fading section in Edit Mode.
+
+## Changed
+- **Tooltips:** level colours follow the original game's bands.
+- **Tooltips:** the **Show Target** line updates while you hover a unit.
+- **Tooltips:** an open tooltip closes when a fight starts if its type is set to **Hide in Combat**.
+- **Tooltips:** **Tooltip Scale** also sizes the Settings, battle pet, queue status and keybind tooltips.
+- **Quests:** **Auto Turn-In** also hands in "speak to" quests, and quests that complete in the field.
+- **Quests:** **Auto Accept** waits for a quest's details to load before it decides.
+- **Quests:** quest automation leaves NPCs alone when they have a coloured or <...> option, so you don't skip a story choice.
+- **Quality of Life:** **Open Flight Map at Once** works once per talk and never in a fight.
+- **Quality of Life:** **Repair with Guild Funds** asks the guild first and pays the rest from your gold.
+- **Quality of Life:** **Accept Summons** picks up a summon that's still waiting after a /reload.
+- **Quality of Life:** **Auto-type Delete** leaves items you can still refund to you, with a line in chat saying why.
+- **Quality of Life:** **Hide Error Messages** shows why a vote to remove someone from a dungeon group failed.
+- **Quality of Life:** /way also finds a zone from part of its name, and leaves another addon's /way alone.
+- **Quality of Life:** **Zone Levels** shows Shen'dralas (35-45), works with the gamepad cursor and costs far less on the map.
+- **Fishing:** **Fishing Sounds** turns sound effects on while you fish, then puts your sound settings back.
+- **Fishing:** double-click fishing doesn't cast while you loot, ride, move, swim or cast, or right after you gather a herb or open a chest.
+- **Bags:** **Auto Open Containers** works next to other bag addons.
+- **Loot Feed:** **Minimum Quality** also works on items the game hasn't loaded yet.
+- **Compatibility:** FlareUI steps aside for DaylightUI's bags, for XLoot's and EnhanceQoL's loot window, and for the loot roll lists of XLoot, EnhanceQoL and EllesmereUI.
+- **Compatibility:** **Unexplored Areas** and **Stop Fading While Moving** step aside for Leatrix Maps.
+- **Performance:** options that are off no longer do any work, and Scrolling Combat Text, Character Enchants, Unexplored Areas and the bags do less.
+
+## Fixed
+- **Nameplates:** Blizzard's nameplates no longer show instead of FlareUI's on some units.
+- **Nameplates:** other addons' marks on nameplates, like kill counters, show again.
+- **Tooltips:** **Name Colour = Class** works in instances.
+- **Tooltips:** a world tooltip no longer disappears while an enemy is still under your mouse.
+- **Tooltips:** the health bar keeps its colour in instances.
+- **Tooltips:** comparison tooltips keep FlareUI's colours.
+- **Tooltips:** objects no longer show two health bars.
+- **Tooltips:** level lines are coloured in every language.
+- **Hide Clutter:** **Contextual Tips** also hides help tips that open after you log in.
+- **Hide Clutter:** **Error Messages** stays on after `/uierrorson`.
+- **Resource Bars:** an "attempt to compare local 'alpha'" error no longer fills your log after 7.3.13.
+- **Buff Reminders:** a warlock's Firestone or Spellstone is found by its icon too.
+- **Buff Reminders:** **In Instances** includes battlegrounds and arenas.
+- **Minimap:** buttons an addon hides itself stay out of the drawer.
+- **Move Any Window:** stays fully off in Gamepad Mode.
+- **Translations:** French updated for 7.3.13. By Brainc3ll.
+
 # FlareUI 7.3.13
 
 This update fixes the party frame error that 7.3.12 brought in, and goes through the action bars and nameplates once more against the leanest addons out there. Big pulls and crowds should feel smoother. It also adds a right-click menu on the health bar, quest levels in NPC dialogs, and sizes saved per Edit Mode layout. If anything looks or acts differently, let us know on Discord.
@@ -119,43 +179,3 @@ Smoother mouseover macros over a crowd, chat that keeps working in raids, and tw
   - **Action Bars:** less lag again from mouseover macros when you sweep the mouse over a crowd.
 - **Chat:** sending a message in a raid no longer causes an error that could stop chat from sending until a /reload.
 - **Minimap:** Whisper Messenger's and Wardrobe Forever's buttons now line up with your other buttons on the square minimap, and keep their spots after a /reload.
-
-# FlareUI 7.3.9
-
-Less lag and lighter reloads, gathering skills on herb and vein tooltips, and a pile of fixes from your reports.
-
-## New
-- **Tooltips:** herbs and mining veins show the skill they need. If you have the profession, your own skill shows below it, coloured by how hard the node is for you.
-- **Quest Tracker > Behaviour > Quests:** **Quest Complete Sound** (Off). Plays once when a quest is ready to turn in.
-- **Action Bars > Button Text:** **Clean Keybinds** (on). Turn it off to keep the game's key names, or another keybind addon's.
-- **Scrolling Combat Text:** **Only First Names** (off) in the Healing Received box's Edit Mode options. Shows only a healer's first name.
-- **XP Bar > Content:** **Rested XP Style** (Original Fill). **Stripes + Highlight** draws the rested bonus in stripes, with a bright line at your current XP. By AreChen (#307).
-- **Chat:** arrows show at the ends of the tab bar when a tab out of view has new messages. Click one to scroll to that tab.
-- **/fui perf:** times FlareUI's own work in the game, so you can send us the numbers when you report lag.
-
-## Changed
-- **Chat:** repair and junk sale lines show gold with coin icons.
-- **Edit Mode:** FlareUI's frame names are translated. By AreChen (#306).
-- **Buff Reminders:** Low Supplies asks for Wild Berries for Gift of the Wild rank 1, and Wild Thornroot only for rank 2. By z0n (#309).
-- **XP Bar:** the separator lines stay sharp at every UI scale. By z0n (#310).
-
-## Fixed
-- **Performance:**
-  - **Action Bars:** much less lag from mouseover macros when you sweep the mouse over a crowd.
-  - **Raid frames:** no more freeze or leftover health bars when you leave a battleground or a loading screen.
-  - **Nameplates:** less stutter when a fight starts.
-  - **Login and /reload:** much less work for FlareUI as you log in or reload.
-- **Chat:**
-  - Closing the chat box no longer causes an error.
-  - Battle.net whispers now play the whisper sound when **Chat Sounds** is set to **Whisper**.
-  - Item link tooltips no longer flicker with PandaQuest.
-- **Unit frames:**
-  - **Highlight Purgeable Buffs** now only shows for characters who can remove an enemy's buffs (Purge, Dispel Magic, Tranquilizing Shot, a Felhunter's Devour Magic).
-  - **Dispel Highlight** no longer lights up the target or focus frame for an enemy.
-- **Action Bars:** **Flash When Ready** no longer flashes after several global cooldowns in a row.
-- **Loot Roll Window:** items no longer go missing when a boss drops a lot of loot at once (#311).
-- **Loot Window and Loot Rolls:** their titles follow **Damage Meter > Fonts > Header** right away, with no /reload.
-- **Tooltips:** **Simplified Item Stats** no longer changes the hidden tooltips other addons read, so Pawn scores items correctly again (#308).
-- **Quest Tracker:** clicking a quest no longer reorders the list or hides quests with **Current Zone Only** on.
-- **Nameplates:** Blizzard's health bars no longer show faintly behind **Name Only** plates after a battleground.
-- **Minimap:** buttons from addons that place themselves at login, like LFGForever's, follow the square minimap.

@@ -441,6 +441,13 @@ ns.Copy = {
             section = "ab.xpInfo",
             tags = { "xp bar tooltip", "details", "xp per hour", "time to level" },
         },
+        ["ab.xpWatchRep"] = {
+            desc = L["Switches the bar to the faction you just gained reputation with."],
+            label = L["Watch Gained Reputation"],
+            section = "ab.xpContent",
+            tags = { "auto track reputation", "zone reputation", "watched faction", "auto watch", "reputation bar", "track faction" },
+            tip = L["When a quest gives several, the biggest gain wins. Losing reputation never switches it."],
+        },
         ["about.commands"] = {
             kind = "text",
             label = L["Slash Commands"],
@@ -1604,6 +1611,13 @@ ns.Copy = {
             label = L["Open Drawer on Mouseover"],
             section = "mm.addonButtons",
         },
+        ["mm.bagSide"] = {
+            choices = { L["Automatic"], L["Left"], L["Right"], L["Centre"] },
+            desc = L["Where the drawer opens beside its button:\n* Automatic: on the side towards the middle of your screen\n* Centre: straight below the button, or above it on a low minimap"],
+            label = L["Drawer Opens"],
+            section = "mm.addonButtons",
+            tags = { "drawer position", "drawer side", "open drawer left", "open drawer right", "centred drawer" },
+        },
         ["mm.barBelow"] = {
             choices = { L["On the Map"], L["Below the Map"] },
             desc = L["Where the Info Bar sits:\n* On the Map: over the minimap's bottom edge\n* Below the Map: under the minimap"],
@@ -2481,19 +2495,6 @@ ns.Copy = {
             section = "qol.mapMail",
             tip = L["To add a contact, type their name in \"To:\", open the list and pick Add. Your characters show up once you log in on them."],
         },
-        ["qol.mapFade"] = {
-            desc = L["Makes the world map see-through while you move."],
-            label = L["Fade Map While Moving"],
-            section = "qol.mapMail",
-            tip = L["Turning it off restores your own setting."],
-        },
-        ["qol.mapReveal"] = {
-            desc = L["Shows the parts of a zone's map you haven't explored yet, a little darker than the rest."],
-            label = L["Show Unexplored Map Areas"],
-            section = "qol.mapMail",
-            tags = { "reveal map", "fog of war", "unexplored", "undiscovered", "exploration" },
-            tip = L["Exploring an area still counts as usual, and it brightens once you find it."],
-        },
         ["qol.merchantKnown"] = {
             desc = L["Recipes and items you already know are greyed out at vendors."],
             label = L["Grey Out Known Items"],
@@ -2554,7 +2555,7 @@ ns.Copy = {
             section = "qol.vendor",
         },
         ["qol.repairGuild"] = {
-            desc = L["Auto Repair pays from the guild bank first, if your rank allows it and the daily limit covers it. Otherwise your gold pays."],
+            desc = L["Auto Repair pays from the guild bank first, if your rank allows it. Your gold pays what the guild's daily limit doesn't cover."],
             label = L["Repair with Guild Funds"],
             section = "qol.vendor",
             tags = { "guild repair", "guild bank repair" },
@@ -2637,12 +2638,13 @@ ns.Copy = {
             section = "qol.mapMail",
             tip = L["For example: /way 45 60 or /way Elwynn Forest 45 60."],
         },
-        ["qol.zoneLevels"] = {
-            desc = L["Shows a zone's level range under its name when you point at it on a continent map, coloured for your level."],
-            label = L["Zone Levels on the World Map"],
+        ["qol.worldMap"] = {
+            choices = { L["None"], L["Stop Fading While Moving"], L["Zone Levels"], L["Unexplored Areas"] },
+            desc = L["Extras for the world map:\n* Stop Fading While Moving: the map stays solid while you move\n* Zone Levels: a zone's level range under its name on a continent map\n* Unexplored Areas: the parts of a zone you haven't explored, a little darker"],
+            label = L["World Map"],
             section = "qol.mapMail",
-            tags = { "zone levels", "level range", "world map levels" },
-            tip = L["Cities and battlegrounds have no range."],
+            tags = { "fade map while moving", "map fade", "solid map", "zone levels", "level range", "world map levels", "reveal map", "fog of war", "unexplored", "undiscovered", "exploration" },
+            tip = L["Exploring still counts as usual. Cities and battlegrounds have no level range."],
         },
         ["qt.autoAcceptQuests"] = {
             desc = L["Accepts new quests when you talk to the NPC. Grey, repeatable and daily quests wait for you."],
@@ -2659,7 +2661,7 @@ ns.Copy = {
             tags = { "auto-minimize", "instances", "combat", "taxi", "flight path", "flying" },
         },
         ["qt.autoTurnInQuests"] = {
-            desc = L["Turns in finished quests when you talk to the NPC. These wait for you:\n* Repeatable and daily quests\n* A reward to choose\n* A gold cost or battleground marks"],
+            desc = L["Turns in finished quests when you talk to the NPC. These wait for you:\n* Repeatable and daily quests\n* A reward to choose\n* A gold or currency cost\n* Marks, crafting materials or account-bound items"],
             label = L["Auto Turn-In Quests"],
             section = "qt.quests",
             tags = { "auto turn in", "auto complete", "complete quests", "quest automation" },
@@ -3183,7 +3185,7 @@ ns.Copy = {
             desc = L["Buff and debuff icons."],
             label = L["Buffs/Debuffs"],
             section = "tt.visibilitySection",
-            tip = L["Hold Shift to see a hidden tooltip."],
+            tip = L["Right-clicking a buff still removes it with Never. Holding Shift doesn't bring these tooltips back."],
         },
         ["tt.showBars"] = {
             choices = { L["Never"], L["Always"], L["Hide in Combat"] },

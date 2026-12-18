@@ -219,4 +219,40 @@ do
     xpf.top = 300
     assert(bar.SnapTarget(xpf) == nil, "nothing near")
 end
+-- Watch Gained Reputation (12-18): the biggest gain of a frame wins; a tie keeps the watched faction; losses and the
+-- switch off never change it
+do
+    local standings = { [72] = 200, [47] = 1000, [69] = 50 }
+    local watchedNow, sets = 72, {}
+    env.C_Reputation.GetNumFactions = function() return 3 end
+    local ids = { 72, 47, 69 }
+    env.C_Reputation.GetFactionDataByIndex = function(i) return { factionID = ids[i], currentStanding = standings[ids[i]] } end
+    env.C_Reputation.GetWatchedFactionData = function() return { factionID = watchedNow } end
+    env.C_Reputation.SetWatchedFactionByID = function(id) sets[#sets + 1] = id; watchedNow = id end
+    ui:flushTimers()
+    ui:emit("FACTION_STANDING_CHANGED", 47, 1100)
+    ui:flushTimers()
+    assert(#sets == 0, "off: the watched faction stays")
+    db.watchGained = true
+    bar:Refresh()
+    -- one quest: +100 Ironforge, +25 Darnassus
+    ui:emit("FACTION_STANDING_CHANGED", 69, 75)
+    ui:emit("FACTION_STANDING_CHANGED", 47, 1100)
+    ui:flushTimers()
+    assert(#sets == 1 and sets[1] == 47, "the biggest gain wins")
+    -- a tie with the watched faction keeps it
+    ui:emit("FACTION_STANDING_CHANGED", 69, 175)
+    ui:emit("FACTION_STANDING_CHANGED", 47, 1200)
+    ui:flushTimers()
+    assert(#sets == 1, "a tie keeps the watched faction")
+    -- a loss never switches
+    ui:emit("FACTION_STANDING_CHANGED", 72, 100)
+    ui:flushTimers()
+    assert(#sets == 1, "a loss doesn't switch")
+    ui:emit("FACTION_STANDING_CHANGED", 72, 150)
+    ui:flushTimers()
+    assert(#sets == 2 and sets[2] == 72, "a gain after the loss does")
+    db.watchGained = false
+    bar:Refresh()
+end
 print("PASS: XP/reputation/honor tracking, XP overlays, and layout controls")

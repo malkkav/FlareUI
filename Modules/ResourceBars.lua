@@ -2965,7 +2965,9 @@ function RB.AddClickMenu(holder)
         local left, bottom, w, h = holder:GetRect()
         local alpha = holder.GetEffectiveAlpha and holder:GetEffectiveAlpha() or holder:GetAlpha()
         b:ClearAllPoints()
-        if left and w and w > 0 and holder:IsVisible() and alpha > 0 and not IsEditing() then
+        -- (a hidden-value alpha, from Missing Health or another addon's fade, counts as seen: it can't be read)
+        local seen = not canaccessvalue(alpha) or (alpha or 1) > 0
+        if left and w and w > 0 and holder:IsVisible() and seen and not IsEditing() then
             local s = holder:GetEffectiveScale() / UIParent:GetEffectiveScale()
             b:SetFrameLevel(holder:GetFrameLevel() + 8)
             b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * s, bottom * s)

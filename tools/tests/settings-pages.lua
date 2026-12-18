@@ -238,10 +238,21 @@ assert(setting("tweaks.cameraMaxZoom") == nil and row("qol.cameraMaxZoom"):Get()
 assert(S.rows["qol.mapCoords"] == nil)
 set("qol.flightDestinations", true)
 assert(setting("tweaks.flightDestinations") == true and row("qol.flightDestinations"):Get())
--- Show Unexplored Map Areas: an open map follows the switch
+-- World Map (12-18): Fade While Moving, Zone Levels and Unexplored Areas as toggles over their own saved switches;
+-- an open map follows Unexplored Areas
 ns.MapReveal = { Refresh = record("reveal") }
-set("qol.mapReveal", true)
-assert(setting("tweaks.mapReveal") == true and row("qol.mapReveal"):Get() and calls.reveal == 1)
+for _, key in ipairs({ "qol.mapFade", "qol.zoneLevels", "qol.mapReveal" }) do assert(S.rows[key] == nil, key .. " is in World Map now") end
+assert(row("qol.worldMap"):Get() == "none" and row("qol.worldMap").resetValue() == "none")
+set("qol.worldMap", "zoneLevels,reveal")
+assert(setting("tweaks.mapReveal") == true and setting("tweaks.zoneLevels") == true and setting("tweaks.mapNoFade") == false)
+assert(row("qol.worldMap"):Get() == "zoneLevels,reveal" and calls.reveal == 1)
+set("qol.worldMap", "none")
+assert(setting("tweaks.mapReveal") == false and setting("tweaks.zoneLevels") == false and calls.reveal == 2)
+-- (12-18) the fade choice is Stop Fading While Moving: its own saved switch, not the old tweaks.mapFade
+set("qol.worldMap", "fade")
+assert(setting("tweaks.mapNoFade") == true and setting("tweaks.mapFade") == nil and row("qol.worldMap"):Get() == "fade")
+set("qol.worldMap", "none")
+assert(setting("tweaks.mapNoFade") == false)
 -- the gryphons left Quality of Life: Blizzard's Edit Mode option hides them
 assert(not S.rows["qol.gryphons"])
 
@@ -581,7 +592,7 @@ assert(table.concat(row("ab.spells").choices, " ", 3) == "stopAutoAdd autoRanks 
 
 do
     local got = PageOrder("ab", "xp", "^ab%.xp")
-    assert(got == "ab.xpBar ab.xpColors ab.xpTexture ab.xpBorder ab.xpBubbles ab.xpQuest ab.xpRestStyle ab.xpPet ab.xpText ab.xpTooltip", got)
+    assert(got == "ab.xpBar ab.xpColors ab.xpTexture ab.xpBorder ab.xpBubbles ab.xpQuest ab.xpRestStyle ab.xpPet| ab.xpWatchRep| ab.xpText ab.xpTooltip", got)
     local keys = {}
     for _, section in ipairs(S.modules.ab:Sections("xp")) do keys[#keys + 1] = section.key end
     assert(table.concat(keys, " ") == "ab.xpLook ab.xpContent ab.xpInfo", table.concat(keys, " "))
@@ -612,6 +623,10 @@ end
 do
     local got = PageOrder("mm", "buttons", "^mm%.[fbu][lau][agt]")
     assert(got:find("mm.flareButton mm.bagHover| mm.buttonsHover|", 1, true), got)
+    -- Drawer Style | Drawer Opens on one line (12-18)
+    got = PageOrder("mm", "buttons", "^mm%.[db][ra][ag][wS]")
+    assert(got == "mm.drawerStyle| mm.bagSide|", got)
+    assert(row("mm.bagSide"):Choices()[1].value == "auto" and #row("mm.bagSide"):Choices() == 4, "Automatic first")
 end
 -- Minimap > Info Bar: Position a whole row, Show Box | Only on Mouseover below; same saved switch
 do
@@ -707,7 +722,8 @@ end
 do
     local got = PageOrder("qol", "gameplay", "^qol%.", "qol.mapMail")
     assert(got:find("qol.taxiMap|$"), got)
-    assert(got:find("qol.mapReveal qol.flightDestinations|", 1, true), "the two flight options share a row: " .. got)
+    assert(got:find("qol.flightDestinations| qol.taxiMap|$"), "the two flight options share a row: " .. got)
+    assert(got:find("^qol.worldMap qol.way| qol.mailBook|"), "World Map first, then two switches on one line: " .. got)
 end
 -- Quality of Life > Convenience: Alert Sounds before Double Click to Fish, Fishing Sounds after it
 do

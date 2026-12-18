@@ -789,7 +789,8 @@ local function InScope(mode)
     if not mode or mode == "always" or mode == "mouseover" or ns.EditPreviewing() then return true end
     local inInstance, kind = IsInInstance()
     if mode == "raid" then return inInstance and kind == "raid" or false end
-    return inInstance and (kind == "party" or kind == "raid") or false
+    -- (In Instances: battlegrounds and arenas too, as the Quest Tracker's In Instances. 12-18, eshreff)
+    return inInstance and (kind == "party" or kind == "raid" or kind == "pvp" or kind == "arena") or false
 end
 
 -- On Mouseover (out of sight until wanted): the Where choice of this
@@ -1289,7 +1290,9 @@ local function WeaponMissing(slot, kind, before, mode)
         -- oil or stone (not when the class's own was picked), or any at all (Any Weapon Buff)
         -- (a warlock's Firestone / Spellstone is a temporary enchant too, but no oil: it never meets the oil
         -- reminder. 12-17, Боёк: putting the stone on hid the oil reminder)
-        local classStone = kind == "oil" and id ~= nil and WEAPON_ENCHANTS.stone[id] ~= nil
+        -- (by its ID, or by its icon: the stone's own, 12-18, the IDs alone missed it)
+        local classStone = kind == "oil" and ((id ~= nil and WEAPON_ENCHANTS.stone[id] ~= nil)
+            or FamilyByIcon("stone", e.enchantIconID) ~= nil)
         local own = not classStone and (families[id] or (kind == "oil" and enchantType == TEMPORARY) or (kind ~= "oil" and enchantType == IMBUE))
         local oil = not classStone and (OIL_ENCHANTS[id] or enchantType == TEMPORARY)
         local counts = id == nil or own or (mode ~= "class" and oil and not carriesOwn) or mode == "any"

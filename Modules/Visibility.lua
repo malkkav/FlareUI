@@ -76,6 +76,10 @@ local ELEMENTS = {
     { key = "buffs", delay = 0, module = "auras", never = true },
     { key = "debuffs", delay = 0, module = "auras", never = true },
     { key = "quest", delay = 0, module = "objectivetracker" },
+    -- the three Scrolling Combat Text boxes (ScrollingText.lua), each its own (12-18, Uri0550)
+    { key = "sct_damage", sct = "damage", delay = 0 },
+    { key = "sct_healing", sct = "healing", delay = 0 },
+    { key = "sct_other", sct = "other", delay = 0 },
     -- The unit frames (UnitFrames.lua section 14). own: the fader keeps the value and sets it through
     -- apply (an alpha left by the health curve can't be read back); health: Missing Health, from that unit
     -- instant: a unit frame (own speeds only, Instant until picked); noOpacity: no Faded Opacity (faded right out)
@@ -180,6 +184,8 @@ local function GetFrame(key)
     elseif ELEMENT_BY_KEY[key] and ELEMENT_BY_KEY[key].cap then
         local caps = _G.MainActionBar and _G.MainActionBar.EndCaps
         return caps and caps[ELEMENT_BY_KEY[key].cap] or nil
+    elseif ELEMENT_BY_KEY[key] and ELEMENT_BY_KEY[key].sct then
+        return _G["FlareUI_ScrollingText_" .. ELEMENT_BY_KEY[key].sct]
     elseif key == "uf_totems" then
         return ns.Totems and ns.Totems.initialized and _G.FlareUI_Totems or nil
     elseif key == "chat" then
@@ -551,6 +557,10 @@ local function ElementOn(e)
     end
     -- the chat steps back while another chat addon runs (Chat.lua GetOtherChatAddon)
     if e.chat and ns.Chat and ns.Chat.GetOtherChatAddon and ns.Chat:GetOtherChatAddon() then return false end
+    if e.sct then
+        local tw = ns.db and ns.db.profile and ns.db.profile.tweaks
+        return tw and tw.enabled and tw.scrollingText and true or false
+    end
     if e.threat then
         local dm = ns.db and ns.db.profile and ns.db.profile.damagemeter
         return dm and dm.enabled and dm.threatWindow and true or false
@@ -1723,7 +1733,7 @@ local function AddEditModeSettings()
     end
     -- FlareUI's own frames (XP bar, buffs, debuffs, quest tracker, totems, the separate threat window):
     -- their rows go after their own
-    for _, key in ipairs({ "xp", "buffs", "debuffs", "quest", "uf_totems", "threat" }) do
+    for _, key in ipairs({ "xp", "buffs", "debuffs", "quest", "uf_totems", "threat", "sct_damage", "sct_healing", "sct_other" }) do
         local frame = not frameAdded[key] and ElementOn(ELEMENT_BY_KEY[key]) and GetFrame(key)
         -- a Fading section after the frame's own, one of the dialog's sections (one open at a time),
         -- built with them when the frame's dialog first opens

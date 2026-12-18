@@ -168,6 +168,20 @@ assert(button("Alpha"):GetWidth() == 36)
 badge.left = 1700
 bag.Reanchor()
 assert(drawer:GetPoint():find("RIGHT", 1, true))
+-- Drawer Opens (12-18): Left and Right override the side; Centre puts it straight under or over the badge
+db.bagSide = "right"
+bag.Reanchor()
+assert(select(1, drawer:GetPoint()):find("LEFT", 1, true) and select(3, drawer:GetPoint()):find("RIGHT", 1, true), "opens right of the badge")
+db.bagSide = "center"
+bag.Reanchor()
+local point, _, relative = drawer:GetPoint()
+assert((point == "TOP" and relative == "BOTTOM") or (point == "BOTTOM" and relative == "TOP"), point .. " " .. tostring(relative))
+db.bagSide = "left"
+badge.left = 10
+bag.Reanchor()
+assert(select(1, drawer:GetPoint()):find("RIGHT", 1, true), "opens left of the badge on the left of the screen too")
+db.bagSide, badge.left = nil, 1700
+bag.Reanchor()
 ui:emit("GLOBAL_MOUSE_DOWN")
 assert(not drawer:IsShown())
 
@@ -187,6 +201,13 @@ assert(extra:GetParent() ~= env.Minimap)
 ui:emit("ADDON_LOADED")
 ui:flushTimers()
 assert(button("Later") and badge.Text:GetText() == "5")
+-- (12-18, #322) a button its addon hides (LibDBIcon's hide) leaves the drawer too
+ui:emit("GLOBAL_MOUSE_DOWN")
+extra.db = { hide = true }
+badge:Click()
+assert(not button("Later") and extra:GetParent() ~= env.Minimap, "hidden by its addon: out of the drawer, still off the map")
+ui:emit("GLOBAL_MOUSE_DOWN")
+extra.db = nil
 db.flareButton = false
 bag.FlareChanged()
 assert(not bag.FlareOn() and not bag.FlareIn())

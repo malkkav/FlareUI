@@ -100,6 +100,21 @@ do
     T.claim("nameplate1")
     assert(T.parts(plate) == p and p.border.strata == "MEDIUM" and p.overlay.strata == "MEDIUM", "lifted to the new strata")
     T.release("nameplate1")
+    -- (7.3.13) a frame the game won't let us read (an aura icon on a restricted unit) is skipped, with its
+    -- children: the claim goes on and the rest is lifted
+    do
+        plate:SetFrameStrata("HIGH")
+        local entry2 = p.auras and (p.auras.debuffs or p.auras.buffs)
+        local bad = env.CreateFrame("Button", nil, entry2.container)
+        local badKid = env.CreateFrame("Frame", nil, bad)
+        function bad:GetFrameLevel() error("Attempt to access forbidden object from code tainted by an AddOn") end
+        local okClaim = pcall(T.claim, "nameplate1")
+        assert(okClaim and T.parts(plate) == p, "the claim goes through")
+        assert(p.border.strata == "HIGH", "the rest lifted")
+        assert(bad.strata == nil and badKid.strata == nil, "the refusing frame and its children left as they are")
+        function bad:GetFrameLevel() return 1 end
+        T.release("nameplate1")
+    end
     -- the settings preview is neither flattened nor lifted
     local sample = NP.Build(env.UIParent, true)
     assert(sample.holder.flat == nil and sample.border.strata == nil, "preview: as before")
@@ -135,7 +150,9 @@ do
         "given back with its unit: listening again")
 end
 
--- R5: Blizzard's frame handed back to a plate we still hold is taken off that plate's layout again
+-- R5 (with S2 on: NP.LOOSE_BLIZZARD): Blizzard's frame handed back to a plate we still hold is taken off that
+-- plate's layout again
+NP.LOOSE_BLIZZARD = true
 do
     local e, f = GamePlate("nameplate4"), GamePlate("nameplate5")
     local fe = e.UnitFrame
@@ -155,6 +172,7 @@ do
     assert(fe.allPoints == nil and fe:GetNumPoints() == 0 and pe.blizzLoose, "and off e's layout again at once")
     T.release("nameplate4")
 end
+NP.LOOSE_BLIZZARD = false
 
 -- P2: combo points move only when your target's plate is claimed or let go
 do

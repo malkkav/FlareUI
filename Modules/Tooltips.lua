@@ -52,7 +52,6 @@ local MUTE = 0.85                                   -- class / quality colour mu
 local SATELLITES = {
     "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "EmbeddedItemTooltip",
     "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2", "FriendsTooltip",
-    "AuraButtonTooltip",   -- (the buff frame's own aura tooltip, Blizzard_AuraContainer: rudy 12-15)
 }
 
 -- visibility categories (items, spells, auras and plain UI tips always show)
@@ -193,12 +192,19 @@ local function ApplyScale(tip)
     pcall(tip.SetScale, tip, db.scale or 1)
 end
 
+-- Tooltip Scale only (their look is Blizzard's): the other tooltips the game shows, where this client has them
+TIP.SCALE_ONLY = { "QuickKeybindTooltip", "GameNoHeaderTooltip", "GameSmallHeaderTooltip", "BattlePetTooltip",
+    "FloatingBattlePetTooltip", "QueueStatusFrame", "EncounterJournalTooltip" }
 local function ApplyScaleToAll()
     ApplyScale(GameTooltip)
-    for _, name in ipairs(SATELLITES) do
-        local tip = _G[name]
-        if tip and tip.SetScale and tip.GetObjectType then ApplyScale(tip) end
+    for _, list in ipairs({ SATELLITES, TIP.SCALE_ONLY }) do
+        for _, name in ipairs(list) do
+            local tip = _G[name]
+            if tip and tip.SetScale and tip.GetObjectType then ApplyScale(tip) end
+        end
     end
+    local settingsTip = _G.SettingsTooltip
+    if settingsTip and settingsTip.IsShown and settingsTip:IsShown() then TIP.ScaleSettingsTooltip(settingsTip) end
 end
 
 -- FlareUI's look for the unit health bar: the FlareUI Dark texture in a thin FlareUI
@@ -293,6 +299,32 @@ local function HealthColor(value)
     return 1, value * 2, 0
 end
 
+-- The same colours for a secret health: the client turns the unit's health into the colour through a curve
+-- (green at full, yellow at half, red at none, as above), and the bar takes it unread. False when the
+-- client can't (no curve, no readable unit token).
+function TIP.HealthCurve()
+    if TIP.healthCurve ~= nil then return TIP.healthCurve end
+    TIP.healthCurve = false
+    local make = C_CurveUtil and C_CurveUtil.CreateColorCurve
+    if not (make and _G.UnitHealthPercent and CreateColor) then return false end
+    local ok, curve = pcall(make)
+    if not (ok and curve) then return false end
+    for _, point in ipairs({ { 0, 1, 0 }, { 0.5, 1, 1 }, { 1, 0, 1 } }) do
+        if not pcall(curve.AddPoint, curve, point[1], CreateColor(point[2], point[3], 0, 1)) then return false end
+    end
+    TIP.healthCurve = curve
+    return curve
+end
+function TIP.PaintHealthBar(bar, color) bar:SetStatusBarColor(color:GetRGB()) end
+function TIP.SecretHealthColor(bar, guid)
+    local curve = TIP.HealthCurve()
+    local unit = curve and UnitTokenFromGUID and UnitTokenFromGUID(guid)
+    if not (canaccessvalue(unit) and unit) then return false end
+    local ok, color = pcall(_G.UnitHealthPercent, unit, false, curve)
+    if not (ok and color) then return false end
+    return pcall(TIP.PaintHealthBar, bar, color) and true or false
+end
+
 -- The room is checked against the tooltip's real padding, not remembered: Blizzard clears it (OnHide,
 -- backdrop styles, embedded items) and the bar's GUID can arrive after the unit post-call.
 -- Returns whether the room is there; false = the bar must not sit inside (it would cover the last line).
@@ -332,9 +364,12 @@ local function SetupHealthOverlay()
     TIP.healthOverlay = bar
     -- the Inside room goes with the tooltip (a plain text tooltip after it has none)
     tip:HookScript("OnHide", function() SetInsidePadding(tip, false) end)
+    -- (lastR/G/B: the bar's colour as last written, so an unchanged one is not written again each tick)
     local watcher, wait, lastMode, lastColor, lastNumbers = CreateFrame("Frame", nil, tip), 0, nil, nil, nil
+    local lastR, lastG, lastB
+    TIP.healthWatch = watcher
     local text = TIP.HealthText(bar)
-    watcher:SetScript("OnUpdate", function(_, elapsed)
+    watcher:SetScript("OnUpdate", function(self, elapsed)
         wait = wait + elapsed
         if wait < 0.05 then return end
         wait = 0
@@ -351,6 +386,10 @@ local function SetupHealthOverlay()
                 SetInsidePadding(tip, false)
                 lastMode = nil
             end
+            -- an item, spell or plain tooltip: no ticks until a unit or object comes (HideHealthBar wakes it).
+            -- A unit's GUID can come after its post-call, so a unit tooltip keeps it running
+            local T = Enum.TooltipDataType
+            if mode == "off" or not (T and tip:IsTooltipType(T.Unit)) then self:Hide() end
             return
         end
         -- Inside only with the room under the lines (made here too: the GUID may come after the
@@ -368,12 +407,18 @@ local function SetupHealthOverlay()
         if canaccessvalue(value) then
             if value ~= nil then
                 pcall(bar.SetValue, bar, value)
-                bar:SetStatusBarColor(HealthColor(value))
+                local r, g, b = HealthColor(value)
+                if r ~= lastR or g ~= lastG or b ~= lastB then
+                    lastR, lastG, lastB = r, g, b
+                    bar:SetStatusBarColor(r, g, b)
+                end
             end
         else
             pcall(bar.SetValue, bar, value)
-            -- (a hidden value can't pick a shade: green. Without a colour the bar would be white)
-            bar:SetStatusBarColor(HealthColor(value))
+            lastR, lastG, lastB = nil, nil, nil
+            -- a hidden value: the client picks the shade (secret-safe); where it can't, green. Without a
+            -- colour the bar would be white
+            if not TIP.SecretHealthColor(bar, guid) then bar:SetStatusBarColor(HealthColor(value)) end
         end
         local c = borderColorOf[tip]
         if c and c ~= lastColor and bar.fuiBorder then
@@ -391,6 +436,7 @@ local function HideHealthBar(isUnit)
     local bar, tip = _G.GameTooltipStatusBar, _G.GameTooltip
     if not (db and bar and tip) then return end
     bar:Hide()
+    if TIP.healthWatch then TIP.healthWatch:Show() end   -- (it sleeps on tooltips without a unit)
     local guid = bar:GetAttribute("guid")   -- (secret for a hidden unit: no bar, so no room)
     SetInsidePadding(tip, isUnit and TIP.HealthBarMode(db) == "inside" and canaccessvalue(guid) and (guid and true) or false)
 end
@@ -434,25 +480,49 @@ local function ScrubLines(tip)
     end
 end
 
--- Name in class colour (reaction colour for NPCs)
+-- Name in class colour (reaction colour for NPCs). The line's colour, never its text: in instances and on
+-- restricted units the name is secret, and a secret text can still take a colour (it can't be rebuilt).
+-- Blizzard sets each line's colour again as it builds, so nothing carries over to the next tooltip.
 local function ColorName(tip, unit)
     local db = GetDb()
     if not db or db.nameColor ~= "class" then return end
     local line = _G.GameTooltipTextLeft1
-    local text = line and line:GetText()
-    if not (canaccessvalue(text) and type(text) == "string") then return end
-    local color = GetClassColor(unit) or GetReactionColor(unit)
+    if not line then return end
+    local color = GetClassColor(unit)
+    -- a player whose class is secret too: the client turns it into the colour (it takes a secret class)
+    if not color and TIP.SecretClassColor(line, unit) then return end
+    color = color or GetReactionColor(unit)
     if not color then return end
-    line:SetText(ColorToHex(color[1], color[2], color[3]) .. text .. "|r")
+    line:SetTextColor(color[1], color[2], color[3])
 end
 
--- Quest difficulty colour of a level, by Blizzard's steps (Forever does not load
--- DifficultyUtil.GetRelativeDifficultyColor); nil when the player's level is unreadable
+-- (pcall: the colour's parts may be secret; the font string takes them as they are)
+function TIP.PaintClassColor(line, classFile)
+    local c = C_ClassColor.GetClassColor(classFile)
+    line:SetTextColor(c:GetRGB())
+end
+function TIP.SecretClassColor(line, unit)
+    if not Readable(UnitIsPlayer(unit)) then return false end
+    local _, classFile = UnitClass(unit)
+    if canaccessvalue(classFile) or not classFile then return false end
+    return pcall(TIP.PaintClassColor, line, classFile) and true or false
+end
+
+-- Difficulty colour of a level, by vanilla's bands: the client ships retail's, whose yellow reaches 4 levels
+-- down and whose green ends too soon for Forever (bands as TinyTooltip Forever's, MIT; the grey level is
+-- vanilla's experience formula). nil when the player's level is unreadable.
 local DIFFICULTY_FALLBACK = {
     impossible = { r = 1, g = 0.1, b = 0.1 }, verydifficult = { r = 1, g = 0.5, b = 0.25 },
     difficult = { r = 1, g = 0.82, b = 0 }, standard = { r = 0.25, g = 0.75, b = 0.25 },
     trivial = { r = 0.5, g = 0.5, b = 0.5 },
 }
+-- the highest level that gives no experience (grey) at the player's level
+function TIP.GreyLevel(mine)
+    if mine <= 5 then return 0 end
+    if mine <= 39 then return mine - 5 - math.floor(mine / 10) end
+    if mine <= 59 then return mine - 1 - math.floor(mine / 5) end
+    return mine - 9
+end
 local function LevelColor(level)
     local key
     if level < 0 then
@@ -461,16 +531,16 @@ local function LevelColor(level)
         local mine = Readable(UnitEffectiveLevel and UnitEffectiveLevel("player")) or Readable(UnitLevel("player"))
         if not mine then return nil end
         local diff = level - mine
-        local green = (UnitQuestTrivialLevelRange and Readable(UnitQuestTrivialLevelRange("player"))) or 8
         if diff >= 5 then key = "impossible"
         elseif diff >= 3 then key = "verydifficult"
-        elseif diff >= -4 then key = "difficult"
-        elseif -diff <= green then key = "standard"
+        elseif diff >= -2 then key = "difficult"
+        elseif level > TIP.GreyLevel(mine) then key = "standard"
         else key = "trivial" end
     end
     local colors = _G.QuestDifficultyColors
     return (colors and colors[key]) or DIFFICULTY_FALLBACK[key]
 end
+TIP.LevelColor = LevelColor
 
 local function PlayerClassName(unit)
     if not Readable(UnitIsPlayer(unit)) then return nil end
@@ -479,54 +549,82 @@ local function PlayerClassName(unit)
     return nil
 end
 
+-- The level line's match: from the client's own "Level %s" (TOOLTIP_UNIT_LEVEL), so every language finds it
+-- (ruRU writes "60-го уровня"), then "LEVEL N" as before. Built once. Each gives (head)(rest).
+function TIP.LevelPatterns()
+    if TIP.levelPatterns then return TIP.levelPatterns end
+    local function Escape(s)
+        return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%s+", "%%s+"))
+    end
+    local list = {}
+    local format = _G.TOOLTIP_UNIT_LEVEL
+    local before, after
+    if type(format) == "string" then before, after = format:match("^(.-)%%[%d%$]*[sd](.*)$") end
+    if before and (before ~= "" or after ~= "") then
+        -- (one number: anything after a second placeholder is left out)
+        after = after:match("^[^%%]*")
+        list[#list + 1] = "^(" .. Escape(before) .. "%S+" .. Escape(after) .. ")(.*)$"
+    end
+    local word = _G.LEVEL
+    if type(word) == "string" and word ~= "" then
+        local legacy = "^(" .. Escape(word) .. "%s+%S+)(.*)$"
+        if legacy ~= list[1] then list[#list + 1] = legacy end
+        TIP.levelPrefix = "^" .. Escape(word)
+    end
+    TIP.levelPatterns = list
+    return list
+end
+
 -- "Level N" in the difficulty colour, the rest in the reaction colour (white plus the class name for
--- players); Blizzard's bracketed tags give way to the one ClassTag
+-- players); Blizzard's bracketed tags give way to the one ClassTag. A player's own class line goes in the
+-- same walk, once the class is on the level line. True when the level line was found.
 local function ColorLevelLine(tip, unit)
     local className = PlayerClassName(unit)
     local color = className and TIP.WHITE or GetReactionColor(unit)
     if not color then return end
-    local levelWord = _G.LEVEL
-    if not levelWord then return end
+    local patterns = TIP.LevelPatterns()
+    local prefix = TIP.levelPrefix
+    if not (patterns[1] or prefix) then return end
     local level = Readable(UnitLevel(unit))
-    local difficulty = level and ((not Readable(UnitIsFriend("player", unit)) and ns.LevelDifficultyColor(unit, level))
+    -- an enemy: the server's difficulty, as Blizzard's target frame (no level handed over: where that can't
+    -- be read, the vanilla bands below, not the client's retail ones)
+    local difficulty = level and ((not Readable(UnitIsFriend("player", unit)) and ns.LevelDifficultyColor(unit))
         or LevelColor(level))
     local tag = ClassTag(unit, level)
-    local levelStart = "^" .. levelWord
+    local found, classIndex
     for i = 2, tip:NumLines() do
         local line = LeftLine(i)
         local text = line and line:GetText()
-        if canaccessvalue(text) and type(text) == "string" and text:find(levelStart) then
-            local reaction = ColorToHex(color[1], color[2], color[3])
-            local head, rest = text:match("^(" .. levelWord .. "%s+%S+)(.*)$")
-            if not head then head, rest = nil, text end
-            if tag or className then rest = rest:gsub("%s*%b()", "") end
-            if className then rest = rest .. " " .. className end
-            local out
-            if difficulty and head then
-                out = ColorToHex(difficulty.r, difficulty.g, difficulty.b) .. head .. "|r"
-            else
-                out = reaction .. (head or "") .. "|r"
+        if canaccessvalue(text) and type(text) == "string" then
+            if not found then
+                local head, rest
+                for _, pattern in ipairs(patterns) do
+                    head, rest = text:match(pattern)
+                    if head then break end
+                end
+                if head or (prefix and text:find(prefix)) then
+                    found = true
+                    rest = rest or text
+                    local reaction = ColorToHex(color[1], color[2], color[3])
+                    if tag or className then rest = rest:gsub("%s*%b()", "") end
+                    if className then rest = rest .. " " .. className end
+                    local out
+                    if difficulty and head then
+                        out = ColorToHex(difficulty.r, difficulty.g, difficulty.b) .. head .. "|r"
+                    else
+                        out = reaction .. (head or "") .. "|r"
+                    end
+                    if rest ~= "" then out = out .. reaction .. rest .. "|r" end
+                    if tag then out = out .. " " .. tag end
+                    line:SetText(out)
+                end
             end
-            if rest ~= "" then out = out .. reaction .. rest .. "|r" end
-            if tag then out = out .. " " .. tag end
-            line:SetText(out)
-            return true
+            if className and not classIndex and text == className then classIndex = i end
+            if found and (classIndex or not className) then break end
         end
     end
-end
-
--- A player's class line; ColorLevelLine puts the class on the level line
-local function RemoveClassLine(tip, unit)
-    local className = PlayerClassName(unit)
-    if not className then return end
-    for i = 2, tip:NumLines() do
-        local line = LeftLine(i)
-        local text = line and line:GetText()
-        if canaccessvalue(text) and text == className then
-            line:SetText(nil)
-            return
-        end
-    end
+    if found and classIndex then LeftLine(classIndex):SetText(nil) end
+    return found
 end
 
 -- The guild line as "<Guild>" in your guild chat colour, the rank after it in grey (Malkkav 12-16; the
@@ -595,27 +693,78 @@ local function ColorFactionLine(tip)
     end
 end
 
-local function AddTargetLine(tip, unit)
-    local db = GetDb()
-    if not (db and db.showTarget) then return end
+-- Show Target's line for a unit: its text, or nil without a readable target. readable false: the text holds
+-- a secret name (shown, never compared), coloured through the line by color.
+function TIP.JoinText(a, b) return a .. b end
+function TIP.TargetText(unit)
     local target = unit .. "target"
     -- a truth test or comparison on a secret throws
-    if not Readable(UnitExists(target)) then return end
+    if not Readable(UnitExists(target)) then return nil end
     local prefix = (_G.TARGET or "Target") .. ": "
     if Readable(UnitIsUnit(target, "player")) then
-        tip:AddLine(prefix .. "|cffff4040" .. (_G.YOU or "You") .. "|r")
-        return
+        return prefix .. "|cffff4040" .. (_G.YOU or "You") .. "|r", true
     end
     local color = GetClassColor(target) or GetReactionColor(target) or DEFAULT_BORDER_COLOR
     local name = UnitName(target)
     if not canaccessvalue(name) then
         -- a secret name can still be concatenated and shown
-        local ok, text = pcall(function() return prefix .. name end)
-        if ok then tip:AddLine(text, color[1], color[2], color[3]) end
+        local ok, text = pcall(TIP.JoinText, prefix, name)
+        if ok then return text, false, color end
+        return nil
+    end
+    if not name or name == "" then return nil end
+    return prefix .. ColorToHex(color[1], color[2], color[3]) .. name .. "|r", true
+end
+
+local function AddTargetLine(tip, unit)
+    TIP.targetLine = nil
+    local db = GetDb()
+    if not (db and db.showTarget) then return end
+    local text, readable, color = TIP.TargetText(unit)
+    if not text then return end
+    if not readable then
+        tip:AddLine(text, color[1], color[2], color[3])
         return
     end
-    if not name or name == "" then return end
-    tip:AddLine(prefix .. ColorToHex(color[1], color[2], color[3]) .. name .. "|r")
+    tip:AddLine(text)
+    -- the line follows the unit's target while the tooltip stays open (TIP.RefreshTargetLine)
+    local index = Readable(tip:NumLines())
+    if not (index and tip == GameTooltip and TIP.targetWatch) then return end
+    TIP.targetLine, TIP.targetText, TIP.targetUnit = index, text, unit
+    TIP.targetWatch:Show()
+end
+
+-- Show Target, live: a world unit's tooltip is not built again while it stays open, so the unit's new
+-- target would never show. Every 0.2 s while that tooltip is open (TIP.targetWatch, a child of it), the line
+-- FlareUI wrote is written again, only while it still reads as written and the tooltip is still a unit's.
+function TIP.StopTargetLine()
+    TIP.targetLine = nil
+    if TIP.targetWatch then TIP.targetWatch:Hide() end
+end
+function TIP.RefreshTargetLine()
+    local tip, index, unit = GameTooltip, TIP.targetLine, TIP.targetUnit
+    local db = GetDb()
+    local line = index and LeftLine(index)
+    local current = line and line:GetText()
+    local T = Enum.TooltipDataType
+    if not (line and db and db.showTarget and tip and not tip:IsForbidden() and tip:IsShown()
+        and canaccessvalue(current) and current == TIP.targetText
+        and T and tip:IsTooltipType(T.Unit) and Readable(UnitExists(unit))) then
+        return TIP.StopTargetLine()
+    end
+    local text, readable, color = TIP.TargetText(unit)
+    if readable and text == current then return end
+    -- (no target any more: the line empties; it fills again with the next one)
+    if not text then text, readable = "", true end
+    line:SetText(text)
+    if readable then
+        TIP.targetText = text
+    else
+        line:SetTextColor(color[1], color[2], color[3])
+        TIP.StopTargetLine()
+    end
+    -- (laid out again for the new name's width; the tooltip is already shown, so no OnShow runs)
+    pcall(tip.Show, tip)
 end
 
 -- Show Item Level: weapons and armour, in Blizzard's gold, unless the game already put its own item
@@ -702,6 +851,8 @@ function ns.Tooltips.BarTooltipHidden()
 end
 
 local function HideIfNeeded(tip, category)
+    -- (kept for the open tooltip: a fight that starts or Shift let go decides again, TIP.RecheckOpenTip)
+    TIP.tipCategory = category
     if ShouldHide(category) then
         tip:Hide()
         return true
@@ -741,13 +892,13 @@ local function OnTooltipSetUnit(tip)
 
     AddTargetLine(tip, unit)
     HideHealthBar(true)
+    -- (a line's colour only, no layout: before the gate, so a secret name is coloured too)
+    ColorName(tip, unit)
     if not SafeToTouch(tip) then return end
     ScrubLines(tip)
-    ColorName(tip, unit)
     ApplyGuildLine(tip, unit)
-    -- the class line goes only once it is on the level line: on a client whose level line does not
-    -- start with LEVEL (ruRU: "60-го уровня") it stays where it is
-    if ColorLevelLine(tip, unit) then RemoveClassLine(tip, unit) end
+    -- (the class line goes in the same walk, once the class is on the level line)
+    ColorLevelLine(tip, unit)
     ColorFactionLine(tip)
     ApplyColors(tip, GetUnitBorderColor(unit))
 end
@@ -793,7 +944,10 @@ local function OnTooltipSetItem(tip, data)
     if db and db.borderByQuality then
         local _, link = TooltipUtil.GetDisplayedItem(tip)
         if canaccessvalue(link) and link then
-            local quality = select(3, C_Item.GetItemInfo(link))
+            -- (the quality alone: the full item info is 17 values, on every refresh)
+            local byID = C_Item.GetItemQualityByID
+            local quality
+            if byID then quality = byID(link) else quality = select(3, C_Item.GetItemInfo(link)) end
             if canaccessvalue(quality) and quality then
                 color = qualityBorder[quality]
                 if not color then
@@ -1149,6 +1303,9 @@ end
 
 function TIP.OnTooltipSetObject(tip, data)
     if tip ~= GameTooltip or not SafeToColor(tip) then return end
+    -- from a unit straight onto an object (no hide, so no OnShow): Blizzard's bar goes here too, or it
+    -- shows under FlareUI's
+    HideHealthBar(false)
     local db = GetDb()
     if not (db and db.enabled) then return end
     local node = TIP.GatherNode(data)
@@ -1272,17 +1429,58 @@ function TIP.CursorOffset()
     return tonumber(db.cursorX) or 0, tonumber(db.cursorY) or 0
 end
 
-local function OnAuraTipOwner(tip, owner)
-    local kind = owner and ns.auraTipKind[owner]
-    if not kind or ns.IsGamepadUI() then return end
-    if TIP.AtCursor(kind == "group" and "groupAuras" or "auras") then pcall(tip.SetAnchorType, tip, "ANCHOR_CURSOR_RIGHT", TIP.CursorOffset()) end
-end
-local function HookAuraTooltips()
-    for _, tip in ipairs({ GameTooltip, _G.AuraButtonTooltip }) do
-        if tip and not tip.fuiAuraHooked and not (tip.IsForbidden and tip:IsForbidden()) then
-            tip.fuiAuraHooked = true
-            hooksecurefunc(tip, "SetOwner", OnAuraTipOwner)
+-- FlareUI's aura icons (ns.auraTipKind: Blizzard's aura container buttons) show Blizzard's aura tooltip, which
+-- addons can't reach (forbidden, not in _G). Each button carries its own tooltip settings, set through Blizzard's
+-- public calls for them (AuraButtonInboundMixin, secure delegates: no taint):
+--   At the Cursor: SetTooltipAnchorPoint, the button's own spot kept to go back to
+--   Buffs/Debuffs Hide in Combat: SetHideTooltipInCombat; Never: no mouseover on the icon (clicks still work).
+--   (Party/Raid Auras' visibility is PartyFrames.lua's, which also keeps mouseover macros working)
+-- Read when a button is made (ns.MarkAuraTooltip), on a setting change, after each loading screen, and as a fight
+-- starts and ends while At the Cursor is Only Out of Combat (or a button was locked: TIP.auraRetry). In the
+-- Gamepad UI the buttons keep Blizzard's own behaviour.
+TIP.auraHome = setmetatable({}, { __mode = "k" })   -- button -> { point, x, y } before FlareUI moved it
+function TIP.ApplyAuraButton(button, kind)
+    if not (TIP.initialized and button and button.SetTooltipAnchorPoint) then return true end
+    -- a button the game has locked (secret auras) is asked first, not refused call by call: tried again later
+    if button.CanBeAccessedInContext then
+        local okAccess, can = pcall(button.CanBeAccessedInContext, button)
+        if not (okAccess and canaccessvalue(can) and can == true) then
+            TIP.auraRetry = true
+            return "locked"
         end
+    end
+    local db = GetDb()
+    local pad = ns.IsGamepadUI()
+    local home = TIP.auraHome[button]
+    if not home and button.GetTooltipAnchorPoint then
+        local ok, point, x, y = pcall(button.GetTooltipAnchorPoint, button)
+        home = { ok and point or "ANCHOR_BOTTOMLEFT", ok and x or 0, ok and y or 0 }
+        TIP.auraHome[button] = home
+    end
+    local ok
+    if not pad and TIP.AtCursor(kind == "group" and "groupAuras" or "auras") then
+        local x, y = TIP.CursorOffset()
+        ok = pcall(button.SetTooltipAnchorPoint, button, "ANCHOR_CURSOR_RIGHT", x, y)
+    else
+        ok = pcall(button.SetTooltipAnchorPoint, button, home[1], home[2], home[3])
+    end
+    if not ok then
+        TIP.auraRetry = true
+        return false
+    end
+    if kind == "solo" then
+        local mode = (not pad and db and db.visibility and db.visibility[CAT_AURA]) or "always"
+        if button.SetHideTooltipInCombat then pcall(button.SetHideTooltipInCombat, button, mode == "combat") end
+        if button.SetMouseMotionEnabled then pcall(button.SetMouseMotionEnabled, button, mode ~= "never") end
+    end
+    return true
+end
+-- every button again; a locked one is skipped, a refused call ends the pass (each refusal is slow). Either way
+-- the next fight's end or loading screen tries again (TIP.OnFightEvent)
+function TIP.ApplyAuraButtons()
+    TIP.auraRetry = nil
+    for button, kind in pairs(ns.auraTipKind) do
+        if TIP.ApplyAuraButton(button, kind) == false then return end
     end
 end
 
@@ -1296,7 +1494,7 @@ local function ApplyAnchor(tooltip, parent)
 
     -- the Gamepad UI has no cursor to follow
     local atCursor = not ns.IsGamepadUI() and TIP.AtCursor(kind)
-    TIP.worldAtCursor = (atCursor and kind == "world") or nil
+    TIP.SetWorldAtCursor(atCursor and kind == "world")
     if atCursor then
         -- (the anchor alone, as for aura tooltips above: a second SetOwner clears the tooltip again, and that
         -- clearing - its money, inserted frames, style - would run as FlareUI). Blizzard's default anchor has
@@ -1367,6 +1565,26 @@ local function ApplyCompare()
     end
 end
 
+-- The buff frame's aura tooltip (AuraButtonTooltip, Blizzard_AuraContainer) is closed to addons: forbidden and
+-- left out of _G. Its look goes through the one call Blizzard opens for it, AuraContainerInbound, in FlareUI's
+-- tooltip colours and Background Opacity (rudy 12-17). Out of combat, as Blizzard's own callers do.
+function TIP.StyleAuraTooltip()
+    local inbound = _G.AuraContainerInbound
+    if not (inbound and inbound.SetTooltipNineSlice and CreateColor) then return end
+    if InCombatLockdown() then
+        TIP.calm = TIP.calm or CreateFrame("Frame")
+        TIP.calm:RegisterEvent("PLAYER_REGEN_ENABLED")
+        TIP.calm:SetScript("OnEvent", function(f) f:UnregisterAllEvents(); TIP.StyleAuraTooltip() end)
+        return
+    end
+    local db = GetDb()
+    local alpha = db and tonumber(db.opacity) or BACKGROUND[4]
+    local c = DEFAULT_BORDER_COLOR
+    pcall(inbound.SetTooltipNineSlice, { layoutName = "TooltipDefaultLayout",
+        borderColor = CreateColor(c[1], c[2], c[3], 1),
+        centerColor = CreateColor(BACKGROUND[1], BACKGROUND[2], BACKGROUND[3], alpha) })
+end
+
 -- With the module off, Init never runs: the value FlareUI changed goes back here
 function TIP:ShouldLoad()
     local db = GetDb()
@@ -1379,6 +1597,8 @@ function TIP:Refresh()
     ApplyCompare()
     ApplyFonts()
     ApplyScaleToAll()
+    TIP.StyleAuraTooltip()   -- (Background Opacity)
+    TIP.ApplyAuraButtons()
     if GameTooltip and GameTooltip:IsShown() then
         ApplyColors(GameTooltip, nil)
         HideHealthBar(true)   -- (a unit tooltip keeps its room: the GUID check decides)
@@ -1416,32 +1636,60 @@ function TIP:Init()
         end)
     end
 
-    GameTooltip:HookScript("OnShow", OnTooltipShow)
-    GameTooltip:HookScript("OnHide", function(tip) tip.fuiOther = nil; TIP.worldAtCursor = nil end)
-
-    -- Blizzard restyles tooltips often: the colours go back on after each restyle
-    hooksecurefunc("SharedTooltip_SetBackdropStyle", function(tip)
-        if tip == GameTooltip or tip == _G.ItemRefTooltip or tip == _G.AuraButtonTooltip then ApplyColors(tip, nil) end
+    -- Show Target's live line (TIP.RefreshTargetLine): a child of the tooltip, so it ticks only while it is open
+    TIP.targetWatch = TIP.targetWatch or CreateFrame("Frame", nil, GameTooltip)
+    TIP.targetWatch:Hide()
+    TIP.targetWatch:SetScript("OnUpdate", function(_, elapsed)
+        TIP.targetWait = (TIP.targetWait or 0) + elapsed
+        if TIP.targetWait < 0.2 then return end
+        TIP.targetWait = 0
+        TIP.RefreshTargetLine()
     end)
+
+    GameTooltip:HookScript("OnShow", OnTooltipShow)
+    GameTooltip:HookScript("OnHide", function(tip)
+        tip.fuiOther, TIP.tipCategory = nil, nil
+        TIP.SetWorldAtCursor(false)
+        TIP.StopTargetLine()
+    end)
+    -- (a tooltip reused for something else without closing: what this one decided goes with it)
+    GameTooltip:HookScript("OnTooltipCleared", function() TIP.tipCategory, TIP.targetLine = nil, nil end)
+
+    hooksecurefunc("SharedTooltip_SetBackdropStyle", TIP.OnBackdropStyle)
     hooksecurefunc("GameTooltip_SetDefaultAnchor", ApplyAnchor)
-    HookAuraTooltips()
+    TIP.ApplyAuraButtons()
+    -- At the Cursor > Only Out of Combat: the aura buttons' spot changes as a fight starts and ends. A fight's
+    -- start also closes an open tooltip set to Hide in Combat; a loading screen sets the aura buttons again
+    TIP.fightWatch = TIP.fightWatch or CreateFrame("Frame")
+    TIP.fightWatch:RegisterEvent("PLAYER_REGEN_DISABLED")
+    TIP.fightWatch:RegisterEvent("PLAYER_REGEN_ENABLED")
+    TIP.fightWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
+    TIP.fightWatch:SetScript("OnEvent", function(_, event) TIP.OnFightEvent(event) end)
     -- (the aura containers' own tooltip comes with Blizzard_AuraContainer)
     if EventUtil and EventUtil.ContinueOnAddOnLoaded then
-        EventUtil.ContinueOnAddOnLoaded("Blizzard_AuraContainer", HookAuraTooltips)
+        EventUtil.ContinueOnAddOnLoaded("Blizzard_AuraContainer", TIP.StyleAuraTooltip)
     end
 
     -- Hold Shift for Details: the open tooltip is built again as Shift goes down or up, through Blizzard's
     -- own refresh, so the IDs and item level come and go with the comparison
     TIP.shiftWatch = TIP.shiftWatch or CreateFrame("Frame")
     TIP.shiftWatch:RegisterEvent("MODIFIER_STATE_CHANGED")
-    TIP.shiftWatch:SetScript("OnEvent", function(_, _, key) TIP.OnShiftChanged(key) end)
+    TIP.shiftWatch:SetScript("OnEvent", function(_, _, key, down) TIP.OnShiftChanged(key, down) end)
+    -- (registered only while a world tooltip is at the cursor: TIP.SetWorldAtCursor)
     TIP.worldWatch = TIP.worldWatch or CreateFrame("Frame")
-    TIP.worldWatch:RegisterEvent("WORLD_CURSOR_TOOLTIP_UPDATE")
-    TIP.worldWatch:SetScript("OnEvent", function() TIP.OnWorldCursor() end)
+    TIP.worldWatch:SetScript("OnEvent", TIP.OnWorldCursorEvent)
+    if TIP.worldAtCursor then TIP.worldWatch:RegisterEvent("WORLD_CURSOR_TOOLTIP_UPDATE") end
 
     ns.AfterSettingsLoaded(ApplyCompare)   -- (a Blizzard setting: once the game has loaded its own)
     ApplyFonts()
     ApplyScaleToAll()
+    -- Tooltip Scale on the settings panel's tooltip: it takes the UI's scale each time it shows, so the
+    -- scale goes on after that. The Dungeon Journal's comes with its addon.
+    local settingsTip = _G.SettingsTooltip
+    if settingsTip and settingsTip.HookScript then settingsTip:HookScript("OnShow", TIP.ScaleSettingsTooltip) end
+    if EventUtil and EventUtil.ContinueOnAddOnLoaded then
+        EventUtil.ContinueOnAddOnLoaded("Blizzard_EncounterJournal", function() ApplyScale(_G.EncounterJournalTooltip) end)
+    end
     -- a translation addon's second tooltip (a plain backdrop frame beside the main one): FlareUI's colours
     if EventUtil and EventUtil.ContinueOnAddOnLoaded then
         EventUtil.ContinueOnAddOnLoaded("MultiLanguage", function() TIP.StyleBackdropTip(_G.TranslationTooltipFrame) end)
@@ -1452,18 +1700,76 @@ end
 -- it, and a tooltip on the pointer trails it all that time. Blizzard hides one it put at
 -- the cursor itself at once; so does this. Only with nothing left
 -- under the mouse: a soft target's tooltip still has content and stays.
+-- A unit still under the mouse keeps its tooltip: the client can answer nothing for a hovered enemy.
 function TIP.OnWorldCursor()
     local tip = GameTooltip
     if not (TIP.worldAtCursor and tip and not tip:IsForbidden() and tip:IsShown()) then return end
+    if Readable(UnitExists("mouseover")) then return end
     local get = C_TooltipInfo and C_TooltipInfo.GetWorldCursor
-    if not get or get() then return end
-    TIP.worldAtCursor = nil
+    if not get then return end
+    local ok, under = pcall(get)
+    if not ok or under then return end
+    TIP.SetWorldAtCursor(false)
     tip:Hide()
+end
+-- The event comes on every cursor move, many times a frame: the check runs once, on the next frame
+function TIP.WorldCursorNextFrame()
+    TIP.worldPending = nil
+    TIP.OnWorldCursor()
+end
+function TIP.OnWorldCursorEvent()
+    if TIP.worldPending then return end
+    TIP.worldPending = true
+    C_Timer.After(0, TIP.WorldCursorNextFrame)
+end
+-- the event only while a world tooltip is at the cursor (it costs nothing the rest of the time)
+function TIP.SetWorldAtCursor(on)
+    on = on and true or nil
+    if TIP.worldAtCursor == on then return end
+    TIP.worldAtCursor = on
+    local watch = TIP.worldWatch
+    if not watch then return end
+    if on then watch:RegisterEvent("WORLD_CURSOR_TOOLTIP_UPDATE") else watch:UnregisterEvent("WORLD_CURSOR_TOOLTIP_UPDATE") end
+end
+
+-- Visibility for the tooltip already open: a fight that starts closes one set to Hide in Combat, and letting
+-- Shift go closes one Hold Shift was showing. Its kind is the one its build decided (HideIfNeeded).
+function TIP.RecheckOpenTip()
+    local tip, category = GameTooltip, TIP.tipCategory
+    if not (category and tip and not tip:IsForbidden() and tip:IsShown()) then return end
+    HideIfNeeded(tip, category)
+end
+
+function TIP.OnFightEvent(event)
+    if event == "PLAYER_REGEN_DISABLED" then TIP.RecheckOpenTip() end
+    local db = GetDb()
+    if event == "PLAYER_ENTERING_WORLD" or (db and db.mouseoverOutOfCombat)
+        or (TIP.auraRetry and event == "PLAYER_REGEN_ENABLED") then
+        TIP.ApplyAuraButtons()
+    end
+end
+
+-- Blizzard restyles tooltips often (special items, widgets, each close): FlareUI's colours go back on every
+-- tooltip players read, the comparison ones too. A shown item keeps the quality border its build just set.
+-- (An embedded tooltip has no frame of its own to colour.)
+function TIP.OnBackdropStyle(tip, _, embedded)
+    if embedded or not TIP.IsShownTip(tip) or tip.IsEmbedded then return end
+    local T = Enum.TooltipDataType
+    local item = T and tip:IsShown() and tip.IsTooltipType and tip:IsTooltipType(T.Item)
+    ApplyColors(tip, item and TIP.borderColorOf[tip] or nil)
+end
+
+function TIP.ScaleSettingsTooltip(tip)
+    local db = GetDb()
+    local parent = _G.UIParent
+    if not (db and parent) then return end
+    pcall(tip.SetScale, tip, parent:GetScale() * (db.scale or 1))
 end
 
 -- only an item or spell tooltip with IDs or the item level on has something to add or take away
-function TIP.OnShiftChanged(key)
+function TIP.OnShiftChanged(key, down)
     if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
+    if down == 0 then TIP.RecheckOpenTip() end
     local db = GetDb()
     if not (db and db.compareShift and (db.showItemID or db.showSpellID or db.itemLevel)) then return end
     local tip = GameTooltip

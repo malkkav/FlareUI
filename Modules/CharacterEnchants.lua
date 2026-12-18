@@ -166,9 +166,23 @@ function CE.UpdateSlot(name, side, mode)
     b:Show()
 end
 
+-- gear events only while on: off costs nothing (the sheet's OnShow turns them on again after a profile change)
+function CE.Listen(on)
+    if on == CE.listening then return end
+    CE.listening = on
+    if on then
+        CE.events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
+        CE.events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+    else
+        CE.events:UnregisterEvent("UNIT_INVENTORY_CHANGED")
+        CE.events:UnregisterEvent("PLAYER_EQUIPMENT_CHANGED")
+    end
+end
+
 function CE.Update()
     local frame = _G.CharacterFrame
     local mode = CE.Mode()
+    CE.Listen(mode ~= "off")
     if mode ~= "off" and not (frame and frame:IsShown()) then return end
     for _, name in ipairs(CE.LEFT) do CE.UpdateSlot(name, "left", mode) end
     for _, name in ipairs(CE.RIGHT) do CE.UpdateSlot(name, "right", mode) end
@@ -177,13 +191,12 @@ end
 
 CE.events = CreateFrame("Frame")
 CE.events:RegisterEvent("PLAYER_LOGIN")
-CE.events:SetScript("OnEvent", function(self, event)
+CE.events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
-        self:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
-        self:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+        CE.Listen(CE.Mode() ~= "off")
         if _G.CharacterFrame then _G.CharacterFrame:HookScript("OnShow", CE.Update) end
         return
     end
-    -- an enchant put on an item changes its link, so the cache never holds a stale one
-    if CE.Mode() ~= "off" then CE.Update() end
+    -- an enchant put on an item changes its link, so the cache never holds a stale one (off since: unregistered)
+    CE.Update()
 end)

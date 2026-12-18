@@ -141,9 +141,13 @@ S:Row{ key = "bl.delete", half = true, tab = "bags", path = "tweaks.autoDelete",
 S:Row{ key = "bl.deleteJunkFull", half = true, tab = "bags", path = "tweaks.deleteJunkWhenFull" }
 -- Blizzard's clean-up each time the bags open
 S:Row{ key = "bl.bagAutoSort", half = true, tab = "bags", path = "tweaks.bagAutoSort", disabled = BagAddon }
--- clams, loot bags and opened lockboxes open themselves (Bags.lua 1d; not beside another bag addon)
-S:Row{ key = "bl.bagAutoOpen", half = true, tab = "bags", path = "tweaks.bagAutoOpen", disabled = BagAddon,
-    apply = function() if ns.Bags and ns.Bags.AutoOpen then ns.Bags.AutoOpen.Next() end end }
+-- clams, loot bags and opened lockboxes open themselves (Bags.lua 1d; beside another bag addon too, by its own listener)
+S:Row{ key = "bl.bagAutoOpen", half = true, tab = "bags", path = "tweaks.bagAutoOpen",
+    apply = function()
+        if not (ns.Bags and ns.Bags.AutoOpen) then return end
+        ns.Bags.AutoOpen.Listen()
+        ns.Bags.AutoOpen.Next()
+    end }
 
 -- LOOTING ----------------------------------------
 S:Row{ key = "bl.fastLoot", half = true, tab = "looting", path = "tweaks.fasterLoot", apply = Refresh }

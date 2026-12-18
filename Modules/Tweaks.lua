@@ -97,6 +97,15 @@ function Tweaks.ConvertBagSpot(frame, store)
     store.point, store.y = "BOTTOMLEFT", math_floor((store.y or 0) - height + 0.5)
 end
 
+-- Already where it was saved (one anchor, the same spot): the panel hooks run for every shown window on each
+-- open and close, and a window that hasn't moved needs no new anchor
+function Tweaks.AtSavedPoint(frame, store)
+    if frame:GetNumPoints() ~= 1 then return false end
+    local point, relativeTo, relativePoint, x, y = frame:GetPoint(1)
+    return point == store.point and relativeTo == UIParent and relativePoint == (store.relativePoint or "BOTTOMLEFT")
+        and x == (store.x or 0) and y == (store.y or 0)
+end
+
 local function ApplySavedPosition(frame)
     if moveSuspended or IsMaximized(frame) then return end
     -- Bag windows held off screen must keep their temporary anchor.
@@ -110,6 +119,7 @@ local function ApplySavedPosition(frame)
     end
     if store.point then
         Tweaks.ConvertBagSpot(frame, store)
+        if Tweaks.AtSavedPoint(frame, store) then return end
         frame:ClearAllPoints()
         frame:SetPoint(store.point, UIParent, store.relativePoint or "BOTTOMLEFT", store.x or 0, store.y or 0)
     end
@@ -177,7 +187,8 @@ end
 local function OnDragStart(handle)
     local frame = handle.moveTarget or handle
     moveDragWatch:Hide()
-    if frame.moveDragging or not CanTouch(frame) or IsMaximized(frame) then return end
+    -- (the Gamepad UI suspends the feature: no drag either)
+    if moveSuspended or frame.moveDragging or not CanTouch(frame) or IsMaximized(frame) then return end
     frame:SetMovable(true)
     frame:StartMoving()
     frame.moveDragging = true
@@ -197,7 +208,7 @@ moveDragWatch:SetScript("OnUpdate", function(self)
 end)
 
 local function OnMouseDown(handle, button)
-    if button ~= "LeftButton" then return end
+    if moveSuspended or button ~= "LeftButton" then return end
     moveDragWatch.handle = handle
     moveDragWatch.x, moveDragWatch.y = GetCursorPosition()
     moveDragWatch:Show()
@@ -213,7 +224,7 @@ local function OnDragStop(handle)
 end
 
 local function OnMouseWheel(handle, delta)
-    if not IsControlKeyDown() then return end
+    if moveSuspended or not IsControlKeyDown() then return end
     local frame = handle.moveTarget or handle
     if IsMaximized(frame) then return end
     SetFrameScale(frame, frame:GetScale() + SCALE_STEP * delta)
@@ -259,7 +270,7 @@ local wheelOnCtrl = {}
 local wheelWatcher
 
 local function UpdateWheels()
-    local ctrl = IsControlKeyDown()
+    local ctrl = IsControlKeyDown() and not moveSuspended
     for frame in pairs(wheelOnCtrl) do
         if CanTouch(frame) then frame:EnableMouseWheel(ctrl) end
     end
@@ -521,8 +532,12 @@ local function OnInterfaceTransition()
     if ns.IsGamepadUI() then
         if moveStarted and not moveSuspended then
             moveSuspended = true
+            -- the Ctrl watcher goes quiet too, and no window keeps the wheel
+            if wheelWatcher then wheelWatcher:UnregisterEvent("MODIFIER_STATE_CHANGED") end
+            UpdateWheels()
         end
     else
+        if moveSuspended and wheelWatcher then wheelWatcher:RegisterEvent("MODIFIER_STATE_CHANGED") end
         moveSuspended = false
         if moveStarted then
             QueueApplyAll()
@@ -1163,6 +1178,31 @@ function Tweaks.Money(copper)
     return C_CurrencyInfo.GetCoinText(copper)
 end
 
+-- Half a second after a guild repair: what got repaired is split between the bank (up to its daily limit,
+-- -1: none) and your gold, and anything still broken is paid from your gold now. addSpent gets your share
+-- (the junk report counts it).
+function Tweaks.FinishGuildRepair(cost, limit, addSpent)
+    local left, can = GetRepairAllCost()
+    left = (can and left and left > 0) and left or 0
+    local repaired = math_max(0, cost - left)
+    local guildPart = limit < 0 and repaired or math_min(limit, repaired)
+    local ownPart = repaired - guildPart
+    if guildPart > 0 then Print(L["Repaired for %s from guild funds."]:format(Tweaks.Money(guildPart))) end
+    if ownPart > 0 then
+        addSpent(ownPart)
+        Print(L["Repaired for %s."]:format(Tweaks.Money(ownPart)))
+    end
+    if left > 0 and CanMerchantRepair() then
+        if GetMoney() >= left then
+            RepairAllItems()
+            addSpent(left)
+            Print(L["Repaired for %s."]:format(Tweaks.Money(left)))
+        else
+            Print(L["Not enough gold to repair (%s)."]:format(Tweaks.Money(left)))
+        end
+    end
+end
+
 local function OnMerchantShow()
     local db = GetDb()
     -- (Vendor sits on Bags & Looting: it follows that page's switch)
@@ -1175,18 +1215,15 @@ local function OnMerchantShow()
     local function TryRepair()
         local cost, canRepair = GetRepairAllCost()
         if not (canRepair and cost and cost > 0) then return true end
-        -- Repair with Guild Funds: the guild bank pays first when your rank may and its
-        -- daily limit covers it (-1: no limit), as Blizzard's guild repair button; if the bank turns out
-        -- short, your own gold pays a moment later
+        -- Repair with Guild Funds: the guild bank pays first when your rank may, as Blizzard's guild repair
+        -- button does, which checks no daily limit: the server takes what the limit allows. Whatever is
+        -- still broken a moment later (the bank paid only part, or none) your own gold pays. Only a limit
+        -- already used up today (0) goes straight to your gold.
         if db.repairGuild and CanGuildBankRepair and CanGuildBankRepair() then
             local limit = GetGuildBankWithdrawMoney and GetGuildBankWithdrawMoney() or 0
-            if limit < 0 or limit >= cost then
+            if limit ~= 0 then
                 RepairAllItems(true)
-                Print(L["Repaired for %s from guild funds."]:format(Tweaks.Money(cost)))
-                C_Timer.After(0.5, function()
-                    local left, can = GetRepairAllCost()
-                    if can and left and left > 0 and GetMoney() >= left and CanMerchantRepair() then RepairAllItems() end
-                end)
+                C_Timer.After(0.5, function() Tweaks.FinishGuildRepair(cost, limit, function(own) spent = spent + own end) end)
                 return true
             end
         end
@@ -1313,6 +1350,7 @@ function Tweaks.RestoreTips(stored)
     local saved = type(stored) == "table" and stored or {}
     pcall(SetCVar, "showTutorials", saved.tutorials or 1)
     pcall(SetCVar, "showNPETutorials", saved.npe or 1)
+    pcall(SetCVar, "hideHelptips", saved.helptips or 0)
 end
 
 -- Max Zoom and Zoom Speed: nil = Blizzard's own (left alone). The old Better Camera switches
@@ -1503,14 +1541,20 @@ local function FastLoot(_, autoLoot)
     if Tweaks.TakeLootSlots() > 0 then C_Timer.After(loot.RETRY, function() Tweaks.RetryLoot(window) end) end
 end
 
--- Fade Map While Moving: Blizzard's own map fade (the mapFade CVar), which no options page offers
+-- Stop Fading While Moving (tweaks.mapNoFade): the game fades the world map while you move (the mapFade CVar,
+-- on by default, offered on no options page); this turns it off and gives your own value back when it goes off.
+-- The old switch (tweaks.mapFade, 12-18) turned the fade on, which it already was: it is dropped, and a value
+-- it held is given back once (the same memory slot). Leatrix Maps has its own map fade option and sets the
+-- CVar at each login: while it is loaded the CVar is its alone.
 function Tweaks.ApplyMapFade()
     local db = GetDb()
     if not db then return end
+    db.mapFade = nil
+    if C_AddOns.IsAddOnLoaded("Leatrix_Maps") then return end
     local forced = Tweaks.ForcedCVars("mapFade")
-    if db.mapFade then
-        if forced.mapFade == nil then forced.mapFade = GetCVar("mapFade") or "0" end
-        pcall(SetCVar, "mapFade", 1)
+    if db.mapNoFade then
+        if forced.mapFade == nil then forced.mapFade = GetCVar("mapFade") or "1" end
+        pcall(SetCVar, "mapFade", 0)
     elseif forced.mapFade ~= nil then
         pcall(SetCVar, "mapFade", forced.mapFade)
         forced.mapFade = nil
@@ -1557,6 +1601,9 @@ local KEPT_ERRORS = {
     "ERR_BAG_FULL", "ERR_LOOT_NO_SPACE",                      -- (only those the client has are kept)
     "ERR_NOT_ENOUGH_MONEY", "ERR_TOO_MUCH_GOLD",              -- money
     "ERR_QUEST_LOG_FULL",                                     -- quests
+    -- a vote to remove someone from a dungeon group that could not start: otherwise nothing says why
+    "ERR_PARTY_LFG_BOOT_LIMIT", "ERR_PARTY_LFG_BOOT_DUNGEON_COMPLETE", "ERR_PARTY_LFG_BOOT_IN_COMBAT",
+    "ERR_PARTY_LFG_BOOT_IN_PROGRESS", "ERR_PARTY_LFG_BOOT_LOOT_ROLLS",
 }
 
 local function InitHideErrors()
@@ -1567,6 +1614,11 @@ local function InitHideErrors()
         if _G[key] then kept[_G[key]] = true end
     end
     frame:UnregisterEvent("UI_ERROR_MESSAGE")
+    -- /uierrorson (or another addon) gives the event back to the errors frame: taken off again, or every
+    -- error would show, and the kept ones twice
+    hooksecurefunc(frame, "RegisterEvent", function(self, event)
+        if event == "UI_ERROR_MESSAGE" then self:UnregisterEvent("UI_ERROR_MESSAGE") end
+    end)
     local listener = CreateFrame("Frame")
     listener:RegisterEvent("UI_ERROR_MESSAGE")
     listener:SetScript("OnEvent", function(_, _, messageType, message)
@@ -1644,9 +1696,13 @@ local function ApplyTips()
     if not db then return end
     local forced = Tweaks.ForcedCVars("tips")
     if db.hideTips then
-        forced.tips = forced.tips or { tutorials = GetCVar("showTutorials"), npe = GetCVar("showNPETutorials") }
+        forced.tips = forced.tips or { tutorials = GetCVar("showTutorials"), npe = GetCVar("showNPETutorials"),
+            helptips = GetCVar("hideHelptips") }
         pcall(SetCVar, "showTutorials", 0)
         pcall(SetCVar, "showNPETutorials", 0)
+        -- the setting Blizzard's help tips read before each one opens (HelpTip:AreHelpTipsEnabled): without it,
+        -- tips that open after login still show
+        pcall(SetCVar, "hideHelptips", 1)
         -- HideAllSystem() with no system only matches system-less tips: close every active one
         if HelpTip and HelpTip.framePool then
             local open = {}
@@ -1714,10 +1770,24 @@ end
 --------------------------------------------------
 local DELETE_DIALOGS = { DELETE_GOOD_ITEM = true, DELETE_GOOD_QUEST_ITEM = true }
 
+-- the item on the cursor (the one the dialog deletes) can still be refunded
+function Tweaks.CursorItemRefundable()
+    local location = C_Cursor and C_Cursor.GetCursorItem and C_Cursor.GetCursorItem()
+    if not (location and location.IsValid and location:IsValid() and C_Item.CanBeRefunded) then return false end
+    local ok, refundable = pcall(C_Item.CanBeRefunded, location)
+    return ok and canaccessvalue(refundable) and refundable and true or false
+end
+
 local function InitAutoDelete()
     hooksecurefunc("StaticPopup_Show", function(which)
         local db = GetDb()
         if not (db and db.autoDelete and DELETE_DIALOGS[which] and ns.BagModuleOn()) then return end
+        -- an item the vendor would still buy back for its full price is one Yes from being lost: the
+        -- word is left to you, with a line in chat that says why
+        if Tweaks.CursorItemRefundable() then
+            Print(L["This item can still be refunded at a vendor: type the word yourself to delete it."])
+            return
+        end
         local dialog = StaticPopup_FindVisible(which)
         local editBox = dialog and dialog:GetEditBox()
         if editBox then
@@ -1735,7 +1805,99 @@ end
 -- Both options are on the Quest Tracker page and follow its switch; Skip Gossip and Open Flight Map at
 -- Once follow Quality of Life's. So this starts with either one off.
 --------------------------------------------------
+-- Listeners that run only while their option is on: a listener's events are registered when its option goes
+-- on and dropped when it goes off (UpdateListeners runs after every settings change), so an option that is off
+-- costs nothing. An event given as { event, unit } is a unit event.
+Tweaks.listeners = {}
+function Tweaks.ListenTo(frame, event, on)
+    if type(event) == "table" then
+        if on then pcall(frame.RegisterUnitEvent, frame, event[1], event[2]) else pcall(frame.UnregisterEvent, frame, event[1]) end
+    elseif on then
+        pcall(frame.RegisterEvent, frame, event)
+    else
+        pcall(frame.UnregisterEvent, frame, event)
+    end
+end
+function Tweaks.UpdateListeners()
+    local db = GetDb()
+    for _, entry in ipairs(Tweaks.listeners) do
+        local on = db and entry.isOn(db) and true or false
+        if on ~= entry.on then
+            entry.on = on
+            for _, event in ipairs(entry.events) do Tweaks.ListenTo(entry.frame, event, on) end
+            if on and entry.onStart then entry.onStart() end
+        end
+    end
+end
+function Tweaks.AddListener(frame, events, isOn, onStart)
+    Tweaks.listeners[#Tweaks.listeners + 1] = { frame = frame, events = events, isOn = isOn, onStart = onStart, on = false }
+    Tweaks.UpdateListeners()
+end
+-- every settings row, and the panel's refresh (the quest tracker's "!" and "?" buttons set their switch
+-- without a row, then refresh the panel)
+function Tweaks.WatchSettings()
+    if Tweaks.settingsWatched then return end
+    Tweaks.settingsWatched = true
+    if ns.Settings and ns.Settings.On then ns.Settings:On("RowChanged", Tweaks.UpdateListeners) end
+    if ns.SettingsPanel and ns.SettingsPanel.Refresh then hooksecurefunc(ns.SettingsPanel, "Refresh", Tweaks.UpdateListeners) end
+end
+
 local QUEST_OPTION = { autoAcceptQuests = true, autoTurnInQuests = true }
+-- the switches the quest and gossip listener serves: it listens while one of them is on
+function Tweaks.QuestHelpersOn(db)
+    return db.autoAcceptQuests or db.autoTurnInQuests or db.skipGossip or db.taxiMap
+end
+-- a gossip option the game offers but you can't pick now (greyed, locked, already used) is left alone
+function Tweaks.GossipOptionAvailable(option)
+    return not Enum.GossipOptionStatus or option.status == Enum.GossipOptionStatus.Available
+end
+-- a finished quest with nothing to collect ("speak to...") may not count as complete in the NPC's list: the
+-- quest log is asked too
+function Tweaks.ReadyForTurnIn(questID)
+    if not (questID and C_QuestLog.ReadyForTurnIn) then return false end
+    local ok, ready = pcall(C_QuestLog.ReadyForTurnIn, questID)
+    return ok and ready and true or false
+end
+-- an NPC with a coloured or "<...>" option (a story choice, a skip ahead) is left to you: a quest picked for
+-- you could pass that choice by. Purple lines (Darkmoon Faire's) are plain quests.
+function Tweaks.HasSpecialGossip()
+    for _, option in ipairs(C_GossipInfo.GetOptions() or {}) do
+        local name = option.name
+        if type(name) == "string" and canaccessvalue(name) and (name:upper():find("|C", 1, true) or name:find("<", 1, true))
+            and not name:upper():find("FF0008E8", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+-- the quest data has arrived (the game knows its level): until then it can't say whether the quest repeats
+function Tweaks.QuestDataReady(questID)
+    if not (C_QuestLog.GetQuestDifficultyLevel and C_QuestLog.RequestLoadQuestByID) then return true end
+    local ok, level = pcall(C_QuestLog.GetQuestDifficultyLevel, questID)
+    return ok and level ~= nil and level ~= 0
+end
+-- battleground marks (worth other rewards), crafting materials (cloth, herbs, ore...), items bound to your
+-- account and any currency are worth keeping: a quest that takes them is handed in by hand
+Tweaks.MARKS = { [20558] = true, [20559] = true, [20560] = true }   -- Warsong Gulch, Arathi Basin, Alterac Valley
+function Tweaks.TakesKeptItems()
+    if GetNumQuestCurrencies and (GetNumQuestCurrencies() or 0) > 0 then return true end
+    local bind = Enum.ItemBind
+    local account = bind and { [bind.ToWoWAccount or 7] = true, [bind.ToBnetAccount or 8] = true,
+        [bind.ToBnetAccountUntilEquipped or 9] = true } or { [7] = true, [8] = true, [9] = true }
+    for i = 1, GetNumQuestItems() do
+        local link = GetQuestItemLink("required", i)
+        local itemID = link and canaccessvalue(link) and C_Item.GetItemInfoInstant(link)
+        if itemID then
+            if Tweaks.MARKS[itemID] then return true end
+            if C_Item.GetItemInfo then
+                local bindType, _, _, isReagent = select(14, C_Item.GetItemInfo(itemID))
+                if isReagent or (bindType and account[bindType]) then return true end
+            end
+        end
+    end
+    return false
+end
+
 local function InitAutoQuests()
     if Tweaks.autoQuestsStarted then return end
     Tweaks.autoQuestsStarted = true
@@ -1756,17 +1918,6 @@ local function InitAutoQuests()
         return questID and not trivial and not Repeatable(questID, repeatable, frequency)
             and not C_QuestLog.IsQuestTrivial(questID)
     end
-    -- battleground marks are worth keeping for other rewards: a quest that takes them is handed in by hand
-    -- (Warsong Gulch, Arathi Basin, Alterac Valley)
-    local MARKS = { [20558] = true, [20559] = true, [20560] = true }
-    local function TakesMarks()
-        for i = 1, GetNumQuestItems() do
-            local link = GetQuestItemLink("required", i)
-            local itemID = link and C_Item.GetItemInfoInstant(link)
-            if itemID and MARKS[itemID] then return true end
-        end
-        return false
-    end
     local function CanTurnIn()
         local money = GetQuestMoneyToGet()
         return not C_QuestLog.IsRepeatableQuest(GetQuestID()) and not (money and money > 0)
@@ -1786,15 +1937,17 @@ local function InitAutoQuests()
     end
     local handlers = {}
     function handlers.GOSSIP_SHOW()
-        if On("autoTurnInQuests") then
+        local special = Tweaks.HasSpecialGossip()
+        if not special and On("autoTurnInQuests") then
             for _, quest in ipairs(C_GossipInfo.GetActiveQuests()) do
-                if quest.isComplete and not Repeatable(quest.questID, quest.repeatable, quest.frequency) then
+                if (quest.isComplete or Tweaks.ReadyForTurnIn(quest.questID))
+                    and not Repeatable(quest.questID, quest.repeatable, quest.frequency) then
                     C_GossipInfo.SelectActiveQuest(quest.questID)
                     return
                 end
             end
         end
-        if On("autoAcceptQuests") then
+        if not special and On("autoAcceptQuests") then
             for _, quest in ipairs(C_GossipInfo.GetAvailableQuests()) do
                 if not quest.isIgnored and CanAccept(quest.questID, quest.repeatable, quest.frequency, quest.isTrivial) then
                     C_GossipInfo.SelectAvailableQuest(quest.questID)
@@ -1809,18 +1962,21 @@ local function InitAutoQuests()
         if On("skipGossip") and not IsInInstance() and #C_GossipInfo.GetAvailableQuests() == 0 and #C_GossipInfo.GetActiveQuests() == 0 then
             local options = C_GossipInfo.GetOptions() or {}
             local option = #options == 1 and options[1]
-            if option and option.gossipOptionID and Tweaks.IsServiceGossip(option)
-                and (not Enum.GossipOptionStatus or option.status == Enum.GossipOptionStatus.Available)
+            if option and option.gossipOptionID and Tweaks.IsServiceGossip(option) and Tweaks.GossipOptionAvailable(option)
                 and Tweaks.gossipPicked ~= option.gossipOptionID then
                 Tweaks.gossipPicked = option.gossipOptionID
                 C_GossipInfo.SelectOption(option.gossipOptionID)
                 return
             end
         end
-        -- a flight master with nothing else to say opens the flight map at once (Shift talks normally)
-        if On("taxiMap") and #C_GossipInfo.GetAvailableQuests() == 0 and #C_GossipInfo.GetActiveQuests() == 0 then
+        -- a flight master with nothing else to say opens the flight map at once (Shift talks normally), with
+        -- Skip Gossip's guards: once per talk, an option you can pick, and never in a fight
+        if On("taxiMap") and not UnitAffectingCombat("player") and #C_GossipInfo.GetAvailableQuests() == 0
+            and #C_GossipInfo.GetActiveQuests() == 0 then
             for _, option in ipairs(C_GossipInfo.GetOptions() or {}) do
-                if option.gossipOptionID and (option.icon == TAXI_ICON or option.overrideIconID == TAXI_ICON) then
+                if option.gossipOptionID and (option.icon == TAXI_ICON or option.overrideIconID == TAXI_ICON)
+                    and Tweaks.GossipOptionAvailable(option) and Tweaks.gossipPicked ~= option.gossipOptionID then
+                    Tweaks.gossipPicked = option.gossipOptionID
                     C_GossipInfo.SelectOption(option.gossipOptionID)
                     return
                 end
@@ -1833,7 +1989,8 @@ local function InitAutoQuests()
         if On("autoTurnInQuests") then
             for i = 1, GetNumActiveQuests() do
                 local _, isComplete = GetActiveTitle(i)
-                if isComplete and not C_QuestLog.IsRepeatableQuest(GetActiveQuestID(i)) then
+                local questID = GetActiveQuestID(i)
+                if (isComplete or Tweaks.ReadyForTurnIn(questID)) and not C_QuestLog.IsRepeatableQuest(questID) then
                     SelectActiveQuest(i)
                     return
                 end
@@ -1849,29 +2006,62 @@ local function InitAutoQuests()
             end
         end
     end
-    function handlers.QUEST_DETAIL(questStartItemID)
-        if not On("autoAcceptQuests") then return end
-        -- Blizzard offers these through the quest tracker's pop-up instead of this window
-        if (questStartItemID and questStartItemID ~= 0) or QuestIsFromAdventureMap() then return end
-        if QuestFlagsPVP() or not CanAccept(GetQuestID()) then return end
+    -- An offer page: a daily or weekly says so itself. A quest whose data hasn't arrived can't say whether it
+    -- repeats: the data is asked for, and the offer decided when it comes (QUEST_DATA_LOAD_RESULT), if its page
+    -- is still open.
+    local function DecideOffer(waited)
+        local questID = GetQuestID()
+        if QuestFlagsPVP() or not CanAccept(questID) then return end
+        if (QuestIsDaily and QuestIsDaily()) or (QuestIsWeekly and QuestIsWeekly()) then return end
+        if not waited and not Tweaks.QuestDataReady(questID) then
+            Tweaks.questWait = questID
+            C_QuestLog.RequestLoadQuestByID(questID)
+            return
+        end
         if QuestGetAutoAccept() then
             if not QuestIsFromAreaTrigger() then AcknowledgeAutoAcceptQuest() end
         else
             AcceptQuest()
         end
     end
+    function handlers.QUEST_DETAIL(questStartItemID)
+        Tweaks.questWait = nil
+        if not On("autoAcceptQuests") then return end
+        -- Blizzard offers these through the quest tracker's pop-up instead of this window
+        if (questStartItemID and questStartItemID ~= 0) or QuestIsFromAdventureMap() then return end
+        DecideOffer(false)
+    end
+    function handlers.QUEST_DATA_LOAD_RESULT(questID, success)
+        if not questID or questID ~= Tweaks.questWait then return end
+        Tweaks.questWait = nil
+        local frame = _G.QuestFrame
+        if success == false or (frame and not frame:IsShown()) or GetQuestID() ~= questID then return end
+        if On("autoAcceptQuests") then DecideOffer(true) end
+    end
+    function handlers.QUEST_FINISHED() Tweaks.questWait = nil end
     function handlers.QUEST_PROGRESS()
-        if On("autoTurnInQuests") and IsQuestCompletable() and CanTurnIn() and not TakesMarks() then CompleteQuest() end
+        if On("autoTurnInQuests") and IsQuestCompletable() and CanTurnIn() and not Tweaks.TakesKeptItems() then CompleteQuest() end
     end
     function handlers.QUEST_COMPLETE()
         if not (On("autoTurnInQuests") and CanTurnIn()) then return end
         local choices = GetNumQuestChoices()
         if choices <= 1 then GetQuestReward(choices) end
     end
+    -- a quest that finishes in the field (the tracker's "Complete" pop-up) opens its turn-in at once, as
+    -- clicking the pop-up does
+    function handlers.QUEST_AUTOCOMPLETE(questID)
+        if not (questID and ShowQuestComplete and On("autoTurnInQuests")) or InCombatLockdown() then return end
+        local index = C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(questID)
+        local info = index and C_QuestLog.GetInfo(index)
+        if info and info.isAutoComplete and not Repeatable(questID, nil, info.frequency) then ShowQuestComplete(questID) end
+    end
 
     local listener = CreateFrame("Frame")
-    for event in pairs(handlers) do listener:RegisterEvent(event) end
+    local events = {}
+    for event in pairs(handlers) do events[#events + 1] = event end
     listener:SetScript("OnEvent", function(_, event, ...) handlers[event](...) end)
+    Tweaks.questListener = listener
+    Tweaks.AddListener(listener, events, Tweaks.QuestHelpersOn)
 end
 
 --------------------------------------------------
@@ -2138,7 +2328,16 @@ local function GetMapIDByName(targetName)
             for mapID = 1, 4000 do Add(C_Map.GetMapInfo(mapID)) end
         end
     end
-    return mapNameCache[target]
+    if mapNameCache[target] then return mapNameCache[target] end
+    -- no exact name: part of a name ("elwynn") finds the one map that has it; two maps or more, none
+    local found
+    for key, mapID in pairs(mapNameCache) do
+        if key:find(target, 1, true) then
+            if found and found ~= mapID then return nil end
+            found = mapID
+        end
+    end
+    return found
 end
 
 -- The forms TomTom takes, as websites print them: "70.5 51.2", "70.5, 51.2", decimal
@@ -2231,7 +2430,7 @@ Tweaks.ZONE_LEVELS = {
     [1430] = { 55, 60 },                                              -- Deadwind Pass
     -- Forever's own zones
     [2521] = { 1, 12 }, [2665] = { 1, 12 },                           -- Zephras Isle (two map IDs)
-    [2548] = { 35, 45 },                                              -- Riverglades
+    [2548] = { 35, 45 }, [2652] = { 35, 45 },                         -- Riverglades, Shen'dralas
     [2482] = { 60, 60 },                                              -- Mount Hyjal
 }
 
@@ -2328,9 +2527,29 @@ function Tweaks.GreetingLevels()
     end
 end
 
--- Our own line under the map's area label: the label writes the zone's name only when it changes, and
--- the hook reads which zone is under the cursor then. Nothing of Blizzard's is written to. OpenMap
--- replaces the map's area label with its own stitched zone levels: left alone.
+-- Our own line under the map's area label. While the cursor is over a named area the label writes the same
+-- name every frame, so the hook keeps the last answer (name, map, player level) and does nothing more until one
+-- of them changes. It finds the zone under the cursor the way the label does: the gamepad cursor in the
+-- Gamepad UI. Nothing of Blizzard's is written to. Set up the first time Zone Levels is on (StartZoneLevels).
+-- OpenMap replaces the map's area label with its own stitched zone levels: left alone.
+Tweaks.zoneLast = {}
+-- the zone under the cursor whose name the label shows, or nil
+function Tweaks.ZoneAtCursor(map, name)
+    local mapID = map:GetMapID()
+    if not mapID then return nil end
+    local x, y
+    local pad = InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
+    if pad and map.GetNormalizedGamepadCursorPosition
+        and ((map.HasGamepadCursorInput and map:HasGamepadCursorInput())
+            or (map.IsCanvasMouseFocusOrPinFocus and not map:IsCanvasMouseFocusOrPinFocus())) then
+        x, y = map:GetNormalizedGamepadCursorPosition()
+    else
+        x, y = map:GetNormalizedCursorPosition()
+    end
+    local at = x and y and C_Map.GetMapInfoAtPosition(mapID, x, y)
+    -- (a zone on the map shown, not the map itself)
+    return at and at.mapID ~= mapID and at.name == name and at or nil
+end
 function Tweaks.InitZoneLevels()
     if C_AddOns.IsAddOnLoaded("OpenMap") then return end
     local map = _G.WorldMapFrame
@@ -2348,7 +2567,9 @@ function Tweaks.InitZoneLevels()
     local here = label:CreateFontString(nil, "OVERLAY", "SubZoneTextFont")
     here:SetPoint("TOP", label.Name, "TOP", 0, 0)
     Tweaks.zoneHereLine = here
+    local last = Tweaks.zoneLast
     function Tweaks.UpdateZoneHere()
+        wipe(last)   -- (a new map, or the map opened again: the next name is looked up afresh)
         here:SetText("")
         local db = GetDb()
         local shown = label.Name:GetText()
@@ -2363,27 +2584,51 @@ function Tweaks.InitZoneLevels()
     map:HookScript("OnShow", Tweaks.UpdateZoneHere)   -- (the switch may have changed while it was closed)
     Tweaks.UpdateZoneHere()
     hooksecurefunc(label.Name, "SetText", function(_, name)
-        line:SetText("")
-        Tweaks.UpdateZoneHere()
         local db = GetDb()
-        if not (db and db.zoneLevels) or not name or name == "" then return end
-        local ok, info = pcall(function()
-            local mapID = map:GetMapID()
-            local x, y = map:GetNormalizedCursorPosition()
-            local at = mapID and x and C_Map.GetMapInfoAtPosition(mapID, x, y)
-            -- (a zone on the map shown, not the map itself)
-            return at and at.mapID ~= mapID and at.name == name and at or nil
-        end)
+        local on = db and db.zoneLevels and true or false
+        local mapID, level = map:GetMapID(), UnitLevel("player")
+        if last.done and last.name == name and last.mapID == mapID and last.level == level and last.on == on then return end
+        last.done, last.name, last.mapID, last.level, last.on = true, name, mapID, level, on
+        line:SetText("")
+        if not (name and name ~= "") then
+            Tweaks.UpdateZoneHere()
+            return
+        end
+        here:SetText("")
+        if not on then return end
+        local ok, info = pcall(Tweaks.ZoneAtCursor, map, name)
         local text = ok and info and Tweaks.ZoneLevelText(info.mapID)
         -- (where the game has the numbers, Blizzard's label already shows them)
         if text and not name:find("%(%d") then line:SetText(text) end
     end)
 end
+-- the first time Zone Levels is on, once the world map has loaded (nothing is hooked while it is never used)
+function Tweaks.StartZoneLevels()
+    local db = GetDb()
+    if Tweaks.zoneLevelsStarted or not (db and db.zoneLevels) then return end
+    Tweaks.zoneLevelsStarted = true
+    if C_AddOns.IsAddOnLoaded("Blizzard_WorldMap") then Tweaks.InitZoneLevels()
+    else EventUtil.ContinueOnAddOnLoaded("Blizzard_WorldMap", Tweaks.InitZoneLevels) end
+end
 
 -- TomTom keeps /way; Polestar only claims /way when its answerTomTom option is enabled (off by default)
--- or once it has registered SLASH_POLESTARWAY1
+-- or once it has registered SLASH_POLESTARWAY1. Any other addon that registered /way before us keeps it too.
+function Tweaks.OtherWayCommand()
+    if type(SlashCmdList) ~= "table" then return false end
+    for key in pairs(SlashCmdList) do
+        if key ~= "FLAREWAY" and type(key) == "string" then
+            for i = 1, 9 do
+                local command = _G["SLASH_" .. key .. i]
+                if command == nil then break end
+                if type(command) == "string" and command:lower() == "/way" then return true end
+            end
+        end
+    end
+    return false
+end
 function Tweaks:TomTomOwnsWay()
     if C_AddOns.IsAddOnLoaded("TomTom") then return true end
+    if Tweaks.OtherWayCommand() then return true end
     if not C_AddOns.IsAddOnLoaded("Polestar") then return false end
     if _G.SLASH_POLESTARWAY1 then return true end
     local nav = type(_G.PolestarDB) == "table" and type(_G.PolestarDB.settings) == "table" and _G.PolestarDB.settings.nav
@@ -2582,9 +2827,10 @@ local function MarkKnownItems()
 end
 
 -- "Already known" per item link, while a vendor is open: emptied when the vendor closes and whenever
--- the answer can change (something learnt, an item used from the bags, item data arriving)
+-- the answer can change (something learnt or collected). Item data arriving forgets only that item's answer
+-- (a fresh vendor gets many of these).
 Tweaks.knownCache = {}
-Tweaks.KNOWN_CLEAR_EVENTS = { "BAG_UPDATE_DELAYED", "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "NEW_RECIPE_LEARNED",
+Tweaks.KNOWN_CLEAR_EVENTS = { "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "NEW_RECIPE_LEARNED",
     "NEW_MOUNT_ADDED", "NEW_PET_ADDED", "COMPANION_LEARNED", "NEW_TOY_ADDED", "TOYS_UPDATED", "GET_ITEM_INFO_RECEIVED" }
 function Tweaks.MerchantItemKnown(index)
     local link = GetMerchantItemLink and GetMerchantItemLink(index)
@@ -2599,7 +2845,14 @@ function Tweaks.MerchantItemKnown(index)
     if link and data and data.lines then Tweaks.knownCache[link] = known end
     return known
 end
-function Tweaks.KnownCacheEvent(frame, event)
+function Tweaks.KnownCacheEvent(frame, event, itemID)
+    if event == "GET_ITEM_INFO_RECEIVED" then
+        if type(itemID) ~= "number" then return end
+        for link in pairs(Tweaks.knownCache) do
+            if tonumber(link:match("item:(%d+)")) == itemID then Tweaks.knownCache[link] = nil end
+        end
+        return
+    end
     wipe(Tweaks.knownCache)
     if event == "MERCHANT_SHOW" then
         for _, name in ipairs(Tweaks.KNOWN_CLEAR_EVENTS) do pcall(frame.RegisterEvent, frame, name) end
@@ -2891,8 +3144,8 @@ end
 
 local function InitAlerts()
     local frame = CreateFrame("Frame")
-    for _, event in ipairs(ALERT_EVENTS) do frame:RegisterEvent(event) end
     frame:SetScript("OnEvent", OnAlert)
+    Tweaks.AddListener(frame, ALERT_EVENTS, function(db) return db.alertSounds end)
 end
 
 -- Pet Food in Bags: a paw on the food the hunter pet eats (C_PetInfo.CanPetEatItem)
@@ -2952,22 +3205,23 @@ local function InitPetFood()
         end
     end
     local frame = CreateFrame("Frame")
-    frame:RegisterUnitEvent("UNIT_PET", "player")
-    -- a new pet or a pet level can change what it eats
-    frame:RegisterUnitEvent("UNIT_LEVEL", "pet")
     frame:SetScript("OnEvent", function(_, event)
         wipe(Tweaks.petDiet)
         if event == "UNIT_PET" then UpdatePetFood() end
     end)
+    -- a new pet or a pet level can change what it eats; only a hunter with the option on listens (answers kept
+    -- from before it went off may be another pet's: they go when it comes on)
+    local hunter = select(2, UnitClass("player")) == "HUNTER"
+    Tweaks.AddListener(frame, { { "UNIT_PET", "player" }, { "UNIT_LEVEL", "pet" } },
+        function(db) return hunter and db.petFood end, function() wipe(Tweaks.petDiet) end)
 end
 
 -- Skip Loot Confirmations: "will bind to you" when looting, and when rolling Need, Greed or Disenchant
 local function InitLootConfirm()
     local frame = CreateFrame("Frame")
-    frame:RegisterEvent("LOOT_BIND_CONFIRM")
-    frame:RegisterEvent("CONFIRM_LOOT_ROLL")
-    -- a Disenchant roll asks in the same dialog, with other text
-    pcall(frame.RegisterEvent, frame, "CONFIRM_DISENCHANT_ROLL")
+    -- (a Disenchant roll asks in the same dialog, with other text)
+    Tweaks.AddListener(frame, { "LOOT_BIND_CONFIRM", "CONFIRM_LOOT_ROLL", "CONFIRM_DISENCHANT_ROLL" },
+        function(db) return db.skipLootConfirm end)
     frame:SetScript("OnEvent", function(_, event, id, rollType)
         local db = GetDb()
         -- (the Gamepad UI: closing Blizzard's pop-up from here breaks its controller focus, so it asks)
@@ -3124,6 +3378,8 @@ end
 -- Live re-apply for the options that need no reload
 function Tweaks:Refresh()
     if not self.initialized then return end
+    Tweaks.UpdateListeners()
+    Tweaks.StartZoneLevels()
     ApplyCamera()
     Tweaks.ApplyMapFade()
     Tweaks.ApplyKeyDown()
@@ -3154,7 +3410,7 @@ function Tweaks:ShouldLoad()
         if tweaks.enabled == false then tweaks.autoAcceptQuests, tweaks.autoTurnInQuests = false, false end
         tweaks.questsMoved = true
     end
-    if tweaks and tweaks.enabled == false then InitAutoQuests() Tweaks.InitQuestLevel() end
+    if tweaks and tweaks.enabled == false then InitAutoQuests() Tweaks.InitQuestLevel() Tweaks.WatchSettings() end
     if tweaks and tweaks.enabled == false and ns.db.global then
         -- (put back once the game has loaded its own settings, or the saved value would win)
         ns.AfterSettingsLoaded(function()
@@ -3190,7 +3446,7 @@ end
 -- with it as you come back (PLAYER_ALIVE). On the module table: this file is near Lua's local limit.
 function Tweaks.InitAcceptRes()
     local listener = CreateFrame("Frame")
-    listener:RegisterEvent("RESURRECT_REQUEST")
+    Tweaks.AddListener(listener, { "RESURRECT_REQUEST" }, function(db) return db.acceptRes end)
     listener:SetScript("OnEvent", function(_, _, inviter)
         local db = GetDb()
         if not (db and db.acceptRes) or InCombatLockdown() then return end
@@ -3232,10 +3488,7 @@ function Tweaks.InitAcceptSummon()
         -- Cancel: no more counting; Blizzard's pop-up stays for you to answer
         OnCancel = function() if not S.closing then Stop() end end,
     }
-    S.listener:RegisterEvent("CONFIRM_SUMMON")
-    pcall(S.listener.RegisterEvent, S.listener, "CANCEL_SUMMON")
-    S.listener:SetScript("OnEvent", function(_, event, reason, skipsStart)
-        if event == "CANCEL_SUMMON" then Stop() return end
+    function S.Start(reason, skipsStart)
         -- two the player answers: out of the starting area (it has its own warning) and into a scenario
         local reasons = _G.Enum and _G.Enum.SummonReason
         local scenario = reasons and reasons.Scenario
@@ -3255,7 +3508,20 @@ function Tweaks.InitAcceptSummon()
             left = left - 1
             if left <= 0 or S.wanted then Take() end
         end)
+    end
+    S.listener:SetScript("OnEvent", function(_, event, reason, skipsStart)
+        if event == "CANCEL_SUMMON" then Stop() return end
+        S.Start(reason, skipsStart)
     end)
+    -- On when a summon is already waiting (a /reload while it waits, or the option switched on): its
+    -- countdown starts now, with what the game says about it
+    local function Resume()
+        if not Pending() or S.pending then return end
+        local reason = C_SummonInfo.GetSummonReason and C_SummonInfo.GetSummonReason()
+        local skipsStart = C_SummonInfo.IsSummonSkippingStartExperience and C_SummonInfo.IsSummonSkippingStartExperience()
+        S.Start(reason, skipsStart)
+    end
+    Tweaks.AddListener(S.listener, { "CONFIRM_SUMMON", "CANCEL_SUMMON" }, function(db) return db.acceptSummon end, Resume)
 end
 
 function Tweaks:Init()
@@ -3277,8 +3543,7 @@ function Tweaks:Init()
     InitTrainAll()
     InitBagTooltip()
     Tweaks.InitWay()
-    if C_AddOns.IsAddOnLoaded("Blizzard_WorldMap") then Tweaks.InitZoneLevels()
-    else EventUtil.ContinueOnAddOnLoaded("Blizzard_WorldMap", Tweaks.InitZoneLevels) end
+    Tweaks.StartZoneLevels()
     InitLayoutPerMode()
     NoteCharacter()
     InitMailBook()
@@ -3290,5 +3555,6 @@ function Tweaks:Init()
     Tweaks.InitAcceptSummon()
     InitPetFood()
     InitLootConfirm()
+    Tweaks.WatchSettings()
     UnclampPartyFrame()
 end

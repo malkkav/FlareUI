@@ -672,7 +672,7 @@ local defaults = {
             },
 
             -- the FlareUI XP Bar (Modules/XPBar.lua), placed in Edit Mode; off leaves Blizzard's bars alone
-            xpbar = { enabled = true, width = 560, height = 14, texture = "FlareUI Dark", border = "FlareUI Thin", textMode = "ALWAYS", textFormat = "VALUES", questXP = true, questXPMode = "done", bubbles = false, tooltip = false, petXP = false, layouts = {} },   -- bubbles: false / 10 / 20 (true from the old switch = 20)
+            xpbar = { enabled = true, width = 560, height = 14, texture = "FlareUI Dark", border = "FlareUI Thin", textMode = "ALWAYS", textFormat = "VALUES", questXP = true, questXPMode = "done", bubbles = false, tooltip = false, petXP = false, watchGained = false, layouts = {} },   -- bubbles: false / 10 / 20 (true from the old switch = 20)
 
             -- Typography
             hotkeyFont = { face = "Arial Narrow", size = 12, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
@@ -749,6 +749,7 @@ local defaults = {
             infoBarBelow = false,       -- Info Bar Below the Map: under the map's frame, not over it
             barFont = { face = "__global", size = 11, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },   -- Info Bar font, as Info Text
             bagHover = false,           -- Open on Mouseover: pointing at the badge opens the bag (MinimapBag.lua)
+            bagSide = "auto",           -- Drawer Opens: auto (towards the screen's middle) | left | right | center
             bagButtonSize = 100,        -- Drawer Button Size: 100..150 percent of the drawer's buttons (MinimapBag.lua Bag.ButtonSize)
             clockStats = true,          -- framerate and latency in the clock's tooltip
             microMenu = false,          -- middle-click the map: a list of Blizzard's panels
@@ -1318,7 +1319,7 @@ local defaults = {
             rumbleProcs = false,        -- Rumble on procs: a short rumble when a spell lights up
             rumbleControl = false,      -- Rumble on loss of control: stunned, feared, silenced...
             rumbleWhispers = false,     -- Rumble on whispers: a player or Battle.net whisper
-            mapFade = false,            -- Fade Map While Moving: Blizzard's mapFade CVar
+            mapNoFade = false,          -- Stop Fading While Moving: Blizzard's mapFade CVar off (the game fades by default)
             zoneLevels = false,         -- Zone Levels on the World Map: a zone's level range under its name
             mapReveal = false,          -- Show Unexplored Map Areas: a zone map's unexplored parts, a little darker (MapReveal.lua)
             keyDown = false,            -- Cast on Key Press: Blizzard's ActionButtonUseKeyDown CVar
@@ -1718,11 +1719,14 @@ if GameTooltip and GameTooltip.StatusBar then
 end
 
 -- FlareUI's aura icons (Blizzard's aura containers draw them): "solo" or "group", for Tooltips'
--- Mouseover on Buffs/Debuffs and Party/Raid Auras (Tooltips.lua). Only noted here, never written on
--- the buttons, which show their tooltips through Blizzard's own code.
+-- At the Cursor and Visibility on Buffs/Debuffs and Party/Raid Auras, set through Blizzard's public button calls
+-- (Tooltips.lua TIP.ApplyAuraButton)
 ns.auraTipKind = setmetatable({}, { __mode = "k" })
 function ns.MarkAuraTooltip(button, kind)
-    if button then ns.auraTipKind[button] = kind end
+    if not button then return end
+    ns.auraTipKind[button] = kind
+    -- its tooltip settings (Tooltips.lua): where it opens, and Buffs/Debuffs' Visibility
+    if ns.Tooltips and ns.Tooltips.ApplyAuraButton then ns.Tooltips.ApplyAuraButton(button, kind) end
 end
 
 -- GameTooltip for FlareUI's own buttons. Another owner's tooltip is hidden first: Blizzard clears its

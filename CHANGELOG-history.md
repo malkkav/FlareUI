@@ -1,6 +1,46 @@
 # FlareUI changelog history
 
-Versions 7.3.8 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.9 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.9
+
+Less lag and lighter reloads, gathering skills on herb and vein tooltips, and a pile of fixes from your reports.
+
+## New
+- **Tooltips:** herbs and mining veins show the skill they need. If you have the profession, your own skill shows below it, coloured by how hard the node is for you.
+- **Quest Tracker > Behaviour > Quests:** **Quest Complete Sound** (Off). Plays once when a quest is ready to turn in.
+- **Action Bars > Button Text:** **Clean Keybinds** (on). Turn it off to keep the game's key names, or another keybind addon's.
+- **Scrolling Combat Text:** **Only First Names** (off) in the Healing Received box's Edit Mode options. Shows only a healer's first name.
+- **XP Bar > Content:** **Rested XP Style** (Original Fill). **Stripes + Highlight** draws the rested bonus in stripes, with a bright line at your current XP. By AreChen (#307).
+- **Chat:** arrows show at the ends of the tab bar when a tab out of view has new messages. Click one to scroll to that tab.
+- **/fui perf:** times FlareUI's own work in the game, so you can send us the numbers when you report lag.
+
+## Changed
+- **Chat:** repair and junk sale lines show gold with coin icons.
+- **Edit Mode:** FlareUI's frame names are translated. By AreChen (#306).
+- **Buff Reminders:** Low Supplies asks for Wild Berries for Gift of the Wild rank 1, and Wild Thornroot only for rank 2. By z0n (#309).
+- **XP Bar:** the separator lines stay sharp at every UI scale. By z0n (#310).
+
+## Fixed
+- **Performance:**
+  - **Action Bars:** much less lag from mouseover macros when you sweep the mouse over a crowd.
+  - **Raid frames:** no more freeze or leftover health bars when you leave a battleground or a loading screen.
+  - **Nameplates:** less stutter when a fight starts.
+  - **Login and /reload:** much less work for FlareUI as you log in or reload.
+- **Chat:**
+  - Closing the chat box no longer causes an error.
+  - Battle.net whispers now play the whisper sound when **Chat Sounds** is set to **Whisper**.
+  - Item link tooltips no longer flicker with PandaQuest.
+- **Unit frames:**
+  - **Highlight Purgeable Buffs** now only shows for characters who can remove an enemy's buffs (Purge, Dispel Magic, Tranquilizing Shot, a Felhunter's Devour Magic).
+  - **Dispel Highlight** no longer lights up the target or focus frame for an enemy.
+- **Action Bars:** **Flash When Ready** no longer flashes after several global cooldowns in a row.
+- **Loot Roll Window:** items no longer go missing when a boss drops a lot of loot at once (#311).
+- **Loot Window and Loot Rolls:** their titles follow **Damage Meter > Fonts > Header** right away, with no /reload.
+- **Tooltips:** **Simplified Item Stats** no longer changes the hidden tooltips other addons read, so Pawn scores items correctly again (#308).
+- **Quest Tracker:** clicking a quest no longer reorders the list or hides quests with **Current Zone Only** on.
+- **Nameplates:** Blizzard's health bars no longer show faintly behind **Name Only** plates after a battleground.
+- **Minimap:** buttons from addons that place themselves at login, like LFGForever's, follow the square minimap.
 
 # FlareUI 7.3.8
 

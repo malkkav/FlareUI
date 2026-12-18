@@ -172,6 +172,34 @@ assert(not book.moving and db.frames.SpellBookFrame.x == 150 and db.frames.Spell
 env.UpdateUIPanelPositions()
 local p, _, _, x, y = book:GetPoint()
 assert(p == "TOPLEFT" and x == 150 and y == 341)
+-- (S14) a window already at its saved spot gets no new anchor when the panel hooks run again
+do
+    local clears, clear = 0, book.ClearAllPoints
+    book.ClearAllPoints = function(self) clears = clears + 1; return clear(self) end
+    env.UpdateContainerFrameAnchors()
+    ui:flushTimers()
+    assert(clears == 0, "already in place: left alone")
+    book.ClearAllPoints = nil
+end
+-- (S13) the Gamepad UI suspends Move Any Window: no drag and no Ctrl+wheel either
+do
+    local pad = ns.IsGamepadUI
+    ns.IsGamepadUI = function() return true end
+    ui:emit("INPUT_DEVICE_INTERFACE_TRANSITION")
+    ui.leftDown = true
+    book.TitleContainer:RunScript("OnMouseDown", "LeftButton")
+    book.TitleContainer:RunScript("OnDragStart", "LeftButton")
+    assert(not book.moving, "no drag in the Gamepad UI")
+    ui.control = true
+    ui:emit("MODIFIER_STATE_CHANGED", "LCTRL")
+    assert(not book.wheel, "Ctrl no longer hands the wheel over")
+    local scale = book:GetScale()
+    book:RunScript("OnMouseWheel", 1)
+    assert(book:GetScale() == scale, "no Ctrl+wheel scaling")
+    ui.control, ui.leftDown = false, false
+    ns.IsGamepadUI = pad
+    ui:emit("INPUT_DEVICE_INTERFACE_TRANSITION")
+end
 ui.control = true
 ui:emit("MODIFIER_STATE_CHANGED", "LCTRL")
 assert(book.wheel)
@@ -213,6 +241,12 @@ way("#5 20 40")
 assert(pin == oldPin and notes[#notes]:find("not allowed", 1, true))
 way("Nowhere 10 20")
 assert(pin == oldPin and notes[#notes]:find("Could not find", 1, true))
+-- (M13) part of a name finds the one map that has it; a part two maps share finds none
+way("elwynn 40 50")
+assert(pin ~= oldPin and pin[1] == 1429 and pin[2] == 0.4, "a unique part of a name")
+oldPin = pin
+way("n 10 20")
+assert(pin == oldPin and notes[#notes]:find("Could not find", 1, true), "two maps have it: none")
 way(" 101 40 ")
 assert(pin == oldPin and notes[#notes]:find("between 0 and 100", 1, true))
 areaLabel.Name:SetText("Élwynn Forest")
@@ -236,6 +270,43 @@ do
     function map:GetMapID() return 1 end
     ns.Tweaks.UpdateZoneHere()
 end
+-- (M4) the label writes the same name every frame: the zone is looked up once until the name changes
+do
+    local lookups, lookup = 0, env.C_Map.GetMapInfoAtPosition
+    env.C_Map.GetMapInfoAtPosition = function(...) lookups = lookups + 1; return lookup(...) end
+    areaLabel.Name:SetText("Continent")
+    lookups = 0
+    areaLabel.Name:SetText("Élwynn Forest")
+    areaLabel.Name:SetText("Élwynn Forest")
+    areaLabel.Name:SetText("Élwynn Forest")
+    assert(lookups == 1 and ns.Tweaks.zoneLevelLine:GetText() == "|cff00ff00(1-10)|r", "one lookup, the text kept")
+    -- (M3) the Gamepad UI: the zone under the gamepad cursor, as Blizzard's label reads it
+    env.InputUtil = { IsGamepadUIEnabled = function() return true end }
+    function map:HasGamepadCursorInput() return true end
+    function map:GetNormalizedGamepadCursorPosition() return 0.7, 0.7 end
+    env.C_Map.GetMapInfoAtPosition = function(_, x) return x == 0.7 and maps[1429] or maps[1] end
+    areaLabel.Name:SetText("Continent")
+    areaLabel.Name:SetText("Élwynn Forest")
+    assert(ns.Tweaks.zoneLevelLine:GetText() == "|cff00ff00(1-10)|r", "the gamepad cursor's zone")
+    env.InputUtil, map.HasGamepadCursorInput, map.GetNormalizedGamepadCursorPosition = nil, nil, nil
+    env.C_Map.GetMapInfoAtPosition = lookup
+    areaLabel.Name:SetText("Continent")
+    -- (M6) Shen'dralas has its range
+    assert(ns.Tweaks.ZoneLevelText(2652):find("(35-45)", 1, true))
+end
+-- (M5) nothing is hooked until Zone Levels is first on
+do
+    local T, init, calls = ns.Tweaks, ns.Tweaks.InitZoneLevels, 0
+    T.InitZoneLevels, T.zoneLevelsStarted = function() calls = calls + 1 end, nil
+    db.zoneLevels = false
+    T.StartZoneLevels()
+    assert(calls == 0, "off: no hooks")
+    db.zoneLevels = true
+    T.StartZoneLevels()
+    T.StartZoneLevels()
+    assert(calls == 1, "on: hooked once")
+    T.InitZoneLevels = init
+end
 -- OpenMap replaces the world map's area label with its own stitched zone levels: InitZoneLevels yields
 do
     local savedLine, savedHere = ns.Tweaks.zoneLevelLine, ns.Tweaks.zoneHereLine
@@ -256,7 +327,7 @@ env.MerchantFrame_UpdateBuybackInfo()
 assert(not item.desaturated)
 merchant.selectedTab = 1
 -- Gray Out Known Items asks the tooltip once per item link while the vendor is open; learning
--- something, a bag change or the vendor closing asks again
+-- something, that item's data arriving or the vendor closing asks again
 do
     local T, reads, tooltip = ns.Tweaks, 0, env.C_TooltipInfo.GetMerchantItem
     local lines = { { leftText = env.ITEM_SPELL_KNOWN } }
@@ -274,9 +345,15 @@ do
     lines = { { leftText = env.ITEM_SPELL_KNOWN } }
     ui:emit("BAG_UPDATE_DELAYED")
     env.MerchantFrame_UpdateMerchantInfo()
-    assert(reads == 3 and item.desaturated, "a bag change asks again")
+    assert(reads == 2 and not item.desaturated, "a bag change keeps the answers")
+    ui:emit("GET_ITEM_INFO_RECEIVED", 7)
+    env.MerchantFrame_UpdateMerchantInfo()
+    assert(reads == 2, "another item's data arriving keeps them")
+    ui:emit("GET_ITEM_INFO_RECEIVED", 1)
+    env.MerchantFrame_UpdateMerchantInfo()
+    assert(reads == 3 and item.desaturated, "that item's data arriving asks again")
     lines = nil
-    ui:emit("GET_ITEM_INFO_RECEIVED")
+    ui:emit("GET_ITEM_INFO_RECEIVED", 1)
     env.MerchantFrame_UpdateMerchantInfo()
     env.MerchantFrame_UpdateMerchantInfo()
     assert(reads == 5 and not item.desaturated, "no tooltip yet: never kept")

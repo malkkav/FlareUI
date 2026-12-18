@@ -144,6 +144,13 @@ do
     assert(LW:ShouldLoad(), 'stays loaded so disabling Plumber mid-session resumes FlareUI without reload')
     env.PlumberDB = { LootUI = false }
     assert(not LW.PlumberOwnsLoot(), 'clears when Plumber LootUI is off')
+    -- another addon's loot window (Compat.lua lootWindow): FlareUI's stays shut
+    assert(not LW.OtherOwnsLoot(), 'nobody else')
+    local owner
+    ns.Compat = { Owner = function(part) return part == 'lootWindow' and owner or nil end }
+    owner = 'XLoot_Frame'
+    assert(LW.OtherOwnsLoot(), 'XLoot takes the loot')
+    ns.Compat = nil
 end
 
 print('PASS: loot window logic')

@@ -6,7 +6,7 @@ local _, ns = ...
 -- Fishing. The first arms an override binding that hands the second click to a secure button,
 -- out of combat only.
 -- Fishing sounds: from the first cast until you move, fight or zone, the music and ambience go down
--- and sound effects up, so the splash is heard. Your volumes come back after, and at the next login
+-- and sound effects on and up, so the splash is heard. Your volumes come back after, and at the next login
 -- if the game closed mid-session.
 --------------------------------------------------
 local Fishing = {}
@@ -17,11 +17,26 @@ local FISHING_SPELL = 7620          -- Fishing, for its name in the client's lan
 local DOUBLE_CLICK = 0.4            -- seconds at most between the two right-clicks: the binding goes back after
 local SESSION_IDLE = 30             -- no new cast this long after the line came in: the session ends
 
--- the volumes while fishing, from the player's own
+-- the sound while fishing, from the player's own: effects on (the splash is one), also with the
+-- game in the background
+local function On() return 1 end
 local SOUNDS = {
+    Sound_EnableSFX = On,
+    Sound_EnableSoundWhenGameIsInBG = On,
     Sound_MusicVolume = function(v) return v * 0.3 end,
     Sound_AmbienceVolume = function(v) return v * 0.3 end,
     Sound_SFXVolume = function(v) return math.max(v, 0.8) end,
+}
+-- all the game's sound off: it goes on for the effects alone, music, ambience and speech silent
+local function Silent() return 0 end
+local SOUNDS_ALL_OFF = {
+    Sound_EnableAllSound = On,
+    Sound_EnableSFX = On,
+    Sound_EnableSoundWhenGameIsInBG = On,
+    Sound_MusicVolume = Silent,
+    Sound_AmbienceVolume = Silent,
+    Sound_DialogVolume = Silent,
+    Sound_SFXVolume = SOUNDS.Sound_SFXVolume,
 }
 
 local function GetDb()
@@ -73,11 +88,14 @@ local function StartSession()
     events:RegisterEvent("PLAYER_STARTED_MOVING")
     if global.fishingSounds then return end   -- still held from before
     local saved = {}
-    for name, lower in pairs(SOUNDS) do
+    local set = GetCVar("Sound_EnableAllSound") == "0" and SOUNDS_ALL_OFF or SOUNDS
+    for name, lower in pairs(set) do
         local current = tonumber(GetCVar(name))
         if current then
             local want = lower(current)
-            if math.abs(want - current) > 0.001 and pcall(SetCVar, name, ("%.2f"):format(want)) then
+            -- switches take a plain 0/1, volumes two decimals
+            local text = want % 1 == 0 and tostring(want) or ("%.2f"):format(want)
+            if math.abs(want - current) > 0.001 and pcall(SetCVar, name, text) then
                 saved[name] = tostring(current)
             end
         end
@@ -128,10 +146,21 @@ local function OnWorld()
     return focus == nil or focus == WorldFrame
 end
 
+-- a right-click that means something else, or a cast that can't start: the loot window open, an item
+-- or spell on the cursor, a cast going, mounted, moving, swimming, on a taxi, in a vehicle or dead
+local function Busy()
+    if UnitCastingInfo("player") or SpellIsTargeting() or GetCursorInfo() then return true end
+    if LootFrame and LootFrame:IsShown() then return true end
+    if IsMounted() or IsSwimming() or UnitOnTaxi("player") or UnitInVehicle("player") then return true end
+    if UnitIsDeadOrGhost("player") then return true end
+    local speed = GetUnitSpeed("player")
+    return not canaccessvalue(speed) or (speed or 0) > 0
+end
+
 local function CanCast(db)
     return db and db.fishCast and button and not ns.IsGamepadUI() and not InCombatLockdown()
         and not UnitChannelInfo("player")   -- the line is out: a right-click reels in
-        and not UnitExists("mouseover") and not IsModifierKeyDown() and PoleInHand()
+        and not UnitExists("mouseover") and not IsModifierKeyDown() and PoleInHand() and not Busy()
 end
 
 -- The first quick right-click on the world arms the cast: for DOUBLE_CLICK seconds the right button is
@@ -192,6 +221,11 @@ events:SetScript("OnEvent", function(_, event, ...)
         OnMouse(event, (...))
         return
     end
+    if event == "UNIT_SPELLCAST_START" or event == "LOOT_OPENED" then
+        -- the first click did something (gathering, opening a chest): the second is the world's again
+        Disarm()
+        return
+    end
     local spellID = select(3, ...)
     if event == "UNIT_SPELLCAST_CHANNEL_START" then
         if canaccessvalue(spellID) and spellID and C_Spell.GetSpellName(spellID) == FishingName() then
@@ -237,9 +271,13 @@ function Fishing:Apply()
         BuildButton()
         events:RegisterEvent("GLOBAL_MOUSE_DOWN")
         events:RegisterEvent("GLOBAL_MOUSE_UP")
+        events:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
+        events:RegisterEvent("LOOT_OPENED")
     else
         events:UnregisterEvent("GLOBAL_MOUSE_DOWN")
         events:UnregisterEvent("GLOBAL_MOUSE_UP")
+        events:UnregisterEvent("UNIT_SPELLCAST_START")
+        events:UnregisterEvent("LOOT_OPENED")
     end
 end
 

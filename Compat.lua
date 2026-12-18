@@ -72,7 +72,30 @@ Compat.PARTS = {
         { addon = "EllesmereUIBags" }, { addon = "Inventorian" }, { addon = "Combuctor" }, { addon = "cargBags_Nivaya" },
         { addon = "BagSmith" }, { addon = "Sorted" }, { addon = "BaudBag" }, { addon = "OneBag3" }, { addon = "Bagshui" },
         { addon = "DJBags" },
+        -- DaylightUI's bags are a module of its own that can be switched off
+        { addon = "DaylightUI_Bags", active = function()
+            local api = Field(_G, "DaylightUI", "API")
+            if not (api and api.IsModuleEnabled) then return true end
+            return api.IsModuleEnabled("Bags") and true or false
+        end },
         { addon = "ElvUI", active = function() return ElvUIOn("bags") end },
+    },
+    -- FlareUI's Loot Window (Plumber's loot window: LootWindow.lua LW.PlumberOwnsLoot)
+    lootWindow = {
+        { addon = "XLoot_Frame" },
+        -- EnhanceQoL's loot window is opt-in (floatingLootWindow)
+        { addon = "EnhanceQoL", active = function() return Field(_G, "EnhanceQoL", "db", "floatingLootWindow") == true end },
+    },
+    -- FlareUI's Loot Rolls
+    lootRolls = {
+        { addon = "XLoot_Group" },
+        { addon = "EnhanceQoL", active = function() return Field(_G, "EnhanceQoL", "db", "floatingLootGroupRolls") == true end },
+        -- EllesmereUI's Loot Roll Frame (off by default): in use while it holds back Blizzard's roll popups
+        { addon = "EllesmereUIQoL", active = function()
+            local rolls = Field(_G, "EllesmereUI", "_LootRolls")
+            if not (rolls and rolls.Get) then return false end
+            return rolls.Get("enabled") and true or false
+        end },
     },
     -- the whole chat module
     chat = {

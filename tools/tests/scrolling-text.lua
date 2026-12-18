@@ -234,6 +234,13 @@ pass(0.5)
 assert(select(5, line:GetPoint()) == 20 and box.damage.lines[2].y == 0, "right against the newer one")
 pass(0.5)
 assert(select(5, line:GetPoint()) == 20 and line:GetAlpha() == 1, "and stays there")
+-- a line that sits still at full alpha isn't placed or faded again each frame
+local calls = 0
+line.SetPoint = function(self, ...) calls = calls + 1; return Widget.SetPoint(self, ...) end
+line.SetAlpha = function(self, ...) calls = calls + 1; return Widget.SetAlpha(self, ...) end
+pass(0.01)
+assert(calls == 0, "a settled line costs no SetPoint or SetAlpha")
+line.SetPoint, line.SetAlpha = nil, nil
 ST.Show("DAMAGE_CRIT", 7)
 pass(0.4)
 assert(line.y == 44 and box.damage.lines[2].y == 24, "a crit's line is taller")
@@ -343,8 +350,13 @@ local function warning()
 end
 ui:emit("UNIT_HEALTH", "player")
 assert(not warning())
+local unitEvents = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_DISPLAYPOWER" }
+for _, event in ipairs(unitEvents) do
+    assert(not ST.events.events[event], event .. ": not listened to while Low Health/Mana is off")
+end
 shows.floatingCombatTextLowManaHealth_v2 = true
 ui:emit("CVAR_UPDATE", "floatingCombatTextLowManaHealth_v2", "1")
+for _, event in ipairs(unitEvents) do assert(ST.events.events[event], event .. ": listened to once it is on") end
 assert(warning():GetAlpha() == 1 and (warning():GetPoint()) == "TOP")
 db.scrollingTextFont.face = "Arial"
 ST:ApplyFont()
@@ -360,5 +372,8 @@ ui:emit("UNIT_ENTERED_VEHICLE", "player", true)
 assert(active == "vehicle")
 ui:emit("UNIT_EXITING_VEHICLE", "player")
 assert(active == "player")
+shows.floatingCombatTextLowManaHealth_v2 = false
+ui:emit("CVAR_UPDATE", "floatingCombatTextLowManaHealth_v2", "0")
+for _, event in ipairs(unitEvents) do assert(not ST.events.events[event], event .. ": dropped once it is off") end
 
 print("PASS: scrolling combat text: boxes, words, secrets, Edit Mode, font, low warnings and Blizzard's switch")

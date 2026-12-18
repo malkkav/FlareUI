@@ -157,6 +157,10 @@ assert(lr:ShouldLoad())
 ui.gamepad = true
 assert(not lr:ShouldLoad())
 ui.gamepad = false
+-- another addon's roll list (Compat.lua lootRolls): one list, not two
+ns.Compat = { Owner = function(part) return part == "lootRolls" and "XLoot_Group" or nil end }
+assert(not lr:ShouldLoad(), "XLoot's roll list: FlareUI's stays off")
+ns.Compat = nil
 -- (12-16, Nonayno) ConsolePort's controller cursor gets the roll window through its API, once ConsolePort loads
 local cpFrames, cpWaits = {}, {}
 env.EventUtil = { ContinueOnAddOnLoaded = function(name, fn) cpWaits[#cpWaits + 1] = { name, fn } end }

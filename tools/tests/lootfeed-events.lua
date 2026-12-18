@@ -91,6 +91,12 @@ assert(not textIs("Enchanting Dust x4"))
 loot("Different locale " .. rare .. " x 4", "Player-1")
 local dust = assert(textIs("Enchanting Dust x4"))
 assert(dust.text:GetTextColor() == 0x88 / 255)
+-- (12-18 audit L4) an item the game hasn't loaded yet: its link's colour tells the quality for Minimum Quality
+env.ITEM_QUALITY_COLORS[1] = { r = 1, g = 1, b = 1, hex = "|cffffffff" }
+loot("Received |cffffffff|Hitem:4|h[Light Leather]|h|r.", "Player-1")
+assert(not textIs("Light Leather"), "a white link under Minimum Quality")
+loot("Received |cnIQ1:|Hitem:5|h[Ruined Pelt]|h|r.", "Player-1")
+assert(not textIs("Ruined Pelt"), "the new link quality tag")
 
 ui:emit("CHAT_MSG_SKILL", "78 reached in Mining.")
 local mining = assert(textIs("Mining 78"))

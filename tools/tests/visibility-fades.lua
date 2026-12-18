@@ -131,6 +131,11 @@ ns.ResourceBars = { initialized = true, GetHolder = function(_, bar) return rbHo
 local quest = frame()
 edit.own[quest] = true
 ns.ObjectiveTracker ={ GetFrame = function() return quest end, SetNever = function(self, on) self.never = on end }
+-- (12-18) the three Scrolling Combat Text boxes
+local sct = { damage = frame("FlareUI_ScrollingText_damage"), healing = frame("FlareUI_ScrollingText_healing"),
+    other = frame("FlareUI_ScrollingText_other") }
+for _, box in pairs(sct) do edit.own[box] = true end
+profile.tweaks = { enabled = true, scrollingText = true }
 local meter = frame("DamageMeter")
 ns.DamageMeter = { ApplyVisibility = function(self) self.updated = (self.updated or 0) + 1 end }
 local chat = frame("ChatFrame1")
@@ -157,6 +162,12 @@ assert(type(questRows) == "function", "not built at login")
 local built = questRows(quest)
 assert(built[1].kind == edit.SettingType.Expander and built[1].name:find("Fading", 1, true) and built[2].name == "Fade Group",
     "the Fading section when built")
+-- (12-18, Uri0550) each Scrolling Combat Text box has its own Fading section
+for key, box in pairs(sct) do
+    local rows = edit.extended[box]
+    assert(type(rows) == "function", "SCT " .. key .. ": Fading rows")
+    assert(rows(box)[1].name:find("Fading", 1, true), "SCT " .. key .. ": the Fading section")
+end
 ui:flushTimers()
 assert(ns.DamageMeter.updated and meter:IsShown())
 
@@ -558,7 +569,7 @@ profile.unitframes.raid.enabled = false
 vis:SetShow("uf_raid", "never")
 assert(raid:GetAlpha() == 1, "left alone with the raid frames off")
 
-for _, key in ipairs({ "unitframes", "objectivetracker", "damagemeter", "chat" }) do profile[key].enabled = false end
+for _, key in ipairs({ "unitframes", "objectivetracker", "damagemeter", "chat", "tweaks" }) do profile[key].enabled = false end
 GRYPHONS_ON = false   -- (Quality of Life off too: the gryphons don't keep it loaded)
 ns.CooldownManager = nil
 assert(vis:ShouldLoad(), "loaded for this switch alone")

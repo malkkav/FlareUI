@@ -6,6 +6,7 @@ local function Texture()
     local t = { shown = true }
     function t:SetDrawLayer(layer, subLevel) self.layer, self.subLevel = layer, subLevel end
     function t:SetTexture(file) self.file = file end
+    function t:GetTexture() return self.file end
     function t:SetTexCoord(...) self.coords = { ... } end
     function t:SetSize(w, h) self.w, self.h = w, h end
     function t:SetPoint(_, x, y) self.x, self.y = x, y end
@@ -16,16 +17,15 @@ local function Texture()
 end
 
 -- A fresh world: the map's pin, the game's answers, and the module loaded as the game loads it
-local function World(enabled)
-    local w = { explored = {}, textures = {}, mapID = MAP, artID = ART, hooks = 0, open = true }
-    w.tweaks = { enabled = true, mapReveal = enabled }
+-- a map canvas with its exploration pin, its textures listed in w.textures (or the list given)
+local function Map(w, list)
     local map = {}
     local pin = { dataProvider = { GetDrawLayer = function() return "ARTWORK", 0 end } }
-    w.pin = pin
+    map.pin = pin
     function pin:GetMap() return not w.pinReleased and map or nil end
     function pin:CreateTexture()
         local t = Texture()
-        w.textures[#w.textures + 1] = t
+        list[#list + 1] = t
         return t
     end
     function pin:RemoveAllData() end
@@ -43,15 +43,31 @@ local function World(enabled)
         assert(name == "MapExplorationPinTemplate")
         return pairs({ [pin] = true })
     end
+    return map
+end
+
+local function World(enabled)
+    local w = { explored = {}, textures = {}, zoneTextures = {}, mapID = MAP, artID = ART, hooks = 0, open = true,
+                loaders = {}, loaded = {}, layerAsks = 0 }
+    w.tweaks = { enabled = true, mapReveal = enabled }
+    local map = Map(w, w.textures)
+    w.pin = map.pin
+    w.zoneMap = Map(w, w.zoneTextures)
     local env = setmetatable({
+        wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
+        C_AddOns = { IsAddOnLoaded = function(name) return w.loaded[name] or false end },
         C_Map = {
             GetMapArtID = function() return w.artID end,
-            GetMapArtLayers = function() return { { tileWidth = 256, tileHeight = 256 } } end,
+            GetMapArtLayers = function()
+                w.layerAsks = w.layerAsks + 1
+                return { { tileWidth = 256, tileHeight = 256 } }
+            end,
         },
         C_MapExplorationInfo = { GetExploredMapTextures = function() return w.explored end },
         EventUtil = { ContinueOnAddOnLoaded = function(name, fn)
-            assert(name == "Blizzard_WorldMap")
-            w.loadMap = fn
+            assert(name == "Blizzard_WorldMap" or name == "Blizzard_BattlefieldMap", name)
+            w.loaders[name] = fn
+            if name == "Blizzard_WorldMap" then w.loadMap = fn end
         end },
         hooksecurefunc = function(object, name, fn)
             local original = object[name]
@@ -61,6 +77,7 @@ local function World(enabled)
     }, { __index = _G })
     env._G = env
     env.WorldMapFrame = map
+    env.BattlefieldMapFrame = w.zoneMap
     w.ns = { modules = {}, db = { profile = { tweaks = w.tweaks } } }
     for _, path in ipairs({ "Modules/MapReveal.lua", "Modules/MapRevealData.lua" }) do
         setfenv(assert(loadfile(path)), env)("FlareUI", w.ns)
@@ -222,6 +239,44 @@ function cases.pin_removed_by_another_addon_is_left_alone()
     w.pinReleased = true
     w.reveal:Refresh()
     assert(select(2, w:shown()) == 0)
+end
+
+function cases.zone_map_gets_them_too()
+    local w = World(true)
+    w:start()
+    w.loaders.Blizzard_BattlefieldMap()
+    local count = 0
+    for _, t in ipairs(w.zoneTextures) do if t.shown then count = count + 1 end end
+    assert(count == 18 and select(2, w:shown()) == 18, "the Shift+M map shows them as the world map does")
+    w.zoneMap.pin:RemoveAllData()
+    count = 0
+    for _, t in ipairs(w.zoneTextures) do if t.shown then count = count + 1 end end
+    assert(count == 0 and select(2, w:shown()) == 18, "each map clears its own")
+end
+
+function cases.steps_aside_for_leatrix_maps()
+    local w = World(true)
+    w.loaded.Leatrix_Maps = true
+    w:start()
+    w.reveal:Refresh()
+    assert(w.hooks == 0 and #w.textures == 0)
+end
+
+function cases.cleared_pieces_let_go_of_their_files()
+    local w = World(true)
+    w:start()
+    w.pin:RemoveAllData()
+    for _, t in ipairs(w.textures) do assert(t.file == nil, "a hidden piece keeps its file") end
+end
+
+function cases.data_read_once_per_art_and_layers_once_per_map()
+    local w = World(true)
+    w:start()
+    w.pin:RefreshOverlays()
+    w.reveal.OVERLAYS[ART] = "1,1,0,0,1"   -- read again, Elwynn would now be one piece
+    w.pin:RefreshOverlays()
+    assert(select(2, w:shown()) == 18, "the pieces were read again")
+    assert(w.layerAsks == 1, "zoom levels asked " .. w.layerAsks .. " times")
 end
 
 function cases.data_has_a_file_for_every_tile()

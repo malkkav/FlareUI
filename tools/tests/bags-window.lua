@@ -203,6 +203,19 @@ local bags = ns.Bags
 assert(bags:ShouldLoad())
 bags:Init()
 bags:Refresh()
+-- (12-18 audit B4) the pointer passing over NPCs: no work without the keyring or crafting bag in the backpack
+assert(not bags.bagEvents:IsEventRegistered("CURSOR_CHANGED"), "no cursor event with neither in the backpack")
+do
+    local slots = env.C_Container.GetContainerNumSlots
+    env.C_Container.GetContainerNumSlots = function(id) return id == 5 and 16 or slots(id) end
+    db.bagReagent = true
+    bags.WatchCursor()
+    assert(bags.bagEvents:IsEventRegistered("CURSOR_CHANGED"), "the crafting bag follows the cursor")
+    db.bagReagent = nil
+    env.C_Container.GetContainerNumSlots = slots
+    bags.WatchCursor()
+    assert(not bags.bagEvents:IsEventRegistered("CURSOR_CHANGED"), "off again")
+end
 assert(db.bagView == "filters" and db.bagFilters == nil, "legacy category options migrate once")
 local function overlay(slot)
     return assert(ui:find(function(w) return w:GetParent() == items[slot] and w.ilvl end))
@@ -366,6 +379,20 @@ assert(#opens == 2 and opens[2] == 13 and bags.AutoOpen.skip[12])
 ui:flushTimers()
 ui:flushTimers()
 assert(#opens == 2, "a locked or unchanged item is skipped for the session")
+-- (12-18 audit B3) beside another bag addon (FlareUI's bag code off) its own listener runs it, only while on
+do
+    local was = bags.initialized
+    bags.initialized = nil
+    bags.AutoOpen.Listen()
+    assert(bags.AutoOpen.listening == true and bags.AutoOpen.frame:IsEventRegistered("BAG_UPDATE_DELAYED"), "listens beside a bag addon")
+    db.bagAutoOpen = false
+    bags.AutoOpen.Listen()
+    assert(not bags.AutoOpen.frame:IsEventRegistered("BAG_UPDATE_DELAYED"), "off: no listener")
+    db.bagAutoOpen = true
+    bags.initialized = was
+    bags.AutoOpen.Listen()
+    assert(not bags.AutoOpen.frame:IsEventRegistered("BAG_UPDATE_DELAYED"), "FlareUI's bags run it themselves")
+end
 
 ui:emit("PLAYER_LOGIN")
 -- the character window never opens or closes the bags: Blizzard's openers run from

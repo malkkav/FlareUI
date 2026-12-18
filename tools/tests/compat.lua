@@ -55,4 +55,27 @@ loaded.Plater, loaded.Platynator = true, true
 assert(select(2, C.Owner("nameplates")) == "Plater")
 loaded.Plater, loaded.Platynator = nil, nil
 
+-- (12-18 audit B1, L1, L2) DaylightUI's bags by its module switch; loot windows and roll lists of others
+loaded.DaylightUI_Bags = true
+env.DaylightUI = { API = { IsModuleEnabled = function(name) return name == "Bags" and env.daylightBags end } }
+env.daylightBags = false
+assert(C.Owner("bags") == nil, "DaylightUI's bags module off: FlareUI's bags")
+env.daylightBags = true
+assert(C.Owner("bags") == "DaylightUI_Bags", "DaylightUI's bags on: theirs")
+loaded.DaylightUI_Bags, env.DaylightUI = nil, nil
+loaded.XLoot_Frame, loaded.XLoot_Group = true, true
+assert(C.Owner("lootWindow") == "XLoot_Frame" and C.Owner("lootRolls") == "XLoot_Group", "XLoot's window and rolls")
+loaded.XLoot_Frame, loaded.XLoot_Group = nil, nil
+loaded.EnhanceQoL = true
+env.EnhanceQoL = { db = { floatingLootWindow = false, floatingLootGroupRolls = true } }
+assert(C.Owner("lootWindow") == nil and C.Owner("lootRolls") == "EnhanceQoL", "EnhanceQoL by each switch")
+loaded.EnhanceQoL, env.EnhanceQoL = nil, nil
+loaded.EllesmereUIQoL = true
+local euiRolls = false
+env.EllesmereUI = { _LootRolls = { Get = function(key) return key == "enabled" and euiRolls end } }
+assert(C.Owner("lootRolls") == nil, "EllesmereUI's roll frame off (its default)")
+euiRolls = true
+assert(C.Owner("lootRolls") == "EllesmereUIQoL", "EllesmereUI's roll frame on")
+loaded.EllesmereUIQoL, env.EllesmereUI = nil, nil
+
 print("PASS: compat: other addons own a part only while their own switch for it is on")

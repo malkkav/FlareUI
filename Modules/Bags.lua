@@ -625,6 +625,14 @@ local function RefreshBagClickProxies()
     RefreshCloseKeys()
 end
 
+-- the click proxies and close keys follow the cursor only with the keyring or the crafting bag in the backpack
+function Bags.WatchCursor()
+    local events = Bags.bagEvents
+    if not events then return end
+    if KeyringWanted() or ReagentWanted() then events:RegisterEvent("CURSOR_CHANGED")
+    else events:UnregisterEvent("CURSOR_CHANGED") end
+end
+
 --------------------------------------------------
 -- 1. COMBINED BACKPACK LAYOUT
 -- Blizzard's order (bags from the last to the backpack, slots from the last; filled from the bottom
@@ -1457,6 +1465,29 @@ function Bags.AutoOpen.Next()
         end
     end
 end
+
+-- Beside another bag addon FlareUI's bag code stays off (Bags:ShouldLoad), but opening containers doesn't touch
+-- the bag window: a small listener of its own runs it there, only while the option is on
+function Bags.AutoOpen.Listen()
+    local A = Bags.AutoOpen
+    local db = GetDb()
+    local on = db and db.bagAutoOpen and ns.BagModuleOn() and not Bags.initialized and true or false
+    if on == (A.listening or false) then return end
+    A.listening = on
+    if on then
+        A.frame:RegisterEvent("BAG_UPDATE_DELAYED")
+        A.Next()
+    else
+        A.frame:UnregisterEvent("BAG_UPDATE_DELAYED")
+    end
+end
+Bags.AutoOpen.frame = CreateFrame("Frame")
+Bags.AutoOpen.frame:RegisterEvent("PLAYER_LOGIN")
+Bags.AutoOpen.frame:SetScript("OnEvent", function(self, event)
+    self:UnregisterEvent("PLAYER_LOGIN")
+    self:SetScript("OnEvent", function() C_Timer.After(0.3, Bags.AutoOpen.Next) end)
+    C_Timer.After(0, Bags.AutoOpen.Listen)
+end)
 
 --------------------------------------------------
 -- 2. INTEGRATED BAG BUTTONS
@@ -2820,7 +2851,10 @@ function Bags:Init()
     local bagEvents = CreateFrame("Frame")
     bagEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
     bagEvents:RegisterEvent("CVAR_UPDATE")
-    bagEvents:RegisterEvent("CURSOR_CHANGED")
+    -- (CURSOR_CHANGED fires as the pointer passes over NPCs and objects: only while the keyring or the crafting
+    -- bag is in the backpack, the only parts that follow it: Bags.WatchCursor)
+    Bags.bagEvents = bagEvents
+    Bags.WatchCursor()
     bagEvents:RegisterEvent("GAME_PAD_ACTIVE_CHANGED")
     bagEvents:RegisterEvent("ITEM_LOCK_CHANGED")
     bagEvents:RegisterEvent("INVENTORY_SEARCH_UPDATE")
@@ -2921,6 +2955,7 @@ function Bags:Init()
         if refreshLayout then
             WarmExtraSections()
             RefreshBagClickProxies()
+            Bags.WatchCursor()
         end
         -- Reclassify moved items even if the number of slots in the bags did not change.
         if contentsChanged and (CategoryRows(db) or Bags.CombineEmptyOn() or next(Bags.combineHidden)) then
@@ -2962,6 +2997,7 @@ function Bags:Refresh()
     if not self.initialized then return end
     WarmExtraSections()
     RefreshBagClickProxies()
+    Bags.WatchCursor()
     Bags.StyleFreeSlots()
     Bags.StyleMoney()
     for _, frame in ipairs(BagFrames()) do

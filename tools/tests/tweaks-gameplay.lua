@@ -5,8 +5,8 @@ local addons = {}
 local combatUnits = {}
 local guid = "Player-Test"
 local cv = {
-    cameraDistanceMaxZoomFactor = "1.7", cameraZoomSpeed = "20", mapFade = "0", ActionButtonUseKeyDown = "0",
-    showTutorials = "1", showNPETutorials = "0", nameplateShowEnemies = "1",
+    cameraDistanceMaxZoomFactor = "1.7", cameraZoomSpeed = "20", mapFade = "1", ActionButtonUseKeyDown = "0",
+    showTutorials = "1", showNPETutorials = "0", hideHelptips = "0", nameplateShowEnemies = "1",
     nameplateShowFriendlyPlayers = "1", nameplateShowFriendlyNpcs = "0", nameplateShowFriendlyPlayerMinions = "1",
     useUiScale = "0", uiscale = "0.75", Sound_EnableSFX = "1",
 }
@@ -61,7 +61,7 @@ env.LibStub:NewLibrary("FlareEditMode", 1).IsInEditMode = function() return fals
 ui:load("Core.lua", ns)
 local db = {
     enabled = true, bagModule = true, bagModuleSeeded = true, autoRepair = true, repairGuild = false,
-    fasterCameraZoom = true, maxCameraZoom = true, mapFade = true, keyDown = true, hideTips = true,
+    fasterCameraZoom = true, maxCameraZoom = true, mapNoFade = true, keyDown = true, hideTips = true,
     hideErrors = true, hideZoneText = true, hidePortraitNumbers = true, hideLootAlerts = true,
     fasterLoot = true, skipLootConfirm = true, combatPlates = true, combatFriendly = true, nameplateCombo = true, alertSounds = true,
     sellJunk = true, acceptRes = true, acceptSummon = true, merchantWide = true, petFood = true,
@@ -205,7 +205,9 @@ env.QuestInfo_Display(env.QUEST_TEMPLATE_DETAIL)
 assert(questTitle.text == "[11] Wanted: Hogger", "one level, not two")
 assert(cv.cameraDistanceMaxZoomFactor == "2.6" and cv.cameraZoomSpeed == "50")
 assert(env.CameraZoomIn(1) == 4 and env.CameraZoomOut(0.5) == 0.5)
-assert(cv.mapFade == "1" and cv.ActionButtonUseKeyDown == "1" and cv.showTutorials == "0")
+assert(cv.mapFade == "0", "Stop Fading While Moving: the game's fade (on by default) goes off")
+assert(cv.ActionButtonUseKeyDown == "1" and cv.showTutorials == "0")
+assert(cv.hideHelptips == "1", "tips that open later stay hidden too")
 assert(ns.CharDB().forcedCVars.keyDown == "0" and ns.db.global.forcedCVars.keyDown == nil)
 assert(ns.CharDB().mailName == "Marin Reed")
 -- the Mail Address Book: a character or an old recipient can be taken off; the character's saved data stays
@@ -558,14 +560,33 @@ do
 end
 
 db.cameraZoomSpeed, db.cameraMaxZoom, db.hideTips, db.hidePortraitNumbers = nil, nil, false, false
-db.hideLootAlerts, db.mapFade, db.keyDown = false, false, false
+db.hideLootAlerts, db.mapNoFade, db.keyDown = false, false, false
 tweaks:Refresh()
+assert(cv.mapFade == "1", "the player's own map fade back")
+-- the old Fade While Moving switch (tweaks.mapFade) only turned on what the game already does: dropped, and the
+-- value it held is given back once
+do
+    local forced = ns.db.global.forcedCVars
+    db.mapFade, forced.mapFade, cv.mapFade = true, "0", "1"
+    tweaks.ApplyMapFade()
+    assert(cv.mapFade == "0" and forced.mapFade == nil and db.mapFade == nil, "the old switch's held value back")
+    -- Leatrix Maps has its own map fade option: the CVar is left to it
+    addons.Leatrix_Maps, db.mapNoFade, cv.mapFade = true, true, "1"
+    tweaks.ApplyMapFade()
+    assert(cv.mapFade == "1" and forced.mapFade == nil, "with Leatrix Maps loaded nothing is written")
+    addons.Leatrix_Maps, db.mapNoFade, cv.mapFade = nil, false, "1"
+end
 assert(cv.cameraZoomSpeed == "20" and cv.cameraDistanceMaxZoomFactor == "1.7" and env.CameraZoomIn(1) == 1)
+assert(cv.hideHelptips == "0", "the player's own value back")
 assert(cv.showTutorials == "1" and cv.showNPETutorials == "0" and env.PetFrameHealthBar.TextString:GetAlpha() == 1)
 assert(not env.LootAlertSystem.shouldIgnoreAlertsFunc("test") and env.LootAlertSystem.shouldIgnoreAlertsFunc("Blizzard ignores it"))
 assert(cv.nameplateShowEnemies == "1" and cv.ActionButtonUseKeyDown == "0")
 -- Quest automation leaves repeatable quests, manual reward choices and the Shift override alone.
 db.autoAcceptQuests, db.autoTurnInQuests, db.skipGossip = true, true, true
+-- (the quest and gossip listener runs only while one of its switches is on)
+assert(not tweaks.questListener:IsEventRegistered("GOSSIP_SHOW"), "all four off: not listening")
+tweaks:Refresh()
+assert(tweaks.questListener:IsEventRegistered("GOSSIP_SHOW"), "one on: listening")
 env.Enum = { InputDeviceInterfaceType = { Mkb = 0, Gamepad = 1 } }
 local repeated, trivial, cost, choices, marks = false, false, 0, 0, false
 env.C_QuestLog = {
@@ -885,6 +906,214 @@ do
     addons.TomTom, addons.Polestar = prevTomTom, prevPolestar
     env.PolestarDB, env.SLASH_POLESTARWAY1 = nil, nil
     db.way = nil
+end
+
+-- another addon that registered /way before us keeps it
+do
+    env.SlashCmdList.OTHERWAY, env.SLASH_OTHERWAY1, env.SLASH_OTHERWAY2 = function() end, "/waypoint", "/WAY"
+    assert(tweaks:TomTomOwnsWay(), "another addon's /way is left alone")
+    env.SlashCmdList.OTHERWAY, env.SLASH_OTHERWAY1, env.SLASH_OTHERWAY2 = nil, nil, nil
+    assert(not tweaks:TomTomOwnsWay())
+end
+
+-- (12-18 audit S10) each helper listens only while its option is on; a settings change turns it on or off
+do
+    -- (the last one that lists the event: Alert Sounds comes first and shares some)
+    local function Listener(event)
+        local found
+        for _, entry in ipairs(tweaks.listeners) do
+            for _, e in ipairs(entry.events) do
+                if (type(e) == "table" and e[1] or e) == event then found = entry.frame end
+            end
+        end
+        return found
+    end
+    local cases = { alertSounds = "READY_CHECK", acceptRes = "RESURRECT_REQUEST", skipLootConfirm = "LOOT_BIND_CONFIRM",
+        acceptSummon = "CONFIRM_SUMMON", petFood = "UNIT_PET" }
+    local saved = {}
+    for key, event in pairs(cases) do
+        saved[key] = db[key]
+        db[key] = false
+        tweaks:Refresh()
+        assert(not Listener(event):IsEventRegistered(event), key .. " off: " .. event .. " not listened to")
+        db[key] = true
+        tweaks:Refresh()
+        assert(Listener(event):IsEventRegistered(event), key .. " on: " .. event .. " listened to")
+    end
+    -- a settings row changing (with Quality of Life off too) re-checks them
+    local settings, watched = ns.Settings, nil
+    ns.Settings = { On = function(_, event, callback) if event == "RowChanged" then watched = callback end end }
+    tweaks.settingsWatched = nil
+    tweaks.WatchSettings()
+    db.alertSounds = false
+    watched()
+    assert(not Listener("READY_CHECK"):IsEventRegistered("READY_CHECK"), "a row change turns the listener off")
+    ns.Settings = settings
+    for key in pairs(cases) do db[key] = saved[key] end
+    tweaks:Refresh()
+end
+
+-- (P7) Accept Summons switched on (or a /reload) while a summon waits: its countdown starts at once
+do
+    tweaks.summon.ticker = nil
+    ns.CancelDialog("FLAREUI_ACCEPT_SUMMON")
+    db.acceptSummon = false
+    tweaks:Refresh()
+    tweaks.summon.pending = nil
+    summonTime = 30
+    env.C_SummonInfo.GetSummonReason = function() return 0 end
+    env.C_SummonInfo.IsSummonSkippingStartExperience = function() return false end
+    db.acceptSummon = true
+    tweaks:Refresh()
+    assert(tweaks.summon.pending and opened[#opened][1] == "FLAREUI_ACCEPT_SUMMON", "a waiting summon is picked up")
+    ns.CancelDialog("FLAREUI_ACCEPT_SUMMON")
+    assert(not tweaks.summon.pending)
+end
+
+-- (S9) Repair with Guild Funds asks the guild even when its daily limit is short, as Blizzard's button does:
+-- the guild pays its share and your gold the rest
+do
+    local repairAll, withdraw = env.RepairAllItems, env.GetGuildBankWithdrawMoney
+    local guildCalls = 0
+    env.RepairAllItems = function(fromGuild)
+        if fromGuild then
+            guildCalls = guildCalls + 1
+            repair = repair - math.min(repair, 10)   -- (the server took the 10 the limit allows)
+        else
+            money, repair = money - repair, 0
+        end
+    end
+    env.GetGuildBankWithdrawMoney = function() return 10 end
+    db.repairGuild, junk, repair, money = true, 0, 25, 100
+    ui:emit("MERCHANT_SHOW")
+    assert(guildCalls == 1, "the guild is asked first")
+    ui:flushTimers()
+    assert(repair == 0 and money == 85, "the rest from your gold")
+    local said = table.concat(texts, "\n")
+    assert(said:find("Repaired for 10 |Tcoin|t from guild funds.", 1, true) and said:find("Repaired for 15 |Tcoin|t.", 1, true), said)
+    -- a limit used up today: straight to your gold
+    env.GetGuildBankWithdrawMoney = function() return 0 end
+    repair, guildCalls = 20, 0
+    ui:emit("MERCHANT_SHOW")
+    ui:flushTimers()
+    assert(guildCalls == 0 and repair == 0 and money == 65)
+    env.RepairAllItems, env.GetGuildBankWithdrawMoney, db.repairGuild = repairAll, withdraw, false
+end
+
+-- (S2) /uierrorson gives the errors back to Blizzard's frame: they are taken off it again
+do
+    env.UIErrorsFrame:RegisterEvent("UI_ERROR_MESSAGE")
+    assert(not env.UIErrorsFrame:IsEventRegistered("UI_ERROR_MESSAGE"), "kept hidden after /uierrorson")
+end
+
+-- (P9) Auto-type Delete leaves the word to you for an item that can still be refunded
+do
+    local box = { text = "" }
+    function box:SetText(text) self.text = text end
+    function box:ClearFocus() end
+    env.StaticPopup_FindVisible = function() return { GetEditBox = function() return box end } end
+    env.DELETE_ITEM_CONFIRM_STRING = "DELETE"
+    local refundable = true
+    env.C_Cursor = { GetCursorItem = function() return { IsValid = function() return true end } end }
+    env.C_Item.CanBeRefunded = function() return refundable end
+    db.autoDelete = true
+    env.StaticPopup_Show("DELETE_GOOD_ITEM")
+    assert(box.text == "" and texts[#texts]:find("refunded", 1, true), "refundable: not filled, and said why")
+    refundable = false
+    env.StaticPopup_Show("DELETE_GOOD_ITEM")
+    assert(box.text == "DELETE")
+    db.autoDelete, env.C_Cursor, env.C_Item.CanBeRefunded = nil, nil, nil
+end
+
+-- (12-18 audit, quests) the quest log's own "ready" counts; a special option holds quests back; a turn-in that
+-- takes currency, crafting materials or account items waits; an unloaded offer is decided when its data comes;
+-- a field-completed quest opens its turn-in; the flight map opens once per talk
+do
+    picked = {}
+    local wasEnabled = db.enabled
+    db.enabled = true
+    db.autoAcceptQuests, db.autoTurnInQuests, db.skipGossip, db.taxiMap = true, true, false, false
+    tweaks:Refresh()
+    local ready = {}
+    env.C_QuestLog.ReadyForTurnIn = function(id) return ready[id] == true end
+    active, available, options = { { questID = 8, isComplete = false } }, {}, {}
+    ui:emit("GOSSIP_SHOW")
+    assert(#picked == 0, "not complete and not ready")
+    ready[8] = true
+    ui:emit("GOSSIP_SHOW")
+    assert(picked[1] == "active:8", "the quest log says it is ready")
+    -- a coloured or "<...>" option: quests are left to the player
+    picked, options = {}, { { gossipOptionID = 3, name = "<Skip the story.>" } }
+    active = { { questID = 8, isComplete = true } }
+    ui:emit("GOSSIP_SHOW")
+    assert(#picked == 0, "a skip-ahead option holds quests back")
+    options = { { gossipOptionID = 3, name = "|cFF0008E8Darkmoon quest|r" } }
+    ui:emit("GOSSIP_SHOW")
+    assert(picked[1] == "active:8", "purple lines are plain quests")
+    active, options = {}, {}
+    -- turn-ins that take something worth keeping
+    picked = {}
+    local currencies, bindType, reagent = 1, 0, false
+    env.GetNumQuestCurrencies = function() return currencies end
+    env.C_Item.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, bindType, 0, nil, reagent end
+    env.C_Item.GetItemInfoInstant = function() return 2589 end   -- (linen cloth)
+    marks = true   -- (one required item)
+    ui:emit("QUEST_PROGRESS")
+    currencies = 0
+    reagent = true
+    ui:emit("QUEST_PROGRESS")
+    reagent, bindType = false, 7
+    ui:emit("QUEST_PROGRESS")
+    assert(#picked == 0, "currency, materials and account items wait for the player")
+    bindType = 1
+    ui:emit("QUEST_PROGRESS")
+    assert(picked[1] == "completed", "a plain item is handed in")
+    marks, env.GetNumQuestCurrencies = false, nil
+    -- an offer whose data hasn't arrived: asked for, decided when it comes
+    picked = {}
+    local loaded, requested = false, nil
+    env.C_QuestLog.GetQuestDifficultyLevel = function() return loaded and 12 or 0 end
+    env.C_QuestLog.RequestLoadQuestByID = function(id) requested = id end
+    ui:emit("QUEST_DETAIL")
+    assert(#picked == 0 and requested == 5, "unknown quest: asked for first")
+    loaded = true
+    ui:emit("QUEST_DATA_LOAD_RESULT", 5, true)
+    assert(picked[1] == "accepted", "decided once the data came")
+    -- a daily said so on its own page
+    picked = {}
+    env.QuestIsDaily = function() return true end
+    ui:emit("QUEST_DETAIL")
+    assert(#picked == 0, "a daily is left alone")
+    env.QuestIsDaily, env.C_QuestLog.RequestLoadQuestByID = nil, nil
+    -- a quest completed in the field
+    local shown
+    env.ShowQuestComplete = function(id) shown = id end
+    env.C_QuestLog.GetLogIndexForQuestID = function() return 1 end
+    env.C_QuestLog.GetInfo = function() return { isAutoComplete = true, frequency = 0 } end
+    ui:emit("QUEST_AUTOCOMPLETE", 9)
+    assert(shown == 9, "its turn-in opens")
+    -- Open Flight Map at Once: once per talk, an option you can pick, not in a fight
+    db.autoAcceptQuests, db.autoTurnInQuests, db.taxiMap = false, false, true
+    tweaks:Refresh()
+    picked, options = {}, { { gossipOptionID = 12, icon = 132057 } }
+    ui:emit("GOSSIP_CLOSED")
+    ui:emit("GOSSIP_SHOW")
+    ui:emit("GOSSIP_SHOW")
+    assert(table.concat(picked, " ") == "option:12", "once per talk")
+    ui:emit("GOSSIP_CLOSED")
+    combatUnits.player = true
+    ui:emit("GOSSIP_SHOW")
+    combatUnits.player = false
+    assert(#picked == 1, "not in a fight")
+    env.Enum.GossipOptionStatus = { Available = 0, Unavailable = 1 }
+    options[1].status = 1
+    ui:emit("GOSSIP_SHOW")
+    assert(#picked == 1, "not an option the game greys")
+    env.Enum.GossipOptionStatus, options = nil, {}
+    db.taxiMap = false
+    tweaks:Refresh()
+    assert(not tweaks.questListener:IsEventRegistered("GOSSIP_SHOW"), "all four off again: not listening")
+    db.enabled = wasEnabled
 end
 
 print("PASS: Quality of Life vendor, quests, sync, loot, visibility and CVar behavior")

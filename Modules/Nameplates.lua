@@ -1059,17 +1059,23 @@ end
 -- strata and levels, so each keeps the level it had). Run as a plate is claimed, again for new parts
 -- (NP.LateParts, new aura rows); aura buttons made later are lifted as they are styled. A frame left out with
 -- only an inherited strata under a lifted one (the soft glows) is drawn in the batch, by its sublayer.
+-- (a frame the game won't let us read, like an aura icon on a restricted unit, is left as it is, with its children:
+-- an error here would cost the whole claim and leave Blizzard's plate up)
 function NP.LiftTree(f, strata, force, batch, list, levels)
-    if f:IsForbidden() then return end
+    local okF, forbidden = pcall(f.IsForbidden, f)
+    if not okF or forbidden then return end
     local lift = not (batch and batch[f])
     if lift and (force or f.npLifted ~= strata) then
+        local okL, level = pcall(f.GetFrameLevel, f)
+        if not okL then return end
         force = true
         list[#list + 1] = f
-        levels[#levels + 1] = f:GetFrameLevel()
+        levels[#levels + 1] = level
     end
     -- (children of a frame set again lose theirs: forced)
-    local kids = { f:GetChildren() }
-    for i = 1, #kids do NP.LiftTree(kids[i], strata, lift and force, batch, list, levels) end
+    local kids = { pcall(f.GetChildren, f) }
+    if not kids[1] then return end
+    for i = 2, #kids do NP.LiftTree(kids[i], strata, lift and force, batch, list, levels) end
 end
 function NP.LiftFrom(f, strata, batch, force)
     local list, levels = {}, {}
@@ -1103,7 +1109,8 @@ function NP.LiftPlate(p)
         end
     end
     p.liftDirty = nil
-    NP.LiftFrom(p.holder, strata, p.batch)
+    local ok, err = pcall(NP.LiftFrom, p.holder, strata, p.batch)
+    if not ok and ns.LogError then ns.LogError("Nameplates Lift", err) end
 end
 -- one aura button made later (ns.AuraGroups' initializeFrame): lifted now on a held plate, else at the next claim
 function NP.LiftButton(p, button)
@@ -4617,7 +4624,11 @@ end
 -- click-targeting). Only while the click area is ours (NP.WatchClickArea puts it back after each of
 -- Blizzard's writes): Blizzard's own area is drawn round its health bar and name, which then have no place.
 -- The parts moved to the game plate are anchored to the plate in the same place; ShowBlizzard puts all back.
+-- (12-18: off. Other addons pin their own counters and icons to Blizzard's health bar and name, which lost
+-- their place with no anchors: hubihub. Measured, the gain was too small to notice)
+NP.LOOSE_BLIZZARD = false
 function NP.LooseBlizzard(p, unitFrame)
+    if not NP.LOOSE_BLIZZARD then return end
     if p.blizzLoose or not (p.clickOwn and NP.clickWatched[unitFrame]) then return end
     if unitFrame:IsProtected() or unitFrame:GetParent() ~= p.gamePlate then return end
     local plate = p.gamePlate

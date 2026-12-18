@@ -124,6 +124,15 @@ do
     hp:SetAlpha(1)
     rb.SyncClickMenu()
     assert(click:IsShown(), "back with the bar")
+    -- (7.3.13, nirvana) an alpha the game hides (Missing Health, another addon's fade) counts as seen, no error
+    do
+        local effective = hp.GetEffectiveAlpha
+        hp.GetEffectiveAlpha = function() return "hidden" end   -- (the fixture's secret value)
+        local ok, err = pcall(rb.SyncClickMenu)
+        hp.GetEffectiveAlpha = effective
+        assert(ok, "hidden alpha: " .. tostring(err))
+        assert(click:IsShown(), "hidden alpha: the bar still takes clicks")
+    end
     ui.combat = true
     hp:Hide()
     rb.SyncClickMenu()

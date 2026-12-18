@@ -58,7 +58,17 @@ do
     assert(p)
 end
 
--- S2: Blizzard's hidden frame keeps no anchors while our click area is on the plate; all back on give-back
+-- (12-18, hubihub) by default Blizzard's hidden frame keeps its anchors: other addons pin their counters
+-- to its health bar and name
+do
+    local plate = GamePlate("nameplate6")
+    T.claim("nameplate6")
+    assert(T.parts(plate).clickOwn and plate.UnitFrame.allPoints == plate, "Blizzard's frame keeps its place")
+    T.release("nameplate6")
+end
+-- S2 (off since 12-18, NP.LOOSE_BLIZZARD): Blizzard's hidden frame keeps no anchors while our click area is
+-- on the plate; all back on give-back
+NP.LOOSE_BLIZZARD = true
 do
     local plate = GamePlate("nameplate2")
     local uf = plate.UnitFrame
@@ -84,6 +94,7 @@ do
     assert(wc:GetParent() == uf and select(2, wc:GetPoint(1)) == uf.CastBarsContainer.castBar, "widgets under its cast bar")
     assert(st:GetParent() == uf and select(2, st:GetPoint(1)) == uf and select(3, st:GetPoint(1)) == "TOP")
 end
+NP.LOOSE_BLIZZARD = false
 -- no click area of ours (the game refused it on the claim): Blizzard's frame stays in place
 do
     local plate = GamePlate("nameplate3", { canChange = false })

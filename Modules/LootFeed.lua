@@ -358,6 +358,18 @@ local function OnLoot(text, guid)
             if ok then quality = q end
         end
     end
+    -- not cached yet: the link's own colour tells the quality (|cnIQ<n>: or a quality's |cff colour)
+    if not quality then
+        local iq = link:match("|cnIQ(%d+):")
+        quality = iq and tonumber(iq)
+        local hex = not quality and link:match("|c(%x%x%x%x%x%x%x%x)")
+        if hex and ITEM_QUALITY_COLORS then
+            hex = hex:lower()
+            for q, c in pairs(ITEM_QUALITY_COLORS) do
+                if type(c) == "table" and type(c.hex) == "string" and c.hex:lower() == "|c" .. hex then quality = q break end
+            end
+        end
+    end
     if quality and quality < (db and db.lootFeedQuality or 0) then return end
     local icon = id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
     local r, g, b = 1, 1, 1

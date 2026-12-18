@@ -110,7 +110,7 @@ S:Row{ key = "mm.microMenu", path = "minimap.microMenu", half = true,
 -- section's other rows (reload: the drawer and its button are made as the game loads)
 local function DrawerOff() return S:GetPath("minimap.drawerStyle") == "disabled" end
 -- Sundial off (Minimap Icons): no Sundial choice, and a saved Sundial shows as Blizzard
-S:Row{ key = "mm.drawerStyle", kind = "choice", tab = "buttons", reload = true,
+S:Row{ key = "mm.drawerStyle", kind = "choice", tab = "buttons", reload = true, half = true,
     get = function()
         local style = S:GetPath("minimap.drawerStyle")
         if style ~= "disabled" and style ~= "blizzard" then style = "sundial" end
@@ -124,6 +124,10 @@ S:Row{ key = "mm.drawerStyle", kind = "choice", tab = "buttons", reload = true,
         end
         return { "disabled", "sundial", "blizzard" }
     end }
+-- Drawer Opens (12-18, ganonline): which side of its button the drawer opens on, Drawer Style's partner (live)
+S:Row{ key = "mm.bagSide", kind = "choice", path = "minimap.bagSide", tab = "buttons", half = true, disabled = DrawerOff,
+    choices = { "auto", "left", "right", "center" },
+    apply = function() if ns.MinimapBag and ns.MinimapBag.Reanchor then ns.MinimapBag.Reanchor() end end }
 -- (not greyed with the drawer Off: the button then sits on the minimap). A whole row, the two
 -- mouseover switches paired below it
 S:Row{ key = "mm.flareButton", path = "minimap.flareButton", tab = "buttons",

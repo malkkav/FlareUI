@@ -146,7 +146,11 @@ local function OnUpdate(holder, elapsed)
         local line = lines[i]
         line.age = line.age + elapsed
         if drift then line.y = line.y + drift end
-        if not drift or line.y < place then line.y = line.y + (place - line.y) * ease end
+        if not drift or line.y < place then
+            -- (close enough: settled, so it stops being placed again)
+            local d = place - line.y
+            line.y = (d < 0.01 and d > -0.01) and place or line.y + d * ease
+        end
         place = (drift and line.y or place) + line.height + gap
         -- Max Lines: a burst's oldest go first
         if #lines - i >= most then line.over = (line.over or 0) + elapsed end
@@ -163,9 +167,11 @@ local function OnUpdate(holder, elapsed)
         if left <= 0 then
             Release(holder, i)
         else
-            if line.point ~= point then line:ClearAllPoints(); line.point = point end
-            line:SetPoint(point, holder, point, 0, down and -line.y or line.y)
-            line:SetAlpha(left)
+            -- placed and faded only when that changed: most lines sit still at full alpha
+            local y = down and -line.y or line.y
+            if line.point ~= point then line:ClearAllPoints(); line.point, line.placedY = point, nil end
+            if line.placedY ~= y then line:SetPoint(point, holder, point, 0, y); line.placedY = y end
+            if line.alpha ~= left then line:SetAlpha(left); line.alpha = left end
             if line.crit then line:SetTextHeight(math_floor(CritHeight(line) + 0.5)) end
         end
     end
@@ -190,6 +196,7 @@ function ST.Add(key, r, g, b, crit, format, ...)
     line.height = Style(line, BoxSize(key) * (crit and CRIT or 1))
     line:SetTextColor(r or 1, g or 1, b or 1)
     line.age, line.y, line.crit, line.over = 0, 0, crit or false, nil
+    line.placedY, line.alpha = nil, 1
     line:SetAlpha(1)
     line:Show()
     holder.lines[#holder.lines + 1] = line
@@ -342,9 +349,20 @@ local function LowCurve()
     return curve
 end
 
+-- health and power events only while the game's Low Health/Mana switch (and its combat text) is on:
+-- a rogue's or warrior's power changes many times a second. CVAR_UPDATE brings both switches here.
+function ST.ListenLow(on)
+    if on == ST.lowEvents or not ST.events then return end
+    ST.lowEvents = on
+    for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_DISPLAYPOWER" }) do
+        if on then ST.events:RegisterUnitEvent(event, "player", "vehicle") else ST.events:UnregisterEvent(event) end
+    end
+end
+
 function ST.UpdateLow()
     local holder = holders.other
     if not holder then return end
+    ST.ListenLow(SwitchOn(SWITCH) and SwitchOn(LOW_SWITCH))
     local on = ST.Live() and SwitchOn(LOW_SWITCH) and not UnitIsDeadOrGhost("player")
     if not low then
         if not on then return end
@@ -615,9 +633,8 @@ function ST:Init()
     end
     events:RegisterUnitEvent("UNIT_ENTERED_VEHICLE", "player")
     events:RegisterUnitEvent("UNIT_EXITING_VEHICLE", "player")
-    for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_DISPLAYPOWER" }) do
-        events:RegisterUnitEvent(event, "player", "vehicle")
-    end
+    -- (health and power: ST.ListenLow, from UpdateLow)
     events:SetScript("OnEvent", OnEvent)
+    ST.events = events
     SetUnit(UnitHasVehicleUI and UnitHasVehicleUI("player"))
 end

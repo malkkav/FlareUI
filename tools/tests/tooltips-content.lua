@@ -12,7 +12,7 @@ env.UnitClass = function() return "Mage", "MAGE" end
 env.UnitIsPlayer = function(unit) return unit == "target" end
 env.UnitIsFriend = function() return not ui.hostile end
 env.UnitReaction = function() return ui.hostile and 2 or 5 end
-env.UnitExists = function(unit) return unit == "target" or unit == "targettarget" or unit == "mouseover" end
+env.UnitExists = function(unit) return unit == "target" or unit == "targettarget" or (unit == "mouseover" and not ui.mouseGone) end
 env.UnitIsUnit = function(unit, target) return ui.targetPlayer and unit == "targettarget" and target == "player" end
 env.UnitClassification = function(unit) return unit == "mouseover" and "elite" or "normal" end
 env.UnitLevel = function(unit) return unit == "mouseover" and -1 or unit == "player" and 43 or 48 end
@@ -130,6 +130,27 @@ assert(tooltips.Mouseover("world") and not tooltips.Mouseover("frames") and tool
 db.compareShift = false
 tooltips:Refresh()
 assert(compare == "1" and forced.compare == nil)
+-- the buff frame's aura tooltip is closed to addons: styled through Blizzard's AuraContainerInbound once its
+-- addon loads, in FlareUI's colours and Background Opacity; in combat it waits for the fight to end (rudy 12-17)
+do
+    local styled = {}
+    env.AuraContainerInbound = { SetTooltipNineSlice = function(options) styled[#styled + 1] = options end }
+    onAddonLoaded.Blizzard_AuraContainer()
+    local o = styled[1]
+    assert(o and o.layoutName == "TooltipDefaultLayout", "the aura tooltip gets FlareUI's look")
+    local r, g, b = o.borderColor:GetRGBA()
+    assert(r == 0.80 and g == 0.60 and b == 0.34)
+    local cr, _, _, ca = o.centerColor:GetRGBA()
+    assert(cr == 0.15 and ca == 0.55, "Background Opacity")
+    ui.combat = true
+    db.opacity = 0.7
+    tooltips:Refresh()
+    assert(#styled == 1, "not in combat")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(#styled == 2 and select(4, styled[2].centerColor:GetRGBA()) == 0.7, "after the fight")
+    db.opacity = 0.55
+end
 
 local world, unitFrame = env.WorldFrame, env.CreateFrame("Frame", "PlayerFrame", env.UIParent)
 unitFrame:SetAttribute("unit", "target")
@@ -150,21 +171,25 @@ assert(tip.anchorType and tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT", "out of co
 -- faded out over 1-2 s on the pointer
 local underMouse
 env.C_TooltipInfo = { GetWorldCursor = function() return underMouse end }
-local function worldCursor() tooltips.worldWatch:RunScript("OnEvent", "WORLD_CURSOR_TOOLTIP_UPDATE", 1) end
+-- (the check runs on the next frame, once however often the event comes)
+local function worldCursor() tooltips.worldWatch:RunScript("OnEvent", "WORLD_CURSOR_TOOLTIP_UPDATE", 1); ui:flushTimers() end
 assert(tooltips.worldWatch:IsEventRegistered("WORLD_CURSOR_TOOLTIP_UPDATE"))
 tip:Show()
 underMouse = { type = 2 }
 worldCursor()
 assert(tip:IsShown(), "still something under the mouse (or a soft target): the tooltip stays")
 underMouse = nil
+ui.mouseGone = true
 worldCursor()
 assert(not tip:IsShown(), "nothing left under the mouse: hidden at once")
+assert(not tooltips.worldWatch:IsEventRegistered("WORLD_CURSOR_TOOLTIP_UPDATE"), "hidden: the event goes")
 -- in Blizzard's spot (here: in a fight with Out of Combat) the fade stays Blizzard's
 ui.combat = true
 env.GameTooltip_SetDefaultAnchor(tip, world)
 tip:Show()
 worldCursor()
 assert(tip:IsShown(), "not at the cursor: Blizzard's own fade, untouched")
+ui.mouseGone = nil
 tip:Hide()
 ui.combat = false
 db.mouseoverOutOfCombat = nil
@@ -177,13 +202,49 @@ env.GameTooltip_SetDefaultAnchor(tip, unitFrame)
 assert(tip.anchorType[1] == "ANCHOR_CURSOR_RIGHT" and db.mouseoverKinds.frames == nil)
 tooltips.SetMouseover(false)
 assert(not tooltips.Mouseover("world"))
-local auraOwner = env.CreateFrame("Button", nil, unitFrame)
-ns.auraTipKind[auraOwner] = "group"
-env.AuraButtonTooltip = env.CreateFrame("GameTooltip", "AuraButtonTooltip", env.UIParent)
-onAddonLoaded.Blizzard_AuraContainer()
-tooltips.SetKindMouseover("groupAuras", true)
-env.AuraButtonTooltip:SetOwner(auraOwner, "ANCHOR_NONE")
-assert(env.AuraButtonTooltip.anchorType[1] == "ANCHOR_CURSOR_RIGHT" and env.AuraButtonTooltip.anchorType[2] == 6)
+-- aura icons (Blizzard's container buttons, whose tooltip addons can't reach): At the Cursor and Buffs/Debuffs
+-- Visibility go on each button through its own calls; the button's own spot comes back
+do
+    local function AuraButton()
+        local b = env.CreateFrame("Button", nil, unitFrame)
+        b.point = { "ANCHOR_TOPLEFT", 2, 3 }
+        function b:GetTooltipAnchorPoint() return unpack(self.point) end
+        function b:SetTooltipAnchorPoint(p, x, y) self.point = { p, x or 0, y or 0 } end
+        function b:SetHideTooltipInCombat(on) self.hideInCombat = on end
+        function b:SetMouseMotionEnabled(on) self.motion = on end
+        return b
+    end
+    local group, solo = AuraButton(), AuraButton()
+    ns.auraTipKind[group], ns.auraTipKind[solo] = "group", "solo"
+    tooltips.SetKindMouseover("groupAuras", true)
+    tooltips:Refresh()
+    assert(group.point[1] == "ANCHOR_CURSOR_RIGHT" and group.point[2] == 6 and group.point[3] == -4, "group auras at the cursor")
+    assert(solo.point[1] == "ANCHOR_TOPLEFT" and solo.point[3] == 3, "buffs keep their own spot")
+    assert(group.hideInCombat == nil and group.motion == nil, "party/raid visibility is the party frames'")
+    db.visibility = db.visibility or {}
+    local was = db.visibility.auras
+    db.visibility.auras = "combat"
+    tooltips:Refresh()
+    assert(solo.hideInCombat == true and solo.motion == true, "Hide in Combat: Blizzard's own check")
+    db.visibility.auras = "never"
+    tooltips:Refresh()
+    assert(solo.hideInCombat == false and solo.motion == false, "Never: no mouseover on the icon")
+    -- Only Out of Combat: back to the button's spot as a fight starts
+    tooltips.SetKindMouseover("auras", true)
+    db.mouseoverOutOfCombat = true
+    ui.combat = true
+    ui:emit("PLAYER_REGEN_DISABLED")
+    assert(solo.point[1] == "ANCHOR_TOPLEFT", "in a fight: the button's own spot")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(solo.point[1] == "ANCHOR_CURSOR_RIGHT", "after it: at the cursor")
+    db.mouseoverOutOfCombat, db.visibility.auras = nil, was
+    tooltips.SetKindMouseover("auras", false)
+    tooltips.SetKindMouseover("groupAuras", false)
+    tooltips:Refresh()
+    assert(group.point[1] == "ANCHOR_TOPLEFT" and group.point[2] == 2, "the own spot back")
+    ns.auraTipKind[group], ns.auraTipKind[solo] = nil, nil
+end
 
 defaultUnitLines()
 tip.unitName, tip.unitToken = "Frost", secret
@@ -191,7 +252,7 @@ tip:SetOwner(unitFrame, "ANCHOR_NONE")
 tip:Show()
 ui.targetPlayer = true
 callbacks[kinds.Unit](tip)
-assert(env.GameTooltipTextLeft1:GetText():match("^|cff") and env.GameTooltipTextLeft1:GetText():find("Frost", 1, true))
+assert(env.GameTooltipTextLeft1:GetText() == "Frost" and env.GameTooltipTextLeft1.textColor[1] == 0.4, "the name's colour, its text untouched")
 -- (12-16, Malkkav) the guild in guild green, in brackets; the rank after it in grey
 assert(env.GameTooltipTextLeft2:GetText() == "|cff3fff3f<Dawnwatch>|r |cff7f7f7f(Officer)|r", env.GameTooltipTextLeft2:GetText())
 do
@@ -312,12 +373,7 @@ do
     assert(ns.Tooltips.IsShownTip(tip), "GameTooltip is one players read")
     if env.ItemRefTooltip then assert(ns.Tooltips.IsShownTip(env.ItemRefTooltip), "and the item link tooltip") end
     assert(not ns.Tooltips.IsShownTip(scan), "the scanner is not")
-    -- the buff frame's own aura tooltip gets the look too (rudy 12-15)
-    local aura = env.AuraButtonTooltip
-    if not aura.NineSlice then nineSlice(aura) end
-    assert(ns.Tooltips.IsShownTip(aura), "the buff frame's aura tooltip is one players read")
-    callbacks[kinds.UnitAura](aura, { id = 168 })
-    assert(aura.NineSlice.borderColor and aura.NineSlice.centerColor, "FlareUI's colours on it")
+    -- (the buff frame's aura tooltip is not in _G in the game: it is styled through AuraContainerInbound, above)
     tip.NineSlice.borderColor = colours
 end
 -- Hold Shift for Details: the IDs and the item level wait for Shift, as the

@@ -241,8 +241,11 @@ S:Row{ key = "ab.xpColors", tab = "xp", kind = "button", lead = true,
     apply = function() if ns.ColorPicker then ns.ColorPicker.Open("xp") end end }
 -- Show Tooltip: the XP, rested and quest details on mouseover
 -- Show Pet XP, Show Tooltip. Pet XP sits in the second section: greyed on Single, which has none
-S:Row{ key = "ab.xpPet", tab = "xp", path = "actionbars.xpbar.petXP", apply = XPRefresh,
+S:Row{ key = "ab.xpPet", tab = "xp", path = "actionbars.xpbar.petXP", apply = XPRefresh, half = true,
     disabled = function() return XPOff() or S:GetPath("actionbars.xpbar.style") == "single" end }
+-- Watch Gained Reputation (12-18, #325): the watched faction follows your last gain; Show Pet XP's partner
+S:Row{ key = "ab.xpWatchRep", tab = "xp", path = "actionbars.xpbar.watchGained", apply = XPRefresh, half = true,
+    disabled = XPOff }
 S:Row{ key = "ab.xpTooltip", tab = "xp", path = "actionbars.xpbar.tooltip", disabled = XPOff }
 
 -- Hide Blizzard elements (also removed from Edit Mode): the last section of the Settings tab

@@ -59,6 +59,7 @@ function Widget:CreateFontString() return widget('FontString', nil, self) end
 function Widget:CreateTexture() return widget('Texture', nil, self) end
 function Widget:SetScript(event, handler) self.scripts[event] = handler end
 function Widget:RegisterEvent(event) self.events[event] = true end
+function Widget:UnregisterEvent(event) self.events[event] = nil end
 function Widget:HookScript(event, callback)
     local previous = self.scripts[event]
     self.scripts[event] = function(...)

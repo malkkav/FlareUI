@@ -1695,7 +1695,9 @@ end
 function LR:ShouldLoad()
     local db = GetDb()
     return db and ns.BagModuleOn() and db.lootRolls and C_LootHistory
-        and GameEvent and GameEvent.UnregisterInternalEvent and not ns.IsGamepadUI() and true or false
+        and GameEvent and GameEvent.UnregisterInternalEvent and not ns.IsGamepadUI()
+        -- another addon's roll list (Compat.lua lootRolls): one list, not two
+        and not (ns.Compat and ns.Compat.Owner("lootRolls")) and true or false
 end
 
 -- Compatibility with ConsolePort: its controller cursor reaches Blizzard's GroupLootFrame1-4 by name and not

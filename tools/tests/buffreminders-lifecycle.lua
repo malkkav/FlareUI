@@ -499,6 +499,15 @@ ns.CharDB().buffFood = 123
 instance, db.consumables, db.flask, db.durability = "party", "instance", false, true
 br.Update()
 assert(iconFor("food"):GetAttribute("item") == "item:123")
+-- (12-18, eshreff) In Instances: battlegrounds and arenas too; the open world not
+instance = "pvp"
+br.Update()
+assert(iconFor("food"), "In Instances: in a battleground too")
+instance = nil
+br.Update()
+assert(not iconFor("food"), "In Instances: not in the open world")
+instance = "party"
+br.Update()
 assert(not iconFor("flask"), "food without flask")
 assert(iconFor("durability").count:GetText() == "10%")
 -- Only Items in Your Bags: food and flask stay quiet while you carry none
@@ -756,6 +765,14 @@ do
     -- (the stone goes on as an item, like an oil: a temporary enchant)
     br.Update()
     assert(not iconFor("stone") and iconFor("oil"), "the Spellstone on: the oil still reminds")
+    -- (12-18, Боёк) an enchant ID we don't know, but the stone's own icon: still the stone, not an oil
+    env.C_Item.GetWeaponEnchantInfo = function(slot)
+        if slot ~= 0 then return {} end
+        return { { hasEnchant = true, enchantType = 2, enchantID = 99999, enchantIconID = 5522 + 2000000,
+            timeLeft = 1200000 } }
+    end
+    br.Update()
+    assert(iconFor("oil"), "the Spellstone by its icon: the oil still reminds")
     db.weaponOil, db.weaponScope = wasOil, wasScope
     class, known = wasClass, wasKnown
     br.Resolve()
