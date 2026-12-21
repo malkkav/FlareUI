@@ -443,12 +443,17 @@ do
     meterUI.ApplyRowBorder(bar, db)
     assert(border:IsShown() and bar.BackgroundEdge:GetAlpha() == 0)
     -- it runs for every shown row on each meter update: no table made per call
+    -- (a coverage run's line hook allocates on every line, as on GitHub: it is paused while measuring)
     do
+        local hook, mask, count = debug.gethook()
+        debug.sethook()
+        collectgarbage("collect")
         collectgarbage("stop")
         local before = collectgarbage("count")
         for _ = 1, 2000 do meterUI.ApplyRowBorder(bar, db) end
         local grew = collectgarbage("count") - before
         collectgarbage("restart")
+        if hook then debug.sethook(hook, mask, count) end
         assert(grew < 16, "a row border update makes no garbage (" .. grew .. " KB)")
     end
     -- Blizzard's pinned own row is hidden whenever it shows: no Pin Your Bar option
