@@ -151,6 +151,7 @@ local ns = {
     end,
     DamageMeter = { HeaderFontDb = function() return { face = "Medieval", size = 16 } end },
 }
+ui:load("Shared.lua", ns)
 ui:load("Modules/LootRolls.lua", ns)
 local lr = ns.LootRolls
 assert(lr:ShouldLoad())

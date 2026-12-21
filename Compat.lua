@@ -97,10 +97,32 @@ Compat.PARTS = {
             return rolls.Get("enabled") and true or false
         end },
     },
+    -- Tooltips' gathering skill line on herb and ore nodes: these add or recolour that line themselves, and GatherLite
+    -- finds it by the game's own text, which FlareUI rewrites
+    gatherTooltip = {
+        { addon = "GatherLite" },
+        { addon = "SkillUpForever", active = function()
+            local db = rawget(_G, "SkillUpForeverDB")
+            return not (type(db) == "table" and db.gatherTooltip == false)
+        end },
+    },
+    -- Blizzard's damage meter: an addon that turns it off for its own meter (the Meters page says so in
+    -- place of offering to turn Blizzard's back on)
+    meter = {
+        { addon = "EllesmereUIDamageMeters" },
+    },
     -- the whole chat module
     chat = {
         { addon = "Chattynator" },
         { addon = "ElvUI", active = function() return ElvUIOn("chat") end },
+        -- (restyles Blizzard's own chat windows, as FlareUI does)
+        { addon = "EllesmereUIChat" },
+        -- DaylightUI's chat is a module of its own that can be switched off
+        { addon = "DaylightUI_Chat", active = function()
+            local api = Field(_G, "DaylightUI", "API")
+            if not (api and api.IsModuleEnabled) then return true end
+            return api.IsModuleEnabled("Chat") and true or false
+        end },
     },
 }
 

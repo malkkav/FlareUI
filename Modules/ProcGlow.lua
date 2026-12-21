@@ -608,13 +608,14 @@ end
 
 --------------------------------------------------
 -- 2d. FASTER CASTS: a proc that only shortens a cast, with no alert and a buff that stacks first
--- (Hot Streak: Pyroblast instant once it is full). Read from the spell's cast
--- time against a reference spell the proc leaves alone, so haste (which speeds both) never counts; the
--- usual ratio is the highest seen. Lit under cut times that. The reference instant too = Presence of Mind,
--- not the proc. Cast times are never secret. Checked on your auras changing.
+-- (Hot Streak: Pyroblast instant once it is full). Lit while the spell is instant and a reference spell the
+-- proc leaves alone is not (both instant = Presence of Mind). Haste never makes a cast instant. (A ratio
+-- against the highest ever seen stayed lit for the session after one odd reading.) Cast
+-- times are never secret. Checked on your auras changing, again just after (the new cast time can come a
+-- moment after the aura event), after a cast and when your spells change.
 --------------------------------------------------
-local CT = { lit = {}, ratio = {},
-    SPELLS = { MAGE = { { id = 11366, name = "Pyroblast", ref = 133, cut = 0.46 } } } }   -- Hot Streak: Pyroblast vs Fireball
+local CT = { lit = {}, AGAIN = 0.2,
+    SPELLS = { MAGE = { { id = 11366, name = "Pyroblast", ref = 133 } } } }   -- Hot Streak: Pyroblast vs Fireball
 PG.CT = CT
 function CT.CastTime(name)
     local ok, info = pcall(C_Spell.GetSpellInfo, name)
@@ -630,11 +631,7 @@ function CT.Check()
         local name, ref = SpellName(data.id), SpellName(data.ref)
         local ct, rt = name and CT.CastTime(name), ref and CT.CastTime(ref)
         local on = false
-        if ct and rt and rt > 0 then
-            local r = ct / rt
-            if r > (CT.ratio[data.id] or 0) then CT.ratio[data.id] = r end
-            on = r < CT.ratio[data.id] * data.cut
-        end
+        if ct and rt then on = ct == 0 and rt > 0 end
         if name and (CT.lit[name] or false) ~= on then
             CT.lit[name] = on or nil
             changed = true
@@ -743,6 +740,11 @@ function ScheduleNow()
     C_Timer.After(0, UpdateNow)
 end
 
+-- Faster Casts read again a moment after an aura change or a cast (one function, no closure each time)
+function CT.Again()
+    if CT.Check() then ScheduleNow() end
+end
+
 local function IsOverlayed(id)
     local ok, on = pcall(C_SpellActivationOverlay.IsSpellOverlayed, id)
     if ok and Readable(on) then return on end
@@ -779,6 +781,7 @@ local function OnEvent(_, event, a1, a2, a3)
         BP.ReadAuras()
         BP.ScheduleCDM()
         if CT.Check() then ScheduleNow() end
+        if CT.SPELLS[playerClass] then C_Timer.After(CT.AGAIN, CT.Again) end
         return
     end
     if event == "PLAYER_REGEN_DISABLED" then
@@ -788,6 +791,7 @@ local function OnEvent(_, event, a1, a2, a3)
     end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         BP.OnCast(a3)
+        if CT.SPELLS[playerClass] then C_Timer.After(CT.AGAIN, CT.Again) end
         -- (a3 can be secret in instances: then the glow keeps to what the game says)
         if oneUseName and SpellName(a3) == oneUseName then
             spentUntil = GetTime() + ONE_USE_SECONDS
@@ -819,6 +823,7 @@ local function OnEvent(_, event, a1, a2, a3)
             RS.Build()
             BP.ReadAuras()
         end
+        if event == "SPELLS_CHANGED" then CT.Check() end
     end
     Schedule()
 end

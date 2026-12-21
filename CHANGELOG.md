@@ -1,3 +1,51 @@
+# FlareUI 7.3.15
+
+This update audits radial menus, Buff Reminders, chat and meters against the best addons for each, and adds a few of your ideas. It also includes a cleanup of the whole addon: less work in the background, and a set of small bug fixes. If anything looks or acts differently, let us know on Discord.
+
+## Highlights
+- **Radial Menus:** opening a radial while you steer with the right mouse button now stops steering so you can aim. If you still hold the button when the radial closes, steering carries on.
+- **Buff Reminders:** Forever's flasks and elixirs now count, including Spirit, Cunning, Phalanx, Sages, Whale, Ferocity and Grizzly elixirs.
+
+## New
+- **XP Bar:** **XP Text** gains **Standing**, which shows the faction and your standing on the reputation bar, like "Stormwind (Friendly)".
+- **Buff Reminders:** **Class Buffs**, **Weapon Buffs** and **Pets** gain **In Combat**: their reminders show only once a fight starts.
+
+## Changed
+- **Nameplates:** plates move into their stack faster.
+- **Buff Reminders:** **Only Provider** counts only your own group for Battle Shout. Another warrior elsewhere in the raid no longer hides it.
+- **Buff Reminders:** Arcane Intellect isn't counted as missing on someone who has a stronger Intellect elixir.
+- **Buff Reminders:** a Firestone or Spellstone no longer counts as a weapon oil.
+- **Buff Reminders:** reminders for an item, like Headmaster's Charge, also work in fights and battlegrounds.
+- **Radial Menus:** a Hold radial closes only when you release its own key, so it can't swallow your next click.
+- **Radial Menus:** self-cast and focus-cast modifiers work on spell and item slices.
+- **Radial Menus:** toys you own are no longer greyed out.
+- **Quest Tracker:** a long list fades out at the edge where it's cut off.
+- **Chat:** every docked temporary window closes with a middle-click on its tab. The whisper menu's Close entry now tells you this.
+- **Chat:** the Edit Mode entry is gone from the chat tab menu.
+- **Meters:** the hidden-window message's Open Edit Mode button is gone; the message still tells you how to open it.
+- **Settings:** the Unit Frames Fonts tab keeps the same sections open when you switch frames.
+- **Settings:** the buttons that open Edit Mode from FlareUI are now safe to use, which should stop the "StanceButton blocked" error.
+- **Move Any Window:** Shift+right-click on a bag puts the bags back in their stack at once. Ctrl+right-click uses Blizzard's bag size.
+- **Bags:** **Combine Empty Slots** also combines the Crafting Bag's free slots.
+- **Compatibility:** FlareUI's chat steps aside for EllesmereUI Chat and DaylightUI Chat. The Meters page points to EllesmereUI Damage Meters when it's on.
+- **Compatibility:** the tooltip's gathering skill line steps aside for GatherLite and SkillUp Forever.
+- **Performance:** less work in the background everywhere, most of all in raids: chat, buff reminders, group frames, nameplates, radials, the minimap and the settings window. Blizzard frames that FlareUI hides or replaces no longer keep updating behind ours.
+- **Translations:** French for 7.3.14's new text. By Brainc3ll.
+
+## Fixed
+- **Meters:** threat numbers were 100 times too small.
+- **Profiles:** **Duplicate** asked to reload twice, briefly ran on default settings, and offered an Edit Mode layout switch after the reload.
+- **Auras:** the aura filter list showed only the first 60 auras. It now shows 200.
+- **Raid Frames:** no more "Invalid reference frame" error during a new character's opening cinematic.
+- **Chat:** the bottom line's g, y and p tails were cut off.
+- **Chat:** fixed an error with the chat box's border in some fights.
+- **Nameplates:** **Hide Friendly Players in Cities** now works when you hearth into a city.
+- **Proc Glow:** Pyroblast lights up only while it's instant (Hot Streak).
+- **Loot Rolls:** fixed an error with the roll timer.
+- **Map Reveal:** fixed an error on maps with no artwork.
+- **Minimap:** the vehicle and durability icons on the round map stay in place while a gathering addon scans.
+- **Radial Menus:** turning controller support off in the Gamepad UI no longer leaves radials in controller mode until a reload.
+
 # FlareUI 7.3.14
 
 This update fixes the nameplate problems that 7.3.13 brought in, and goes through Tooltips, Quality of Life, Bags and Looting against the best addons for each. Buff tooltips finally take FlareUI's look and settings, quest automation is smarter, and the world map can show the areas you haven't explored yet. If anything looks or acts differently, let us know on Discord.
@@ -169,13 +217,3 @@ This update is mostly under the hood. We went through the action bars, nameplate
 - **Tooltips:** buff tooltips use FlareUI's colours and scale.
 - **Tooltips:** herb and mining nodes show their required skill in every language.
 - **Translations:** French updated for 7.3.10. By Brainc3ll.
-
-# FlareUI 7.3.10
-
-Smoother mouseover macros over a crowd, chat that keeps working in raids, and two more addon buttons that line up on the square minimap.
-
-## Fixed
-- **Performance:**
-  - **Action Bars:** less lag again from mouseover macros when you sweep the mouse over a crowd.
-- **Chat:** sending a message in a raid no longer causes an error that could stop chat from sending until a /reload.
-- **Minimap:** Whisper Messenger's and Wardrobe Forever's buttons now line up with your other buttons on the square minimap, and keep their spots after a /reload.

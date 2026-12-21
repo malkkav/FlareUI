@@ -311,6 +311,14 @@ assert(row("qol.skipGossip"):IsDisabled() and row("qol.taxiMap"):IsDisabled(), "
 ui.gamepad = false
 assert(not row("qol.skipGossip"):IsDisabled() and not row("qol.taxiMap"):IsDisabled())
 
+-- (Audit 12-18 D6) another addon turned Blizzard's meter off for its own: named, no button that undoes it
+do
+    local compat = ns.Compat
+    ns.Compat = { Owner = function(part) if part == "meter" then return "EllesmereUI Damage Meters" end end }
+    local text, button = S.modules.dm.banner()
+    assert(text:find("EllesmereUI Damage Meters", 1, true) and button == nil)
+    ns.Compat = compat
+end
 local _, _, enableMeter = S.modules.dm.banner()
 assert(enableMeter and not getBool("damageMeterEnabled"))
 enableMeter()
@@ -374,6 +382,12 @@ assert(hiddenAuras[103] == "" and #row("au.hidePick"):Choices() == 1)
 assert(row("au.1.filterOn"):Label():find("Blessing", 1, true) and #row("au.1.filterOn"):Choices() == 4)
 row("au.1.filterOn"):Set("target")
 assert(shownAuras[102] == "target" and hiddenAuras[101] == "target")
+-- more than 60 filtered auras: the ones late in the alphabet still get a row
+for id = 1001, 1070 do hiddenAuras[id] = "" end
+ns.HiddenAuras.Changed()
+assert(row("au.73.filterOn") and not row("au.73.filterOn"):IsHidden(), "the 73rd filtered aura has a row")
+for id = 1001, 1070 do hiddenAuras[id] = nil end
+ns.HiddenAuras.Changed()
 
 set("uf.main", true)
 assert(row("uf.main"):Get() and setting("unitframes.units.focus.enabled") and setting("unitframes.units.pet.enabled"))
@@ -382,6 +396,18 @@ assert(row("rb.timer"):Get() and calls.timers == 1)
 assert(row("uf.font.target_names").pageHidden())
 row("uf.font.target_names").beforeJump()
 assert(not row("uf.font.target_names").pageHidden() and row("uf.font.player_names").pageHidden())
+-- (Pip 12-19) the frames share what is open: a heading or section opened on one frame is open on the next
+do
+    local tNames, pNames = row("uf.font.target_names"), row("uf.font.player_names")
+    assert(not tNames.isOpen() and not pNames.isOpen())
+    tNames.toggle()
+    assert(pNames.isOpen() and not row("uf.font.player_auras").isOpen(), "Names opened on Target: open on Player, nothing else")
+    tNames.toggle()
+    assert(not pNames.isOpen())
+    assert(S.FoldKey(tNames.section) == S.FoldKey(pNames.section) and tNames.section ~= pNames.section,
+        "their sections fold together")
+    assert(S.FoldKey("np.fonts") == "np.fonts", "other pages keep their own")
+end
 ns.UnitFrames.FontDb("target", "names").size = 17
 set("uf.fontCopyAll", true)
 local copy = ui.dialogs[#ui.dialogs]

@@ -72,19 +72,7 @@ end
 --------------------------------------------------
 -- 3. POSITION (per Edit Mode layout)
 --------------------------------------------------
-local function GetLayoutStore(key, layoutName)
-    local db = GetDb()
-    if not db then return nil end
-    layoutName = layoutName or LEM:GetActiveLayoutName() or "Modern"
-    db.moverLayouts = db.moverLayouts or {}
-    -- (a layout with no spot of its own starts from the profile's home layout's: ProfileLayout.lua)
-    local store = ns.LayoutHome(db.moverLayouts, layoutName)
-    if rawget(store, key) == nil then
-        local home = store[key]
-        store[key] = type(home) == "table" and CopyTable(home) or {}
-    end
-    return store[key]
-end
+local function GetLayoutStore(key, layoutName) return ns.MoverStore(LEM, key, layoutName) end
 
 local function ApplyPosition(key, layoutName)
     local holder = holders[key]
@@ -433,8 +421,8 @@ end
 --------------------------------------------------
 -- 7. SETUP
 --------------------------------------------------
--- Quality of Life > Convenience: Move Loot Rolls and Toasts, Move Battleground Objectives. Off with Quality of Life off. The Gamepad UI shows its
--- own loot rolls and toasts.
+-- Quality of Life > Convenience: Move Loot Rolls and Toasts, Move Battleground Objectives. Off with
+-- Quality of Life off. The Gamepad UI shows its own loot rolls and toasts.
 function MOV.Wants(part)
     local db = GetDb()
     if not db or db.enabled == false then return false end

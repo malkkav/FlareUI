@@ -152,6 +152,12 @@ local function iconFor(key)
     end
 end
 local fort = assert(iconFor("fortitude"))
+-- (12-21 audit) Class Buffs on In Combat: a group buff can't show in a fight, so it still shows outside one
+db.classScope = "combat"
+br.Update()
+assert(iconFor("fortitude"), "In Combat: Fortitude still shows out of a fight")
+db.classScope = "always"
+br.Update()
 assert(fort:GetAttribute("*unit*") == "party1" and fort:GetAttribute("spell") == 1243 and fort.count:GetText() == "1/2")
 assert(fort.glow:IsShown() and ui.sounds[1][2] == "Master")
 assert(ns.lastAlert == "alarm", "the picked sound, through the shared player")
@@ -178,6 +184,38 @@ auras.party1.Fortitude = nil
 ui:emit("UNIT_AURA", "party1")
 ui:flushTimers()
 assert(iconFor("fortitude") == fort, "A snoozed reminder comes back after the buff was applied and lost again")
+-- (12-21 audit P1) a member's aura change that touches no buff FlareUI reads on them runs no pass
+auras.party1.Fortitude = { expirationTime = 1000 }
+ui:emit("UNIT_AURA", "party1", { addedAuras = { { name = "Sprint", auraInstanceID = 7 } } })
+ui:flushTimers()
+assert(iconFor("fortitude") == fort, "an unrelated buff: no pass")
+ui:emit("UNIT_AURA", "party1", { removedAuraInstanceIDs = { 7 } })
+ui:flushTimers()
+assert(iconFor("fortitude") == fort, "an unrelated buff gone: no pass")
+ui:emit("UNIT_AURA", "party1", { addedAuras = { { name = "Fortitude", auraInstanceID = 8 } } })
+ui:flushTimers()
+assert(not iconFor("fortitude"), "a buff FlareUI reads: a pass")
+auras.party1.Fortitude = nil
+ui:emit("UNIT_AURA", "party1", { isFullUpdate = true })
+ui:flushTimers()
+assert(iconFor("fortitude"), "a full update always counts")
+-- (12-21 audit P2) the group ticks keep the buffs already read; every 4th tick reads them all again
+do
+    for _ = 1, 4 do br.GroupTick() end
+    ui:flushTimers()
+    auras.party1.Fortitude = { expirationTime = 0 }   -- put on with no event
+    br.GroupTick()
+    ui:flushTimers()
+    assert(iconFor("fortitude"), "a group tick keeps the read: still missing")
+    for _ = 1, 3 do br.GroupTick() end
+    ui:flushTimers()
+    assert(not iconFor("fortitude"), "the 4th tick reads everyone again")
+    auras.party1.Fortitude = nil
+    ui:emit("UNIT_AURA", "party1")
+    ui:flushTimers()
+end
+assert(br.AuraMatters("player", { addedAuras = {} }) and br.AuraMatters("party1", { addedAuras = { { name = "hidden" } } }),
+    "the player, and a name that can't be read, always count")
 -- Divine Spirit counts every member, the party's warrior too: Spirit speeds health regeneration (#314)
 do
     local unitLevel = env.UnitLevel
@@ -545,6 +583,13 @@ do
     db.consumablesInBags = false
     br.Update()
     assert(iconFor("food") and iconFor("flask"), "off: both remind as before")
+    -- (12-21 audit B2) a Forever flask up: no flask reminder
+    local wasAuras = auras.player
+    auras.player = { ["Spell 1293742"] = { expirationTime = 0 } }
+    br.Update()
+    assert(not iconFor("flask"), "Flask of Natural Precision counts as the flask")
+    auras.player = wasAuras
+    br.Update()
     bag[123], db.flask = had, false
     br.Update()
 end
@@ -773,6 +818,12 @@ do
     end
     br.Update()
     assert(iconFor("oil"), "the Spellstone by its icon: the oil still reminds")
+    -- (12-19, Боёк) with Any Weapon Buff picked on the oil icon too: the stone still isn't the oil
+    local wasPick = db.oilMain
+    db.oilMain = "any"
+    br.Update()
+    assert(iconFor("oil"), "Any Weapon Buff: the Spellstone still isn't an oil")
+    db.oilMain = wasPick
     db.weaponOil, db.weaponScope = wasOil, wasScope
     class, known = wasClass, wasKnown
     br.Resolve()
@@ -961,6 +1012,7 @@ do
     local n = 0
     for _, key in ipairs(br.ElixirKeys()) do assert(keys[key], key) n = n + 1 end
     assert(#list == n + 3, "none and two dividers")
+    assert(keys.spirit == "Spirit" and keys.whale and keys.grizzly, "Forever's elixirs are listed (12-21 audit B3)")
 end
 assert(br.ExtraChoices()[3][1] == br.ExtraKeys()[1])
 
@@ -1022,6 +1074,25 @@ do
     fight()
     assert(combatIcons() == 0, "Pets alone: weapon buffs wait")
     peace()
+    -- (rudy 12-19) Weapon Buffs' Where on In Combat: none out of a fight, shown in one with In Combat on None
+    local function weaponIcons()
+        local n = 0
+        for _, icon in ipairs(br.iconList or {}) do
+            if icon:IsShown() and icon.entry and icon.entry.def.weapon then n = n + 1 end
+        end
+        return n
+    end
+    db.inCombat = nil
+    br.Update()
+    assert(weaponIcons() == 2, "Always: the bare hands remind out of a fight")
+    db.weaponScope = "combat"
+    br.Update()
+    assert(weaponIcons() == 0, "In Combat: nothing out of a fight")
+    fight()
+    assert(combatIcons() == 2, "In Combat: the bare hands show once the fight starts")
+    peace()
+    assert(combatIcons() == 0 and weaponIcons() == 0, "the fight over: gone again")
+    db.weaponScope, db.inCombat = "always", "pet"
     -- a hunter's pet gone mid-fight
     local wasClass, wasKnown = class, known
     class, known, pet = "HUNTER", { [883] = true }, false
@@ -1188,14 +1259,14 @@ do
         br.Resolve()
     end
 -- a Custom Reminder with a spell ID counts as one of Your Buffs in a fight (Edvard's Touch of Weakness);
--- one with only items doesn't (it can't be read there)
+-- one with only items is read by the buff its item gives, its use spell (12-18, eshreff: Headmaster's Charge)
     local wasClass, wasKnown, wasCustom = class, known, db.custom
     class, known = "PRIEST", {}
     db.custom = { PRIEST = { { id = 1, spells = { 19266 } }, { id = 2, items = { 124 } } } }
     local list = {}
     br.CustomEntries(list)
     assert(br.SelfBuff(list[1]) and br.SelfIDs(list[1])[19266], "by spell ID: one of Your Buffs")
-    assert(not br.SelfBuff(list[2]), "items only: not in a fight")
+    assert(br.SelfBuff(list[2]) and br.SelfIDs(list[2])[1124], "items only: by the item's use spell")
     br.Resolve()
     db.inCombat = "self"
     br.Update()
@@ -1203,7 +1274,7 @@ do
     fight()
     local st = assert(br.native.states["aura:custom1"], "its pieces made for the fight")
     assert(st.on and st.gate.groups.fui.candidates.includeSpellIDs[19266], "the containers read it by its ID")
-    assert(not br.native.states["aura:custom2"])
+    assert(br.native.states["aura:custom2"].gate.groups.fui.candidates.includeSpellIDs[1124], "the item's buff read by its ID")
     secret = false
     peace()
     db.inCombat, db.custom = nil, wasCustom
@@ -1264,6 +1335,46 @@ do
     assert(ids[25228] and ids[19028], "Soul Link: both IDs")
     local src = io.open("Modules/BuffReminders.lua"):read("*a")
     assert(src:find("key = \"soulLink\", cast = { 19028 }, buffs = { 19028, 25228 }", 1, true), "the list carries the buff ID")
+end
+
+-- (12-21 audit B1) Only Provider: a warrior in another raid group doesn't give you Battle Shout
+do
+    local raid, num, exists, cls = env.IsInRaid, env.GetNumGroupMembers, env.UnitExists, env.UnitClass
+    env.IsInRaid, env.GetNumGroupMembers = function() return true end, function() return 10 end
+    env.UnitExists = function(unit) return unit == "player" or unit == "party1" or unit == "raid5" end
+    env.UnitClass = function(unit)
+        local token = (unit == "player" or unit == "raid5") and "WARRIOR" or "PRIEST"
+        return token, token
+    end
+    assert(br.OtherProvider(false), "a raid-wide buff: another warrior anywhere in the raid counts")
+    assert(not br.OtherProvider(true), "a party-wide buff: only your own group counts")
+    env.IsInRaid, env.GetNumGroupMembers, env.UnitExists, env.UnitClass = raid, num, exists, cls
+end
+
+-- (12-21 audit B4) a member with Greater Intellect (+25) isn't missing a mage's 22-Intellect rank; the 31 rank still reminds
+do
+    local wasClass, wasKnown, wasAuras = class, known, auras
+    local cls = env.UnitClass
+    env.UnitClass = function(unit)
+        local token = unit == "party1" and "PRIEST" or class
+        return token, token
+    end
+    class, known = "MAGE", { [10156] = true }
+    for k in pairs(auras) do auras[k] = nil end
+    auras.player = { ["Spell 10156"] = { expirationTime = 0 } }
+    auras.party1 = { ["Spell 11396"] = { expirationTime = 0 } }
+    br.Resolve()
+    br.Update()
+    assert(not iconFor("intellect"), "a stronger Intellect elixir counts as covered")
+    known = { [10157] = true }
+    auras.player = { ["Spell 10157"] = { expirationTime = 0 } }
+    br.Resolve()
+    br.Update()
+    assert(iconFor("intellect"), "a rank stronger than the elixir still reminds")
+    auras.player, auras.party1 = {}, nil
+    class, known, env.UnitClass = wasClass, wasKnown, cls
+    br.Resolve()
+    br.Update()
 end
 
 print("PASS: buff reminders for group ranks, melee weapons, pets, consumables, dialogs and Edit Mode")

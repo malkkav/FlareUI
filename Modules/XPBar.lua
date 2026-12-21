@@ -144,9 +144,10 @@ local LEM
 
 -- XP Text (actionbars.xpbar.text): one dropdown, as the unit frames' Bar Text but one spot, in the
 -- middle. Show Always or Show On Mouseover (one of the two), then any of Percent, Value,
--- Max and Remaining, joined by " / ". Saved as an ns.Conditions value ("hover,value,max"). Until set
--- it reads the old XP Text Visibility (textMode) and XP Text (textFormat) choices.
-XPB.TEXT_SPEC = { tokens = { "always", "hover", "percent", "value", "max", "remaining" },
+-- Max and Remaining, joined by " / ", and Standing after a faction's name. Saved as an ns.Conditions
+-- value ("hover,value,max"). Until set it reads the old XP Text Visibility (textMode) and XP Text
+-- (textFormat) choices.
+XPB.TEXT_SPEC = { tokens = { "always", "hover", "percent", "value", "max", "remaining", "standing" },
     rivals = { always = "hover", hover = "always" }, exclusive = {}, empty = "hover" }
 XPB.TEXT_PARTS = { "percent", "value", "max", "remaining" }
 XPB.OLD_TEXT_FORMAT = { VALUES = "value,max", BOTH = "percent,value,max", PERCENT = "percent", REMAINING = "remaining" }
@@ -287,10 +288,13 @@ function Read.rep(data)
     else
         standing = GetText and GetText("FACTION_STANDING_LABEL" .. reaction, UnitSex("player")) or nil
     end
+    -- XP Text's Standing: "Name (Revered)"
+    local name = data.name
+    if standing and name and ns.Conditions.Has(XPB.TextValue(), "standing") then name = name .. " (" .. standing .. ")" end
     return {
         kind = "rep", name = data.name, standing = standing, capped = capped,
         value = value, max = maxValue, rested = 0, color = color,
-        text = capped and data.name or Labelled(data.name, value, maxValue),
+        text = capped and name or Labelled(name, value, maxValue),
     }
 end
 
@@ -825,7 +829,7 @@ local FLARE_EVENTS = {
 local QUEST_XP_EVENTS = { QUEST_LOG_UPDATE = true, PLAYER_LEVEL_UP = true, PLAYER_ENTERING_WORLD = true, UNIT_LEVEL = true,
     ZONE_CHANGED_NEW_AREA = true }
 
--- Watch Gained Reputation (actionbars.xpbar.watchGained, off; 12-18): the watched faction follows the one you just gained
+-- Watch Gained Reputation (actionbars.xpbar.watchGained, off): the watched faction follows the one you just gained
 -- reputation with. All of one frame's gains count together (a quest gives them at once): the biggest wins, and on a tie
 -- the watched faction stays. Losses never switch. Standings are read when the option turns on and on entering the world.
 XPB.repOrder, XPB.repGain = {}, {}

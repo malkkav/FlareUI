@@ -52,6 +52,7 @@ end
 
 -- an art's pieces as { width, height, x, y, files = { file IDs } }, read from its data string once
 local function Pieces(artID)
+    if not artID then return false end     -- (C_Map.GetMapArtID may return nothing)
     local pieces = Reveal.parsed[artID]
     if pieces ~= nil then return pieces end
     local text = Reveal.OVERLAYS[artID]

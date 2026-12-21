@@ -211,4 +211,22 @@ before = #timers
 for i = 1, 2 do buttons[i]:SetChecked(true) end
 assert(#timers == before, "SetChecked with Active Highlight off queues no pass")
 
+-- Update Spell Ranks' pet scan: a spell or pet change queues it only while the option is on
+local petWatch = assert(ui:find(function(frame) return frame.events.UNIT_PET and frame:GetScript("OnEvent") end))
+local function petScans()
+    local n = 0
+    for _, entry in ipairs(timers) do if entry.fn == bars.PetRanks.Scan then n = n + 1 end end
+    return n
+end
+bars.PetRanks.queued, timers = false, {}
+db.autoRanks = false
+petWatch:RunScript("OnEvent", "SPELLS_CHANGED")
+petWatch:RunScript("OnEvent", "UNIT_PET", "player")
+assert(petScans() == 0 and not bars.PetRanks.queued, "Update Spell Ranks off: no pet scan queued")
+db.autoRanks = true
+petWatch:RunScript("OnEvent", "SPELLS_CHANGED")
+petWatch:RunScript("OnEvent", "UNIT_PET", "player")
+assert(petScans() == 1, "on: one pet scan for the burst")
+bars.PetRanks.queued, timers, db.autoRanks = false, {}, nil
+
 print("PASS: action event bursts coalesce, later frames refresh, delayed safety remains, form snapshot handles no form")

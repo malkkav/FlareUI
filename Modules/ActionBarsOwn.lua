@@ -377,7 +377,7 @@ end
 -- The library resets a button's art on every update (its frame atlas, icon mask, hover and checked art, cooldown
 -- anchors) unless the button is flagged as skinned, as Masque does (LibActionButton's AddToMasque). FlareUI paints its
 -- own art anyway, so the flag goes on at creation and the parts the library set go on once, here, as it set them;
--- OB.UpdateButtonArt and the border then hold until the look changes. (Bartender4 and EllesmereUI paint once too.)
+-- OB.UpdateButtonArt and the border then hold until the look changes.
 function OB.FixedArt(button)
     button.MasqueSkinned = true
     local icon, mask = button.icon, button.IconMask
@@ -518,7 +518,7 @@ local function MakeBar(def, lazy)
     end
     OB.holders[def.key] = holder
     -- A bar the game had switched off last session gets no buttons yet: they are made the first time it is on, out of
-    -- a fight (OB.FillBar). Each bar's 12 buttons cost ~13 ms of the login frame (12-16). Its keys still work then:
+    -- a fight (OB.FillBar). Each bar's 12 buttons cost ~13 ms of the login frame. Its keys still work then:
     -- they press Blizzard's hidden buttons, as always.
     if lazy then
         def.lazy = true
@@ -745,7 +745,7 @@ local function Layout(def, layoutName)
             button:UpdateConfig(config)
         elseif config and config.flyoutDirection ~= flyout then
             -- (the library reads the direction from this attribute only: a full config rebuild for it cost every
-            -- vertical bar's buttons ~0.3 ms each at every swap and Edit Mode open/close. 12-16)
+            -- vertical bar's buttons ~0.3 ms each at every swap and Edit Mode open/close)
             config.flyoutDirection = flyout
             button:SetAttribute("flyoutDirection", flyout)
         end
@@ -782,7 +782,7 @@ function OB.LayoutAll(layoutName)
     if OB.Small then OB.Small.LayoutAll(layoutName) end
     -- The first swap after a login: ActionBars:Init already painted these buttons (OB.painted), and Layout's
     -- UpdateButtonArt hooks redo what the layout changes (art, scale, borders), so a second full pass was ~13 ms for
-    -- nothing in a frame the player sees (12-16). Later layouts (Edit Mode, settings) refresh in full.
+    -- nothing in a frame the player sees. Later layouts (Edit Mode, settings) refresh in full.
     if OB.firstSwap and OB.painted then return end
     if ns.ActionBars and ns.ActionBars.Refresh then ns.ActionBars:Refresh() end
 end
@@ -905,7 +905,7 @@ function OB.UpdateVisibilityAll()
 end
 
 --------------------------------------------------
--- 8. KEYBINDS: Blizzard's bindings press its hidden buttons; ours show the press
+-- 7. KEYBINDS: Blizzard's bindings press its hidden buttons; ours show the press
 --------------------------------------------------
 -- The pressed look is a texture of ours over the button (a copy of its pushed art): SetButtonState on a secure button
 -- may be refused in a fight. A key let go while something else took it (a chat box) sends no key-up: while any button
@@ -1014,7 +1014,7 @@ local function InQuickKeybind()
 end
 
 -- Each own button's click, before and after the library's. Quick Keybind mode: a click binds, never casts.
--- A key's release goes to the slot its press used (12-16, Phenra: Bear Form cast on and off until out of mana). With
+-- A key's release goes to the slot its press used (else Bear Form cast on and off until out of mana). With
 -- Press and Hold Casting the game keeps casting the pressed slot until its key comes up, and the release names a slot:
 -- a press that pages the bar (a form, a stance) changed the button's slot meanwhile, so the release named the new
 -- page's slot and the held cast never stopped. The pressed slot is lent to the release ("*action1", any modifier, the key's
@@ -1085,7 +1085,7 @@ function OB.HookQuickKeybind()
 end
 
 --------------------------------------------------
--- 8b. WHAT ELSE AIMS AT BLIZZARD'S BUTTONS
+-- 7b. WHAT ELSE AIMS AT BLIZZARD'S BUTTONS
 --------------------------------------------------
 -- after a cast's animation LibActionButton puts the cooldown swipe back fully black (Retail's alpha 1),
 -- so the spells just cast spun solid black while the others showed their icon through. Forever's buttons use 0.64
@@ -1108,7 +1108,7 @@ end
 
 -- The library's cooldown update asks every filled button for its cooldown, charges and loss of control, each as a
 -- table and again as a duration object (asked even when nothing runs): six reads and six new objects per button, the
--- ~3 ms pass of the 12-17 player log. Our buttons answer through their own methods (the library calls them on the
+-- ~3 ms pass with a full set of bars. Our buttons answer through their own methods (the library calls them on the
 -- button), with the same result on screen:
 -- * loss of control: read only while one is on you (OB.locOn, from the game's count), else none. The library leaves
 --   it off outside Retail; ours have it, as Blizzard's buttons do
@@ -1379,7 +1379,7 @@ function OB.HookIconIntro()
 end
 
 --------------------------------------------------
--- 9. THE GRYPHONS: drawn by FlareUI from the game's own art (file 7948326, the action bar sheet;
+-- 8. THE GRYPHONS: drawn by FlareUI from the game's own art (file 7948326, the action bar sheet;
 -- nothing of Blizzard's is shipped): gryphons for the Alliance, wyverns for the Horde, none when neutral (Blizzard's
 -- MainActionBarMixin:UpdateEndCaps). Each keeps its own spot and Hidden per layout. Bar Frame Art leaves them alone, as
 -- on Forever (MAIN_ACTION_BAR_MANAGE_END_CAPS = false: each is its own Edit Mode system). Over the keybind text, always.
@@ -1448,7 +1448,7 @@ function OB.LayoutCaps(layoutName)
 end
 
 --------------------------------------------------
--- 10. EDIT MODE: each bar its own frame, with Blizzard's rows (its own names and order: EditModeSettingDisplayInfo)
+-- 9. EDIT MODE: each bar its own frame, with Blizzard's rows (its own names and order: EditModeSettingDisplayInfo)
 -- and FlareUI's Fading after them (Visibility.lua). Number of Icons goes down to 1.
 --------------------------------------------------
 local function SetSetting(def, field, value)
@@ -1764,7 +1764,7 @@ function OB.AddEditMode()
 end
 
 --------------------------------------------------
--- 11. BUILD (from ActionBars:Init, out of combat) AND ACTIVATE (each layout: its copy first, then the swap)
+-- 10. BUILD (from ActionBars:Init, out of combat) AND ACTIVATE (each layout: its copy first, then the swap)
 --------------------------------------------------
 -- The layout is known: copied once if new, Blizzard's bars and gryphons parked (the first time), ours laid out
 -- and shown. Waits for the game's own settings (UI scale, bars switched on) and for a fight to end.
@@ -1911,8 +1911,8 @@ end
 -- handler again, and the bars work as before, without these):
 -- * ACTIONBAR_SLOT_CHANGED: it walks every button it made to find the slot's. Over a crowd mouseover macros send
 --   hundreds a second; its index of buttons by action (buttonsByAction) gives the same buttons at once.
--- * ACTIONBAR_UPDATE_COOLDOWN: each one reads every filled button's cooldown (~3 ms a pass with a full set of bars,
---   12-17 player log), and a fight or a mouseover macro sends many. At most one pass each COOLDOWN_GAP, the ones in
+-- * ACTIONBAR_UPDATE_COOLDOWN: each one reads every filled button's cooldown (~3 ms a pass with a full set of
+--   bars), and a fight or a mouseover macro sends many. At most one pass each COOLDOWN_GAP, the ones in
 --   between folded into one more after it, so the bars always end drawn as the game has them. The player's own cast
 --   (OB.CAST_EVENTS) lets the next one through at once: its global cooldown shows in the same frame. A mouseover
 --   macro's own button has its cooldown from the light redraw.
@@ -2287,7 +2287,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         if OB.waitingToBuild then OB.waitingToBuild = nil OB.Build() end
         -- Only what waited for the fight's end: a layout (the whole swap again), else the paging, else which bars show.
         -- A shapeshift in a fight runs Blizzard's MultiActionBar_Update, and that alone ran the whole swap after
-        -- every fight (~30 ms, 12-17 player log).
+        -- every fight (~30 ms).
         if OB.pending then
             OB.pending, OB.visibilityPending = nil, nil
             OB.Activate()   -- (its first swap pages the bars itself, clearing pagingPending)
@@ -2339,9 +2339,9 @@ end)
 -- entries would taint the Blizzard buttons after them): its busy events go off instead. Kept: slot changes and the
 -- loading screen (a parked button learns its key-press details from them) and key bindings (Clean Keybinds reads
 -- the parked button's key text). Also kept: the cooldown and form events, which Blizzard's extra button and
--- vehicle bar ride. 7.3.11 took them off and registered them again while those showed, but an event registered by
--- addon code reaches every button on the list tainted: their updates stored tainted values, and the vehicle bar's
--- next slot change was refused a protected call ("blocked action" on OverrideActionBarButton1, 12-16). Nothing of
+-- vehicle bar ride. Taking them off and registering them again while those show does not work: an event registered
+-- by addon code reaches every button on the list tainted, their updates store tainted values, and the vehicle bar's
+-- next slot change is refused a protected call ("blocked action" on OverrideActionBarButton1). Nothing of
 -- ours ever registers an event on this frame. A shaman keeps them all: the totem bar is Blizzard's, moved onto ours.
 -- Decided at build, so for the session: turning our bars off asks for a reload already (OB.Wanted).
 OB.TWIN_QUIET = { "PET_BAR_UPDATE", "UNIT_FLAGS", "UNIT_AURA", "PLAYER_MOUNT_DISPLAY_CHANGED" }
@@ -2405,12 +2405,12 @@ function OB.Build()
         holder:HookScript("OnHide", OB.OnBarHide)
     end
     -- (after the buttons: the library sets its event handler as its first button is made, so wrapping it before
-    -- found nothing and the slot, cooldown and key text work below never ran. Found 12-16)
+    -- found nothing and the slot, cooldown and key text work below never ran)
     OB.WrapLibraryEvents(LAB)
     OB.ReadLoC()
     for _, c in ipairs(OB.CAPS) do MakeCap(c):Hide() end
     OB.built = true
-    -- (Blizzard's copies are quieted at the swap, OB.Activate: until then they are the bars on screen, 12-16)
+    -- (Blizzard's copies are quieted at the swap, OB.Activate: until then they are the bars on screen)
     -- Proc Glow and the Cooldown Manager's keys find the bars' buttons by these names (Shared.lua): ours now
     for _, def in ipairs(OB.BARS) do
         ns.ACTION_BAR_PREFIXES[def.n] = "FlareUI_ActionBar" .. def.n .. "Button"

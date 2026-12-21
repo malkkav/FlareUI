@@ -214,7 +214,7 @@ local function GetDb()
     return RawDb() and sizeView or nil
 end
 RF.SettingsView = sizeView   -- (tests)
--- Width and Height per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua, vyf 12-17), on top of the
+-- Width and Height per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua), on top of the
 -- Raid Size: each Raid Size (and All Sizes, and the main tanks: w / h) keeps one per layout. settings: the table
 -- the value is written to; tier: its name in the layout store
 RF.LAYOUT_SIZES = { width = true, height = true, w = true, h = true }
@@ -283,7 +283,7 @@ end
 function RF.SizeTier()
     if IsEditing() then return sampleRaid end
     local n = GetNumGroupMembers and GetNumGroupMembers() or 0
-    if not (type(n) == "number") then n = 0 end
+    if type(n) ~= "number" then n = 0 end
     return n <= 10 and "small" or n <= 25 and "medium" or "large"
 end
 -- a Size value: the size in use's own, else the shared one
@@ -637,7 +637,7 @@ local function InitTile(header, name)
     -- already in their groups
     if header.ctx ~= tankCtx and ns.PadGroupTargeting then ns.PadGroupTargeting.Add(f) end
     -- (made at login, RF.starting: the pass a frame later lays out every tile once, RF:Init. Laying each out here,
-    -- then again in that pass, was ~200 layouts for ~50 tiles: most of FlareUI's login freeze, 12-16)
+    -- then again in that pass, was ~200 layouts for ~50 tiles: most of FlareUI's login freeze)
     if not InCombatLockdown() and not RF.starting then pcall(Tile.Layout, f) end
 end
 
@@ -706,7 +706,25 @@ function RF.MakeGroupHeader(k)
     headers[k] = h
     AddGroupLabel(h, k)
     Precreate(h)
-    -- the group's first tile tells the layout snippet whether the group is in use
+    RF.LinkGroup(k)
+end
+
+-- The group's first tile tells the layout snippet whether the group is in use. Tiles are only made while the
+-- screen shows: in a new character's opening cinematic there is none yet ("Invalid reference frame"), so the
+-- link waits and tries again (also out of combat only, as secure refs are).
+RF.LINK_RETRY = 1
+function RF.LinkGroup(k)
+    local h = headers[k]
+    if not h or h.linked then return end
+    if not InCombatLockdown() and not h[1] then
+        h.precreated = nil
+        Precreate(h)
+    end
+    if InCombatLockdown() or not h[1] then
+        C_Timer.After(RF.LINK_RETRY, function() RF.LinkGroup(k) end)
+        return
+    end
+    h.linked = true
     holder:SetFrameRef("g" .. k, h)
     holder:SetFrameRef("c" .. k, h[1])
     SecureHandlerWrapScript(h[1], "OnAttributeChanged", holder, WRAP_SNIPPET)
@@ -834,7 +852,7 @@ local function LayoutGroups()
             -- groups by the role you set, and those it doesn't list keep their place after them)
             local tanksFirst = (db.sort or "GROUP") == "GROUPTANK"
             -- (each SetAttribute lays a shown header out at once: groupBy never without its groupingOrder,
-            -- or Blizzard's update indexes a nil order: bearae 12-16)
+            -- or Blizzard's update indexes a nil order)
             if tanksFirst then
                 h:SetAttribute("groupingOrder", "TANK")
                 h:SetAttribute("groupBy", "ASSIGNEDROLE")
@@ -1500,32 +1518,34 @@ local function ForTiles(fn)
 end
 
 -- TILE WORK SPREAD OVER FRAMES: a new raid size (leaving a battleground) laid out and drew 40 tiles in one
--- script, and the roster pass after a loading screen drew them all again: the game cut the script off ("script
--- ran too long") and tiles kept their old bars until a /reload (BearAE 12-14). Those passes queue each tile
+-- script, and the roster pass after a loading screen drew them all again: the game could cut the script off
+-- ("script ran too long") and tiles kept their old bars until a /reload. Those passes queue each tile
 -- instead, and RF.TILES_PER_FRAME of them run a frame. A tile is queued once, with its biggest job:
 -- layout (unit, size, drawn in full) > draw (drawn in full) > roster (RF.RosterTile).
+-- RF.jobs[f]: the job's kind; RF.jobBurst[f]: the roster burst it came from (no table per job)
 RF.TILES_PER_FRAME = 5
 RF.JOB_RANK = { roster = 1, draw = 2, layout = 3 }
-RF.jobs, RF.jobOrder = {}, {}
+RF.jobs, RF.jobBurst, RF.jobOrder = {}, {}, {}
 function RF.ClearTileJobs()
     wipe(RF.jobs)
+    wipe(RF.jobBurst)
     wipe(RF.jobOrder)
 end
 function RF.QueueTile(f, kind, burstStart)
-    local job = RF.jobs[f]
-    if job then
-        if RF.JOB_RANK[kind] > RF.JOB_RANK[job.kind] then job.kind = kind end
+    local queued = RF.jobs[f]
+    if queued then
+        if RF.JOB_RANK[kind] > RF.JOB_RANK[queued] then RF.jobs[f] = kind end
         return
     end
-    RF.jobs[f] = { kind = kind, burst = burstStart }
+    RF.jobs[f], RF.jobBurst[f] = kind, burstStart
     RF.jobOrder[#RF.jobOrder + 1] = f
     if not RF.jobsRunning then
         RF.jobsRunning = true
         C_Timer.After(0, RF.RunTileJobs)
     end
 end
-function RF.RunTileJob(f, job)
-    if job.kind == "layout" then
+function RF.RunTileJob(f, kind, burst)
+    if kind == "layout" then
         -- (a fight holds layouts back: the whole Refresh runs again after it)
         if InCombatLockdown() then pendingLayout = true return end
         local header = f:GetParent()
@@ -1538,9 +1558,9 @@ function RF.RunTileJob(f, job)
         local ok, err = pcall(Tile.Layout, f)
         if not ok then geterrorhandler()(err) end
         if f:IsVisible() and f.fuiUnit then Tile.UpdateAll(f); Tile.UpdateRange(f) end
-        RF.jobs[f] = nil   -- (a new unit just queued its drawing: done above)
+        RF.jobs[f], RF.jobBurst[f] = nil, nil   -- (a new unit just queued its drawing: done above)
     elseif f.fuiUnit and f:IsVisible() then
-        if job.kind == "draw" then Tile.UpdateAll(f) else RF.RosterTile(f, job.burst, false) end
+        if kind == "draw" then Tile.UpdateAll(f) else RF.RosterTile(f, burst, false) end
     end
 end
 function RF.RunTileJobs()
@@ -1550,11 +1570,11 @@ function RF.RunTileJobs()
     -- (the frame's shared time budget, ns.WorkLeft; RF.TILES_PER_FRAME only where no clock can be read)
     while #order > 0 and ns.WorkLeft(done, RF.TILES_PER_FRAME) do
         local f = table.remove(order, 1)
-        local job = RF.jobs[f]
-        RF.jobs[f] = nil
-        if job then
+        local kind, burst = RF.jobs[f], RF.jobBurst[f]
+        RF.jobs[f], RF.jobBurst[f] = nil, nil
+        if kind then
             done = done + 1
-            local ok, err = pcall(RF.RunTileJob, f, job)
+            local ok, err = pcall(RF.RunTileJob, f, kind, burst)
             if not ok then geterrorhandler()(err) end
         end
     end
@@ -1578,7 +1598,7 @@ function RF.RosterTile(f, burstStart, full)
     Tile.UpdatePower(f)
 end
 
-function RF:OnGlobalEvent(event, ...)
+function RF:OnGlobalEvent(event)
     if event == "PLAYER_REGEN_ENABLED" then
         -- (the layout a fight held back is never urgent: a few tiles a frame)
         if pendingLayout then RF.sliceNext = true; Refresh() end
@@ -1713,8 +1733,8 @@ function RF:ShouldLoad()
 end
 
 -- Out of a raid at login, the raid frames are built a moment later (RF.BUILD_DELAY seconds, out of a fight), or at
--- once when a raid forms first: their ~50 tiles were the biggest piece of FlareUI's login frame left (~85 ms,
--- 12-16). In a raid at login (a /reload in one), at once as before. Secure frames: never built in a fight.
+-- once when a raid forms first: their ~50 tiles were the biggest piece of FlareUI's login frame left
+-- (~85 ms). In a raid at login (a /reload in one), at once as before. Secure frames: never built in a fight.
 RF.BUILD_DELAY = 3
 function RF:Init()
     if self.initialized or self.buildQueued or not (K and Tile) then return end
@@ -1761,7 +1781,7 @@ function RF:Build()
         Precreate(tanks)
     end
     -- Out of a raid, the groups one a frame (five tiles each): all of them in one frame were a 68 ms stutter
-    -- after the loading screen (12-16). In a raid (or one formed meanwhile), the rest at once.
+    -- after the loading screen. In a raid (or one formed meanwhile), the rest at once.
     if Mode() == "group" and not IsInRaid() then
         for k = 1, MAX_GROUPS do
             if not headers[k] then

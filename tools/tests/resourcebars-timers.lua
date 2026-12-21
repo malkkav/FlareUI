@@ -195,4 +195,24 @@ seals:RunScript("OnEvent", "PLAYER_REGEN_DISABLED")
 assert(not seals:IsEventRegistered("UNIT_AURA"))
 seals:RunScript("OnEvent", "PLAYER_REGEN_ENABLED")
 assert(seals:IsEventRegistered("UNIT_AURA"))
+-- the Five-Second Rule on the Druid Mana bar with the power bar off: the mana bar's spark on the game's timer too
+do
+    config.bars.power.enabled = false
+    ns.ResourceBars = nil
+    ui:load("Modules/ResourceBars.lua", ns)
+    local rb2 = ns.ResourceBars
+    rb2:Init()
+    assert(not rb2:GetHolder("power"))
+    currentType, currentToken = 3, "ENERGY"   -- (a druid in Cat Form: mana is the second power)
+    local mana2 = rb2:GetHolder("mana")
+    rb2.events:RunScript("OnEvent", "UNIT_DISPLAYPOWER", "player")
+    assert(mana2:IsShown())
+    rb2.events:RunScript("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", nil, 10)
+    local spark = mana2.FsrSpark
+    assert(spark:IsShown() and spark.Track, "the mana bar's spark runs")
+    assert(not spark:GetScript("OnUpdate") and spark.Track.timerRuns and spark.Track.timerRuns.length == 5,
+        "on the game's timer, with no OnUpdate")
+    currentType, currentToken = 0, "MANA"
+    config.bars.power.enabled = true
+end
 print("PASS: swing bars and sparks on the game's timer; seal learning off in fights")

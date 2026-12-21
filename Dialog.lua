@@ -458,6 +458,12 @@ function ns.DialogQueued(key)
     return false
 end
 
+-- whether that dialog is up or waiting its turn
+function ns.DialogPending(key)
+    if frame and frame:IsShown() and current and current == ns.Dialogs[key] then return true end
+    return ns.DialogQueued(key)
+end
+
 -- the oldest waiting dialog, once none is up
 function ns.ShowNextDialog()
     if frame and frame:IsShown() then return end

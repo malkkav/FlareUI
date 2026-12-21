@@ -76,7 +76,7 @@ local ELEMENTS = {
     { key = "buffs", delay = 0, module = "auras", never = true },
     { key = "debuffs", delay = 0, module = "auras", never = true },
     { key = "quest", delay = 0, module = "objectivetracker" },
-    -- the three Scrolling Combat Text boxes (ScrollingText.lua), each its own (12-18, Uri0550)
+    -- the three Scrolling Combat Text boxes (ScrollingText.lua), each its own
     { key = "sct_damage", sct = "damage", delay = 0 },
     { key = "sct_healing", sct = "healing", delay = 0 },
     { key = "sct_other", sct = "other", delay = 0 },
@@ -134,7 +134,7 @@ local ELEMENTS = {
       delay = 0, page = "dm" },
     -- the separate threat window: Same as Meter ("meter") by default, as a child of the meter it fades with
     -- it; any other choice, or a fade group, detaches it (DamageMeter.AttachThreatWindow)
-    -- (its own Fade Delay once it fades apart from the meter: Ric 12-15, to fade with the meters' delay)
+    -- (its own Fade Delay once it fades apart from the meter, to fade with the meters' delay)
     { key = "threat", threat = true, module = "damagemeter", instance = true, defaultShow = "meter", delay = 0 },
     -- Blizzard's Cooldown Manager viewers (CooldownManager.lua), behind its switch. keepAlpha: Blizzard's dialog has an
     -- Opacity of its own, so on Always the alpha is left alone unless FlareUI faded the viewer this session.

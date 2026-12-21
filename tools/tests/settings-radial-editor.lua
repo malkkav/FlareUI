@@ -190,6 +190,12 @@ buttons:CellFor(1).mouseOver = nil
 assert(store.radials[1].buttons[1].id == 102 and store.radials[1].buttons[2].id == 101)
 buttons:CellFor(2):Click("RightButton")
 assert(#store.radials[1].buttons == 2 and store.radials[1].buttons[2].panel == "Character")
+do
+    local shown = preview
+    buttons:CellFor(2):Click()
+    assert(buttons:CellFor(2).Highlight:IsShown() and not buttons:CellFor(1).Highlight:IsShown() and preview == shown,
+        "picking a button moves the highlight and redraws nothing else")
+end
 
 local function category(key)
     local button = assert(ui:find(function(w) return w.key == key and w:GetParent() == host end), key)
@@ -230,7 +236,15 @@ do
     assert(size() == full, "back to full size when there is room")
     for _, link in ipairs(links) do link.Text.GetStringWidth = nil end
 end
-category("spells")
+-- a category picked while the search holds text clears it and draws the grid once
+do
+    host.search:SetText("x")
+    local draws, setData = 0, list.SetData
+    list.SetData = function(self, ...) draws = draws + 1 return setData(self, ...) end
+    category("spells")
+    list.SetData = setData
+    assert(draws == 1 and host.search:GetText() == "", "a category click draws the Catalog once")
+end
 assert(catalogCount("spell") == 3 and list:CellFor(1).Text:GetText() == "Spells", "the spellbook excludes future spells but includes the pet's castable action")
 category("party")
 assert(catalogCount("partycast") == 1 and list:CellFor(1).Text:GetText():find("Heal", 1, true))

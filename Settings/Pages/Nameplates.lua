@@ -306,7 +306,7 @@ function Strip.Build(host, np)
         dd:SetWidth(130)
         return dd
     end
-    local function Changed()
+    local function Redraw()
         if np.Refresh then np:Refresh() end
         RefreshAll(DrawSide)
     end
@@ -316,7 +316,7 @@ function Strip.Build(host, np)
             -- (the short name: the type's own name stands beside it)
             root:CreateRadio(Named(PRESETS, pr[1]), function() return np.PresetOf(PIN.kind) == pr[1] end, function()
                 np.SetPreset(PIN.kind, pr[1])
-                Changed()
+                Redraw()
             end)
         end
     end)
@@ -324,8 +324,8 @@ function Strip.Build(host, np)
     host.presetDrop:HookScript("OnEnter", function(self)
         ns.OwnGameTooltip(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText(L["Preset"])
-        for _, line in ipairs(Strip.PRESET_TIPS) do
-            GameTooltip:AddLine("|cffffd100" .. Named(PRESETS, line[1]) .. ":|r " .. line[2], 1, 1, 1, true)
+        for _, tip in ipairs(Strip.PRESET_TIPS) do
+            GameTooltip:AddLine("|cffffd100" .. Named(PRESETS, tip[1]) .. ":|r " .. tip[2], 1, 1, 1, true)
         end
         GameTooltip:Show()
     end)
@@ -336,7 +336,7 @@ function Strip.Build(host, np)
     if host.copyDrop.SetDefaultText then host.copyDrop:SetDefaultText(L["Pick a Type"]) end
     local function CopyFrom(from)
         np.CopyType(PIN.kind, from)
-        Changed()
+        Redraw()
     end
     host.copyDrop:SetupMenu(function(_, root)
         for _, k in ipairs(KINDS) do
@@ -374,7 +374,7 @@ function Strip.Build(host, np)
             local list = {}
             for _, pr in ipairs(PRESETS) do
                 list[#list + 1] = { text = Named(PRESETS, pr[1]), checked = function() return np.PresetOf(PIN.kind) == pr[1] end,
-                    pick = function() np.SetPreset(PIN.kind, pr[1]); Changed() end }
+                    pick = function() np.SetPreset(PIN.kind, pr[1]); Redraw() end }
             end
             return list
         end)
@@ -1203,31 +1203,33 @@ Row{ key = "np.auraTimerColor", path = "auraTimerColor", tab = "auras", section 
     disabled = function() return TV("auraTimer") == "none" end }
 -- Debuffs and Buffs: one dropdown each, Off or All, or filters ticked as toggles (every one
 -- ticked must match: Nameplates.lua AuraLanes)
+local function BuffsOff() return TV("buffs") == "off" end
+local function DebuffsOff() return TV("debuffs") == "off" end
 Row{ key = "np.buffs", kind = "dropdown", path = "buffs", tab = "auras", section = "np.buffSection",
     choices = { "off", "all", { divider = true }, "purge", "important", "mine" },
     toggles = { exclusive = { "off", "all" }, tokens = { "purge", "important", "mine" }, empty = "all" } }
 -- as the unit frames' Hide Buffs
 Row{ key = "np.hideBuffs", kind = "choice", path = "hideBuffs", choices = { "OFF", "PERMANENT", "900", "600", "300", "60" },
-    tab = "auras", section = "np.buffSection", disabled = function() return TV("buffs") == "off" end }
+    tab = "auras", section = "np.buffSection", disabled = BuffsOff }
 Row{ key = "np.buffSize", kind = "range", path = "buffSize", choices = Steps(12, 50, 1), tab = "auras", section = "np.buffSection",
-    disabled = function() return TV("buffs") == "off" end }
+    disabled = BuffsOff }
 Row{ key = "np.buffMax", kind = "range", path = "buffMax", choices = Steps(1, 16, 1), tab = "auras", section = "np.buffSection",
-    disabled = function() return TV("buffs") == "off" end }
+    disabled = BuffsOff }
 Row{ key = "np.debuffs", kind = "dropdown", path = "debuffs", tab = "auras", section = "np.debuffSection",
     choices = { "off", "all", { divider = true }, "mine", "dispel" },
     toggles = { exclusive = { "off", "all" }, tokens = { "mine", "dispel" }, empty = "all" } }
 -- Hide Debuffs: the same choices, in the Debuffs section where Hide Buffs sits in Buffs
 Row{ key = "np.hideDebuffs", kind = "choice", path = "hideDebuffs", choices = { "OFF", "PERMANENT", "900", "600", "300", "60" },
-    tab = "auras", section = "np.debuffSection", disabled = function() return TV("debuffs") == "off" end }
+    tab = "auras", section = "np.debuffSection", disabled = DebuffsOff }
 Row{ key = "np.debuffSize", kind = "range", path = "debuffSize", choices = Steps(12, 50, 1), tab = "auras", section = "np.debuffSection",
-    disabled = function() return TV("debuffs") == "off" end }
+    disabled = DebuffsOff }
 Row{ key = "np.debuffMax", kind = "range", path = "debuffMax", choices = Steps(1, 16, 1), tab = "auras", section = "np.debuffSection",
-    disabled = function() return TV("debuffs") == "off" end }
+    disabled = DebuffsOff }
 -- Aura Positions: in the Auras look section, greyed until both Buffs and Debuffs are on
 -- (Nameplates.lua NP.AuraStack)
 Row{ key = "np.auraRows", kind = "choice", path = "auraRows", choices = { "one", "buffsTop", "debuffsTop" },
     tab = "auras", section = "np.auraLook",
-    disabled = function() return TV("buffs") == "off" or TV("debuffs") == "off" end }
+    disabled = function() return BuffsOff() or DebuffsOff() end }
 -- Aura Alignment: where a row with the whole width starts (greyed on One Line: there each has its half)
 Row{ key = "np.auraAlign", kind = "choice", path = "auraAlign", choices = { "left", "center", "right" },
     tab = "auras", section = "np.auraLook",
@@ -1360,7 +1362,7 @@ do
             return Picks() ~= "000" and "always" or "off"
         end,
         set = function(v)
-            if InCombatLockdown() or not T.SetFriendlyPicks then return end
+            if InCombatLockdown() or not T.SetFriendlyChoice then return end
             S:SetPath("nameplates.friendlyInCombat", v == "combat")
             CombatRefresh()   -- (turning combat-only off puts the player's picks back first)
             if v == "off" then T.SetFriendlyChoice("000")
@@ -1378,7 +1380,7 @@ do
             return #on > 0 and table.concat(on, ",") or "none"
         end,
         set = function(value)
-            if InCombatLockdown() or not T.SetFriendlyPicks then return end
+            if InCombatLockdown() or not T.SetFriendlyChoice then return end
             local want, picks = {}, ""
             for token in tostring(value or ""):gmatch("[^,]+") do want[token] = true end
             for _, t in ipairs(FRIENDLY) do picks = picks .. (want[t] and "1" or "0") end

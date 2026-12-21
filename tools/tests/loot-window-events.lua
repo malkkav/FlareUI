@@ -76,6 +76,7 @@ local env = setmetatable({
     end,
     GetLootSlotLink = function(i) return slots[i].link end,
 }, { __index = _G })
+setfenv(assert(loadfile('Shared.lua')), env)('FlareUI', ns)
 setfenv(assert(loadfile('Modules/LootWindow.lua')), env)('FlareUI', ns)
 
 local LW = ns.LootWindow
@@ -326,6 +327,7 @@ do
         frames2[#frames2 + 1] = f
         return f
     end
+    setfenv(assert(loadfile('Shared.lua')), env2)('FlareUI', ns2)
     setfenv(assert(loadfile('Modules/LootWindow.lua')), env2)('FlareUI', ns2)
     local LW2 = ns2.LootWindow
 

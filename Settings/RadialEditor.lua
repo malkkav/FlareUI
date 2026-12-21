@@ -153,10 +153,7 @@ local function CreateList(parent, width, columns, rows, cellHeight, buildCell, f
     end
 
     list:EnableMouseWheel(true)
-    list:SetScript("OnMouseWheel", function(_, delta)
-        SetOffset(list.offset - delta)
-        SyncBar()
-    end)
+    list:SetScript("OnMouseWheel", function(_, delta) SetOffset(list.offset - delta) end)
     return list
 end
 
@@ -847,6 +844,17 @@ local function ScopeText(scope, data)
     return L["All Characters"]
 end
 
+-- the scopes the Available To menu lists for a radial: a scope set on another character stays
+-- listed, so it shows as chosen
+local function ScopeChoicesFor(data)
+    local choices = RM():GetScopeChoices()
+    for _, s in ipairs(choices) do
+        if s == (data.scope or "") then return choices end
+    end
+    if data.scope then table.insert(choices, data.scope) end
+    return choices
+end
+
 -- only a narrowed radial gets an icon (class, faction crest, a person); false for every character
 local function ApplyScopeIcon(texture, scope)
     local kind, value = RM().SplitScope(scope)
@@ -1493,12 +1501,7 @@ local function BuildDetails(host, width)
     scope:SetupMenu(function(_, root)
         local data = editingID and RM():GetRadial(editingID)
         if not data then return end
-        local choices = RM():GetScopeChoices()
-        -- a scope set on another character stays listed, so it shows as chosen
-        local listed = false
-        for _, s in ipairs(choices) do if s == (data.scope or "") then listed = true end end
-        if not listed and data.scope then table.insert(choices, data.scope) end
-        for _, s in ipairs(choices) do
+        for _, s in ipairs(ScopeChoicesFor(data)) do
             root:CreateRadio(ScopeText(s, data), function() return (data.scope or "") == s end, function()
                 RM():SetRadialScope(editingID, s)
                 Changed()
@@ -1512,11 +1515,7 @@ local function BuildDetails(host, width)
         ns.PadNav.GuardDropdown(scope, function()
             local entries, data = {}, editingID and RM():GetRadial(editingID)
             if not data then return entries end
-            local choices = RM():GetScopeChoices()
-            local listed = false
-            for _, s in ipairs(choices) do if s == (data.scope or "") then listed = true end end
-            if not listed and data.scope then table.insert(choices, data.scope) end
-            for _, s in ipairs(choices) do
+            for _, s in ipairs(ScopeChoicesFor(data)) do
                 entries[#entries + 1] = { text = ScopeText(s, data), checked = function() return (data.scope or "") == s end,
                                           pick = function() RM():SetRadialScope(editingID, s); Changed(); Refresh() end }
             end
@@ -1845,8 +1844,9 @@ local function BuildLower(host, height, width)
                         InsertEntry(entry, self.dataIndex)
                         return
                     end
+                    -- picking a button only moves the highlight: the rest of the tab stays as it is
                     selectedButton = self.dataIndex
-                    Refresh()
+                    editor.buttonList:Update()
                 end
             end)
         end,
@@ -1891,7 +1891,10 @@ local function BuildLower(host, height, width)
         link:SetScript("OnClick", function()
             ns.ButtonSound()
             activeCategory = c.key
+            -- (clearing the search must not draw the grid too: it is drawn once, here)
+            host.clearingSearch = true
             host.search:SetText("")
+            host.clearingSearch = nil
             RefreshBrowse()
         end)
         link:SetScript("OnEnter", function(self)
@@ -1909,7 +1912,7 @@ local function BuildLower(host, height, width)
     host.LayoutCategories = function()
         local room = rightX - (catX + 4 + catalogTitle:GetStringWidth() + 6)
         local face, size, flags = slashes[1]:GetFont()   -- (a slash keeps the font at its full size)
-        local scale, slashW = 1, nil
+        local scale = 1
         local function Links()
             local sum = 0
             for _, link in ipairs(links) do
@@ -1922,7 +1925,7 @@ local function BuildLower(host, height, width)
         end
         local gaps = math.max(1, #links - 1)
         local sum = Links()
-        slashW = math.max(SLASH_MIN, math.min(SLASH_MAX, math.floor((room - sum) / gaps)))
+        local slashW = math.max(SLASH_MIN, math.min(SLASH_MAX, math.floor((room - sum) / gaps)))
         while sum + gaps * slashW > room and scale > 0.6 do
             scale = scale - 0.04
             sum = Links()
@@ -2009,7 +2012,7 @@ local function BuildLower(host, height, width)
     -- level with the settings search in the left column
     search:SetSize(180, 22)
     search:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", catX + gridW - 10, 4)
-    search:HookScript("OnTextChanged", function() if host:IsShown() then RefreshBrowse() end end)
+    search:HookScript("OnTextChanged", function() if host:IsShown() and not host.clearingSearch then RefreshBrowse() end end)
     host.search = search
 
     local hint = Text(host, "GameFontDisableSmall", L["Click or drag from Catalog to add. Drag reorders, right-click removes."])

@@ -357,7 +357,7 @@ function SB.SlotOffset(s, i, stride, pad)
     return corner, across * step * sx, along * step * sy
 end
 
--- Growth (the stance bar: Ditto 12-15): which edge stays put as forms are learnt. nil: Centre, both ways
+-- Growth (the stance bar): which edge stays put as forms are learnt. nil: Centre, both ways
 -- (Blizzard's). Right / Down keep the first edge, Left / Up the last
 function SB.GrowthEdge(s)
     local growth = s.growth

@@ -118,6 +118,22 @@ local function Minor(path)
     f:close()
     return tonumber(text:match("local MINOR = (%d+)") or text:match("local MINOR, prevMinor = (%d+)"))
 end
+-- (kylie 12-18) Edit Mode already opened by a secure click: the frame is selected, Edit Mode never shown again
+do
+    local f = env.CreateFrame("Frame", "Picked", env.UIParent)
+    local selection = env.CreateFrame("Frame", nil, f)
+    selection:Show()
+    lib.frameSelections[f] = selection
+    local shows = 0
+    env.ShowUIPanel = function() shows = shows + 1 end
+    env.EditModeManagerFrame.CanEnterEditMode = function() return false end
+    env.EditModeManagerFrame:Show()
+    lib.isEditing = false
+    assert(lib:SelectFrame(f) and shows == 0, "open already: no second show, whatever CanEnterEditMode says")
+    env.EditModeManagerFrame:Hide()
+    assert(not lib:SelectFrame(f) and shows == 0)
+    env.EditModeManagerFrame.CanEnterEditMode = nil
+end
 local main = Minor("Libs/FlareEditMode/FlareEditMode.lua")
 for _, file in ipairs({ "widgets/button.lua", "widgets/checkbox.lua", "widgets/colorpicker.lua", "widgets/dialog.lua",
         "widgets/divider.lua", "widgets/dropdown.lua", "widgets/expander.lua", "widgets/extension.lua",

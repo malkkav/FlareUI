@@ -25,7 +25,7 @@ BT.BARS = { "health", "power", "mana" }
 BT.SEPARATOR = " / "
 -- the order of items without a ticked place (defaults, older saves)
 BT.ORDER = { "firstname", "lastname", "fullname", "percent", "value", "max", "lost" }
--- (the most asked-for pick) Last Name: the surname alone
+-- the name picks (Last Name: the surname alone)
 BT.NAMES = { firstname = true, fullname = true, lastname = true }
 BT.ITEMS = {
     health = { "firstname", "lastname", "fullname", "percent", "value", "max", "lost" },
@@ -500,7 +500,7 @@ function BT.Setting(o)
 end
 
 --------------------------------------------------
--- NAME ABOVE PLATES (the most asked-for change): the unit's name above the frame, so the
+-- NAME ABOVE FRAMES: the unit's name above the frame, so the
 -- bars can stay clean. One Edit Mode dropdown in each frame's Text section: Off, then Left, Centre and
 -- Right, each with First, Full and Last Name. One pick in all: a new pick replaces the old one. Stored
 -- per frame as udb.nameAbove = "<slot>:<firstname|fullname|lastname>". The spot is the frame's own left, centre

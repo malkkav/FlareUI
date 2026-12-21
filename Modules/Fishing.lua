@@ -170,7 +170,8 @@ local function OnRightMouse(event)
     local db = GetDb()
     if event == "GLOBAL_MOUSE_DOWN" then
         if armed then return end   -- the second press: the binding's
-        if OnWorld() and CanCast(db) then
+        -- (CanCast first: without a pole in hand no list of frames under the pointer is asked for)
+        if CanCast(db) and OnWorld() then
             local x, y = GetCursorPosition()
             press = { at = GetTime(), x = x, y = y }
         else

@@ -120,6 +120,7 @@ local function setup(class, slots)
     return {
         facts = facts, env = env, buttons = buttons, enable = enable, advance = advance, ns = ns,
         send = send, shown = shown, registered = function(key) return F.state[events].events[key] end,
+        timers = timers,
         tickers = function()
             local n = 0
             for _, entry in ipairs(timers) do if entry.repeating and not entry.cancelled then n = n + 1 end end
@@ -224,6 +225,38 @@ local function hotStreak()
     t.send("UNIT_AURA", "player")
     t.advance(0.1)
     assert(not t.shown(1), "Presence of Mind makes everything instant: not Hot Streak")
+    -- one quick Pyroblast reading never keeps it lit at a normal cast time
+    info.Pyroblast.castTime, info.Fireball.castTime = 2000, 3500
+    t.send("UNIT_AURA", "player")
+    t.advance(0.1)
+    assert(not t.shown(1), "faster but not instant: dark")
+    -- the new cast time comes after the aura event: read again a moment later, and when spells change
+    info.Pyroblast.castTime = 0
+    t.send("UNIT_AURA", "player")
+    t.advance(0.3)
+    assert(t.shown(1))
+    t.send("UNIT_AURA", "player")
+    info.Pyroblast.castTime = 6000
+    t.advance(0.3)
+    assert(not t.shown(1), "read again after the aura event: dark")
+    -- the second read is one shared function, not a new closure per aura event or cast
+    local base = #t.timers
+    t.send("UNIT_AURA", "player")
+    t.send("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 133)
+    local again = {}
+    for i = base + 1, #t.timers do
+        if t.timers[i].delay == 0.2 then again[#again + 1] = t.timers[i].fn end
+    end
+    assert(#again == 2 and again[1] == again[2] and again[1] == t.ns.ProcGlow.CT.Again, "one shared re-read")
+    t.advance(0.3)
+    info.Pyroblast.castTime = 0
+    t.send("SPELLS_CHANGED")
+    t.advance(0.1)
+    assert(t.shown(1), "spells changed: read again")
+    info.Pyroblast.castTime = 6000
+    t.send("SPELLS_CHANGED")
+    t.advance(0.1)
+    assert(not t.shown(1))
     t.enable(false)
 end
 

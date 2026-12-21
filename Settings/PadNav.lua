@@ -115,6 +115,29 @@ local function Controls()
     return root and Collect(root, {}) or {}
 end
 
+-- Would Collect list obj? The same tests, walked up from obj instead of down the whole window.
+local function Listed(obj)
+    if not obj:IsVisible() or obj.padSkip then return false end
+    if not IsStepper(obj) then
+        if obj:IsObjectType("Slider") then
+            if not (obj:IsEnabled() and Usable(obj)) then return false end
+        elseif obj:IsObjectType("Button") then
+            if not (obj:IsEnabled() and obj:IsMouseEnabled() and Usable(obj)) then return false end
+        else
+            return false
+        end
+    end
+    local parent = obj:GetParent()
+    while parent ~= root do
+        if not parent or parent.padSkip or IsStepper(parent) or parent:IsObjectType("Slider")
+            or (parent:IsObjectType("Button") and not parent.padChildren) then
+            return false
+        end
+        parent = parent:GetParent()
+    end
+    return true
+end
+
 local function Center(obj)
     local x, y = obj:GetCenter()
     if not x then return nil end
@@ -224,16 +247,14 @@ end
 
 -- after a redraw: the same control if still there, else the one on the same settings row, else the
 -- nearest to where it was
+-- (runs every 0.15 s while the window is open: the still-focused control is checked alone, and the
+-- window is only walked again when it is gone)
 local function Revalidate()
-    local list = Controls()
-    if focus then
-        for _, obj in ipairs(list) do
-            if obj == focus and (not focusKey or RowKey(obj) == focusKey) then
-                focusX, focusY = Center(obj)
-                return
-            end
-        end
+    if focus and Listed(focus) and (not focusKey or RowKey(focus) == focusKey) then
+        focusX, focusY = Center(focus)
+        return
     end
+    local list = Controls()
     local found
     if focusKey then
         for _, obj in ipairs(list) do

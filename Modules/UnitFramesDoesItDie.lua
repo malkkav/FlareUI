@@ -148,6 +148,8 @@ local function Update(unit, healthOnly)
     local known = healthOnly and DIE.lastCount[unit] ~= nil
     if not known then DIE.lastCount[unit] = nil end
     local rec = records[unit]
+    -- a health tick with no DoTs known: every path below hides it, so nothing is looked up
+    if known and DIE.lastCount[unit] == 0 then return HideRecord(rec) end
     local api, db, plus = Source()
     if not api then return HideRecord(rec) end
     local custom = type(db) == "table" and db[info.customBar]

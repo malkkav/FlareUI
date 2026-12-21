@@ -41,27 +41,27 @@ local DEFAULTS = { point = "CENTER", x = 220, y = 0 }   -- right of your charact
 -- rise; "placed" keeps the Edit Mode spot, and only then does Edit Mode show the frame
 local CURSOR_X, CURSOR_Y = 18, -8
 
+local function GetDb()
+    return ns.db and ns.db.profile and ns.db.profile.tweaks
+end
+
 -- Alignment (lootFeedAlign): "right" puts the icon on the right, the text
 -- before it, and stacks the lines from the holder's right edge (at the cursor: left of the pointer)
 local function RightAligned()
-    local db = ns.db and ns.db.profile and ns.db.profile.tweaks
+    local db = GetDb()
     return db and db.lootFeedAlign == "right" or false
 end
 
 -- "center" (the default): icon and text centred on the line, the lines stacked from the holder's
 -- bottom centre (at the cursor: right above the pointer)
 local function Centered()
-    local db = ns.db and ns.db.profile and ns.db.profile.tweaks
+    local db = GetDb()
     return db and db.lootFeedAlign == "center" or false
 end
 
 local function AtCursor()
-    local db = ns.db and ns.db.profile and ns.db.profile.tweaks
+    local db = GetDb()
     return not (db and db.lootFeedPosition == "placed")
-end
-
-local function GetDb()
-    return ns.db and ns.db.profile and ns.db.profile.tweaks
 end
 
 local holder
@@ -139,19 +139,19 @@ local function Fill(line, icon, text, r, g, b)
         end
         line.anchor = "BOTTOM"
     else
-    line.icon:SetPoint(right and "RIGHT" or "LEFT")
-    line.text:SetJustifyH(right and "RIGHT" or "LEFT")
-    if icon == false then
-        line.text:SetPoint(right and "RIGHT" or "LEFT", line, right and "RIGHT" or "LEFT", 0, 0)
-    else
-        line.icon:SetTexture(icon or 134400)
-        if right then
-            line.text:SetPoint("RIGHT", line.icon, "LEFT", -5, 0)
+        line.icon:SetPoint(right and "RIGHT" or "LEFT")
+        line.text:SetJustifyH(right and "RIGHT" or "LEFT")
+        if icon == false then
+            line.text:SetPoint(right and "RIGHT" or "LEFT", line, right and "RIGHT" or "LEFT", 0, 0)
         else
-            line.text:SetPoint("LEFT", line.icon, "RIGHT", 5, 0)
+            line.icon:SetTexture(icon or 134400)
+            if right then
+                line.text:SetPoint("RIGHT", line.icon, "LEFT", -5, 0)
+            else
+                line.text:SetPoint("LEFT", line.icon, "RIGHT", 5, 0)
+            end
         end
-    end
-    line.anchor = right and "BOTTOMRIGHT" or "BOTTOMLEFT"
+        line.anchor = right and "BOTTOMRIGHT" or "BOTTOMLEFT"
     end
     -- FlareUI's font goes on with the text in place (a blank string can't show if a font took)
     line.text:SetText(text)

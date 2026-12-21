@@ -139,6 +139,19 @@ ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
 ui:flushTimers()
 assert(listener.gamepadEnabled and ring:IsShown())
+-- the 0.15 s check walks the window again only when the focused control is gone
+do
+    local walks, getChildren = 0, window.GetChildren
+    window.GetChildren = function(self) walks = walks + 1 return getChildren(self) end
+    local before = focused()
+    listener:RunScript("OnUpdate", 0.2)
+    assert(walks == 0 and focused() == before, "a still-focused control is not searched for again")
+    before:Hide()
+    listener:RunScript("OnUpdate", 0.2)
+    assert(walks > 0 and focused() and focused() ~= before, "a focused control that hides hands focus on")
+    before:Show()
+    window.GetChildren = nil
+end
 
 local closings, ticks = 0, 0
 local entries = { { divider = true } }

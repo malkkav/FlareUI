@@ -366,6 +366,17 @@ end
 ns.db:SetProfile("Another")
 assert(ns.CharDB().profileName == "Another" and ns.CharDB().offerLayout)
 assert(dialogs[#dialogs].key == "FLAREUI_RELOAD_PROFILE" and dialogs[#dialogs].message == "Another", "a switch names the new profile")
+-- Duplicate: the copy into the new profile right after the switch asks nothing more while the switch's question stands
+do
+    local asked = #dialogs
+    ns.DialogPending = function(key) return key == "FLAREUI_RELOAD_PROFILE" end
+    ns.db:CopyProfile("Imported")
+    assert(#dialogs == asked, "one reload question for a duplicate")
+    ns.DialogPending = function() return false end
+    ns.db:CopyProfile("Imported")
+    assert(dialogs[#dialogs].key == "FLAREUI_RELOAD", "a copy on its own still asks")
+    ns.DialogPending = nil
+end
 ns.CharDB().forcedCVars = { autoLootDefault = "0" }
 ns.db.global.hiddenBubbles = true
 ns.db.global.unrelated = true

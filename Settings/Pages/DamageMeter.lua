@@ -24,6 +24,11 @@ S:Module{
     editFrames = { function() return _G.FlareUI_ThreatMeter end },
     -- FlareUI's meter restyles Blizzard's, which needs "Enable Damage Meter" on
     banner = function()
+        -- another addon turned Blizzard's meter off for its own: no button that would undo its choice
+        local other = ns.Compat and ns.Compat.Owner("meter")
+        if other and not BlizzardMeterOn() then
+            return L["%s shows its own damage meter in place of Blizzard's, so FlareUI's meter has nothing to style."]:format(other)
+        end
         if not BlizzardMeterOn() then
             return S:ModuleText("dm", "banner"), S:ModuleText("dm", "bannerButton"), function()
                 pcall(C_CVar.SetCVar, "damageMeterEnabled", "1")
@@ -42,7 +47,7 @@ S:Module{
                 if not S:OpenEditMode("dm") and InCombatLockdown() then
                     ns.Print(L["Edit Mode can't open during a fight."])
                 end
-            end
+            end, true   -- (it opens Edit Mode: a secure click, Settings.EditBox)
         end
     end,
 }

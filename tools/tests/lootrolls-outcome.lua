@@ -68,6 +68,7 @@ local ns = {
     EditSections = function() return function() end, {} end,
     DamageMeter = { HeaderFontDb = function() return { face = "Medieval", size = 16 } end },
 }
+ui:load("Shared.lua", ns)
 ui:load("Modules/LootRolls.lua", ns)
 ns.LootRolls:Init()
 

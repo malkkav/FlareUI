@@ -1,6 +1,16 @@
 # FlareUI changelog history
 
-Versions 7.3.9 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.10 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.10
+
+Smoother mouseover macros over a crowd, chat that keeps working in raids, and two more addon buttons that line up on the square minimap.
+
+## Fixed
+- **Performance:**
+  - **Action Bars:** less lag again from mouseover macros when you sweep the mouse over a crowd.
+- **Chat:** sending a message in a raid no longer causes an error that could stop chat from sending until a /reload.
+- **Minimap:** Whisper Messenger's and Wardrobe Forever's buttons now line up with your other buttons on the square minimap, and keep their spots after a /reload.
 
 # FlareUI 7.3.9
 

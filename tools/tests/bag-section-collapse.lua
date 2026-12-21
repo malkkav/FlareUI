@@ -255,7 +255,20 @@ for _, view in ipairs({'filters', 'all'}) do
     for _, name in ipairs({'Other', 'Materials', 'Consumables', keys, reagents}) do
         assert(not visibleHeader(name), 'header leaked into ' .. view .. ': ' .. name)
     end
-    assert(slotsVisible(0) == 3 and slotsVisible(-1) == 2 and slotsVisible(5) == 2, 'uncategorized items restored')
+    -- Combine Empty Slots reaches the Crafting Bag too (schwipschwap 12-20): its two free slots are one, counted
+    assert(slotsVisible(0) == 3 and slotsVisible(-1) == 2 and slotsVisible(5) == 1, 'uncategorized items restored')
+end
+do
+    local spare
+    for b in pairs(Bags.combinedEmpty) do
+        if b.itemSlot and b:GetBagID() == 5 and b:IsVisible() then spare = b end
+    end
+    assert(spare and spare.fuiFreeCount and spare.fuiFreeCount.text == 2, 'the Crafting Bag free slot shows the count')
+    db.bagCombineEmpty = false
+    layout()
+    assert(slotsVisible(5) == 2 and not spare.fuiFreeCount:IsShown(), 'off: every Crafting Bag slot again')
+    db.bagCombineEmpty = true
+    layout()
 end
 -- specialty bags (soul bags, quivers, ammo pouches): a section each with Crafting Bag in Backpack or By Category
 do

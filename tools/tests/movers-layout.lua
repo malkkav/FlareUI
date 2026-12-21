@@ -58,6 +58,7 @@ local ns = {
     BORDER_COLOR = env.CreateColor(0.8, 0.6, 0.34, 1),
     CopyStrata = function(widget, source) widget:SetFrameStrata(source:GetFrameStrata()) end,
 }
+ui:load("Shared.lua", ns)
 ui:load("Modules/Movers.lua", ns)
 ui.combat = true
 ui:emit("PLAYER_LOGIN")

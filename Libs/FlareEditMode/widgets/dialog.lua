@@ -132,7 +132,7 @@ function internal.PairCheckboxes(settings)
 	for _, widget in ipairs(list) do
 		-- every row lets go of its anchor first: a second of a pair keeps one on its old partner, and a row the last
 		-- layout placed keeps one on the row above it. When the order or the shown rows change, pairing can anchor a
-		-- row to one placed under it: a loop, an error (Bar Frame Art turned on, 12-16). The layout right after places
+		-- row to one placed under it: a loop, an error (as when Bar Frame Art is turned on). The layout right after places
 		-- every row that isn't paired again.
 		widget:ClearAllPoints()
 		if widget.setting and widget.setting.kind == lib.SettingType.Checkbox then Unpair(widget) end
@@ -406,6 +406,7 @@ function dialogMixin:UpdateButtons()
 			button.layoutIndex = 2 + index
 			button:SetText(data.text)
 			button:SetOnClickHandler(data.click)
+			if data.onSetup then data.onSetup(button) end -- FlareUI: a button given a secure click over it
 			button:SetSize(BAR_WIDTH, BUTTON_HEIGHT)
 			button:Show()
 			button:SetEnabled(true) -- reset from pool

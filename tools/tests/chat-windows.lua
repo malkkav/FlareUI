@@ -181,6 +181,8 @@ local function window(id, title)
     cf.visibleLines = { cf:CreateFontString() }
     cf.ScrollToBottomButton = env.CreateFrame("Button", name .. "ScrollToBottomButton", cf)
     cf.ScrollToBottomButton:SetSize(20, 20)
+    cf.ScrollBar = env.CreateFrame("Frame", nil, cf)
+    cf.ScrollBar:SetScript("OnShow", function(self) self.blizzardRan = true end)
 
     local eb = env.CreateFrame("EditBox", name .. "EditBox", cf)
     eb.chatFrame, eb.chatType = cf, "SAY"
@@ -357,10 +359,16 @@ do
     env.DEFAULT_CHAT_FRAME.excludePrivateMessageList = nil
 
     assert(not chat.WhisperHidden(trade) and not chat.WhisperHidden(general) and not chat.WhisperHidden(nil))
-    assert(Box():GetAttribute("type3") == nil, "a readable name: FlareUI's own middle-click")
+    -- (#331) a readable name too: Blizzard's own tab click closes it, never FlareUI's code (FCF_Close from addon
+    -- code tainted the reused whisper window)
+    local box = Box()
+    assert(box:GetAttribute("type3") == "click", "a readable name: Blizzard's own middle-click")
+    local before = hooks.FCF_Close or 0
+    box:RunScript("PostClick", "MiddleButton")
+    assert((hooks.FCF_Close or 0) == before and not trade.poppedIn, "no second close from addon code")
     chat:OpenContextMenu(bar.buttons[1], trade)
-    menu["Close Whisper Window"].action()
-    assert(trade.poppedIn, "closed from the menu as before")
+    assert(menu[secretLabel] and not menu[secretLabel].enabled and not menu["Close Whisper Window"],
+        "the menu points to the middle-click")
     trade.isTemporary, trade.chatType, trade.chatTarget, trade.privateMessageList, trade.poppedIn = nil, nil, nil, nil, nil
     env.canaccessvalue, env.canaccesstable = access, accessTable
 end
@@ -610,6 +618,8 @@ db.editBoxPosition = "inside"
 
 cv.chatStyle = "classic"
 db.fadeLines, db.increaseLineHeight, db.editBoxPosition, db.hideCombatLog = false, false, "above", true
+local logScript = function() end
+combat:SetScript("OnEvent", logScript)
 local spellchecks = 0
 env.Misspelled = { UpdateVisualHighlights = function(_, box) if box == eb then spellchecks = spellchecks + 1 end end }
 chat:RefreshAll()
@@ -618,6 +628,10 @@ chat.ApplyLineFade()
 ui:flushTimers()
 assert(not general.fading and not chat.lineWatcher:IsShown() and general:GetSpacing() == 4)
 assert(eb:GetPoint() == "BOTTOMLEFT" and spellchecks > 0)
+assert(combat:GetScript("OnEvent") == logScript, "Hide Combat Log: its events off, Blizzard's script kept (Audit 12-18 C4)")
+general.ScrollBar.blizzardRan = nil
+general.ScrollBar:Show()
+assert(not general.ScrollBar:IsShown() and general.ScrollBar.blizzardRan, "the scroll bar hides again, Blizzard's OnShow kept (C3)")
 assert(not bar.buttons[3]:IsShown() and bar.buttons[2].Text:GetText() == "Trade")
 local _, _, _, opacity = skin:GetBackdropColor()
 assert(opacity == 0.55)
@@ -675,6 +689,21 @@ ui:flushTimers()
 trade:AddMessage("Party line", 0.6, 0.7, 1, 2, nil, nil, "CHAT_MSG_PARTY")
 ui:flushTimers()
 assert(chat.unread[trade] and bar.buttons[2].FlareUI_UnreadGlow:IsShown())
+-- (Audit 12-18 C1) the Combat Log out of sight: its lines skip the chat's message work
+do
+    local wasHide = db.hideCombatLog
+    db.hideCombatLog = false
+    local btn = assert(combat.ScrollToBottomButton, "the Combat Log has its scroll button")
+    combat:Hide()
+    btn:Show()
+    combat:AddMessage("You hit a dummy for 10.", 1, 1, 1, 0)
+    assert(btn:IsShown(), "a hidden Combat Log's line does no work")
+    combat:Show()
+    combat:AddMessage("You hit a dummy for 10.", 1, 1, 1, 0)
+    assert(not btn:IsShown(), "in sight, as before")
+    combat:Hide()
+    db.hideCombatLog = wasHide
+end
 -- (vex 12-12) a glowing tab scrolled out of the bar's view: an arrow at that end, with the same glow; a click
 -- scrolls to it and the arrow goes
 do
@@ -709,9 +738,7 @@ menu["Filter Settings"].action()
 assert(env.CURRENT_CHAT_FRAME_ID == trade:GetID() and env.ChatConfigFrame:IsShown())
 menu["Disable Interaction"].action()
 assert(trade.isUninteractable)
-menu["Edit Mode"].action()
-assert(editMode:IsShown())
-editMode:Hide()
+assert(not menu["Edit Mode"], "(kylie 12-18) no Edit Mode entry: opened from a menu it runs as FlareUI's")
 
 menu["Pop Out"].action()
 assert(not trade.isDocked and trade.FlareUI_Skin:IsMouseEnabled())
@@ -776,6 +803,39 @@ end
 
 -- Meter mode temporarily hides docked chat lines and the copy button, then restores them.
 general.FontStringContainer = env.CreateFrame("Frame", nil, general)
+-- (bron 12-19) a hover answer hidden from addons reads as "not over", never an error that stops the fade
+do
+    local SECRET = setmetatable({}, { __eq = function() error("compared a secret") end })
+    local wasAccess = env.canaccessvalue
+    env.canaccessvalue = function(v) return not rawequal(v, SECRET) end
+    local frame = env.CreateFrame("Frame")
+    frame.IsMouseOver = function() return SECRET end
+    assert(chat.Over(frame) == false, "a hidden answer: not over")
+    frame.IsMouseOver = function() return true end
+    assert(chat.Over(frame) == true)
+    env.canaccessvalue = wasAccess
+end
+-- (#332) a backdrop's border sums wait while the edit box's size is hidden from addons
+do
+    local SECRET = {}
+    local wasSecret = env.issecretvalue
+    env.issecretvalue = function(v) return v == SECRET end
+    local frame, sums, width = env.CreateFrame("Frame"), 0, SECRET
+    frame.SetupTextureCoordinates = function() sums = sums + 1 end
+    frame.GetWidth = function() return width end
+    frame.GetEffectiveScale = function() return 1 end
+    chat.GuardBackdrop(frame)
+    frame:SetupTextureCoordinates()
+    assert(sums == 0, "a hidden width: no border sums")
+    width = 200
+    frame:SetupTextureCoordinates()
+    assert(sums == 1, "a readable width: the border is laid out")
+    env.issecretvalue = wasSecret
+end
+-- the bottom line's g, y and p keep their tails: the text clip area reaches below the window (pro100tom 12-19)
+chat.RoomForDescenders(general)
+local point, to, _, x, y = general.FontStringContainer:GetPoint(2)
+assert(point == "BOTTOMRIGHT" and to == general and x == 0 and y == -chat.DESCENDER_ROOM and chat.DESCENDER_ROOM > 0)
 ns.DamageMeter = {
     ChatTabAvailable = function() return true end,
     ChatTabIgnoresFade = function() return false end,
@@ -862,6 +922,19 @@ do
     for i = 1, 50 do popup:AddMessage("Hit " .. i, 1, 1, 1, 1) end
     assert(wakes == before + 2 and chat.windowHolds[popup] == 200.02 + chat.HoldTime(chat.LINE_MIN_VISIBLE),
         "the next frame's first line wakes it and holds it again")
+    -- the Visibility conditions are read once per window per frame, not per line, also with New Messages
+    -- unticked (no wake to stop the rest)
+    local asks, showsMessages = 0, chat.ShowsMessages
+    chat.ShowsMessages = function(...) asks = asks + 1; return showsMessages(...) end
+    tokens.messages = false
+    ui.time = 200.04
+    for i = 1, 50 do popup:AddMessage("Hit " .. i, 1, 1, 1, 1) end
+    assert(asks == 1 and wakes == before + 2, "one conditions check for a frame's burst, and no wake")
+    tokens.messages = true
+    ui.time = 200.06
+    for i = 1, 50 do popup:AddMessage("Hit " .. i, 1, 1, 1, 1) end
+    chat.ShowsMessages = showsMessages
+    assert(asks == 2 and wakes == before + 3, "ticked again: the next frame's first line wakes it")
     ui.time = 200
     for key in pairs(chat.windowHolds) do chat.windowHolds[key] = nil end
     for key, untilTime in pairs(holds) do chat.windowHolds[key] = untilTime end

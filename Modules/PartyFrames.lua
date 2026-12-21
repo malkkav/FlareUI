@@ -205,7 +205,7 @@ function PF.EdgeBackdrop(f)
     return ns.EdgeBackdropOf(file, ns.BorderEdgeSize(file, K.BORDER_SIZE or 16))
 end
 
--- Width, Height and Cast Bar Height per Edit Mode layout, each style its own (ProfileLayout.lua, vyf 12-17)
+-- Width, Height and Cast Bar Height per Edit Mode layout, each style its own (ProfileLayout.lua)
 PF.LAYOUT_SIZES = { width = true, height = true, castHeight = true }
 PF.LAYOUT_SIZE_FIELDS = { "width", "height", "castHeight" }
 
@@ -868,15 +868,24 @@ local function UpdateAuraReach(f)
     ns.AuraPolicy.UpdateReach(f, f.fuiUnit)
 end
 
--- The resurrection spell you know, if any: Resurrection, Redemption, Ancestral Spirit, Rebirth
+-- The resurrection spell you know, if any: Resurrection, Redemption, Ancestral Spirit, Rebirth. Read again
+-- only when the spell book changes, not for every dead member on every range check
 local RezSpell
 do
     local ids = { 2006, 7328, 2008, 20484 }
+    local known   -- the spell, false for none, nil until read
     RezSpell = function()
-        for _, id in ipairs(ids) do
-            if C_SpellBook.IsSpellKnown(id, Enum.SpellBookSpellBank.Player) then return id end
+        if known == nil then
+            known = false
+            for _, id in ipairs(ids) do
+                if C_SpellBook.IsSpellKnown(id, Enum.SpellBookSpellBank.Player) then known = id break end
+            end
         end
+        return known or nil
     end
+    local watch = CreateFrame("Frame")
+    watch:RegisterEvent("SPELLS_CHANGED")
+    watch:SetScript("OnEvent", function() known = nil end)
 end
 
 -- Out of range fades the frame (UnitInRange is secret: SetAlphaFromBoolean picks the alpha). The
@@ -1296,7 +1305,7 @@ PF.IS_CAST = {}
 for _, event in ipairs(K and K.CAST_EVENTS or {}) do PF.IS_CAST[event] = true end
 
 -- What a unit's flags change on a tile: hostile (charm), helpable (dispels), dead or ghost, connected, tapped.
--- nil when any is unreadable (the tile then repaints as before).
+-- nil when any is unreadable (the tile then repaints as before). A number, so no string is built per event.
 function PF.FlagKey(unit)
     if not unit then return nil end
     local a, b, c, d, e = UnitCanAttack("player", unit), UnitCanAssist("player", unit), UnitIsDeadOrGhost(unit),
@@ -1304,7 +1313,7 @@ function PF.FlagKey(unit)
     if not (canaccessvalue(a) and canaccessvalue(b) and canaccessvalue(c) and canaccessvalue(d) and canaccessvalue(e)) then
         return nil
     end
-    return (a and "1" or "0") .. (b and "1" or "0") .. (c and "1" or "0") .. (d and "1" or "0") .. (e and "1" or "0")
+    return (a and 16 or 0) + (b and 8 or 0) + (c and 4 or 0) + (d and 2 or 0) + (e and 1 or 0)
 end
 
 local function OnMemberEvent(f, event, _, _, _, by, barID)
@@ -1338,7 +1347,7 @@ local function OnMemberEvent(f, event, _, _, _, by, barID)
     elseif event == "UNIT_FLAGS" then
         -- every member fires it entering and leaving combat: one batched health repaint (the colour
         -- for charm and tapped, Dead and Ghost with the power text after it). Only when one of those changed:
-        -- a pull repainted every tile twice for nothing (12-16, performance audit F5)
+        -- a pull would repaint every tile twice for nothing
         local key = PF.FlagKey(f.fuiUnit)
         if key and key == f.flagKey then return end
         f.flagKey = key
@@ -1439,9 +1448,8 @@ local function NoAuraTooltip(f, button)
     if button.SetMouseMotionEnabled then pcall(button.SetMouseMotionEnabled, button, on) end
 end
 
--- force: every button again (a setting changed); otherwise only when the answer changed. A fight's start
--- went over every aura button of every tile even with the answer the same, and one pull after a reload
--- took about 750 ms there (GitHub #302).
+-- force: every button again (a setting changed); otherwise only when the answer changed: going over every aura
+-- button of every tile at a fight's start, the answer the same, cost a pull after a reload about 750 ms.
 function PF.ApplyAuraMouse(force)
     local on = GroupAuraMouse()
     if not force and not PF.auraMouseStale and PF.auraMouseOn == on then return end
@@ -1694,7 +1702,7 @@ function PF.Extra.Place(f, pos, first, container, beside)
     end
 end
 
--- YOUR WEAPON ENCHANTS on your own party tile (DamngedEllimist 12-16): imbues, poisons, oils and stones
+-- YOUR WEAPON ENCHANTS on your own party tile: imbues, poisons, oils and stones
 -- are no auras, so the game's aura rows never list them. As on the player frame (UnitFrames.lua
 -- UF.LeadBuffs): a spacer group leads the buffs row and keeps room for them, and the icons sit in that
 -- room. Only your own tile: the game tells addons about your weapons alone.
@@ -1739,8 +1747,8 @@ function PF.AddEnchantLead(f, pos, container, entry, lane, index, inside)
 end
 -- the icons in the room the spacer keeps: from the row's start, one step each the way the row grows.
 -- Anchored where the buffs container is (the tile or its health bar), never to the container itself:
--- the game refuses an addon's frame anchored to an aura container (UntrustedLayoutScriptExecution,
--- 7.3.12 errors). The player frame does the same (UnitFrames.lua UF.PlaceEnchants).
+-- the game refuses an addon's frame anchored to an aura container (UntrustedLayoutScriptExecution
+-- errors). The player frame does the same (UnitFrames.lua UF.PlaceEnchants).
 function PF.PlaceEnchants(f)
     local lead, holder = f.enchantLead, f.FlareUI_Enchants
     if not (lead and holder) then return end
@@ -1900,7 +1908,7 @@ function PF.AuraWaits(f)
     if f.sample or f.fuiSample or f.auraBuilt or IsEditing() then return false end
     if f.ctx ~= nil then return not f.ctx.hostile and not f.fuiUnit end
     -- a party member whose slot is empty (playing solo: party1-4): built when someone joins (UpdateAll),
-    -- in a fight too. 12-16, the login profile's AuraGroups.Add
+    -- in a fight too (building them at login for empty slots was a large part of the login cost)
     return f.fuiUnit ~= nil and f.fuiUnit ~= "player" and not UnitExists(f.fuiUnit)
 end
 
@@ -1913,7 +1921,7 @@ end
 local function ConfigureAuras(f)
     if not f.AuraPos then return end
     -- A raid tile (main tanks too) that has never had a unit builds no aura groups: they wait for its first unit,
-    -- SetTileUnit (12-16). Every group makes 10 buttons at once, unit or not: some 50 empty tiles built ~280
+    -- SetTileUnit. Every group makes 10 buttons at once, unit or not: some 50 empty tiles built ~280
     -- groups at login, most of FlareUI's login freeze. Groups made later work, in a fight too (tested in game).
     -- Once built they stay, so a reshuffle of the raid pays nothing.
     if PF.AuraWaits(f) then f.auraWait = true return end
@@ -2022,7 +2030,7 @@ function PF.DispelPieceShown(piece)
 end
 -- inAura: a piece inside Blizzard's aura button. Where auras are secret (dungeons, raids, battlegrounds) the
 -- game locks every such piece, and each refused SetAlpha is costly: forty raid tiles, thirty times a second,
--- took about 14 ms a frame (GitHub #302). There they aren't pulsed at all and the highlight shows steady.
+-- took about 14 ms a frame. There they aren't pulsed at all and the highlight shows steady.
 PF.dispelInAura = setmetatable({}, { __mode = "k" })
 function PF.AurasLocked()
     return C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() and true or false
@@ -2083,8 +2091,8 @@ end
 -- The dispel highlight: a slot in its own container, showing the first aura of its filter (never given
 -- Edit Mode's sample data)
 local function ConfigureDispelHighlight(f)
-    -- (a raid tile that never had a unit: made with its first one, as its auras, SetTileUnit. 40 empty tiles
-    -- made their highlight button at login, 12-16 profile)
+    -- (a raid tile that never had a unit: made with its first one, as its auras, SetTileUnit; not 40 empty
+    -- tiles' highlight buttons at login)
     if PF.AuraWaits(f) then f.dispelWait = true return end
     f.dispelWait = nil
     local st = TS(f)
@@ -2182,7 +2190,7 @@ end
 -- setting: the saved choice (PF.DispelParts); plate: the frame sits on Forever Style's plate; border: the frame's
 -- border name; height: the frame's height (the copy's edge shrinks under 22)
 -- The highlight on a target or focus you can't help (an enemy, a mind-controlled friend): off. Its filters
--- (RAID: what you can dispel) also match an enemy's magic debuffs, so an enemy lit up (david_ziloth 12-12).
+-- (RAID: what you can dispel) also match an enemy's magic debuffs, so an enemy would light up.
 -- The slot goes off as a whole: a button holding an aura can't be touched in a fight.
 function PF.DispelHighlightSide(f, enemy)
     local hlEntry = f and f.AuraHighlight
@@ -3866,7 +3874,7 @@ function PF.WantedEvents(f)
     if not st then return true, true, true end
     local ring = f.ringKind ~= nil
     local power = OnPlate(f) or (st.powerHeight or 0) > 0
-    -- (Only Mana Power Bars: a warrior or rogue shows no bar, so no power events either. 12-16, audit F12)
+    -- (Only Mana Power Bars: a warrior or rogue shows no bar, so no power events either)
     if power and not OnPlate(f) and st.powerManaOnly and f.fuiUnit then
         local _, class = UnitClass(f.fuiUnit)
         if canaccessvalue(class) and NO_MANA[class] then power = false end
@@ -3941,7 +3949,7 @@ local function BuildTile(f, unit)
     f.HealthText = overlay:CreateFontString(nil, "OVERLAY")
     f.PowerText = overlay:CreateFontString(nil, "OVERLAY")
     -- never fontless either: a raid tile made at login is laid out a frame or more later (RF.starting), and
-    -- text written before that threw "Font not set" (12-16, 7.3.11: raid frames broken in AV)
+    -- text written before that threw "Font not set" and broke the raid frames
     for _, fs in ipairs({ f.Name, f.HealthText, f.PowerText }) do fs:SetFontObject(GameFontHighlightSmall) end
 
     f.Separator = overlay:CreateTexture(nil, "ARTWORK")
@@ -4226,7 +4234,7 @@ local function BuildSettings()
         return function(layoutName, value)
             local st = OwnS()
             if not st then return end
-            -- Width and Height per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua, vyf 12-17)
+            -- Width and Height per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua)
             local party = GetPartyDb()
             if PF.LAYOUT_SIZES[key] and party and ns.SetLayoutSize then
                 party.layouts = party.layouts or {}
@@ -4770,7 +4778,7 @@ end
 -- each one drew every tile in full). Another player behind a tile (or one whose GUID can't be read, or a tile
 -- never drawn): drawn in full. The same player: only what a roster change can bring them (leader or
 -- assistant, role, and the threat flash and power bar that follow the role), as the raid's pass
--- (RaidFrames.lua RF.RosterTile). 12-16, performance audit F6
+-- (RaidFrames.lua RF.RosterTile)
 function PF.RosterPass()
     PF.rosterPending = nil
     if IsEditing() then return end
@@ -4963,7 +4971,7 @@ function PF:Init()
     StartRangeTicker()
     Refresh()
     -- The frame after: the spot and Visibility again (Edit Mode's layout may land after Init). Not a second
-    -- full Refresh: that laid every tile out again in the second-worst load frame (12-16). The unit frames'
+    -- full Refresh: that laid every tile out again in one of the worst load frames. The unit frames'
     -- login Refresh lays the party out again when party started first (it reads their fonts and colours).
     C_Timer.After(0, function()
         if InCombatLockdown() then return end

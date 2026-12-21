@@ -60,7 +60,7 @@ local REMINDERS = {
         { key = "innerFire", cast = { 10952, 10951, 1006, 602, 7128, 588 } },
         -- talent spells: once the talent teaches the spell, it is known.
         -- Divine Spirit as a group buff on everyone: Spirit also speeds health regeneration out of a fight, so
-        -- warriors and rogues want it too (#314); Shadowform not while your role is healer
+        -- warriors and rogues want it too; Shadowform not while your role is healer
         { key = "spirit", cast = { 27841, 14819, 14818, 14752 }, buffs = { 27841, 14819, 14818, 14752, 27681 },
           group = true },
         { key = "shadowform", cast = { 15473 }, notRole = "HEALER" },
@@ -68,9 +68,14 @@ local REMINDERS = {
         { key = "shadowProt", cast = { 10958, 10957, 976 }, buffs = { 10958, 10957, 976, 27683 }, group = true, optIn = true },
     },
     MAGE = {
-        { key = "intellect", cast = INTELLECT, buffs = Join(INTELLECT, { 23028 }), group = true, casters = true },
+        -- amounts: the Intellect each rank gives; stronger: other buffs of the same stat and what they give. A member
+        -- with a stronger one isn't missing yours: the game refuses the weaker cast (Greater
+        -- Intellect, Elixir of Cunning, Elixir of Intellect, Elixir of Lesser Intellect, Lesser Intellect)
+        { key = "intellect", cast = INTELLECT, buffs = Join(INTELLECT, { 23028 }), group = true, casters = true,
+          amounts = { [10157] = 31, [10156] = 22, [1461] = 15, [1460] = 7, [1459] = 2 },
+          stronger = { [11396] = 25, [1250918] = 25, [1250989] = 10, [1250988] = 6, [3166] = 3 } },
         -- one armor of any kind; the click casts the kind you cast last (Mage Armor, Ice Armor, Frost Armor:
-        -- ChadGPT 12-16, a frost mage was always asked for Mage Armor), Mage Armor before you cast one
+        -- a frost mage shouldn't always be asked for Mage Armor), Mage Armor before you cast one
         { key = "armor", cast = { 22783, 22782, 6117, 10220, 10219, 7320, 7302, 7301, 7300, 168 },
           families = { { 22783, 22782, 6117 }, { 10220, 10219, 7320, 7302 }, { 7301, 7300, 168 } } },
         -- a mana gem in the bags, any of them (Ruby, Citrine, Jade, Agate); a click conjures the best one known
@@ -181,9 +186,10 @@ local CONSUMABLES = {
     -- switch: its own box under Consumables
     { key = "food", consumable = true, switch = "food", buffs = { 19705 }, icon = 19705,
       ids = { 18192, 18194, 22730, 25661, 18125, 18141 } },
-    -- the four flasks, and their items: a click drinks the one in your bags
-    { key = "flask", consumable = true, switch = "flask", buffs = { 17626, 17627, 17628, 17629 }, icon = 17626,
-      items = { 13510, 13511, 13512, 13513 } },
+    -- the four flasks and Forever's four Natural flasks, and their items: a click drinks
+    -- the one in your bags
+    { key = "flask", consumable = true, switch = "flask", buffs = { 17626, 17627, 17628, 17629, 1293740, 1293741, 1293742, 1293743 },
+      icon = 17626, items = { 13510, 13511, 13512, 13513, 274273, 274274, 274275, 274276 } },
 }
 
 -- Elixirs and More: the raid consumables a player ticks in the settings. Items (best first) and
@@ -208,6 +214,11 @@ local ELIXIRS = {
     { key = "zanzaSpirit", items = { 20079 }, buff = 24382 },
     { key = "zanzaSwiftness", items = { 20081 }, buff = 24383 }, { key = "jujuPower", items = { 12451 }, buff = 16323 },
     { key = "jujuMight", items = { 12460 }, buff = 16329 }, { key = "firewater", items = { 12820, 246948 }, buff = 17038 },
+    -- Forever's own elixirs
+    { key = "spirit", items = { 250347, 250346, 250345, 250344 }, buffs = { 1250979, 1250978, 1250976, 1250974 } },
+    { key = "cunning", items = { 250328 }, buff = 1250918 }, { key = "phalanx", items = { 250329 }, buff = 1250920 },
+    { key = "sagesCrit", items = { 250338 }, buff = 1250941 }, { key = "whale", items = { 250348 }, buff = 1250981 },
+    { key = "ferocity", items = { 250350 }, buff = 1250985 }, { key = "grizzly", items = { 250351 }, buff = 1250986 },
     { key = "roids", items = { 8410 }, buff = 10667 }, { key = "scorpok", items = { 8412 }, buff = 10669 },
     { key = "lungJuice", items = { 8411 }, buff = 10668 }, { key = "cerebral", items = { 8423 }, buff = 10692 },
     { key = "gizzard", items = { 8424 }, buff = 10693 }, { key = "rumsey", items = { 21151 }, buff = 25804 },
@@ -280,6 +291,7 @@ local WEAPON_FAMILIES = {
         mindNumbing = { 23, 35, 643 }, wound = { 703, 704, 705, 706 },
         leeching = { 6912 }, sebacious = { 7254 }, numbing = { 7255 }, atrophic = { 7256 }, occult = { 7542, 7651 },
     },
+    -- (each rank's use spell puts exactly these on the weapon)
     stone = { firestone = { 1803, 1823, 1824, 1825 }, spellstone = { 8059, 8060, 8061 } },
 }
 -- enchant ID -> family, per kind
@@ -336,8 +348,8 @@ end
 -- a kind's menu: its own options, then the oils and stones
 local WEAPON_CHOICES = {}
 for kind, list in pairs(WEAPON_OPTIONS) do WEAPON_CHOICES[kind] = Join(list, OIL_OPTIONS) end
--- a warlock's Firestone / Spellstone stacks with an oil (Imbue and Temporary, two places on the weapon:
--- Боёк 12-16), so an oil never stands in for it, and its menu holds the stones alone
+-- a warlock's Firestone / Spellstone stacks with an oil (Imbue and Temporary, two places on the weapon),
+-- so an oil never stands in for it, and its menu holds the stones alone
 WEAPON_CHOICES.stone = WEAPON_OPTIONS.stone
 -- the Weapon Oil / Stone reminder (any class, off): its own kind, the oils and stones alone
 WEAPON_OPTIONS.oil, WEAPON_CHOICES.oil, WEAPON_ENCHANTS.oil = OIL_OPTIONS, OIL_OPTIONS, OIL_ENCHANTS
@@ -783,13 +795,15 @@ function BR.SetHidden(value)
     BR.Update()
 end
 
--- where a kind of reminder shows: "always", "instance" (dungeons and raids), "raid", or "mouseover"
--- (everywhere, its icon unseen until you point at the row: BR.ApplyHover)
+-- where a kind of reminder shows: "always", "instance" (dungeons and raids), "raid", "combat" (only in a
+-- fight, on the fight's row: BR.CombatWanted) or "mouseover" (everywhere, its icon unseen until
+-- you point at the row: BR.ApplyHover)
 local function InScope(mode)
     if not mode or mode == "always" or mode == "mouseover" or ns.EditPreviewing() then return true end
+    if mode == "combat" then return BR.inCombat == true end
     local inInstance, kind = IsInInstance()
     if mode == "raid" then return inInstance and kind == "raid" or false end
-    -- (In Instances: battlegrounds and arenas too, as the Quest Tracker's In Instances. 12-18, eshreff)
+    -- (In Instances: battlegrounds and arenas too, as the Quest Tracker's In Instances)
     return inInstance and (kind == "party" or kind == "raid" or kind == "pvp" or kind == "arena") or false
 end
 
@@ -958,6 +972,14 @@ function BR.CustomEntries(out)
         for _, item in ipairs(def.items) do
             if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(item) end
             icon = icon or ItemIcon(item)
+            -- the buff the item gives is its use spell: with no spell given, the item's own one is read in a
+            -- fight and in battlegrounds
+            local spellName, spellID = nil, nil
+            if C_Item.GetItemSpell then spellName, spellID = C_Item.GetItemSpell(item) end
+            if type(spellID) == "number" then
+                def.combatIDs[#def.combatIDs + 1] = spellID
+                if type(spellName) == "string" then names[spellName] = true end
+            end
         end
         out[#out + 1] = { def = def, names = names, castID = castID, icon = icon or 134400 }
     end
@@ -988,7 +1010,13 @@ function Enabled(entry)
     -- Weapon Buffs, Pets and the class's own buffs: where they show
     if entry.def.weapon and not InScope(db.weaponScope) then return false end
     if entry.def.pet and not InScope(db.petScope) then return false end
-    if entry.classBuff and not entry.def.weapon and not entry.def.pet and not InScope(db.classScope) then return false end
+    if entry.classBuff and not entry.def.weapon and not entry.def.pet then
+        -- In Combat only for the buffs a fight can show (Your Buffs); group buffs, blessings and stones keep
+        -- showing out of fights, as with Always (they can't show in one)
+        local mode = db.classScope
+        if mode == "combat" and not BR.SelfBuff(entry) then mode = "always" end
+        if not InScope(mode) then return false end
+    end
     -- an elixir: watched (ticked in Elixirs and More, or in your bags), and where food and flask show
     if entry.def.elixir then
         local mode = db.consumables or "off"
@@ -1131,16 +1159,28 @@ end
 
 -- UNIT_AURA dirties only its unit (and aliases). Other events and direct updates rebuild
 -- everything; the periodic full pass still covers missing events and changing aura access.
+-- Two numbered units of one kind ("raid3" and "raid7", "party1" and "party2") are never the same unit, so only
+-- different kinds ("party2" and "raid7", "player" and "raid1") are asked about: in a raid that skips almost every
+-- UnitIsUnit call.
+BR.unitKind = setmetatable({}, { __index = function(kinds, unit)
+    local kind = type(unit) == "string" and unit:match("^(%a+)%d+$") or false
+    kinds[unit] = kind
+    return kind
+end })
 local function InvalidateAuraReads()
     if scan.fullDirty then
         wipe(scan.auras)
     else
+        local kinds = BR.unitKind
         for cachedUnit in pairs(scan.auras) do
             local clear = scan.dirty[cachedUnit]
             if not clear then
+                local kind = kinds[cachedUnit]
                 for unit in pairs(scan.dirty) do
-                    local ok, same = pcall(UnitIsUnit, cachedUnit, unit)
-                    if not ok or not canaccessvalue(same) or same then clear = true; break end
+                    if not kind or kinds[unit] ~= kind then
+                        local ok, same = pcall(UnitIsUnit, cachedUnit, unit)
+                        if not ok or not canaccessvalue(same) or same then clear = true; break end
+                    end
                 end
             end
             if clear then scan.auras[cachedUnit] = nil end
@@ -1148,6 +1188,33 @@ local function InvalidateAuraReads()
     end
     wipe(scan.dirty)
     scan.fullDirty = nil
+end
+
+-- a group member's UNIT_AURA: does it touch a buff FlareUI reads on them? (player and pet always count; an
+-- answer that can't be read, or a change to a unit not read yet, counts too)
+local function TouchesRead(ids, reads)
+    if not ids then return false end
+    for _, id in ipairs(ids) do
+        if not reads or not canaccessvalue(id) then return true end
+        for _, record in pairs(reads) do
+            local a = record.aura
+            if a and canaccessvalue(a) and canaccessvalue(a.auraInstanceID) and a.auraInstanceID == id then return true end
+        end
+    end
+    return false
+end
+function BR.AuraMatters(unit, info)
+    if unit == "player" or unit == "pet" then return true end
+    if not next(BR.groupNames) then return false end
+    if type(info) ~= "table" or not canaccessvalue(info.isFullUpdate) or info.isFullUpdate then return true end
+    if info.addedAuras then
+        for _, a in ipairs(info.addedAuras) do
+            local name = a.name
+            if not canaccessvalue(name) or BR.groupNames[name] then return true end
+        end
+    end
+    local reads = scan.auras[unit]
+    return TouchesRead(info.removedAuraInstanceIDs, reads) or TouchesRead(info.updatedAuraInstanceIDs, reads)
 end
 
 -- true when the unit has one of the names with more than `before` seconds left; second: it has it,
@@ -1181,7 +1248,13 @@ function BR.SeeRank(name, aura)
     end
 end
 BR.rankVersion = 0
+-- every name ever asked about on a group member: their aura changes matter only for these
+BR.groupNames, BR.seenSets = {}, setmetatable({}, { __mode = "k" })
 local function HasBuff(unit, names, before, own)
+    if unit ~= "player" and not BR.seenSets[names] then
+        BR.seenSets[names] = true
+        for name in pairs(names) do BR.groupNames[name] = true end
+    end
     local now = scan.active and scan.now or GetTime()
     local aura
     local reads
@@ -1213,6 +1286,22 @@ local function HasBuff(unit, names, before, own)
     if not Readable(expires) or not expires or expires == 0 then return true, false end
     local fine = expires - now > BR.Before(aura, before)
     return fine, not fine, expires - now
+end
+
+-- a member with a stronger buff of the same stat than the rank they would get from you (def.stronger, def.amounts)
+BR.nameSets = {}
+function BR.Stronger(def, unit, rank, before)
+    local mine = def.stronger and rank and def.amounts and def.amounts[rank]
+    if not mine then return false end
+    for id, amount in pairs(def.stronger) do
+        local name = amount > mine and SpellName(id)
+        if name then
+            local set = BR.nameSets[name]
+            if not set then set = { [name] = true }; BR.nameSets[name] = set end
+            if HasBuff(unit, set, before) then return true end
+        end
+    end
+    return false
 end
 
 -- an option of this kind whose icon is the enchant's (Forever's reworked poisons have enchant
@@ -1289,13 +1378,14 @@ local function WeaponMissing(slot, kind, before, mode)
         -- a timed enchant of this kind (by its type, or a known ID; no ID: can't tell, so it counts), an
         -- oil or stone (not when the class's own was picked), or any at all (Any Weapon Buff)
         -- (a warlock's Firestone / Spellstone is a temporary enchant too, but no oil: it never meets the oil
-        -- reminder. 12-17, Боёк: putting the stone on hid the oil reminder)
-        -- (by its ID, or by its icon: the stone's own, 12-18, the IDs alone missed it)
+        -- reminder)
+        -- (by its ID, or by the stone's own icon: the IDs alone miss some)
         local classStone = kind == "oil" and ((id ~= nil and WEAPON_ENCHANTS.stone[id] ~= nil)
             or FamilyByIcon("stone", e.enchantIconID) ~= nil)
         local own = not classStone and (families[id] or (kind == "oil" and enchantType == TEMPORARY) or (kind ~= "oil" and enchantType == IMBUE))
         local oil = not classStone and (OIL_ENCHANTS[id] or enchantType == TEMPORARY)
-        local counts = id == nil or own or (mode ~= "class" and oil and not carriesOwn) or mode == "any"
+        -- (a stone never counts for the oil, not even with Any Weapon Buff)
+        local counts = not classStone and (id == nil or own or (mode ~= "class" and oil and not carriesOwn) or mode == "any")
         -- only with time left: a worn-off enchant can stay listed with none, and that hand
         -- never reminded again (the other one did). Every weapon buff is timed.
         if has and enchantType ~= PERMANENT and counts and type(left) == "number" and left > 0 then
@@ -1500,12 +1590,14 @@ local function IsTank(unit)
 end
 
 -- Only When You're the Only Provider: someone else in the group of your class gives it already
--- (asked by every group buff: answered once per pass, in scan.provider)
-local function OtherProvider()
-    if scan.active and scan.provider ~= nil then return scan.provider end
+-- (asked by every group buff: answered once per pass, in scan.provider). partyOnly (Battle Shout, which reaches
+-- your own group alone): only your group counts, in a raid too (party1-4 are your raid group)
+local function OtherProvider(partyOnly)
+    local key = partyOnly and "providerParty" or "provider"
+    if scan.active and scan[key] ~= nil then return scan[key] end
     local _, mine = UnitClass("player")
     local list = {}
-    if IsInRaid() then
+    if IsInRaid() and not partyOnly then
         for i = 1, GetNumGroupMembers() do list[#list + 1] = "raid" .. i end
     elseif IsInGroup() then
         for i = 1, 4 do list[#list + 1] = "party" .. i end
@@ -1518,9 +1610,10 @@ local function OtherProvider()
             if class == mine then found = true break end
         end
     end
-    if scan.active then scan.provider = found end
+    if scan.active then scan[key] = found end
     return found
 end
+BR.OtherProvider = OtherProvider   -- (for the tests)
 
 -- Hunter Aspect: the aspect up now (remembered when it's one to fight with), and the one a click casts
 local function AspectNames()
@@ -1704,7 +1797,7 @@ local function Check(entry, before)
     local def = entry.def
     -- never for blessings: two paladins split them, so another paladin doesn't make yours
     -- needless; the count below only takes members missing the one they should get from you
-    if def.group and not def.blessing and (GetDb() or {}).onlyProvider and OtherProvider() then return 0, 0 end
+    if def.group and not def.blessing and (GetDb() or {}).onlyProvider and OtherProvider(def.party) then return 0, 0 end
     -- the role filters (When It Shows): your group role hides the group buffs, never your own
     if def.group or def.blessing then
         local db = GetDb() or {}
@@ -2052,6 +2145,7 @@ local function Check(entry, before)
             if takes then
                 total = total + 1
                 local fine, running = HasBuff(unit, entry.names, before)
+                if not fine and def.stronger and BR.Stronger(def, unit, rank, before) then fine = true end
                 if not fine then
                     missing = missing + 1
                     if not running then gone = true end
@@ -2350,8 +2444,12 @@ end
 -- plain "unit" the mouseover unit, so pointing at a reminder made you the mouseover: Total RP 3 then put your
 -- character card over the spell's tooltip, and FlareUI's tooltip read the owner's unit
 function BR.SetUnit(b, unit)
-    b:SetAttribute("unit", nil)
-    b:SetAttribute("*unit*", unit)
+    BR.SetAttr(b, "unit", nil)
+    BR.SetAttr(b, "*unit*", unit)
+end
+-- each pass writes an attribute only when it changed: every write runs the button's secure attribute handlers
+function BR.SetAttr(b, key, value)
+    if b:GetAttribute(key) ~= value then b:SetAttribute(key, value) end
 end
 
 local function Show(shows, sample)
@@ -2391,24 +2489,24 @@ local function Show(shows, sample)
         if sample then
             -- a picture only
         elseif s.action and s.action.macro then
-            b:SetAttribute("type", "macro")
-            b:SetAttribute("macrotext", s.action.macro)
+            BR.SetAttr(b, "type", "macro")
+            BR.SetAttr(b, "macrotext", s.action.macro)
         elseif s.action and s.action.item then
-            b:SetAttribute("type", "item")
-            b:SetAttribute("item", s.action.item)
+            BR.SetAttr(b, "type", "item")
+            BR.SetAttr(b, "item", s.action.item)
             BR.SetUnit(b, s.action.unit)
         elseif castID then
-            b:SetAttribute("type", "spell")
+            BR.SetAttr(b, "type", "spell")
             -- by name: the game casts your highest rank (imbues list only their first rank's ID);
             -- a lower rank picked for a low-level member goes by ID, since a name casts the top rank
             if BR.lowRank[castID] then
-                b:SetAttribute("spell", castID)
+                BR.SetAttr(b, "spell", castID)
             else
-                b:SetAttribute("spell", SpellName(castID) or castID)
+                BR.SetAttr(b, "spell", SpellName(castID) or castID)
             end
             BR.SetUnit(b, s.unit or "player")
         else
-            b:SetAttribute("type", nil)
+            BR.SetAttr(b, "type", nil)
         end
         -- Count Text: missing / total, the missing alone, or none
         local countMode = db.countText or "both"
@@ -2593,7 +2691,7 @@ function BR.Update(context)
     if not holder or InCombatLockdown() then return end
     if context ~= scan then wipe(scan.auras) end
     wipe(scan.reach)
-    scan.active, scan.rosterReady, scan.now, scan.provider = true, false, GetTime(), nil
+    scan.active, scan.rosterReady, scan.now, scan.provider, scan.providerParty = true, false, GetTime(), nil, nil
     wipe(shows)
     local db = GetDb() or {}
     if ns.EditPreviewing and ns.EditPreviewing() then
@@ -2677,10 +2775,15 @@ end
 BR.DEMONIC_SACRIFICE = 18788
 function BR.CombatKinds(db)
     local value = db and db.inCombat
-    if type(value) ~= "string" or value == "" or value == "none" then return nil end
-    local set = ns.Conditions.Set(value)
-    return (set.self or set.weapon or set.pet) and set or nil
+    local set = (type(value) == "string" and value ~= "" and value ~= "none") and ns.Conditions.Set(value) or BR.NO_KINDS
+    if set.self or set.weapon or set.pet then return set end
+    -- a kind whose Where is In Combat needs the fight's row even with In Combat on None
+    if db and (db.classScope == "combat" or db.weaponScope == "combat" or db.petScope == "combat") then return set end
+    return nil
 end
+BR.NO_KINDS = {}
+-- Your Buffs in a fight: ticked in In Combat, or Class Buffs set to show only there
+function BR.CombatSelf(kinds, db) return kinds.self or (db and db.classScope == "combat") or false end
 -- Your Buffs: the class's buffs on you alone (Inner Fire, an armor, a shield, Righteous Fury, a paladin aura,
 -- an aspect, Trueshot Aura, Shadowform, Moonkin Form, Soul Link, Demonic Sacrifice's buff) and Battle Shout on
 -- you. Never the group buffs, blessings, stances or anything in the bags.
@@ -2700,9 +2803,10 @@ function BR.CombatWanted(entry, kinds, db)
     local def = entry.def
     if not def then return false end
     local kind = def.weapon and "weapon" or def.pet and "pet" or BR.SelfBuff(entry) and "self" or nil
-    if not (kind and kinds[kind]) then return false end
+    local mode = BR.KindMode(entry, db)
+    if not (kind and (kinds[kind] or mode == "combat")) then return false end
     -- Mouseover kinds stay away: the combat icons can't be pointed at
-    if BR.KindMode(entry, db) == "mouseover" then return false end
+    if mode == "mouseover" then return false end
     -- a warlock with Demonic Sacrifice may have given the pet up on purpose: its buff can't be read here
     if def.pet == "WARLOCK" and Known(BR.DEMONIC_SACRIFICE) and not Known(DEMONIC_PACT) then return false end
     -- Soul Link and the like: only while a pet is out
@@ -2765,7 +2869,7 @@ function BR.CombatUpdate()
     local before = (db.before or 2) * 60
     -- auras secret here: Your Buffs go through the aura containers, and the whole row with them
     local locked = AurasLocked()
-    local native = locked and kinds.self and BR.NativeReady()
+    local native = locked and BR.CombatSelf(kinds, db) and BR.NativeReady()
     for _, entry in ipairs(active) do
         if Enabled(entry) and BR.CombatWanted(entry, kinds, db) and not snoozed[BR.HideKey(entry)] then
             if BR.SelfBuff(entry) then
@@ -3020,7 +3124,7 @@ end
 -- only switches them on
 function BR.NativePrepare(db)
     local kinds = BR.CombatKinds(db)
-    if not (kinds and kinds.self) or InCombatLockdown() or not BR.NativeReady() then return end
+    if not (kinds and BR.CombatSelf(kinds, db)) or InCombatLockdown() or not BR.NativeReady() then return end
     for _, entry in ipairs(active) do
         if BR.SelfBuff(entry) and Enabled(entry) then BR.NativeState(entry, true) end
     end
@@ -3258,7 +3362,8 @@ end
 local pending = false
 local function Soon(unit)
     if InCombatLockdown() then return end
-    if type(unit) == "string" then scan.dirty[unit] = true else scan.fullDirty = true end
+    -- unit true: a pass that keeps every buff read
+    if type(unit) == "string" then scan.dirty[unit] = true elseif unit ~= true then scan.fullDirty = true end
     if pending then return end
     pending = true
     C_Timer.After(0.3, function()
@@ -3319,6 +3424,7 @@ BR.ELIXIR_GIVES = {
     fortitude = { "HEALTH", L["Health"] }, superiorDefense = { "ARMOR", L["Armour"] },
     mageblood = { "ITEM_MOD_MANA_REGENERATION_SHORT", L["Mana Regeneration"] },
     trollsBlood = { "ITEM_MOD_HEALTH_REGENERATION_SHORT", L["Health Regeneration"] },
+    spirit = { "SPELL_STAT5_NAME", L["Spirit"] },
 }
 function BR.ElixirLabel(def)
     local give = BR.ELIXIR_GIVES[def.key]
@@ -3779,7 +3885,7 @@ function BR:Init()
             BR.pendingFood = nil
         end
     end
-    events:SetScript("OnEvent", function(_, event, unit, _, spellID)
+    events:SetScript("OnEvent", function(_, event, unit, info, spellID)
         -- In Combat: the plain row takes over for the fight
         if event == "PLAYER_REGEN_DISABLED" then BR.CombatStart() return end
         if event == "PLAYER_REGEN_ENABLED" then BR.CombatEnd() end
@@ -3818,6 +3924,7 @@ function BR:Init()
                 BR.auraUnits[unit] = watched
             end
             if not watched then return end
+            if not BR.AuraMatters(unit, info) then return end
         end
         if event == "PLAYER_REGEN_ENABLED" then ApplyPosition() end
         if event == "BAG_UPDATE_DELAYED" then BR.CountFood() end
@@ -3829,13 +3936,18 @@ function BR:Init()
     -- buffs running out cross the reminder line without an event: a look every 10 seconds; in a group,
     -- every 2.5 (walking in or out of range has no event either)
     local ticks = 0
-    C_Timer.NewTicker(2.5, function()
+    function BR.GroupTick()
         ticks = ticks + 1
-        if ticks >= 4 or (IsInGroup() and not InCombatLockdown()) then
+        -- the group ticks between keep the buffs already read: they only catch range changes
+        -- and buffs running out (each read is checked against its expiry)
+        if ticks >= 4 then
             ticks = 0
             Soon()
+        elseif IsInGroup() and not InCombatLockdown() then
+            Soon(true)
         end
-    end)
+    end
+    C_Timer.NewTicker(2.5, BR.GroupTick)
     BR.Update()
     -- loaded mid-fight (a /reload in combat): PLAYER_REGEN_DISABLED has passed, the fight starts here
     if InCombatLockdown() then BR.CombatStart() end

@@ -1303,10 +1303,16 @@ function lib:SelectFrame(frame)
 
 	if lib.isEditing then
 		select()
+		C_Timer.After(0.1, select)   -- (just opened: the selections show a moment later)
 		return true
 	end
 
 	local manager = EditModeManagerFrame
+	-- FlareUI: opened by a secure click already (FlareUI's Settings.EditBox): selected once it has set up
+	if manager:IsShown() then
+		C_Timer.After(0.1, select)
+		return true
+	end
 	if manager.CanEnterEditMode and not manager:CanEnterEditMode() then
 		return false
 	end

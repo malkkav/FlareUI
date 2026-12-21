@@ -1147,6 +1147,10 @@ function ResolveEntry(entry, depth, seen)
     if not resolver then return nil end
     local name, icon, attributes, extra = resolver(entry, depth or 0, seen or {})
     if not attributes then return nil end
+    -- a spell or item with no unit of its own: the self-cast and focus-cast modifiers pick one (ACTION_KEYS)
+    if (attributes.type == "spell" or attributes.type == "item") and attributes.unit == nil then
+        attributes.checkselfcast, attributes.checkfocuscast = true, true
+    end
     local info = { name = name, icon = icon or { texture = UNKNOWN_ICON }, attributes = attributes, entry = entry }
     if extra then
         for key, value in pairs(extra) do info[key] = value end
@@ -1466,8 +1470,15 @@ local function ApplyButtonState(button, info)
         else
             cooldown:Clear()
         end
-        local isUsable, isNoMana = C_Item.IsUsableItem(id)
-        if Readable(isUsable) then usable, noMana = isUsable, Readable(isNoMana) and isNoMana end
+        -- a toy: the item check calls every owned toy unusable; the toy box's own check if the game has one,
+        -- else always usable
+        if attributes.type == "toy" then
+            local isUsable = C_ToyBox and C_ToyBox.IsToyUsable and C_ToyBox.IsToyUsable(id)
+            if isUsable ~= nil and Readable(isUsable) then usable = isUsable end
+        else
+            local isUsable, isNoMana = C_Item.IsUsableItem(id)
+            if Readable(isUsable) then usable, noMana = isUsable, Readable(isNoMana) and isNoMana end
+        end
     else
         cooldown:Clear()
     end
@@ -1523,22 +1534,31 @@ local function RefreshButtonStates()
     for i, info in ipairs(resolved) do ApplyButtonState(buttons[i], info) end
 end
 
--- registered only while the radial is up
+-- Registered only while the radial is up. Events often come in bursts (a cast fires several at once): each
+-- only marks the buttons, and the open radial's OnUpdate (UpdateSelection) reads them once, on the next frame.
 local stateEvents = CreateFrame("Frame")
-stateEvents:SetScript("OnEvent", RefreshButtonStates)
+stateEvents:SetScript("OnEvent", function() RM.statesDue = true end)
 -- (a modifier, target, focus or macro edit can change what a macro casts)
 local STATE_EVENTS = { "SPELL_UPDATE_COOLDOWN", "SPELL_UPDATE_USABLE", "BAG_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE",
                        "MODIFIER_STATE_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UPDATE_MACROS",
                        "BAG_UPDATE_DELAYED", "SPELL_UPDATE_CHARGES", "RAID_TARGET_UPDATE", "GROUP_ROSTER_UPDATE" }
+-- range has no event: read every STATE_INTERVAL seconds while the radial is up
+RM.STATE_INTERVAL = 0.2
 
--- range has no event: read every 0.2 s while the radial is up
-local stateTicker
 local function WatchButtonStates(watch)
     for _, event in ipairs(STATE_EVENTS) do
         if watch then stateEvents:RegisterEvent(event) else stateEvents:UnregisterEvent(event) end
     end
-    if stateTicker then stateTicker:Cancel(); stateTicker = nil end
-    if watch then stateTicker = C_Timer.NewTicker(0.2, RefreshButtonStates) end
+    RM.statesDue, RM.statesAt = nil, GetTime()
+end
+
+-- the open radial's frame: the buttons read again when an event marked them, or the range interval is up
+local function RefreshDueStates()
+    local now = GetTime()
+    if RM.statesDue or now - (RM.statesAt or 0) >= RM.STATE_INTERVAL then
+        RM.statesDue, RM.statesAt = nil, now
+        RefreshButtonStates()
+    end
 end
 
 -- Called back by the secure wheel handler, which owns the child choice; the art only follows it
@@ -1574,11 +1594,8 @@ local function ResolveButtons(list)
     return out
 end
 
--- every radial this character gets: a macro may open any of them in combat (the others are left
--- with a count of 0 in the secure layer, so their keys and macros open nothing)
--- (dutra_) Sub-Radials on Remember: a rebuild (a spell, bag or form change marks it) drew each
--- sub-radial on its first button again, while the secure layer kept the one picked, so the art showed
--- Rockbiter and the key cast Windfury. The art's pick carries over, as the secure side's does.
+-- Sub-Radials on Remember: the art's pick carries over a rebuild (a spell, bag or form change marks
+-- one), as the secure side's does; otherwise the art showed the first button while the key cast the pick.
 function RM.KeepChildPicks(old, new)
     for id, list in pairs(new) do
         local before = old[id]
@@ -1593,6 +1610,8 @@ function RM.KeepChildPicks(old, new)
     end
 end
 
+-- every radial this character gets: a macro may open any of them in combat (the others are left
+-- with a count of 0 in the secure layer, so their keys and macros open nothing)
 local function ResolveAll()
     local old = Option("subRadials", "reset") == "remember" and {} or nil
     if old then for id, list in pairs(resolvedCache) do old[id] = list end end
@@ -1953,6 +1972,7 @@ local function UpdateSelection()
         CloseRadial()
         return
     end
+    RefreshDueStates()
 
     local count = #resolved
     if count == 0 then return end
@@ -1988,7 +2008,11 @@ local function UpdateSelection()
     local index
     if aimed then
         local angle = math_atan2(dy, dx)
-        radial.Pointer:SetRotation(angle)
+        -- (turned only when the aim moved: this runs every frame)
+        if radial.Pointer.angle ~= angle then
+            radial.Pointer.angle = angle
+            radial.Pointer:SetRotation(angle)
+        end
         radial.Pointer:Show()
 
         local interval = TAU / count
@@ -2077,6 +2101,30 @@ end
 -- 9. OPEN / CLOSE
 --------------------------------------------------
 -- mode: "hold" (the keybind), "click" (a macro) or "pad" (the stick press)
+-- steering with the right mouse button when a radial opens: the cursor comes back so a slice can be aimed.
+-- Still held at the close, steering goes on, and ends when the button comes up.
+function RM.PauseLook()
+    if IsMouselooking and IsMouselooking() then
+        MouselookStop()
+        RM.lookPaused = true
+    end
+end
+function RM.ResumeLook()
+    if not RM.lookPaused then return end
+    RM.lookPaused = nil
+    if not IsMouseButtonDown("RightButton") then return end
+    if not RM.lookWatch then
+        RM.lookWatch = CreateFrame("Frame")
+        RM.lookWatch:SetScript("OnEvent", function(self)
+            if IsMouseButtonDown("RightButton") then return end
+            self:UnregisterEvent("GLOBAL_MOUSE_UP")
+            if IsMouselooking() then MouselookStop() end
+        end)
+    end
+    RM.lookWatch:RegisterEvent("GLOBAL_MOUSE_UP")
+    MouselookStart()
+end
+
 local function OpenRadial(radialID, mode)
     -- (one controller radial to another: the secure layer already has the sticks for the new one)
     local keepSticks = isOpen and openMode == "pad" and mode == "pad"
@@ -2098,6 +2146,7 @@ local function OpenRadial(radialID, mode)
     StopAnimation()
     openMode = mode or "hold"
     if openMode == "pad" and ns.PadTracker then ns.PadTracker.Close() end   -- one thing has the pad
+    if openMode ~= "pad" then RM.PauseLook() end
     if radialID then
         RM:LoadRadial(radialID)
     else
@@ -2165,6 +2214,7 @@ function CloseRadial(keepSticks)
     padSticky = nil
     isOpen = false
     openMode = nil
+    RM.ResumeLook()
     radial:SetScript("OnUpdate", nil)
     WatchButtonStates(false)
     -- for closes other than the secure release; in combat PLAYER_REGEN_ENABLED does it
@@ -2232,7 +2282,9 @@ end
 -- every attribute an ACTIONS entry sets (a field missing here never reaches the secure button: toys did
 -- nothing in older versions)
 RM.RELEASE_IN, RM.RELEASE_OUT = 0.5, 0.8   -- how far out the stick still is when a release uses the button
-local ACTION_KEYS = "type spell item toy macro macrotext unit marker action"
+-- checkselfcast / checkfocuscast: the self-cast and focus-cast modifiers work on spell and item slices, as on
+-- Blizzard's bars (the game uses them only on a slice with no unit of its own)
+local ACTION_KEYS = "type spell item toy macro macrotext unit marker action checkselfcast checkfocuscast"
 RM.ACTION_KEYS = ACTION_KEYS
 
 -- self is the header. Returns the aimed button index, or nil in the dead zone.
@@ -2358,6 +2410,12 @@ RM.FIRE_SNIPPET = [[
         local value = control:GetAttribute(prefix .. key)
         if key == "unit" and value == "]] .. RM.HELP .. [[" then value = UnitExists("target") and SecureCmdOptionParse("]] .. RM.HELP_UNIT .. [[") or "player" end
         self:SetAttribute(key, value)
+    end
+    -- the press just targeted the unit under the mouse: the spell goes there, whatever modifier is held
+    if MOUSETARGET then
+        MOUSETARGET = nil
+        self:SetAttribute("checkselfcast", nil)
+        self:SetAttribute("checkfocuscast", nil)
     end
 ]]
 
@@ -2500,11 +2558,10 @@ local CLICK_SNIPPET = [[
         if id == "LeftButton" then id = control:GetAttribute("flare-assigned") end
         local toggle = control:GetAttribute("flare-toggle")
         if toggle and MODE == "click" and ROOT == id then
-            FIRE = nil
             control:RunAttribute("flare-closeclick")
             return false
         end
-        FIRE = nil
+        MOUSETARGET = nil
         control:RunAttribute("flare-closeclick", true)
         control:RunAttribute("flare-closepad", true)
         for key in gmatch(control:GetAttribute("flare-keys"), "%S+") do self:SetAttribute(key, nil) end
@@ -2544,13 +2601,8 @@ local CLICK_SNIPPET = [[
         self:SetAttribute("useOnKeyDown", true)
         self:SetAttribute("type", "target")
         self:SetAttribute("unit", "mouseover")
+        MOUSETARGET = true
         return nil, "targeted"
-    end
-    if FIRE then
-        local prefix = FIRE
-        FIRE = nil
-]] .. RM.FIRE_SNIPPET .. [[
-        return nil, "fired"
     end
     -- Toggle's release after opening: the radial stays up for its click
     if MODE == "click" then return false end
@@ -2775,7 +2827,7 @@ function SyncSecure()
     -- Sub-Radials: Reset on Close starts every sub-radial on its first button at each open
     Set("flare-subreset", Option("subRadials", "reset") ~= "remember")
     -- sub-radials restart on their first child, as the art does; on Remember each keeps its pick while
-    -- it still has that many buttons (dutra_: a sync must not drop it; RM.KeepChildPicks is the art's side)
+    -- it still has that many buttons (a sync must not drop it; RM.KeepChildPicks is the art's side)
     if Option("subRadials", "reset") == "remember" then
         SecureHandlerExecute(header, [[
             for id, list in pairs(CHILD) do
@@ -2791,12 +2843,18 @@ end
 
 -- with Toggle the secure snippet opens the art itself (OnSecureOpen)
 local function OnPreClick(_, button, down)
-    if down and not header:GetAttribute("flare-toggle") then OpenRadial(RM:GetRadial(button) and button or nil, "hold") end
+    if down and not header:GetAttribute("flare-toggle") then
+        RM.holdButton = button
+        OpenRadial(RM:GetRadial(button) and button or nil, "hold")
+    end
 end
 
--- hold mode only: a fired macro that opened a click-mode radial keeps that one up
-local function OnPostClick(_, _, down)
-    if not down and openMode == "hold" then CloseRadial() end
+-- hold mode only: a fired macro that opened a click-mode radial keeps that one up. Only the release of the key
+-- that opened it closes it, as on the secure side: a release from another key (two radial keys held, or a key let
+-- go with a modifier whose variant is another radial's) leaves both open, never the secure one alone with an
+-- unseen catcher eating the next click
+local function OnPostClick(_, button, down)
+    if not down and openMode == "hold" and button == RM.holdButton then CloseRadial() end
 end
 
 -- out of combat only; Init defers it otherwise
@@ -3943,6 +4001,9 @@ local function ApplyBinding()
     local store = GetStore()
     local default = RM:GetDefaultRadialID()
     if header then header:SetAttribute("flare-assigned", default) end
+    -- macros open radials for the controller only while it is on here (cleared too, or switching controller
+    -- support off would leave it set until a reload)
+    if header then header:SetAttribute("flare-padui", padOn or nil) end
     if not padOn then
         RM.triggerSticks = nil
         RM.UpdateTriggerSticks()
@@ -3959,7 +4020,6 @@ local function ApplyBinding()
     -- by the keys the controller bar put them on
     padStickIndex = RightStickIndex()
     header:SetAttribute("flare-padstick", padStickIndex)
-    header:SetAttribute("flare-padui", ns.IsGamepadUI() or nil)
     header:SetAttribute("flare-padrelease", RM:IsPadReleaseOn() or nil)
     header:SetAttribute("flare-padrepeat", RM:IsPadRepeatOn() or nil)
     for attribute, side in pairs({ ["flare-ltindex"] = "LT", ["flare-rtindex"] = "RT" }) do
@@ -4041,6 +4101,10 @@ end
 -- a controller radial is open
 function RM:IsPadOpen()
     return isOpen and openMode == "pad"
+end
+-- (for the tests)
+function RM:IsOpenFor(mode)
+    return isOpen and openMode == mode
 end
 
 -- Release the stick to use (store.padRelease): on unless switched off
@@ -4267,26 +4331,39 @@ function RM:Init()
             if previewID then self:RefreshPreview() else self:LayoutRadial() end
         end)
     end)
+    RM.WatchChanges()
 end
 
 -- anything that changes what a button resolves to (the spellbook, macros, bags, mounts, an edit)
 -- rewrites the secure copy on the next open
 function RM.MarkDirty() syncDirty = true end
+-- The macro cache is dropped on any macro change, module on or off (the radial editor reads it too). The
+-- rest only once the module runs (RM.WatchChanges, from Init): with it off nothing listens.
 local dirtyEvents = CreateFrame("Frame")
-for _, event in ipairs({ "SPELLS_CHANGED", "UPDATE_MACROS", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
-                         "NEW_MOUNT_ADDED", "TOYS_UPDATED", "COMPANION_LEARNED", "COMPANION_UNLEARNED", "PLAYER_GUILD_UPDATE",
-                         "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_TALENT_UPDATE", "UPDATE_SHAPESHIFT_FORMS", "UNIT_PET",
-                         "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_WATCH_LIST_CHANGED", "GROUP_ROSTER_UPDATE",
-                         "EQUIPMENT_SETS_CHANGED" }) do   -- (an equipment set renamed, deleted or given a new icon)
-    pcall(dirtyEvents.RegisterEvent, dirtyEvents, event)
-end
+dirtyEvents:RegisterEvent("UPDATE_MACROS")
 dirtyEvents:SetScript("OnEvent", function(_, event)
     if event == "UPDATE_MACROS" then
         RM.macroFound = nil
-        RM.UpdatePadMacros()
+        if RM.initialized then RM.UpdatePadMacros() end
     end
     RM.MarkDirty()
 end)
+RM.dirtyEvents = dirtyEvents
+
+function RM.WatchChanges()
+    local frame = RM.dirtyEvents
+    for _, event in ipairs({ "SPELLS_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
+                             "NEW_MOUNT_ADDED", "TOYS_UPDATED", "COMPANION_LEARNED", "COMPANION_UNLEARNED", "PLAYER_GUILD_UPDATE",
+                             "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_TALENT_UPDATE", "UPDATE_SHAPESHIFT_FORMS",
+                             "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_WATCH_LIST_CHANGED", "GROUP_ROSTER_UPDATE",
+                             "EQUIPMENT_SETS_CHANGED" }) do   -- (an equipment set renamed, deleted or given a new icon)
+        pcall(frame.RegisterEvent, frame, event)
+    end
+    -- the player's own pet only: the event fires for every party member's too
+    pcall(frame.RegisterUnitEvent, frame, "UNIT_PET", "player")
+    -- the bar macros' update, for a macro change that came before the module started
+    RM.UpdatePadMacros()
+end
 
 function RM:RadialChanged(radialID)
     syncDirty = true

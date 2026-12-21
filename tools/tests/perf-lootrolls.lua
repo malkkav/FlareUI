@@ -69,6 +69,7 @@ local ns = {
     EditSections = function() return function() end, {} end,
     DamageMeter = { HeaderFontDb = function() return { face = "Medieval", size = 16 } end },
 }
+ui:load("Shared.lua", ns)
 ui:load("Modules/LootRolls.lua", ns)
 ns.LootRolls:Init()
 
@@ -98,6 +99,12 @@ assert(repaints >= 1 and texts == 2 + repaints and card:GetScript("OnUpdate"), "
 left = 0
 ui:emit("START_LOOT_ROLL", 3, 120000)
 assert(card:GetScript("OnUpdate") and card.timeText:GetText() == "0")
+-- a time left this code may not read (a secret value): the card's own clock, no error
+left = SECRET
+tick()
+assert(card.timeText:GetText() == "120", "an unreadable time left falls back to the card's own clock")
+left = 0
+tick()
 -- the roll ends with no choice: the card leaves and stops; a tick still queued for it does nothing
 local queuedTick = card:GetScript("OnUpdate")
 ui:emit("CANCEL_LOOT_ROLL", 1)

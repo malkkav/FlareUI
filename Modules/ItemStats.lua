@@ -179,7 +179,7 @@ local lineNames = setmetatable({}, { __index = function(t, name)
 end })
 
 -- Only the tooltips players read. Other addons read item stats through hidden tooltips of their own
--- (Pawn's PawnPrivateTooltip1): rewritten, they misread the stats (#308), and each one cost a pass for nothing.
+-- (Pawn's PawnPrivateTooltip1): rewritten, they misread the stats, and each one cost a pass for nothing.
 local SHOWN = { GameTooltip = true, ItemRefTooltip = true, ShoppingTooltip1 = true, ShoppingTooltip2 = true,
                 ItemRefShoppingTooltip1 = true, ItemRefShoppingTooltip2 = true }
 

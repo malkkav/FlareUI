@@ -130,25 +130,7 @@ local function StyleBoE(fs)
     if style and db then style(fs, db) end
 end
 
-local function StyleTitle()
-    local title = win and win.title
-    local DM = ns.DamageMeter
-    local dm = ns.db and ns.db.profile and ns.db.profile.damagemeter
-    local font = title and DM and DM.HeaderFontDb and DM.HeaderFontDb(dm)
-    if not font then return end
-    local flags = font.flags or "NONE"
-    if flags == "NONE" then flags = "" end
-    ns.SetFont(title, ns.GetFontPath(font.face or "Friz Quadrata TT"), font.size or 12, flags)
-    ns.ApplyShadow(title, font)
-    local c = font.color or { r = 0.80, g = 0.60, b = 0.34 }
-    title:SetTextColor(c.r, c.g, c.b, c.a or 1)
-    -- the close cross as tall as the title's capitals: its icon a little under the font size
-    local close = win.close
-    if close and close.icon then
-        local size = math.floor((font.size or 12) * 0.95 + 0.5)
-        close.icon:SetSize(size, size)
-    end
-end
+local function StyleTitle() ns.StyleLootTitle(win) end
 
 -- the bags' quality colours (Bags.lua), so the borders match; no quality counts as Common, as in
 -- Blizzard's loot window
@@ -490,25 +472,7 @@ end
 
 -- FlareUI's panel, as the loot roll window's: the thick border a little darker than its bronze, on
 -- the plain rock with a shade toward the bottom, always at full strength
-local function Panel(frame)
-    local file = LSM:Fetch("border", "FlareUI Thick")
-    frame:SetBackdrop({ edgeFile = file, edgeSize = ns.BorderEdgeSize(file, 16) })
-    local c, dim = ns.BORDER_COLOR, 0.75
-    frame:SetBackdropBorderColor(c.r * dim, c.g * dim, c.b * dim, c.a)
-    if not frame.skin then
-        local rock = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
-        rock:SetPoint("TOPLEFT", 3, -3)
-        rock:SetPoint("BOTTOMRIGHT", -3, 3)
-        rock:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT")
-        rock:SetHorizTile(true)
-        rock:SetVertTile(true)
-        local shade = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
-        shade:SetAllPoints(rock)
-        shade:SetColorTexture(1, 1, 1)
-        shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.45), CreateColor(0, 0, 0, 0))
-        frame.skin = { rock, shade }
-    end
-end
+local function Panel(frame) ns.LootPanel(frame, LSM) end
 
 function LW:Build()
     if win then return win end
@@ -739,18 +703,7 @@ local function Scale()
 end
 
 -- (as LootRolls.lua GetLayoutStore: a layout with no spot of its own starts from the home layout's)
-local function GetLayoutStore(layoutName)
-    local db = GetDb()
-    if not db then return nil end
-    layoutName = layoutName or LEM:GetActiveLayoutName() or "Modern"
-    db.moverLayouts = db.moverLayouts or {}
-    local store = ns.LayoutHome(db.moverLayouts, layoutName)
-    if rawget(store, MOVER_KEY) == nil then
-        local home = store[MOVER_KEY]
-        store[MOVER_KEY] = type(home) == "table" and CopyTable(home) or {}
-    end
-    return store[MOVER_KEY]
-end
+local function GetLayoutStore(layoutName) return ns.MoverStore(LEM, MOVER_KEY, layoutName) end
 
 -- the window hangs from the holder's top left and grows down (Growth Up: stands on its bottom left, Place)
 local function ApplyPosition(layoutName)

@@ -1,5 +1,11 @@
 local _, ns = ...
 
+--------------------------------------------------
+-- FLIGHT DESTINATION LIST (Quality of Life > Map & Mail; tweaks.flightDestinations, off)
+-- A searchable list of the flight master's destinations beside the flight map (TaxiFrame and
+-- FlightMapFrame), favourites first (per character). Pointing at a row shows its route on the map;
+-- a click flies there, only while the row still matches the live node and fare.
+--------------------------------------------------
 local Destinations = {}
 ns.FlightDestinations = Destinations
 

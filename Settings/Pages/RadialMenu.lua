@@ -68,23 +68,25 @@ S:Row{ key = "rm.names", kind = "choice", tab = "options", choices = { "off", "h
 S:Row{ key = "rm.spellRank", kind = "choice", tab = "options", path = "radialmenu.spellRank",
     choices = { "off", "icon", "label", "both" },
     apply = function() if RM() and RM().ApplyNames then RM():ApplyNames() end end }
+-- the controller rows grey out while another controller addon runs the pad
+local function OtherController() return ns.OtherControllerAddon() ~= nil end
 S:Row{
     key = "rm.pad", tab = "options",
     get = function() return RM() and RM():IsControllerEnabled() or false end,
     set = function(on) if RM() then RM():SetControllerEnabled(on) end end,
-    disabled = function() return ns.OtherControllerAddon() ~= nil end,
+    disabled = OtherController,
 }
 S:Row{
     key = "rm.padRelease", tab = "options", parent = "rm.pad",
     get = function() return RM() and RM():IsPadReleaseOn() or false end,
     set = function(on) if RM() then RM():SetPadReleaseOn(on) end end,
-    disabled = function() return ns.OtherControllerAddon() ~= nil end,
+    disabled = OtherController,
 }
 S:Row{
     key = "rm.padRepeat", tab = "options", parent = "rm.pad",
     get = function() return RM() and RM():IsPadRepeatOn() or false end,
     set = function(on) if RM() then RM():SetPadRepeatOn(on) end end,
-    disabled = function() return ns.OtherControllerAddon() ~= nil end,
+    disabled = OtherController,
 }
 -- which button does what in an open controller radial, with the controller's own icons where the
 -- client has them; it follows the two switches above

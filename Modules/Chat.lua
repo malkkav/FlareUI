@@ -253,7 +253,14 @@ local function KillScrollBar(chatFrame)
     sb:Hide()
     sb:UnregisterAllEvents()
     sb:EnableMouse(false)
-    sb:SetScript("OnShow", function(self) self:Hide() end)
+    -- (hooked, not replaced: Blizzard's own OnShow stays)
+    Chat.HideOnShow(sb)
+end
+-- a Blizzard frame FlareUI keeps hidden: hides again whenever shown, once hooked per frame
+function Chat.HideOnShow(frame)
+    if frame.FlareUI_HideOnShow then return end
+    frame.FlareUI_HideOnShow = true
+    frame:HookScript("OnShow", frame.Hide)
 end
 
 local function HideButtonFrame(chatFrame)
@@ -263,9 +270,7 @@ local function HideButtonFrame(chatFrame)
     if chatFrame.buttonFrame then
         chatFrame.buttonFrame:Hide()
         chatFrame.buttonFrame:SetAlpha(0)
-        if chatFrame.buttonFrame.SetScript then
-            chatFrame.buttonFrame:SetScript("OnShow", function(self) self:Hide() end)
-        end
+        if chatFrame.buttonFrame.HookScript then Chat.HideOnShow(chatFrame.buttonFrame) end
     end
 
     local name = chatFrame:GetName()
@@ -965,7 +970,7 @@ function Lines.Rewrite(chatFrame, db, message, event, eventArgs, at)
         -- a censored line keeps when it came, for the day it is revealed (Lines.Revealed)
         if args and not at and message:find("censoredmessage:", 1, true) then
             local lineID = Arg(args, 11, "number")
-            if lineID then Lines.censoredAt[lineID] = now end
+            if lineID then Lines.NoteCensored(lineID, now) end
         end
         if args and (db.formatPlayer or db.showLevel) and NAME_EVENTS[chatType] then
             body = Lines.DressLink(body, event, args)
@@ -1023,9 +1028,21 @@ local function RewriteStoredLine(chatFrame, message, _, _, _, id, _, _, event, e
 end
 
 -- A censored line the player chose to see: Blizzard puts its own text in, so it is rewritten again
-Lines.censoredAt = {}   -- line ID -> time() it came
+-- Kept in two lists of up to CENSORED_KEEP: when the newest fills, it becomes the old one and the one before
+-- goes, so the lines still in a window keep their time and a long session doesn't pile them up.
+Lines.censoredAt, Lines.censoredOld = {}, {}   -- line ID -> time() it came
+Lines.censoredCount, Lines.CENSORED_KEEP = 0, 2000
+function Lines.NoteCensored(lineID, at)
+    if Lines.censoredAt[lineID] == nil then
+        Lines.censoredCount = Lines.censoredCount + 1
+        if Lines.censoredCount > Lines.CENSORED_KEEP then
+            Lines.censoredOld, Lines.censoredAt, Lines.censoredCount = Lines.censoredAt, {}, 1
+        end
+    end
+    Lines.censoredAt[lineID] = at
+end
 function Lines.Revealed(lineID)
-    local at, db = Lines.censoredAt[lineID], GetDb()
+    local at, db = Lines.censoredAt[lineID] or Lines.censoredOld[lineID], GetDb()
     if not (at and db) then return end
     for frame in pairs(Lines.hooked) do
         local buffer = not frame:IsForbidden() and frame.historyBuffer
@@ -1058,7 +1075,9 @@ local function HookLineRewrite()
     end
     for _, name in ipairs(CHAT_FRAMES or {}) do
         local frame = _G[name]
-        if frame and not Lines.hooked[frame] then
+        -- (never the Combat Log: its lines carry no chat event, so there is nothing to rewrite, and in a raid
+        -- it takes hundreds a second)
+        if frame and frame ~= _G.ChatFrame2 and not Lines.hooked[frame] then
             hooksecurefunc(frame, "AddMessage", RewriteStoredLine)
             Lines.hooked[frame] = true
         end
@@ -1782,11 +1801,7 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
     local function DockLocked() return InCombatLockdown() and (chatFrame:IsProtected() or Chat.DockProtected()) end
 
     MenuUtil.CreateContextMenu(tabButton, function(owner, rootDescription)
-        local editMode = rootDescription:CreateButton(EDIT_MODE or "Edit Mode", function()
-            if EditModeManagerFrame and not InCombatLockdown() then ShowUIPanel(EditModeManagerFrame) end
-        end)
-        editMode:SetEnabled(EditModeManagerFrame ~= nil and EditModeManagerFrame:CanEnterEditMode() and not InCombatLockdown())
-
+        -- (no Edit Mode entry: opened from a menu it runs as FlareUI's and taints Blizzard's stance bar)
         rootDescription:CreateButton(RENAME_CHAT_WINDOW, function()
             ns.ShowDialog("FLAREUI_RENAME_CHAT", nil, chatFrame)
         end)
@@ -1887,8 +1902,9 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
             -- the main window first; only other temporary windows (the pet battle log) just close
             local whisper = chatFrame.chatType == "WHISPER" or chatFrame.chatType == "BN_WHISPER"
             local label = whisper and CLOSE_CHAT_WHISPER_WINDOW or CLOSE_CHAT_WINDOW
-            -- (a hidden name: only the tab's secure middle-click can close it, Chat.WhisperHidden)
-            local hidden = Chat.WhisperHidden(chatFrame)
+            -- (a docked whisper window: only the tab's secure middle-click closes it cleanly, TabHit.SecureClose;
+            -- a hidden name's can't be closed from here at all, Chat.WhisperHidden)
+            local hidden = Chat.WhisperHidden(chatFrame) or (whisper and chatFrame.isTemporary and not IsPopped(chatFrame))
             local close = rootDescription:CreateButton(hidden and L["Middle-Click the Tab to Close"] or label, function()
                 Chat.CloseWindow(chatFrame)
             end)
@@ -2107,7 +2123,7 @@ function Chat:SetTabScroll(value)
     end
 end
 
--- OVERFLOW ARROWS (vex 12-12): a tab scrolled out of the bar's view that glows (new lines, a whisper) shows
+-- OVERFLOW ARROWS: a tab scrolled out of the bar's view that glows (new lines, a whisper) shows
 -- as an arrow at that end of the bar, with the same glow; a click scrolls to it. Blizzard's dock has its own
 -- overflow button, which FlareUI's bar hides.
 Chat.ARROW_TEXT = { left = "«", right = "»" }
@@ -2741,10 +2757,12 @@ function Chat.WhisperHidden(chatFrame)
         or Locked(main and main.excludePrivateMessageList)
 end
 
--- Middle-click on such a window's tab: the box clicks Blizzard's own tab, which closes it as Blizzard's code
+-- Middle-click on a docked temporary window's tab: the box clicks Blizzard's own tab, which closes it as Blizzard's code.
+-- Every one, not only a hidden name's: FCF_Close from addon code wrote the window's inUse, and Blizzard reuses
+-- that window for the next whisper, read from there on as FlareUI's ("accessIDs" error, the whisper lost).
 function TabHit.SecureClose(btn)
     local frame = btn and btn.realTab and btn.chatFrame
-    return frame and frame.isTemporary and not IsPopped(frame) and Chat.WhisperHidden(frame) and "click" or nil
+    return frame and frame.isTemporary and not IsPopped(frame) and "click" or nil
 end
 
 local function HitPreClick(self)
@@ -2809,7 +2827,8 @@ local function HitPostClick(self, button)
         return
     end
     if button == "MiddleButton" then
-        TabHit.CloseWhisper(btn)
+        -- (Blizzard's own tab click closed it already: TabHit.SecureClose)
+        if self:GetAttribute("type3") ~= "click" then TabHit.CloseWhisper(btn) end
     elseif button == "RightButton" then
         Chat:OpenContextMenu(btn, btn.chatFrame)
     elseif self:GetAttribute("type1") == "click" and TabSwitchAllowed(btn) then
@@ -3772,6 +3791,7 @@ function Chat:StyleEditBox(chatFrame, db)
     if not bg then
         bg = CreateFrame("Frame", nil, eb, "BackdropTemplate")
         eb.FlareUI_Backdrop = bg
+        Chat.GuardBackdrop(bg)
         -- DIALOG, where the opened box draws
         bg:SetFrameStrata("DIALOG")
         bg:SetFrameLevel(math_max((eb:GetFrameLevel() or 1) - 1, 0))
@@ -3794,7 +3814,7 @@ function Chat:StyleEditBox(chatFrame, db)
         -- "Tell Имя:": a font family draws each alphabet in a font that has its letters, so a Russian
         -- name shows without boxes. Set once here, as the reference chat addons do: a font switched from
         -- a hook on the header's text ran inside Blizzard's UpdateHeader, which then measured the header
-        -- tainted ("secret number" at ChatFrameEditBox.lua:713, fredspi 12-13).
+        -- tainted ("secret number" at ChatFrameEditBox.lua:713).
         Chat.HeaderFont(eb.header, path, size, flags, db.editBoxFont)
     end
     -- Misspelled: Forever's marks follow the box's new place and font
@@ -3992,6 +4012,33 @@ function Chat.FitDetailsEmbed(chatFrame)
     end)
 end
 
+-- A backdrop frame of FlareUI's works out its border pieces from its size whenever it changes, as FlareUI's
+-- code (it is FlareUI's frame). The edit box can get a size the game hides from addons: the sum then errors
+-- (Backdrop.lua SetupTextureCoordinates). It waits for a size it can read.
+function Chat.GuardBackdrop(frame)
+    if not frame or frame.FlareUI_Guarded or not frame.SetupTextureCoordinates or not issecretvalue then return end
+    frame.FlareUI_Guarded = true
+    local setup = frame.SetupTextureCoordinates
+    frame.SetupTextureCoordinates = function(self, ...)
+        if issecretvalue(self:GetWidth()) or issecretvalue(self:GetHeight()) or issecretvalue(self:GetEffectiveScale()) then
+            return
+        end
+        return setup(self, ...)
+    end
+end
+
+-- Blizzard lays the lines from the window's bottom edge and clips them at that edge (its FontStringContainer):
+-- g, y, p and q on the last line lost their tails. The clip area reaches a little lower.
+Chat.DESCENDER_ROOM = 3
+function Chat.RoomForDescenders(chatFrame)
+    local text = chatFrame and not chatFrame:IsForbidden() and chatFrame.FontStringContainer
+    if not text or text.FlareUI_Room then return end
+    text.FlareUI_Room = true
+    text:ClearAllPoints()
+    text:SetPoint("TOPLEFT", chatFrame, "TOPLEFT")
+    text:SetPoint("BOTTOMRIGHT", chatFrame, "BOTTOMRIGHT", 0, -Chat.DESCENDER_ROOM)
+end
+
 local function CreateOrGetSkinFrame(chatFrame)
     local skin = chatFrame.FlareUI_Skin
     -- the Combat Log's text starts below its filter bar; its skin and separator stay where the others' are
@@ -3999,6 +4046,7 @@ local function CreateOrGetSkinFrame(chatFrame)
     if not skin then
         skin = CreateFrame("Frame", nil, chatFrame, "BackdropTemplate")
         chatFrame.FlareUI_Skin = skin
+        Chat.RoomForDescenders(chatFrame)
         Chat.windowsChanged = true   -- (a window new to the fades: the next pass, Chat:FadeApply)
         -- keeps Blizzard's gamepad cursor on the edit box, off FlareUI's tabs and buttons
         if ns.IsGamepadUI() then ns.IgnorePadNav(skin) end
@@ -4355,7 +4403,8 @@ function Chat:SetChatFrameAlpha(chatFrame, alpha)
         return
     end
     if ns.FadeBlizzard then ns.FadeBlizzard(chatFrame, nil) end
-    if chatFrame.FlareUI_TargetAlpha == alpha and chatFrame:GetAlpha() == alpha then return end
+    local now = chatFrame:GetAlpha()
+    if chatFrame.FlareUI_TargetAlpha == alpha and canaccessvalue(now) and now == alpha then return end
     chatFrame.FlareUI_TargetAlpha = alpha
     chatFrame.FlareUI_IgnoreAlpha = true
     chatFrame:SetAlpha(alpha)
@@ -4370,7 +4419,7 @@ function Chat:FadeApply(alpha)
     Chat.fadeAlpha = alpha
     if not GetDb() then return end
     -- (the fader calls this ~18 times a second while it watches the pointer: with nothing changed since the
-    -- last pass, every window already has its alpha. 12-16)
+    -- last pass, every window already has its alpha)
     if not Chat.windowsChanged and Chat.FadeKey() == Chat.appliedKey then return end
     Chat.ApplyWindowFades()
     -- the Gamepad UI's tab bar is Blizzard's tabs in the dock: they fade with the chat
@@ -4382,7 +4431,7 @@ end
 function Chat.MouseOverHeader()
     for _, name in pairs(HEADER_BLIZZARD) do
         local btn = _G[name]
-        if btn and btn:IsVisible() and btn:IsMouseOver() then return true end
+        if btn and btn:IsVisible() and Chat.Over(btn) then return true end
     end
     if Chat:MeterTabActive() and ns.DamageMeter:ChatTabMouseOver() then return true end
     return false
@@ -4496,7 +4545,7 @@ function Chat.WatchLines(on)
             self.wait = 0
             for _, cf in Windows() do
                 if cf and cf.FlareUI_Skin and not cf:IsForbidden() and cf.ResetAllFadeTimes then
-                    local held = cf:IsVisible() and (cf:IsMouseOver() or Chat.BoxFocused(cf.editBox)) or false
+                    local held = cf:IsVisible() and (Chat.Over(cf) or Chat.BoxFocused(cf.editBox)) or false
                     -- (the fading itself is checked too: Blizzard's gamepad focus turns it back on)
                     if held ~= (cf.FlareUI_LinesHeld or false) or (held and cf:GetFading()) then
                         cf.FlareUI_LinesHeld = held or nil
@@ -4533,14 +4582,21 @@ local function HoldWindow(chatFrame, now, least)
     Chat.windowHolds[key] = math_max(was, now + Chat.HoldTime(least))
 end
 
+-- The pointer over a frame, false when the game hides the answer from addons (a hidden answer used raw stopped
+-- the whole check, and the window could stop showing on mouseover)
+function Chat.Over(frame)
+    local over = frame:IsMouseOver()
+    return canaccessvalue(over) and over == true
+end
+
 -- The pointer on a shown chat window (its skin, its tab bar) holds that window; on a header button or
 -- the meter in the Meter tab, the dock
 function Chat.HoldMouseWindows(now)
     local any = false
     for _, cf in Windows() do
-        if cf and not cf:IsForbidden() and cf:IsVisible() and (cf:IsMouseOver()
-                or (cf.FlareUI_Skin and cf.FlareUI_Skin:IsMouseOver())
-                or (cf.FlareUI_TabBar and cf.FlareUI_TabBar:IsVisible() and cf.FlareUI_TabBar:IsMouseOver())) then
+        if cf and not cf:IsForbidden() and cf:IsVisible() and (Chat.Over(cf)
+                or (cf.FlareUI_Skin and Chat.Over(cf.FlareUI_Skin))
+                or (cf.FlareUI_TabBar and cf.FlareUI_TabBar:IsVisible() and Chat.Over(cf.FlareUI_TabBar))) then
             HoldWindow(cf, now)
             any = true
         end
@@ -4669,7 +4725,7 @@ function Chat.StartWindowTicker()
                 if untilTime > last and untilTime <= now then ran = true end
             end
             -- (nothing moving and no window's hold ran out since the last pass: every window would get the
-            -- alpha it has. A held chat ticked all of them 20 times a second for nothing. 12-16)
+            -- alpha it has. A held chat ticked all of them 20 times a second for nothing)
             if self.moving == false and not ran and not Chat.windowsChanged then
                 if not anyOwn then self:Hide() end
                 return
@@ -4813,8 +4869,9 @@ end
 -- every message (combat log lines included) lands here, so it returns early where it can
 local function OnChatMessage(chatFrame, text, r, g, b, typeID, _, _, event)
     local db = GetDb()
-    -- Hide Combat Log: the hidden log still gets every combat line, with nothing to show or wake
-    if chatFrame == _G.ChatFrame2 and db and db.hideCombatLog then return end
+    -- the Combat Log out of sight (Hide Combat Log, or another tab picked) still gets every combat line, with
+    -- nothing to show or wake
+    if chatFrame == _G.ChatFrame2 and ((db and db.hideCombatLog) or not chatFrame:IsVisible()) then return end
     UpdateScrollToBottomVisibility(chatFrame)
     -- a line into a hidden window (another tab is selected) marks its tab unread; never the Combat
     -- Log's, which never stops; only the kinds ticked in Tab Glow, never on a muted tab. Every such
@@ -4830,11 +4887,12 @@ local function OnChatMessage(chatFrame, text, r, g, b, typeID, _, _, event)
     -- (New Messages ticked: the chat fades, as Always can't be ticked with it)
     -- One wake per window per frame: a busy window (the Combat Log in a raid) takes hundreds of lines a
     -- second, and every line after the first in the same frame would set the same hold (GetTime() doesn't
-    -- move within a frame) and wake the fader again. The first line still wakes it at once.
-    if db and chatFrame.FlareUI_LineWokeAt ~= GetTime() and chatFrame:IsVisible() and Chat.ShowsMessages()
-            and not Chat.ChatLinesOnly() then
-        chatFrame.FlareUI_LineWokeAt = GetTime()
-        Chat:ShowChatFrame(chatFrame, db)
+    -- move within a frame) and wake the fader again. The first line still wakes it at once. The rest of
+    -- the frame's lines also skip the conditions' checks, which give the same answer within the frame.
+    local now = GetTime()
+    if db and chatFrame.FlareUI_LineWokeAt ~= now and chatFrame:IsVisible() then
+        chatFrame.FlareUI_LineWokeAt = now
+        if Chat.ShowsMessages() and not Chat.ChatLinesOnly() then Chat:ShowChatFrame(chatFrame, db) end
     end
     -- a line under the Meter tab lights its window's tab (not the Combat Log's, which never stops)
     if Chat:MeterTabActive() and chatFrame ~= _G.ChatFrame2 and chatFrame == SelectedDocked()
@@ -4951,8 +5009,8 @@ function Chat:Apply(db)
     if not db then return end
 
     if db.hideCombatLog and ChatFrame2 then
+        -- (its events off is enough: its OnEvent stays Blizzard's)
         ChatFrame2:UnregisterAllEvents()
-        ChatFrame2:SetScript("OnEvent", nil)
     end
 
     KeepCombatLogBelowBar()
@@ -5134,7 +5192,7 @@ function Chat.PreviewBlizzardWhisper()
 end
 -- Every alert sound FlareUI plays goes through here (Chat Sounds, Pull Warning Sound, Buff Reminders' Sound and
 -- their speaker buttons): Whisper is heard even while the game's own is muted
--- LibSharedMedia's sounds (aiurjordan 12-16): every sound another addon registers there joins the alert lists,
+-- LibSharedMedia's sounds: every sound another addon registers there joins the alert lists,
 -- saved as "lsm:<name>", so a sound pack works in FlareUI with no addon of its own
 ns.LSM_PREFIX = "lsm:"
 function ns.SharedSounds()

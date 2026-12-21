@@ -866,6 +866,24 @@ assert(select(4, finder:GetPoint()) ~= select(4, vehicle:GetPoint())
     and select(4, vehicle:GetPoint()) ~= select(4, durability:GetPoint()), "three visible icons use distinct spots")
 round.cluster:SetAlpha(0.4)
 assert(finder:GetAlpha() == 0.4 and vehicle:GetAlpha() == 0.4 and durability:GetAlpha() == 0.4)
+do
+    -- a node addon's scan slides the round map: the edge icons wait until it is home
+    local function Spot(f) return select(4, f:GetPoint()), select(5, f:GetPoint()) end
+    local vx, vy = Spot(vehicle)
+    local dx, dy = Spot(durability)
+    local left = roundMap.left
+    roundMap.left = (left or 0) + 300
+    roundMap:AdjustPointsOffset(300, 0)
+    round.ns.MinimapVehicle.PlaceNow()
+    round.ns.MinimapDurability.PlaceNow()
+    assert(Spot(vehicle) == vx and Spot(durability) == dx, "mid-scan: the icons stay where they were")
+    roundMap.left = left
+    roundMap:AdjustPointsOffset(-300, 0)
+    rui.time = renv.GetTime() + 1
+    rui:flushTimers()
+    assert(Spot(vehicle) == vx and select(2, Spot(vehicle)) == vy, "home: the vehicle icon is placed again")
+    assert(Spot(durability) == dx and select(2, Spot(durability)) == dy, "home: the durability icon is placed again")
+end
 nativeEye:Hide()
 rui:flushTimers()
 assert(not finder:IsShown() and finder:GetAttribute("clickbutton1") == renv.LFDMicroButton)

@@ -4,8 +4,9 @@ local L = ns.L
 --------------------------------------------------
 -- DELETE JUNK WHEN FULL (Quality of Life > Convenience, tweaks.deleteJunkWhenFull, off)
 -- With the bags full, clicking an item in the loot window first deletes the grey item worth the least at a
--- vendor (its whole stack), so the click loots into the freed slot; only when it is worth less than the loot. The game takes an item delete from
--- addon code only inside a click, never from an event or a timer, so this runs in the loot button's
+-- vendor (its whole stack), so the click loots into the freed slot; only when it is worth less than the
+-- loot. The game takes an item delete from addon code only inside a click, never from an event or a
+-- timer, so this runs in the loot button's
 -- PreClick: before Blizzard's own OnClick loots. Never in a fight, never with something on the cursor,
 -- never when the loot would stack or fit in a free special bag slot anyway. Shift-click is Blizzard's.
 --------------------------------------------------

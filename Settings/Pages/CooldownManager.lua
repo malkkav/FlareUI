@@ -67,10 +67,12 @@ S:Row{ key = "cdm.blizzardSettings", section = "cdm.manager", kind = "button", b
 S:Row{ key = "cdm.skin", section = "cdm.look", path = "cooldownmanager.skin", lead = true, reload = true, half = true, needs = "cdm.blizzard",
     apply = function() if ns.SettingsPanel and ns.SettingsPanel.Refresh then pcall(ns.SettingsPanel.Refresh, ns.SettingsPanel) end end,
     disabled = BlizzardOff }
+-- greyed with Blizzard's manager or the skin off
+local function SkinOff() return BlizzardOff() or not S:GetPath("cooldownmanager.skin") end
 -- the Tracked Bars' colour in FlareUI's colour window (Settings/ColorPicker.lua, kind "cdm"), as the XP
 -- bar's and the nameplates'; greyed without the skin, which is what paints the bars
 S:Row{ key = "cdm.barColor", section = "cdm.look", kind = "button", half = true, buttonText = L["Pick Your Colours"],
-    disabled = function() return BlizzardOff() or not S:GetPath("cooldownmanager.skin") end,
+    disabled = SkinOff,
     apply = function() if ns.ColorPicker then ns.ColorPicker.Open("cdm") end end }
 
 -- ICONS: the Essential and Utility icons, in pairs: the action buttons' two (keys and presses), then
@@ -90,11 +92,11 @@ S:FontRows{ module = "cdm", tab = "fonts", section = "cdm.fontsIcons", apply = R
     { key = "keybinds", path = "cooldownmanager.keybindFont", autoSize = true },
 } }
 S:FontRows{ module = "cdm", tab = "fonts", section = "cdm.fontsIcons", apply = Refresh,
-    disabled = function() return BlizzardOff() or not S:GetPath("cooldownmanager.skin") end, fonts = {
+    disabled = SkinOff, fonts = {
     { key = "stacks", path = "cooldownmanager.stackFont", autoSize = true },
     { key = "cooldown", path = "cooldownmanager.cooldownFont", autoSize = true },
 } }
 S:FontRows{ module = "cdm", tab = "fonts", section = "cdm.fontsBars", apply = Refresh,
-    disabled = function() return BlizzardOff() or not S:GetPath("cooldownmanager.skin") end, fonts = {
+    disabled = SkinOff, fonts = {
     { key = "bar", path = "cooldownmanager.barFont", autoSize = true },
 } }

@@ -417,4 +417,32 @@ bagTitle:RunScript("OnMouseUp", "RightButton")
 bagIcon.mouseOver = true
 bagIcon:RunScript("OnMouseUp", "RightButton")
 assert(bagMenus == 0)
+-- (mahlster 12-19) a bag reset goes through Blizzard's bag stacking, at Blizzard's bag size
+do
+    local stacks = 0
+    env.GetContainerScale = function() return 0.8 end
+    env.UpdateContainerFrameAnchors = function() stacks = stacks + 1; bagWindow:SetScale(0.8) end
+    env.ContainerFrameSettingsManager = {}
+    ui.control, ui.shift = false, true
+    bagTitle:RunScript("OnMouseUp", "RightButton")
+    assert(stacks == 0 and bagStore.point == nil, "bags not listed by Blizzard yet: no list built from here")
+    env.ContainerFrameSettingsManager.bagsShown = { bagWindow }
+    bagStore.point, bagStore.x, bagStore.y = "BOTTOMLEFT", 900, 200
+    bagTitle:RunScript("OnMouseUp", "RightButton")
+    assert(stacks == 1 and bagStore.point == nil, "Shift: the bags stacked again at once")
+    ui.control, ui.shift = true, false
+    bagWindow:SetScale(1.3)
+    bagStore.scale = 1.3
+    bagTitle:RunScript("OnMouseUp", "RightButton")
+    assert(stacks == 2 and bagWindow:GetScale() == 0.8 and bagStore.scale == nil, "Ctrl, never moved: Blizzard's size")
+    bagStore.point, bagStore.x, bagStore.y = "BOTTOMLEFT", 900, 200
+    bagWindow.left, bagWindow.top, bagWindow.bottom = 900, 600, 200
+    bagWindow:SetScale(1.3)
+    bagTitle:RunScript("OnMouseUp", "RightButton")
+    assert(stacks == 2 and bagWindow:GetScale() == 0.8 and bagStore.scale == nil and bagStore.point == "BOTTOMLEFT",
+        "Ctrl, moved: Blizzard's size, its corner kept")
+    ui.control = false
+    env.ContainerFrameSettingsManager, env.GetContainerScale = nil, nil
+    env.UpdateContainerFrameAnchors = function() end
+end
 print("PASS: window drag and scale, map pins, zone levels, and merchant batch buying")

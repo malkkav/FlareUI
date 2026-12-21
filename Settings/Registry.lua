@@ -491,8 +491,6 @@ function Settings:BorderChoices()
     return list
 end
 
--- Frame Opacity choices: 0% to 100% in tens, stored as 0..1
--- every background opacity, in steps of 1%
 -- The alert sounds (Whisper Sound, Buff Reminders' Sound): one played on its own, for the dropdowns'
 -- speaker buttons (Panel.lua, row.soundPreview)
 -- Ping, Toast and Invite sit between the quiet Whisper and the loud Raid Warning; Boss
@@ -507,6 +505,7 @@ function Settings:PlayAlertSound(value)
     if id then PlaySound(id, "Master") end
 end
 
+-- every background opacity: 0% to 100% in steps of 1%, stored as 0..1
 function Settings:OpacityChoices()
     local list = {}
     for i = 0, 100 do list[#list + 1] = { i / 100, i .. "%" } end
@@ -535,6 +534,11 @@ function Row:Choices()
     return list
 end
 
+-- Sections that open and close together (a fold key per section): the Unit Frames Fonts tab's frames, so
+-- what you opened on one frame is open on the next you pick. Settings/Fonts.lua fills it.
+Settings.foldShared = {}
+function Settings.FoldKey(key) return key and Settings.foldShared[key] or key end
+
 -- Search ignores case and accents: "ecran" finds "Écran"
 function Settings:Fold(text)
     if CaseAccentInsensitiveParse then text = CaseAccentInsensitiveParse(text) end
@@ -553,7 +557,7 @@ function Row:SearchText()
     return self.searchText
 end
 
--- A section's rows in one order (12-terminology.md, Ordering): copy text, then dropdowns, then sliders, then
+-- A section's rows in one order (Docs/terminology.md, Ordering): copy text, then dropdowns, then sliders, then
 -- switches, then keybinds, buttons and legends. A row with a parent sits under it, among its siblings
 -- in the same order; lead = true keeps a row on top (a switch the others read the other way round);
 -- rank = n places a row by hand (Fake CM's Visibility: 3.5, between the bar switches and the button).
@@ -561,8 +565,8 @@ local KIND_RANK = { text = 0, styles = 1, choice = 1, dropdown = 1, range = 2, t
                     editmode = 4, legend = 5, expander = 5 }
 -- A master, the row others name as parent, comes before the options it turns on: it moves up to
 -- the rank of its highest dependent (Combined Backpack over Columns), never further, so a master
--- among peers stays among them. Its dependents follow it straight away, indented. The order is rebuilt from the registration order on every new row, so a
--- master registered after its dependents still comes first.
+-- among peers stays among them. Its dependents follow it straight away. The order is worked out from
+-- the registration order (OrderSection), so a master registered after its dependents still comes first.
 local function RowRank(row, masters)
     if row.lead then return -1 end
     if row.rank then return row.rank end
@@ -631,9 +635,9 @@ function Settings.SectionRows(section)
     return section.rows
 end
 
--- def: key ("module.row"), kind, path ("db.path") or get/set, choices, parent (inverseParent: indent only), tab, section, half,
--- reload, apply, hidden, disabled, lead, rank, gapAbove. Kinds: toggle, choice, range, dropdown, keybind, button, buttons, frame,
--- expander, editmode, legend (built in Settings/Panel.lua), text (custom-page copy, never drawn or searched)
+-- def: key ("module.row"), kind, path ("db.path") or get/set, choices, parent (inverseParent: placed under it only), tab, section, half,
+-- reload, apply, hidden, disabled, lead, rank, gapAbove. Kinds: toggle, choice, styles, range, dropdown, keybind, button, buttons, frame,
+-- expander, editmode, legend, text (a note row, never searched; all built in Settings/Panel.lua)
 function Settings:Row(def)
     assert(type(def.key) == "string", "Settings:Row needs a key")
     local moduleKey = def.module or def.key:match("^([^.]+)")
@@ -890,14 +894,127 @@ function Settings:EditFrame(frame, moduleKey)
     return opened
 end
 
--- Edit Mode with nothing selected (for Blizzard's bars)
+-- Edit Mode with nothing selected (for Blizzard's bars). Already open (FlareUI's buttons open it by a secure
+-- click, Settings.EditBox): only what comes after
 function Settings:OpenEditMode(moduleKey)
     if not (self:CanEditFrames() and EditModeManagerFrame) then return false end
-    if EditModeManagerFrame.CanEnterEditMode and not EditModeManagerFrame:CanEnterEditMode() then return false end
+    local open = EditModeManagerFrame:IsShown()
+    if not open and EditModeManagerFrame.CanEnterEditMode and not EditModeManagerFrame:CanEnterEditMode() then return false end
     self.editModeReturn = moduleKey
     if ns.SettingsPanel then ns.SettingsPanel:Hide() end
-    ShowUIPanel(EditModeManagerFrame)
+    if not open then ShowUIPanel(EditModeManagerFrame) end
     return true
+end
+
+-- EDIT MODE BY A SECURE CLICK. Edit Mode opened or closed from FlareUI's code runs Blizzard's Edit Mode setup as
+-- FlareUI's: the stance bar's Edit Mode flag stays FlareUI's, and a later shapeshift in a fight is blocked
+-- (StanceButton SetShown). A FlareUI button that opens Edit Mode, and the dialogs' FlareUI Settings
+-- link that closes it, get one secure box over them while the pointer is on them. It runs Blizzard's own
+-- /editmode, or clicks Blizzard's own close button (its "unsaved changes" question included); the button's own
+-- click follows. The box sits on UIParent (a secure child would protect the settings window) under a parent
+-- that hides in fights; Edit Mode can't open in a fight anyway.
+local EditBox = {}
+Settings.EditBox = EditBox
+
+function EditBox.Get()
+    if EditBox.box or InCombatLockdown() then return EditBox.box end
+    local box = CreateFrame("Button", "FlareUI_EditModeBox", ns.SecureReloadParent(), "SecureActionButtonTemplate")
+    box:RegisterForClicks("LeftButtonUp")
+    box:SetAttribute("useOnKeyDown", false)
+    box:SetScript("PreClick", EditBox.PreClick)
+    box:SetScript("PostClick", EditBox.PostClick)
+    box:SetScript("OnEnter", function(self)
+        local owner = self.owner
+        if not owner then return end
+        if owner.LockHighlight then owner:LockHighlight() end
+        local enter = owner:GetScript("OnEnter")
+        if enter then enter(owner) end
+    end)
+    box:SetScript("OnLeave", function() EditBox.Release() end)
+    box:Hide()
+    local events = CreateFrame("Frame")
+    events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    events:SetScript("OnEvent", function() EditBox.Release() end)
+    EditBox.box = box
+    return box
+end
+
+-- the box leaves its button (out of a fight only: in one its parent hides it)
+function EditBox.Release()
+    local box = EditBox.box
+    if not box or InCombatLockdown() then return end
+    local owner = box.owner
+    box.owner = nil
+    box:Hide()
+    if owner then
+        if owner.UnlockHighlight then owner:UnlockHighlight() end
+        local leave = owner:GetScript("OnLeave")
+        if leave then leave(owner) end
+    end
+end
+
+-- what a click on the button does to Edit Mode now: "open", "close" or nil (its own click only)
+function EditBox.Wants(owner)
+    local manager = EditModeManagerFrame
+    if not (owner and owner:IsEnabled() and owner.fuiEditWants and manager) then return nil end
+    local how = owner.fuiEditWants(owner)
+    if how == "open" and Settings:CanEditFrames() and not manager:IsShown()
+        and not (manager.CanEnterEditMode and not manager:CanEnterEditMode()) then
+        return "open"
+    elseif how == "close" and manager:IsShown() and manager.CloseButton then
+        return "close"
+    end
+    return nil
+end
+
+function EditBox.PreClick(self)
+    if InCombatLockdown() then return end
+    local how = EditBox.Wants(self.owner)
+    self.how = how
+    self:SetAttribute("type", how == "open" and "macro" or how == "close" and "click" or nil)
+    self:SetAttribute("macrotext", how == "open" and (SLASH_EDITMODE1 or "/editmode") or nil)
+    self:SetAttribute("clickbutton", how == "close" and EditModeManagerFrame.CloseButton or nil)
+end
+
+function EditBox.PostClick(self)
+    if InCombatLockdown() then return end
+    local owner, how = self.owner, self.how
+    self.how = nil
+    self:SetAttribute("type", nil)
+    if not owner or not owner:IsEnabled() then return end
+    local shown = EditModeManagerFrame and EditModeManagerFrame:IsShown()
+    -- Blizzard refused, or asks about unsaved changes first: the button's click waits for the next one
+    if (how == "open" and not shown) or (how == "close" and shown) then return end
+    local click = owner:GetScript("OnClick")
+    if click then click(owner, "LeftButton", false) end
+end
+
+-- covers a button: wants(button) says "open" or "close" when its click opens or closes Edit Mode
+function EditBox.Cover(button, wants)
+    button.fuiEditWants = wants
+    if button.fuiEditCovered then return end
+    button.fuiEditCovered = true
+    button:HookScript("OnEnter", function(self) EditBox.Place(self) end)
+    button:HookScript("OnHide", function(self)
+        if EditBox.box and EditBox.box.owner == self then EditBox.Release() end
+    end)
+end
+
+function EditBox.Place(owner)
+    if InCombatLockdown() or not owner:IsVisible() then return end
+    local box = EditBox.Get()
+    if not box or (box.owner == owner and box:IsShown()) then return end
+    local x, y = owner:GetCenter()
+    if not x then return end
+    if box.owner and box.owner ~= owner then EditBox.Release() end
+    box.owner = owner
+    box:SetScale(owner:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    box:SetSize(owner:GetSize())
+    box:SetFrameStrata(owner:GetFrameStrata())
+    box:SetFrameLevel(math.min(owner:GetFrameLevel() + 10, 10000))
+    box:ClearAllPoints()
+    box:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+    box:Show()
 end
 
 -- a module's frames: its frame rows plus module.editFrames getters
@@ -1033,8 +1150,13 @@ function Settings:LinkEditMode()
     for _, key in ipairs(self.order) do
         local module = self.modules[key]
         for _, frame in ipairs(ModuleFrames(module)) do
-            LEM:AddFrameSettingsButton(frame, {
+            local back
+            back = {
                 text = backText,
+                -- (closed by Blizzard's own close button through the secure box: Settings.EditBox)
+                onSetup = function(button)
+                    EditBox.Cover(button, function(self) return self.onClickHandler == back.click and "close" or nil end)
+                end,
                 click = function()
                     -- closing Edit Mode from here never asks, and Blizzard then throws away every
                     -- change not saved yet. Its own question isn't opened from here: its Save would run
@@ -1048,7 +1170,8 @@ function Settings:LinkEditMode()
                     if EditModeManagerFrame and EditModeManagerFrame:IsShown() then HideUIPanel(EditModeManagerFrame) end
                     if ns.SettingsPanel then ns.SettingsPanel:Open(key) end
                 end,
-            })
+            }
+            LEM:AddFrameSettingsButton(frame, back)
         end
     end
     -- settings added while Edit Mode opens (fade rows) are searchable from then: the stubs are made again

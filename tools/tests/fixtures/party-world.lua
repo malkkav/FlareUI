@@ -183,7 +183,8 @@ function ui:installGroupHeaders()
             local old = self:GetAttribute(key)
             setAttribute(self, key, value)
             if old == value then return end
-            if template == "SecureGroupHeaderTemplate" and key == "startingIndex" and value < 0 then
+            -- (ui.screenHidden: a new character's opening cinematic, where headers make no tiles)
+            if template == "SecureGroupHeaderTemplate" and key == "startingIndex" and value < 0 and not ui.screenHidden then
                 for i = 1, 1 - value do
                     local child = env.CreateFrame("Button", name .. "Unit" .. i, self, self:GetAttribute("template"))
                     self[i] = child

@@ -1033,8 +1033,9 @@ local function Relayout(frame)
         if e.window and (rawget(e.window, "size") or shown) ~= shown then QueueBackpackExtraSync() end
         if expanded then
             -- The same order as Blizzard's bags: the last slot bottom right.
-            for slot = shown, 1, -1 do
-                local b = e.buttons[slot] or (not e.window and e.probe and e.probe[slot])
+            local function ButtonOf(slot) return e.buttons[slot] or (not e.window and e.probe and e.probe[slot]) end
+            for _, slot in ipairs(Bags.ExtraSlots(bagID, shown, ButtonOf)) do
+                local b = ButtonOf(slot)
                 if b and e.probe and e.probe[slot] == b then Bags.UpdateReagentProbe(b, bagID, slot) end
                 if b and InCombatLockdown() and b:IsProtected() then
                     -- (Blizzard's button can't move in a fight: it keeps its place, its slot is counted)
@@ -1360,6 +1361,35 @@ local function SetFreeCount(button, count)
     label:Show()
 end
 
+-- Combine Empty Slots on the Crafting Bag in the backpack (its own section, so CombineEmpty never sees it):
+-- its filled slots, then one empty slot with the free count. The slots to place, in placing order: from
+-- the last slot, so the free slot sits last, as the backpack's does.
+function Bags.ExtraSlots(bagID, shown, buttonOf)
+    local list, spare, free = {}, nil, 0
+    local combine = Bags.CombineEmptyOn() and bagID == ReagentID()
+    for slot = shown, 1, -1 do
+        local b = buttonOf(slot)
+        if combine and not C_Container.GetContainerItemInfo(bagID, slot) then
+            free = free + 1
+            if not spare then
+                spare = slot
+            elseif b then
+                SetSlotShown(b, false)
+                SetFreeCount(b, nil)
+            end
+        else
+            list[#list + 1] = slot
+            if b then SetFreeCount(b, nil) end
+        end
+    end
+    if spare then
+        table.insert(list, 1, spare)
+        local b = buttonOf(spare)
+        if b then SetFreeCount(b, free) end
+    end
+    return list
+end
+
 function Bags.CombineEmpty(items, combine)
     if not combine then
         -- back to every slot: the ones this hid show again
@@ -1426,19 +1456,26 @@ end
 --------------------------------------------------
 Bags.AutoOpen = { skip = {} }
 
+-- windows where the bags are open to be worked in (Auto Open Containers and Sort Bags on Open wait)
+Bags.BUSY_WINDOWS = { "MerchantFrame", "MailFrame", "BankFrame", "GuildBankFrame", "AuctionHouseFrame", "AuctionFrame", "TradeFrame" }
+function Bags.BusyWindowShown()
+    for _, name in ipairs(Bags.BUSY_WINDOWS) do
+        local frame = _G[name]
+        if frame and frame:IsShown() then return true end
+    end
+    return false
+end
+
 function Bags.AutoOpen.Blocked()
     if InCombatLockdown() or UnitIsDeadOrGhost("player") or ns.IsGamepadUI() then return true end
     -- a spell or kit waiting for its item, something on the cursor or a cast: the use would be taken for that
     if (SpellIsTargeting and SpellIsTargeting()) or (SpellCanTargetItem and SpellCanTargetItem()) or GetCursorInfo()
         or UnitCastingInfo("player") or UnitChannelInfo("player") then return true end
-    -- a loot open in FlareUI's loot window, where Blizzard's LootFrame stays hidden
+    -- a loot open, in Blizzard's window or FlareUI's (where Blizzard's LootFrame stays hidden)
     if ns.LootWindow and ns.LootWindow.looting then return true end
-    for _, name in ipairs({ "MerchantFrame", "BankFrame", "MailFrame", "TradeFrame", "AuctionHouseFrame",
-                            "AuctionFrame", "GuildBankFrame", "LootFrame" }) do
-        local frame = _G[name]
-        if frame and frame:IsShown() then return true end
-    end
-    return false
+    local loot = _G.LootFrame
+    if loot and loot:IsShown() then return true end
+    return Bags.BusyWindowShown()
 end
 
 function Bags.AutoOpen.Next()
@@ -1603,12 +1640,23 @@ local function CreateBagButtons(frame)
         b:Hide()
         bagButtons[i] = b
     end
+    -- (only while the backpack shows: its OnShow places and repaints every button, PlaceBagButtons)
     local events = CreateFrame("Frame")
-    events:RegisterEvent("BAG_UPDATE_DELAYED")
-    events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
     events:SetScript("OnEvent", function()
         for _, b in ipairs(bagButtons) do if b:IsShown() then b:Update() end end
     end)
+    local function Listen(on)
+        if on then
+            events:RegisterEvent("BAG_UPDATE_DELAYED")
+            events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+        else
+            events:UnregisterAllEvents()
+        end
+    end
+    frame:HookScript("OnShow", function() Listen(true) end)
+    frame:HookScript("OnHide", function() Listen(false) end)
+    Listen(frame:IsShown())
+    Bags.bagButtonEvents = events   -- (for the tests)
 end
 
 function Bags:PlaceBagButtons()
@@ -1964,7 +2012,8 @@ end
 
 -- Your gold on other characters: with Syndicator installed, pointing at the money at the bags' foot
 -- lists the gold of your characters on this realm (and connected ones), from Syndicator's saved data
--- (Syndicator only keeps the data; it draws no list of its own). Blizzard's own scripts still run first (a click still opens the currency tab); nothing shows without Syndicator.
+-- (Syndicator only keeps the data; it draws no list of its own). Blizzard's own scripts still run first
+-- (a click still opens the currency tab); nothing shows without Syndicator.
 Bags.GoldList = {}
 
 function Bags.GoldList.Show(owner)
@@ -2756,8 +2805,9 @@ function Filter.Refresh()
     end
 end
 
--- with Bags & Looting on, and no bag addon of another kind: then FlareUI never touches the bags, so the addon's own layout and cleanup are left alone. The looting
--- side (Fast Auto-Loot, Loot Feed, loot confirms) is elsewhere and keeps working.
+-- With Bags & Looting on, and no other bag addon: beside one FlareUI never touches the bags, so its own
+-- layout and cleanup are left alone. The looting side (Fast Auto-Loot, Loot Feed, loot confirms) is
+-- elsewhere and keeps working.
 function Bags:ShouldLoad()
     return ns.BagModuleOn() and not self:GetOtherBagAddon()
 end
@@ -3027,15 +3077,9 @@ function Sort.On()
     return db and db.bagAutoSort == true and not Bags:GetOtherBagAddon() or false
 end
 
--- windows where the bags are open to be worked in
-local BUSY_WINDOWS = { "MerchantFrame", "MailFrame", "BankFrame", "GuildBankFrame", "AuctionHouseFrame", "AuctionFrame", "TradeFrame" }
 function Sort.Busy()
     if InCombatLockdown() or GetCursorInfo() then return true end
-    for _, name in ipairs(BUSY_WINDOWS) do
-        local frame = _G[name]
-        if frame and frame:IsShown() then return true end
-    end
-    return false
+    return Bags.BusyWindowShown()
 end
 
 -- A bag window has opened: one sort on the next frame (the other bags open in the same moment)
@@ -3588,7 +3632,7 @@ do
         if Wanted() and C_PaperDollInfo and C_PaperDollInfo.GetInspectItemLevel then
             ok, average = pcall(C_PaperDollInfo.GetInspectItemLevel, unit)
         end
-        if ok and canaccessvalue(average) and type(average) == "number" and average > 0 then
+        if ok and (not canaccessvalue or canaccessvalue(average)) and type(average) == "number" and average > 0 then
             inspectAverage:SetFormattedText(L["Item Level %d"], math.floor(average + 0.5))
             inspectAverage:Show()
         else

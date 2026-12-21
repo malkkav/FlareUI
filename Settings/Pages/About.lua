@@ -7,14 +7,15 @@ local S = ns.Settings
 -- A custom page: thanks and links, credits, and the slash commands. Its text rows are never drawn;
 -- the page reads their copy.
 --------------------------------------------------
+-- the credits' names (as the copy writes them, in WoW yellow) that copy a link
 local CREDIT_LINKS = {
-    clari = "https://clariturela.itch.io/",
-    sampconrad = "https://www.curseforge.com/members/sampconrad/projects",
-    jeor = "https://github.com/Jeor",
-    parchinskiy = "https://github.com/parchinskiy",
-    celbrund = "https://github.com/GregDuhamel",
-    kabaday = "https://github.com/Nico-Mayer",
-    bill = "https://github.com/BillChirico",
+    { "Clari Turela", "https://clariturela.itch.io/" },
+    { "sampconrad", "https://www.curseforge.com/members/sampconrad/projects" },
+    { "Jeor", "https://github.com/Jeor" },
+    { "parchinskiy", "https://github.com/parchinskiy" },
+    { "Celbrund", "https://github.com/GregDuhamel" },
+    { "Kabaday", "https://github.com/Nico-Mayer" },
+    { "Bill", "https://github.com/BillChirico" },
 }
 
 -- the buttons under the thanks
@@ -35,10 +36,8 @@ end
 
 -- The page as bronze cards in the window's fonts; highlights in WoW yellow,
 -- names that copy a link too
-local GOLD = "|cffffd100"   -- (WoW's yellow, as the window's titles)
-local LINK = "|cffffd100"   -- (yellow too)
-local function Gold(text) return (text or ""):gsub("|cffffd100", GOLD) end
-local function Link(text, url) return "|Hurl:" .. url .. "|h" .. LINK .. text .. "|r|h" end
+local GOLD = "|cffffd100"   -- (WoW's yellow, as the window's titles; the links keep it)
+local function Link(text, url) return "|Hurl:" .. url .. "|h" .. GOLD .. text .. "|r|h" end
 
 local CARD_PAD, CARD_GAP, PAGE_PAD = 14, 10, 2
 local TITLE_Y = -12
@@ -121,14 +120,10 @@ local function Build(host)
     local buttonsWidth = #NETWORKS * 112 + (#NETWORKS - 1) * 8
 
     -- credits (left) and the Edit Mode layout (right), side by side
-    local text = Gold(S:Text("about.credits", "text", true))
-    text = text:gsub(GOLD .. "Clari Turela|r", Link("Clari Turela", CREDIT_LINKS.clari))
-    text = text:gsub(GOLD .. "sampconrad|r", Link("sampconrad", CREDIT_LINKS.sampconrad))
-    text = text:gsub(GOLD .. "Jeor|r", Link("Jeor", CREDIT_LINKS.jeor))
-    text = text:gsub(GOLD .. "parchinskiy|r", Link("parchinskiy", CREDIT_LINKS.parchinskiy))
-    text = text:gsub(GOLD .. "Celbrund|r", Link("Celbrund", CREDIT_LINKS.celbrund))
-    text = text:gsub(GOLD .. "Kabaday|r", Link("Kabaday", CREDIT_LINKS.kabaday))
-    text = text:gsub(GOLD .. "Bill|r", Link("Bill", CREDIT_LINKS.bill))
+    local text = S:Text("about.credits", "text", true) or ""
+    for _, credit in ipairs(CREDIT_LINKS) do
+        text = text:gsub(GOLD .. credit[1] .. "|r", Link(credit[1], credit[2]))
+    end
     -- Supporters: full width, under the thanks
     local supporters = Card(content, S:SectionText("about.supporters"), S:Text("about.supporters", "text", true))
     supporters:SetPoint("TOPLEFT", thanks, "BOTTOMLEFT", 0, -CARD_GAP)
@@ -142,13 +137,13 @@ local function Build(host)
     licences:SetPoint("BOTTOMLEFT", CARD_PAD, CARD_PAD)
 
     local layout = Card(content, S:SectionText("about.editModeLayout"),
-        Gold(S:Format(S:Text("about.layout", "text", true))))
+        S:Format(S:Text("about.layout", "text", true)))
     layout:SetPoint("TOPLEFT", credits, "TOPRIGHT", CARD_GAP, 0)
     local copy = ns.EditModeLayout.Button(layout)
 
     -- slash commands
     local commands = Card(content, S:Text("about.commands", "label"),
-        Gold(S:Format(S:Text("about.commands", "text", true))))
+        S:Format(S:Text("about.commands", "text", true)))
     commands:SetPoint("TOPLEFT", credits, "BOTTOMLEFT", 0, -CARD_GAP)
 
     local function RenderCards(width)

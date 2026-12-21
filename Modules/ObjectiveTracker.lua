@@ -40,6 +40,7 @@ local C = {
     LINE_GAP = 2, QUEST_GAP = 9, GROUP_GAP = 10,
     ZONE_GAP = 5,           -- under a zone heading, before its first quest
     SCROLL_STEP = 40,
+    EDGE_FADE = 36, EDGE_MIN = 0.1,   -- the scroll edges: lines fade over this many px to this opacity
     SCROLLBAR_INSET = 6,    -- the scroll bar's right edge, in from the frame's
     SCROLLBAR_MIN = 16,     -- the shortest the thumb gets
     ITEM_SIZE = 22, ITEM_GAP = 3,
@@ -426,7 +427,7 @@ end
 
 -- What a render shows of the log, as one string (after ReadLog). QUEST_LOG_UPDATE fires on every map or
 -- log open and in bursts with nothing new: a burst of only that event whose string matches the last
--- render's skips the redraw (Audit 12-16 Q5, the way Questie and DaylightUI do). Any other event, a
+-- render's skips the redraw. Any other event, a
 -- setting or a click redraws as before.
 OT.keyBuf = {}
 function OT.LogKey()
@@ -1038,7 +1039,7 @@ local function ShowQuestMenu(owner, questID)
     end)
 end
 
--- A tracked recipe opened from the tracker (Q14): never in a fight (the professions window can't open
+-- A tracked recipe opened from the tracker: never in a fight (the professions window can't open
 -- there), and a recipe of a profession you haven't learned is only shown, as Blizzard's tracker does
 function OT.OpenRecipe(recipeID)
     if not recipeID or InCombatLockdown() then return end
@@ -1296,7 +1297,7 @@ function Build.LineLook(line, text, kind, cfg, color, w, wrap)
     local newFont = ApplyFont(line.text, cfg, kind == "objective" and 11 or 12)
     if newFont then line.ftText, line.ftColor = false, false end
     -- nothing that sets its height changed (font, wrap, text, width): the height it had, not measured
-    -- again (12-16 audit Q6: every line was measured on every redraw)
+    -- again
     -- (a font file that came in late redraws its text: ns.FontRedraw.gen, measured again then)
     local fontGen = ns.FontRedraw and ns.FontRedraw.gen or 0
     if not newFont and line.ftHeight and line.ftGen == fontGen and line.ftWrap == wrap and line.ftText == text
@@ -1339,7 +1340,7 @@ function Build.LineLook(line, text, kind, cfg, color, w, wrap)
     return h
 end
 
--- A line's one point, written only when it moved (Q6)
+-- A line's one point, written only when it moved
 function Build.PlaceLine(line, content, x, y)
     local point, rel, relPoint, px, py = line:GetPoint(1)
     if line:GetNumPoints() == 1 and point == "TOPLEFT" and rel == content and relPoint == "TOPLEFT"
@@ -2253,7 +2254,7 @@ end
 --------------------------------------------------
 OT.API = { rows = {}, callbacks = {} }
 function OT.API.Notify()
-    for owner, callback in pairs(OT.API.callbacks) do
+    for _, callback in pairs(OT.API.callbacks) do
         local ok, err = pcall(callback, OT.API.rows)
         if not ok then geterrorhandler()(err) end
     end
@@ -2558,7 +2559,7 @@ function OT:Render()
     ReadLog()   -- the one walk of the quest log this render reads
     state.logKey = OT.LogKey()
     OT.CompleteSound(db)
-    -- Visibility Never and already hidden: nothing to draw (Q8). The log is read and the sound
+    -- Visibility Never and already hidden: nothing to draw. The log is read and the sound
     -- still plays; SetNever(false) and Edit Mode draw it again
     if state.never and not state.editMode and not state.preview and not holder:IsShown()
         and not (miniButton and miniButton:IsShown()) then
@@ -2611,6 +2612,7 @@ function OT:Render()
             line.leaving = nil
             line.leaveAnim:Stop()
             line:SetAlpha(1)
+            line.ftEdge = nil   -- (OT.FadeEdges sets it again)
         end
         line.kind = kind
         line:Show()
@@ -3020,6 +3022,7 @@ function OT:Render()
         Build.PlaceLine(line, content, line.ftX, line.ftY - drop)
     end
     self:AnimateLayout(n, drop)
+    state.layoutDrop = drop
     scroll:SetHeight(math_max(1, listHeight))
     -- minimized, the header keeps the same 3 px below it as above it
     holder:SetHeight(C.HEADER + (showList and (C.LIST_TOP + listHeight + C.LIST_BOTTOM) or 3))
@@ -3033,6 +3036,7 @@ function OT:Render()
         end
     end
     self:UpdateScrollBar()
+    OT.FadeEdges()
 
     -- Minimize Style "button": minimized, only a lone "+" shows at the anchored corner
     local lone = minimized and db.minimizeStyle == "button"
@@ -3229,7 +3233,7 @@ function Build.PlaceScrollBar(thumb, list, window, contentHeight, listHeight, of
 end
 
 
--- whether the zone or subzone names changed since the last look (Q9)
+-- whether the zone or subzone names changed since the last look
 function OT.ZoneMoved()
     -- (the names Current Zone reads, and the player's map: quests "on the map" follow it)
     local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
@@ -3282,7 +3286,7 @@ end
 
 -- Distance changes while moving: redraw only when the order would change
 local function OnSortTick()
-    -- (not in a fight: the order is frozen there anyway, Q13)
+    -- (not in a fight: the order is frozen there anyway)
     if InCombatLockdown() then return end
     local db = GetDb()
     if not (OT.SortsByDistance(db) and holder and holder:IsVisible() and scroll:IsShown()) then return end
@@ -3882,6 +3886,35 @@ function Build.ScrollBar(window)
     window.ScrollThumb = thumb
 end
 
+-- A list longer than its room fades out at the edge it is cut at, top or bottom, in place of a hard cut.
+-- A font string takes no mask, so each line near the edge gets less opacity the closer it
+-- is. A line on its way out keeps its own fade.
+function OT.FadeEdges()
+    if not (scroll and content) then return end
+    local listHeight, contentHeight = state.listHeight or 0, state.contentHeight or 0
+    local offset = scroll:GetVerticalScroll() or 0
+    local top, bottom = offset, offset + listHeight
+    local fadeTop, fadeBottom = offset > 0.5, contentHeight - bottom > 0.5
+    for i = 1, #lines do
+        local line = lines[i]
+        if line:IsShown() and not line.leaving then
+            local alpha = 1
+            if fadeTop or fadeBottom then
+                -- (its place in the list, as Render put it: lines slide there, so the screen can lag)
+                local y = (state.layoutDrop or 0) - (line.ftY or 0)
+                local mid = y + (line.ftHeight or line:GetHeight() or 0) / 2
+                if fadeBottom then alpha = math_min(alpha, (bottom - mid) / C.EDGE_FADE) end
+                if fadeTop then alpha = math_min(alpha, (mid - top) / C.EDGE_FADE) end
+                alpha = math_max(C.EDGE_MIN, math_min(1, alpha))
+            end
+            if line.ftEdge ~= alpha then
+                line.ftEdge = alpha
+                line:SetAlpha(alpha)
+            end
+        end
+    end
+end
+
 -- delta: wheel steps, up is positive
 function OT.ScrollBy(delta)
     if not scroll then return end
@@ -4003,6 +4036,7 @@ local function CreateFrames()
         OT.HideSecureClick()
         OT:UpdateScrollBar()
         OT:UpdateItemButtons()
+        OT.FadeEdges()
     end)
 
     Build.ScrollBar(holder)
@@ -4118,7 +4152,7 @@ function OT:Init()
         elseif event == "PLAYER_MONEY" and not state.watchMoney then
             return
         elseif (event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS") and not OT.ZoneMoved() then
-            -- a subzone event with the same zone and subzone names (they come often while moving): no redraw (Q9)
+            -- a subzone event with the same zone and subzone names (they come often while moving): no redraw
             return
         elseif event == "ZONE_CHANGED_NEW_AREA" then
             OT.ZoneMoved()

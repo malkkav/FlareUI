@@ -103,9 +103,9 @@ local HIDDEN = {
     },
 }
 
--- The names a media dropdown lists after FlareUI's own and a divider: other addons' bars or borders, A-Z
--- (Blizzard's art never shows in FlareUI's lists) also an entry whose file is the game's own,
--- whatever its name: a game file ID, or a path outside Interface\AddOns ("Solid" on WHITE8X8, say)
+-- The names a media dropdown lists after FlareUI's own and a divider: other addons' bars or borders, A-Z.
+-- Blizzard's art never shows in FlareUI's lists, nor does an entry whose file is the game's own, whatever
+-- its name: a game file ID, or a path outside Interface\AddOns ("Solid" on WHITE8X8, say)
 function ns.IsBlizzardMedia(mediaType, name)
     local path = LSM:Fetch(mediaType, name, true)
     if type(path) == "number" then return true end

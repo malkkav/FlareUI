@@ -12,7 +12,7 @@ local L = ns.L
 --------------------------------------------------
 ns.BossFrames = ns.BossFrames or {}
 local BF = ns.BossFrames
-BF.LAYOUT_SIZES = { width = true, height = true, castHeight = true }   -- per Edit Mode layout (vyf 12-17)
+BF.LAYOUT_SIZES = { width = true, height = true, castHeight = true }   -- per Edit Mode layout
 BF.LAYOUT_SIZE_FIELDS = { "width", "height", "castHeight" }
 ns.modules["BossFrames"] = BF
 
@@ -616,7 +616,7 @@ local GLOBAL_EVENTS = {
 }
 
 -- Built a moment after login, not in its first frame: no boss shows that soon, and the five tiles, their aura
--- rows and Edit Mode entry were the biggest single cost of FlareUI's login frame (~89 ms, 12-16). Secure frames,
+-- rows and Edit Mode entry were the biggest single cost of FlareUI's login frame (~89 ms). Secure frames,
 -- so not when a boss comes (often in a fight): BF.BUILD_DELAY seconds after Init, out of a fight.
 BF.BUILD_DELAY = 3
 BF.MAX_WAITS = 20
@@ -627,7 +627,7 @@ function BF:Init()
 end
 function BF:Build()
     if self.initialized then return end
-    -- (12-16) after the raid frames' own build (also RF.BUILD_DELAY after login): both in the same frames made
+    -- After the raid frames' own build (also RF.BUILD_DELAY after login): both in the same frames made
     -- 30-46 ms ones. Not past BF.MAX_WAITS checks, so the raid frames never hold these back for long.
     local RF = ns.RaidFrames
     if not holder and RF and RF.buildQueued and not RF.initialized and (BF.waits or 0) < BF.MAX_WAITS then
@@ -661,7 +661,7 @@ function BF:Build()
         holder.editModeName = "FlareUI " .. L["Boss Frames"]
     end
     -- One step a frame: a tile made, then laid out (its aura rows, ~10 buttons a row) the next frame. All five in one
-    -- frame were a 55 ms stutter after the loading screen; a tile a frame still 10-26 ms (12-16). The last pass below
+    -- frame were a 55 ms stutter after the loading screen; a tile a frame still 10-26 ms. The last pass below
     -- lays them out again, their aura rows kept (ConfigureAuras' check).
     local made, laid = #tiles, BF.laidTiles or 0
     if laid < made then

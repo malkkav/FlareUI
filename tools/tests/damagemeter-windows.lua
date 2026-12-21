@@ -253,6 +253,7 @@ assert(damageRow:GetValue():GetText() == "1920000")
 meterUI.DrawSample(sample, "threat")
 assert(sample.ThreatView.frame:IsShown() and not sample.DamageView.frame:IsShown())
 assert(sample.ThreatView.rows[1]:GetValue():GetText():find("  104%", 1, true), "the tank's percent is its threat against second place")
+assert(sample.ThreatView.rows[1]:GetValue():GetText():find("^10000  "), "the threat as the game gives it, not /100 (12-21)")
 -- Pull Warning Sound: the pick goes to the shared player (Modules/Chat.lua), once as you near the pull
 do
     local played, wasCombat = {}, ui.combat
@@ -274,6 +275,22 @@ assert(sample.ThreatView.rows[1]:GetValue():GetText():find("  100%", 1, true))
 db.threatTankLead = true
 meterUI.DrawSample(sample, "threat")
 assert(sample.ThreatView.rows[2].FlareUI_Flash.anim:IsPlaying() and sample.ThreatView.pullLine:IsShown())
+-- (Audit 12-18 D3) sizes the game hides (a secure frame anchors the meter): never used, no error
+do
+    local secret, access, handler = {}, env.canaccessvalue, env.geterrorhandler
+    local errors = {}
+    env.geterrorhandler = function() return function(e) errors[#errors + 1] = e end end
+    env.canaccessvalue = function(v) return v ~= secret end
+    local view = sample.ThreatView
+    local bar = view.rows[1]:GetStatusBar()
+    local frameHeight, barWidth = view.frame.GetHeight, bar.GetWidth
+    view.frame.GetHeight = function() return secret end
+    bar.GetWidth = function() return secret end
+    view.lineRetry = nil
+    meterUI.DrawSample(sample, "threat")
+    assert(#errors == 0 and view.rows[1]:IsShown(), tostring(errors[1]))
+    view.frame.GetHeight, bar.GetWidth, env.canaccessvalue, env.geterrorhandler = frameHeight, barWidth, access, handler
+end
 
 local function tick(dt)
     for _, widget in ipairs(ui.widgets) do
@@ -425,6 +442,15 @@ do
     db.enabled = true
     meterUI.ApplyRowBorder(bar, db)
     assert(border:IsShown() and bar.BackgroundEdge:GetAlpha() == 0)
+    -- it runs for every shown row on each meter update: no table made per call
+    do
+        collectgarbage("stop")
+        local before = collectgarbage("count")
+        for _ = 1, 2000 do meterUI.ApplyRowBorder(bar, db) end
+        local grew = collectgarbage("count") - before
+        collectgarbage("restart")
+        assert(grew < 16, "a row border update makes no garbage (" .. grew .. " KB)")
+    end
     -- Blizzard's pinned own row is hidden whenever it shows: no Pin Your Bar option
     do
         local pinned = env.CreateFrame("Button", nil, window)
@@ -689,6 +715,15 @@ do
     DM.CheckBlizzardVisibility()
     assert(shown == 1, "once per session: " .. shown)
     if shown == 1 then assert(ns.Dialogs.FLAREUI_METER_VISIBILITY.text:find("Transparency: 100%", 1, true)) end
+    -- (kylie 12-18) it never opens Edit Mode itself: its yes is Don't Show Again, Escape is Okay
+    local opens = 0
+    local oldOpen = ns.Settings and ns.Settings.OpenEditMode
+    if ns.Settings then ns.Settings.OpenEditMode = function() opens = opens + 1 end end
+    env.ShowUIPanel = function() opens = opens + 1 end
+    ns.Dialogs.FLAREUI_METER_VISIBILITY.OnAccept()
+    assert(opens == 0 and db.visibilityNoWarn == true, "Don't Show Again, and no Edit Mode from here")
+    db.visibilityNoWarn = nil
+    if ns.Settings then ns.Settings.OpenEditMode = oldOpen end
     ns.ShowDialog, meter.visibility, meter.windowAlpha = oldShow, oldVisibility, oldAlpha
 end
 -- threat: an event the game can't compare (nil) may be the shown mob's; a member whose

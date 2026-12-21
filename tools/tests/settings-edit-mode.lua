@@ -180,4 +180,58 @@ do
     edit.GetFrameSettings = getSettings
 end
 
+-- (kylie 12-18) FlareUI's buttons never open or close Edit Mode from FlareUI's code (the stance bar's Edit Mode
+-- flag stayed FlareUI's, and shapeshifts in a fight were blocked): a secure box runs Blizzard's own /editmode
+do
+    ui.combat = false
+    manager:Hide()
+    panelShown = true
+    local fromCode = 0
+    E.ShowUIPanel = function(panel) fromCode = fromCode + 1; panel:Show() end
+    E.HideUIPanel = function(panel) fromCode = fromCode + 1; panel:Hide() end
+    local clicks = 0
+    local button = E.CreateFrame("Button", nil, E.UIParent)
+    button:SetSize(80, 22)
+    button:SetPoint("CENTER")
+    button:SetScript("OnClick", function() clicks = clicks + 1; S:OpenEditMode("sample") end)
+    S.EditBox.Cover(button, function() return "open" end)
+    button:RunScript("OnEnter")
+    local box = assert(S.EditBox.box)
+    assert(box:IsShown() and box.owner == button, "the box over the button")
+    box:RunScript("PreClick", "LeftButton")
+    assert(box:GetAttribute("type") == "macro" and box:GetAttribute("macrotext") == "/editmode", "Blizzard's /editmode")
+    manager:Show()   -- (the secure click: Blizzard's /editmode)
+    box:RunScript("PostClick", "LeftButton")
+    assert(clicks == 1 and manager:IsShown() and not panelShown and fromCode == 0,
+        "the button's own click follows; Edit Mode never shown from FlareUI's code")
+    -- Blizzard refused: the button's click waits
+    manager:Hide()
+    box:RunScript("PreClick", "LeftButton")
+    box:RunScript("PostClick", "LeftButton")
+    assert(clicks == 1 and fromCode == 0)
+    -- the dialogs' back link clicks Blizzard's own close button
+    manager.CloseButton = E.CreateFrame("Button", nil, manager)
+    manager:Show()
+    local link = E.CreateFrame("Button", nil, E.UIParent)
+    link:SetSize(200, 22)
+    link:SetPoint("CENTER")
+    link.onClickHandler = back.click
+    link:SetScript("OnClick", function(self) self.onClickHandler() end)
+    back.onSetup(link)
+    link:RunScript("OnEnter")
+    assert(box.owner == link)
+    box:RunScript("PreClick", "LeftButton")
+    assert(box:GetAttribute("type") == "click" and box:GetAttribute("clickbutton") == manager.CloseButton)
+    manager:Hide()   -- (Blizzard's close button)
+    local before = #opened
+    box:RunScript("PostClick", "LeftButton")
+    assert(#opened == before + 1 and fromCode == 0, "FlareUI's settings open after Blizzard closed it")
+    -- a pooled button given another click: its own click only
+    link.onClickHandler = function() end
+    manager:Show()
+    box:RunScript("PreClick", "LeftButton")
+    assert(box:GetAttribute("type") == nil)
+    link:Hide()
+    assert(not box:IsShown() and box.owner == nil, "the box leaves with its button")
+end
 print("PASS: settings Edit Mode search, return links and binding conflicts")

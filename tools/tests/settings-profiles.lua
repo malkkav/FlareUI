@@ -43,7 +43,26 @@ local D = ns.Dialogs
 
 D.FLAREUI_NEW_PROFILE.OnAccept(nil, " Other ")
 assert(#ui.errors == 1 and db:GetCurrentProfile() == "Main", "an existing profile cannot be created over")
+-- (Wolvegrimm 12-20) a change of profile offers its Edit Mode layout after the reload (Core.lua); a copy doesn't
+local char = {}
+ns.PlayerGUID, ns.CharDB = ns.PlayerGUID or function() return "Player-1" end, function() return char end
+local setProfile = db.SetProfile
+function db:SetProfile(name) setProfile(self, name); char.offerLayout = true end
+local copied, setTo = false, nil
+local copyProfile = db.CopyProfile
+function db:CopyProfile(name) copied = true; copyProfile(self, name) end
+local setProfile2 = db.SetProfile
+function db:SetProfile(name)
+    setTo = name
+    assert(self.sv.profiles[name] and self.sv.profiles[name].chat and self.sv.profiles[name].chat.opacity == 0.2,
+        "duplicate: the copy is in place before the switch (no refresh on defaults)")
+    setProfile2(self, name)
+end
 D.FLAREUI_DUPLICATE_PROFILE.OnAccept({ from = "Main" }, "  Backup  ")
+assert(setTo == "Backup" and not copied, "duplicate: one switch, no copy into the live profile")
+db.SetProfile, db.CopyProfile = setProfile2, copyProfile
+assert(char.offerLayout == nil, "a duplicate: no offer to switch Edit Mode layout")
+db.SetProfile = setProfile
 assert(db:GetCurrentProfile() == "Backup" and db.sv.profiles.Backup ~= active and db.sv.profiles.Backup.chat.opacity == 0.2,
     "duplication trims the new name and copies the selected profile")
 db:SetProfile("Main")

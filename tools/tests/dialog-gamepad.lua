@@ -90,6 +90,8 @@ do
     ns.ShowDialog("SECOND", "b", "new")   -- (asked again while waiting: the newest text and data)
     ns.ShowDialog("THIRD")
     assert(dialog.Text:GetText() == "First" and ns.DialogQueued("SECOND") and ns.DialogQueued("THIRD"))
+    -- pending: the one up or one waiting
+    assert(ns.DialogPending("FIRST") and ns.DialogPending("SECOND") and not ns.DialogPending("EDIT"))
     ns.CancelDialog("THIRD")
     assert(not ns.DialogQueued("THIRD") and #seen == 0, "a waiting dialog cancelled: dropped, no answer")
     dialog.Button1:Click()

@@ -643,7 +643,7 @@ local defaults = {
             -- General
             hideHotkeys = false,
             -- Clean Keybinds (Button Text): short key names ("SR"); off keeps the game's or another addon's text.
-            -- On by default (Malkkav 12-14): saves from before it existed read as on, as they looked
+            -- On by default: saves from before it existed read as on, as they looked
             cleanHotkeys = true,
             hideMacroText = true,
             procGlow = true,            -- Blizzard's proc glow on reaction abilities and flagged procs
@@ -1663,7 +1663,7 @@ local function AuraTimerOptions(kind, coloured)
     local plate = kind == "plate"
     local formatter = TimerFormatter(kind, coloured and plate)
     local options = { textFormatter = formatter }
-    -- (12-17) a template the button copies (Blizzard_CustomAuraButton SetDurationText): the text updates every
+    -- a template the button copies (Blizzard_CustomAuraButton SetDurationText): the text updates every
     -- 0.1 s, not every frame. Without it each button takes the binding defaults. The formatter and colour go on top
     -- (only with our formatter: with a template Blizzard skips its default one. Each aura turns its copy on itself)
     local okBinding, template = pcall(formatter and C_DurationUtil and C_DurationUtil.CreateDurationTextBinding)
@@ -1755,9 +1755,9 @@ function ns.BorderEdgeSize(edgeFile, size)
     return size
 end
 
--- (Aleksandr Vasinskyi) Blizzard's Latin-only fonts have Cyrillic twins: the same Latin letters
--- plus Russian. The game draws a whole string with one font, so a meter row like "1. Имя" (a Russian
--- name on an English client) took the Latin-only font and drew boxes; the twin draws both. Only where
+-- Blizzard's Latin-only fonts have Cyrillic twins: the same Latin letters plus Russian. The game draws
+-- a whole string with one font, so a meter row like "1. Имя" (a Russian name on an English client)
+-- takes the Latin-only font and draws boxes; the twin draws both. Only where
 -- the client has the file. Only the meter's rows use it (DamageMeter.lua): the twin has no "·", so
 -- tooltips would draw boxes, and it changes the look of every text.
 ns.CYRILLIC_TWINS = {
@@ -1846,7 +1846,7 @@ ns.FontRedraw = {
     objects = setmetatable({}, { __mode = "k" }),   -- font object -> { path, size, flags }
     AFTER_LOAD = { 2, 10 },
     NEW_FAMILY = { 0.5, 2, 5 },
-    -- the game's own files, in from the start (memory: font-loading-research): never redrawn
+    -- the game's own files, in from the start: never redrawn
     ALWAYS_IN = { ["fonts\\frizqt__.ttf"] = true, ["fonts\\frizqt___cyr.ttf"] = true, ["fonts\\arialn.ttf"] = true,
                   ["fonts\\arkai_t.ttf"] = true, ["fonts\\2002.ttf"] = true, ["fonts\\2002b.ttf"] = true },
     SLOW_SECONDS = 5, SLOW_TICKS = 60,              -- after the fast retries: every 5 s for 5 minutes
@@ -2472,8 +2472,8 @@ do
 
     -- Can the player take a buff off an enemy: Purge, Dispel Magic, Tranquilizing Shot, or a Felhunter's
     -- Devour Magic (every rank). The purge row is only for such a character: the client's
-    -- RAID_PLAYER_DISPELLABLE also marks an enemy's magic buffs for a paladin's Cleanse (david_ziloth
-    -- 12-12), and a filter on the auras' own isStealable matches nothing on enemies in instanced PvP.
+    -- RAID_PLAYER_DISPELLABLE also marks an enemy's magic buffs for a paladin's Cleanse, and a filter on the
+    -- auras' own isStealable matches nothing on enemies in instanced PvP.
     -- Read again when the spellbook or the pet changes (AP.WatchPurge).
     AP.PURGE_SPELLS = { 370, 8012, 527, 988, 19801 }
     AP.PURGE_PET_SPELLS = { 19505, 19731, 19734, 19736 }
@@ -2875,12 +2875,22 @@ do
     AP.SWAP_WINDOW = 0.5   -- seconds between a spell's removal and its return that count as one swap
     -- [unit] = { ids = { [auraInstanceID] = spellID }, gone = { [spellID] = time }, came = { [spellID] = time } }
     local seen = {}
+    -- (its events are registered with the first container watched: with no aura frames on, nothing to hear)
+    local watcher = CreateFrame("Frame")
+    AP.watcher = watcher
     function AP.Watch(container)
-        if container then watched[container] = true end
+        if not container then return end
+        watched[container] = true
+        if AP.watching then return end
+        AP.watching = true
+        watcher:RegisterEvent("GROUP_ROSTER_UPDATE")
+        watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+        watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
+        if not InCombatLockdown() then watcher:RegisterEvent("UNIT_AURA") end
     end
     -- The re-reads go in the frame's shared time budget (ns.WorkLeft): a fight's end in a raid re-read some 120
     -- containers in one frame. Arrival Animation is taken off first (ns.Auras.AuraGone), so the buffs don't all
-    -- replay it as they are handed out again. (12-16, performance audit B7)
+    -- replay it as they are handed out again.
     AP.rereads = {}
     function AP.RunRereads()
         local list, done = AP.rereads, 0
@@ -2974,15 +2984,8 @@ do
         return swap
     end
     local function InGroup() return IsInGroup ~= nil and IsInGroup() or false end
-    local watcher = CreateFrame("Frame")
-    watcher:RegisterEvent("UNIT_AURA")
-    watcher:RegisterEvent("GROUP_ROSTER_UPDATE")
-    watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
-    -- (in a fight the watch never acts, but a global UNIT_AURA still woke it for every unit and nameplate: it
-    -- stops listening for the fight and starts again at its end, when what was seen is cleared anyway. 12-16,
-    -- performance audit B8)
-    watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
-    AP.watcher = watcher
+    -- In a fight the watch never acts, but a global UNIT_AURA would still wake it for every unit and nameplate:
+    -- it stops listening for the fight and starts again at its end, when what was seen is cleared anyway.
     watcher:SetScript("OnEvent", function(_, event, unit, info)
         if event == "PLAYER_REGEN_DISABLED" then watcher:UnregisterEvent("UNIT_AURA") return end
         if event == "PLAYER_REGEN_ENABLED" then watcher:RegisterEvent("UNIT_AURA") end
@@ -2999,8 +3002,8 @@ do
             return
         end
         if InCombatLockdown() or not (Readable(unit) and type(unit) == "string") then return end
-        -- (solo there is one caster: a spell gone and back is a recast the container follows, Demonic Knowledge every
-        -- ~5 s rebuilt the Buffs frame and the player frame. 12-16, performance audit B4)
+        -- (solo there is one caster: a spell gone and back is a recast the container follows; Demonic Knowledge
+        -- every ~5 s would rebuild the Buffs frame and the player frame)
         if not InGroup() then return end
         if not MaySwap(info) or not Watching(unit) then return end
         if Swapped(unit, info) then Queue(unit) end
@@ -3270,7 +3273,7 @@ function ns.ThreatPercentText(value, isLead)
     return nil
 end
 
--- Edit Mode rows in one order everywhere (12-terminology.md, Ordering): within a section, dropdowns,
+-- Edit Mode rows in one order everywhere (terminology.md, Ordering): within a section, dropdowns,
 -- then sliders, then switches; inside each kind, the order below, so an option sits in the same place
 -- on every frame. A section's master switch (Cast Bar) stays on top. Names not listed keep their own
 -- order after the listed ones of their kind.
@@ -4856,10 +4859,11 @@ f:SetScript("OnEvent", function(self, event, ...)
             local panel = ns.SettingsPanel
             if panel and panel:IsShown() then panel:Refresh() end
             if ns.reloading then return end
-            -- a switch names the profile; a copy or reset into this one asks the plain question
+            -- a switch names the profile; a copy or reset into this one asks the plain question, unless the
+            -- switch just before it already asks
             if event == "OnProfileChanged" and ns.db then
                 ns.ShowDialog("FLAREUI_RELOAD_PROFILE", ns.db:GetCurrentProfile())
-            else
+            elseif not (ns.DialogPending and ns.DialogPending("FLAREUI_RELOAD_PROFILE")) then
                 ns.ShowDialog("FLAREUI_RELOAD")
             end
         end

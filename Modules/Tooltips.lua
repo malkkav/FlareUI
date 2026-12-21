@@ -627,7 +627,7 @@ local function ColorLevelLine(tip, unit)
     return found
 end
 
--- The guild line as "<Guild>" in your guild chat colour, the rank after it in grey (Malkkav 12-16; the
+-- The guild line as "<Guild>" in your guild chat colour, the rank after it in grey (the
 -- client writes the bare name in white). text: the line as the client wrote it (the name, maybe with -Realm).
 TIP.GUILD_GREEN = { 0.25, 1, 0.25 }   -- (Blizzard's guild chat colour, while ChatTypeInfo isn't there)
 function TIP.GuildText(text, rank)
@@ -918,7 +918,7 @@ end
 local qualityBorder = {}
 
 -- The tooltips players read: the main one and its satellites. Other addons' own tooltips (most are
--- hidden scanners that read an item's lines, as #308's) get no colours and no added lines: one table read.
+-- hidden scanners that read an item's lines) get no colours and no added lines: one table read.
 -- Keyed by frame, filled as the globals exist.
 TIP.shown, TIP.notShown = {}, setmetatable({}, { __mode = "k" })
 function TIP.IsShownTip(tip)
@@ -1072,8 +1072,8 @@ TIP.GATHER_NAMES = {
     ["Large Obsidian Chunk"] = { 186, 305 },
 }
 -- Vein names in every client language: [required skill] = { names }. The world object tooltip carries no
--- entry on Forever, so a vein is known by its name (ruRU 12-15). The game's own names, read from Wowhead's
--- classic, TBC, Wrath and retail data for each vein entry above (12-16): both spellings where the versions
+-- entry on Forever, so a vein is known by its name. The game's own names, read from Wowhead's
+-- classic, TBC, Wrath and retail data for each vein entry above: both spellings where the versions
 -- differ. Two Chinese Ooze Covered names follow their siblings, unconfirmed. A vein the game never
 -- translated shows its English name, which GATHER_NAMES finds on every client.
 TIP.GATHER_VEINS = {
@@ -1166,7 +1166,7 @@ TIP.GATHER_VEINS = {
 }
 
 -- A herb node bears its herb's name, so the herb item names it in every language (the world object
--- tooltip carries no entry on Forever: ruRU 12-15). [herb item] = the node's English name above
+-- tooltip carries no entry on Forever). [herb item] = the node's English name above
 TIP.GATHER_HERBS = {
     [2447] = "Peacebloom", [765] = "Silverleaf", [2449] = "Earthroot", [785] = "Mageroyal", [2450] = "Briarthorn",
     [3820] = "Stranglekelp", [2453] = "Bruiseweed", [3355] = "Wild Steelbloom", [3369] = "Grave Moss",
@@ -1308,6 +1308,8 @@ function TIP.OnTooltipSetObject(tip, data)
     HideHealthBar(false)
     local db = GetDb()
     if not (db and db.enabled) then return end
+    -- a gathering addon in charge of that line (Compat.lua gatherTooltip)
+    if ns.Compat and ns.Compat.Owner("gatherTooltip") then return end
     local node = TIP.GatherNode(data)
     if not node then return end
     local skillLine, required = node[1], node[2]
@@ -1346,7 +1348,7 @@ function TIP.OnTooltipSetObject(tip, data)
     else
         return
     end
-    -- (at the top skill every node can be gathered: the line says nothing new, Kelvan 12-14)
+    -- (at the top skill every node can be gathered: the line says nothing new)
     if rank and rank < TIP.GATHER_MAX then tip:AddLine(L["Your skill: %d"]:format(rank), 1, 1, 1) end
     -- (no Show: Blizzard shows the tooltip after every post-call ran, as for the item level line)
 end
@@ -1567,7 +1569,7 @@ end
 
 -- The buff frame's aura tooltip (AuraButtonTooltip, Blizzard_AuraContainer) is closed to addons: forbidden and
 -- left out of _G. Its look goes through the one call Blizzard opens for it, AuraContainerInbound, in FlareUI's
--- tooltip colours and Background Opacity (rudy 12-17). Out of combat, as Blizzard's own callers do.
+-- tooltip colours and Background Opacity. Out of combat, as Blizzard's own callers do.
 function TIP.StyleAuraTooltip()
     local inbound = _G.AuraContainerInbound
     if not (inbound and inbound.SetTooltipNineSlice and CreateColor) then return end

@@ -1184,7 +1184,7 @@ end
 -- f.ValueLayer stays the first one made, f.ValueLayers holds them all (by the texts' own bar).
 function UF.SetValueLayersAlpha(f, a)
     for _, layer in pairs(f.ValueLayers or {}) do
-        -- (what was set last, kept here: in group content the layer's own alpha can't be read; betonlol)
+        -- (what was set last, kept here: in group content the layer's own alpha can't be read)
         if layer.FlareUI_Alpha ~= a then
             layer.FlareUI_Alpha = a
             layer:SetAlpha(a)
@@ -1250,7 +1250,6 @@ function UF.WatchValuesHover(f, on)
 end
 -- the row in each frame's Text section
 function UF.ValuesOnHoverSetting(get, set)
-    local LEM = LibStub("FlareEditMode")
     return { name = L["Values on Mouseover"], kind = LEM.SettingType.Checkbox, default = false,
         desc = L["The health and power numbers show only while you point at the frame, as Blizzard's own option does."],
         get = function() return get() and true or false end, set = set }
@@ -1259,7 +1258,6 @@ end
 -- Two-Line Text (off): the name on a top line, the numbers under it (BarText.lua BT.TwoLines).
 -- hidden: Forever Style's plate (and the party's Raid Style), which place the name themselves
 function UF.TwoLineSetting(get, set, hidden)
-    local LEM = LibStub("FlareEditMode")
     return { name = L["Two-Line Text"], kind = LEM.SettingType.Checkbox, default = false,
         desc = L["Puts the name on top and the numbers under it, inside the health bar. Raise Height if it stays on one line."]
             .. " " .. L["With it on, the name can share a slot with numbers, so both lines can be centred."],
@@ -1612,7 +1610,7 @@ local function UpdatePower(f, glide)
     end
 end
 
--- A power tick (12-16, performance audit F2): only the value and its text move, as the party and raid tiles do. The
+-- A power tick: only the value and its text move, as the party and raid tiles do. The
 -- type, maximum and colour follow UNIT_DISPLAYPOWER / UNIT_MAXPOWER, a new unit and every full redraw (UpdatePower);
 -- death and a lost connection come with their own events, which redraw in full.
 function UF.UpdatePowerValue(f)
@@ -2374,7 +2372,7 @@ do
             -- the finish of a cast put right: still the grey type (not Interrupted)
             local barType = bar.barType
             if not (canaccessvalue(barType) and barType == types.Uninterruptable) then wasChannel = nil return end
-            castNoKick, channel, wasChannel = true, wasChannel, nil
+            channel, wasChannel = wasChannel, nil
         elseif not (canaccessvalue(castNoKick) and castNoKick) then
             wasChannel = nil
             return
@@ -2891,8 +2889,8 @@ function KICK.Timer(spellID)
     return timer
 end
 
--- Whether any cast bar or nameplate type shows Kick Ready (12-16: the gate read castBars[1], which always exists, so
--- every cooldown event read the interrupts' cooldowns with Kick Ready None everywhere, the default)
+-- Whether any cast bar or nameplate type shows Kick Ready: with None everywhere (the default) the cooldown
+-- events read nothing
 function KICK.Wanted()
     for _, cast in ipairs(castBars) do if cast.fuiKick then return true end end
     return UF.kickPlates and UF.kickPlates() or false
@@ -3061,8 +3059,7 @@ local function UpdateAll(f)
     UpdatePortrait(f)
 end
 
--- the most frequent events first
--- DRAWN ONCE A FRAME (12-16, performance audit F2-F4). A unit's health, heal and absorb events come in bursts: each
+-- DRAWN ONCE A FRAME. A unit's health, heal and absorb events come in bursts: each
 -- drew the bar and its overlays again. They mark the frame, and one driver draws each marked frame once, in the same
 -- frame (OnUpdate runs after the events). A hidden frame (Hide Player Frame in a group, a hidden pet frame) draws none
 -- of them: it is drawn in full as it shows. The party and raid tiles already work this way (PartyFrames.lua).
@@ -3072,7 +3069,7 @@ UF.pending = {}
 UF.pendDriver = CreateFrame("Frame")
 UF.pendDriver:Hide()
 function UF.MarkPending(f, part)
-    -- (the overlays clamp to the health missing: redrawn with the health while a heal or shield is there, F1)
+    -- (the overlays clamp to the health missing: redrawn with the health while a heal or shield is there)
     if part == "health" then
         f.pendHealth = true
         if f.predArmed ~= false then f.pendPred = true end
@@ -3098,7 +3095,7 @@ function UF.DrawPending(f)
     if f.pendPred then f.pendPred = nil UpdateHealPrediction(f) end
     if f.pendPower then f.pendPower = nil UF.UpdatePowerValue(f) end
 end
--- the icons (and the ring's state) after roster, leader and flag events, once a frame (F6). Hidden since the
+-- the icons (and the ring's state) after roster, leader and flag events, once a frame. Hidden since the
 -- event: its OnShow draws them
 function UF.DrawPendingIndicators(f)
     f.pendIndicators = nil
@@ -3162,15 +3159,14 @@ local function OnUnitEvent(f, event, arg1, arg2, _, arg4, arg5)
     elseif event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_THREAT_SITUATION_UPDATE"
         or event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         -- (the fight's start and end: the player's Combat Glow. With no threat option on, nothing: every settings
-        -- change redraws it through UpdateAll. 12-16, audit F12)
+        -- change redraws it through UpdateAll)
         if UF.ThreatWanted(f) then UpdateThreat(f) end
     elseif event == "PLAYER_UPDATE_RESTING" or event == "GROUP_ROSTER_UPDATE" or event == "PARTY_LEADER_CHANGED"
         or event == "PLAYER_FLAGS_CHANGED" or event == "QUEST_LOG_UPDATE" or event == "PVP_TIMER_UPDATE" then
         -- the quest log only moves the quest mark: with it unchanged nothing else is redone (Edit Mode
         -- always redraws, for its sample icons)
         -- Drawn once a frame (UF.MarkPending): a raid sends GROUP_ROSTER_UPDATE in bursts, often with
-        -- PARTY_LEADER_CHANGED and PLAYER_FLAGS_CHANGED, and each ran every icon and the ring again. 12-16,
-        -- performance audit F6
+        -- PARTY_LEADER_CHANGED and PLAYER_FLAGS_CHANGED: one redraw of the icons and the ring for the lot
         if f:IsVisible() and not (event == "QUEST_LOG_UPDATE" and f.QuestIcon and not ns.EditPreviewing()
             and ICON_UI.QuestShown(f.fuiUnit) == f.questShown) then
             UF.MarkPending(f, "indicators")
@@ -3639,7 +3635,7 @@ function UF.PlaceEnchants(f)
     local n = 0
     for _, b in ipairs(holder.enchants or {}) do
         if b.enchant then
-            -- (moved only when its spot changed: this runs on every inventory event. 12-16, performance audit B5)
+            -- (moved only when its spot changed: this runs on every inventory event)
             local spot = point .. relative .. (x + n * step) .. ":" .. y
             if b.FlareUI_UFSpot ~= spot then
                 b.FlareUI_UFSpot = spot
@@ -3973,14 +3969,32 @@ local function IsComboShown(f)
     return f.Combo ~= nil and f.Combo.count > 0
 end
 
--- Blizzard's ComboFrame: round the ring; unused, it is parked on a hidden parent, where Blizzard's
--- code still runs it
+-- Blizzard's ComboFrame: round the ring; unused, it is parked on a hidden parent
 local CLASSIC_COMBO = { hooked = false }
 
--- nil when the client's combo display is off (comboPointLocation); the strip is used then
+-- nil when the client's combo display is off (comboPointLocation); the strip is used then. Its events
+-- switched off here (CLASSIC_COMBO.SetQuiet) still count as on.
 local function GetClassicCombo()
     local combo = _G.ComboFrame
-    if combo and combo:IsEventRegistered("PLAYER_TARGET_CHANGED") then return combo end
+    if combo and (CLASSIC_COMBO.quiet or combo:IsEventRegistered("PLAYER_TARGET_CHANGED")) then return combo end
+end
+
+-- Blizzard's ComboFrame redraws on every power event of the player, any class and any power. Where it can
+-- show nothing this session (a class with no combo points; Addon Style, which never uses it: a style change
+-- reloads) it stops listening, as the frames our frames replace do. If it is used after all, its own
+-- events (ComboFrameMixin:OnLoad) come back; its next event draws it. No method of it is called from here.
+CLASSIC_COMBO.EVENTS = { "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD" }
+CLASSIC_COMBO.PLAYER_EVENTS = { "UNIT_POWER_FREQUENT", "UNIT_POWER_UPDATE", "UNIT_POWER_POINT_CHARGE", "UNIT_MAXPOWER" }
+function CLASSIC_COMBO.SetQuiet(combo, quiet)
+    quiet = quiet and true or nil
+    if quiet == CLASSIC_COMBO.quiet then return end
+    CLASSIC_COMBO.quiet = quiet
+    if quiet then
+        combo:UnregisterAllEvents()
+        return
+    end
+    for _, event in ipairs(CLASSIC_COMBO.EVENTS) do combo:RegisterEvent(event) end
+    for _, event in ipairs(CLASSIC_COMBO.PLAYER_EVENTS) do pcall(combo.RegisterUnitEvent, combo, event, "player") end
 end
 
 -- FlareUI Style's Combo Points: Classic (gems round the portrait, the default), Modern (Addon Style's
@@ -4010,7 +4024,11 @@ end
 local function ApplyComboMode(f)
     local combo = GetClassicCombo()
     if not combo then return end
-    if not UsesClassicCombo(f) then
+    local classic = UsesClassicCombo(f)
+    local class = PlayerClass()
+    local pointless = class ~= nil and class ~= "ROGUE" and class ~= "DRUID"
+    CLASSIC_COMBO.SetQuiet(combo, pointless or not (classic or (ns.UFRing and ns.UFRing.Applies(f))))
+    if not classic then
         combo:SetParent(hiddenParent)
         return
     end
@@ -4293,6 +4311,7 @@ function UF.Gcd.Start()
 end
 -- the option, Edit Mode or the power bar changed
 function UF.Gcd.Update()
+    UF.Gcd.Listen()
     local f = frames.player
     local holder = f and f.GcdSpark
     if not holder then return end
@@ -4302,11 +4321,21 @@ function UF.Gcd.Update()
     holder:Hide()
     UF.Gcd.Start()
 end
+-- the cooldown events only while the option is on (also on every settings refresh: UF:Refresh)
+function UF.Gcd.Listen()
+    local events = UF.Gcd.events
+    if not events then return end
+    if UF.Gcd.On() then
+        events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+    else
+        events:UnregisterEvent("SPELL_UPDATE_COOLDOWN")
+    end
+end
 function UF.Gcd.Init()
     if UF.Gcd.events then return end
     UF.Gcd.events = CreateFrame("Frame")
-    UF.Gcd.events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
     UF.Gcd.events:SetScript("OnEvent", UF.Gcd.Start)
+    UF.Gcd.Listen()
 end
 
 local function UpdateFsrSpark()
@@ -5334,7 +5363,7 @@ function ns.SAB.UnitFrame(f)
     end
 end
 
--- Whether a unit has any incoming heal or shield (12-16, performance audit F1). Without either, a health tick changes
+-- Whether a unit has any incoming heal or shield. Without either, a health tick changes
 -- nothing on the overlays: they stay empty, so the frame skips them until a heal or absorb event comes. The raw
 -- totals, not the calculator's (clamped to the health missing, a heal on a full unit reads 0). Unreadable: yes.
 function UF.PredictionArmed(unit)
@@ -6566,7 +6595,7 @@ function UF.UpdateFrameRanges()
         if f and not UF.rangeIdle[unit] and f:IsShown() then UF.ApplyRangeAlpha(f, unit) end
     end
 end
--- The 0.2 s check runs only while some frame has Range Check on (12-16, performance audit F9); a frame with it off is
+-- The 0.2 s check runs only while some frame has Range Check on; a frame with it off is
 -- set bright once and skipped. Re-read on every settings refresh (UF:Refresh).
 UF.rangeIdle = {}
 function UF.SyncRangeTicker()
@@ -6991,7 +7020,7 @@ end
 
 -- Both player cast bars brought up to date: the FlareUI Player Cast Bar (made only while Player Cast Bar
 -- is on) and the player frame's own. A plain frame: fine in a fight. laidOut: the player frame is (or is about to
--- be) laid out with this mode anyway (login: Init, then the login Refresh; it was laid out three times, 12-16)
+-- be) laid out with this mode anyway (login: Init, then the login Refresh)
 function UF.ApplyPlayerCastMode(laidOut)
     if playerCastHolder then
         playerCastHolder:SetShown(UF.PlayerCastOn())
@@ -7207,7 +7236,7 @@ function UF.RefreshResourceBars()
     if ns.ResourceBars and ns.ResourceBars.Refresh then ns.ResourceBars:Refresh() end
 end
 
--- Width and Height (and Cast Bar Height) per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua, vyf 12-17)
+-- Width and Height (and Cast Bar Height) per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua)
 UF.LAYOUT_SIZES = { width = true, height = true, castHeight = true }
 UF.LAYOUT_SIZE_FIELDS = { "width", "height", "castHeight" }
 function UF.SetSize(layoutName, prefix, settings, key, value)
@@ -7478,7 +7507,7 @@ local function BuildSettings(unit)
           formatter = function(value) return value end,   -- plain: "100%" clips the value box
           get = function() local v = get("levelSize")(); return math.floor((tonumber(v) or 1) * 100 + 0.5) end,
           set = function(layoutName, value) set("levelSize")(layoutName, value ~= 100 and value / 100 or nil) end,
-          hidden = function() return not (ns.UFRing and ns.UFRing.Style() ~= "addon") or not (get("showLevel")() ~= false) end }
+          hidden = function() return not (ns.UFRing and ns.UFRing.Style() ~= "addon") or get("showLevel")() == false end }
         return ret
     end)()
     -- Show Combat Text (player, pet, target and focus, off; FlareUI and Forever Style): the hits and heals taken, on the portrait
@@ -7798,7 +7827,7 @@ local function BuildSettings(unit)
                 base(layoutName, value)
             end
         end
-        local function Corner(field, other)
+        local function Corner(field)
             return function(_, rootDescription, data)
                 for _, p in ipairs(positions) do
                     rootDescription:CreateRadio(p.text,
@@ -7809,9 +7838,9 @@ local function BuildSettings(unit)
         end
         local auraItems = {
             { name = L["Buffs"], kind = LEM.SettingType.Dropdown, default = defaults.buffs or "OFF", values = positions,
-              generator = Corner("buffs", "debuffs"), get = get("buffs"), set = SetPlace("buffs", "debuffs") },
+              generator = Corner("buffs"), get = get("buffs"), set = SetPlace("buffs", "debuffs") },
             { name = L["Debuffs"], kind = LEM.SettingType.Dropdown, default = defaults.debuffs or "OFF", values = positions,
-              generator = Corner("debuffs", "buffs"), get = get("debuffs"), set = SetPlace("debuffs", "buffs") },
+              generator = Corner("debuffs"), get = get("debuffs"), set = SetPlace("debuffs", "buffs") },
             { name = L["Buff Size"], kind = LEM.SettingType.Slider, default = defaults.auraSize or 22, minValue = 8, maxValue = 48, valueStep = 1,
               get = function() return ns.AuraSize(GetUnitDb(unit), false, defaults.auraSize or 22) end, set = set("buffSize") },
             ns.WithLiveMax({ name = L["Max Buffs"], kind = LEM.SettingType.Slider, default = UF.AuraAmountDefault(unit),
@@ -8028,6 +8057,7 @@ function UF:Refresh(login)
     end
     guard("player cast mode", UF.ApplyPlayerCastMode, login)
     guard("combat text", UF.CombatTextSync)
+    guard("gcd spark", UF.Gcd.Listen)
     if self.initialized then guard("range check", UF.SyncRangeTicker) end
 end
 
@@ -8195,15 +8225,15 @@ function UF:Init()
     self:RegisterEvent("PORTRAITS_UPDATED")
 
     -- (login: the raid, boss and flag carrier frames lay themselves out in their own Init. Modules start in no
-    -- fixed order: when the raid frames started first, a full Refresh here laid out every raid tile again in the
-    -- login frame, ~750 ms of FlareUI's load freeze, 12-16)
+    -- fixed order: when the raid frames start first, a full Refresh here would lay out every raid tile again in
+    -- the login frame, a long freeze)
     self:Refresh(true)
     C_Timer.After(0, UF.SettleAfterLogin)
 end
 
 -- The frame after login: the spots and Visibility again (Edit Mode's layout and the fading may land after
--- Init). Not a second full Refresh: that laid every frame out again for ~58 ms of the second-worst load
--- frame (12-16), and PLAYER_ENTERING_WORLD redraws their values anyway. A layout change calls LayoutFrame
+-- Init). Not a second full Refresh: that would lay every frame out again in a heavy load frame, and
+-- PLAYER_ENTERING_WORLD redraws their values anyway. A layout change calls LayoutFrame
 -- itself (the "layout" callback), a setting change Refresh.
 function UF.SettleAfterLogin()
     if InCombatLockdown() then pendingLayout = "Refresh" return end

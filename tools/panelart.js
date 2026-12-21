@@ -1,6 +1,5 @@
 // Draws the settings window's own art (11-10 panel rework) as white-with-alpha TGAs, tinted in game:
 //   Media/Panel/Circle.tga        a smooth disc (switch track caps, knobs, slider, round buttons)
-//   Media/Panel/Icons/<key>.tga   the left list's module icons, 1.8-unit strokes on a 24-unit grid
 // Run: node tools/panelart.js
 const fs = require('fs');
 const path = require('path');
@@ -53,25 +52,6 @@ const rrect = (x0, y0, w, h, r) => (x, y) => {
   const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
   return Math.abs(d) <= W;
 };
-const BOX = rrect(4, 4, 16, 16, 3), DIAL = ring(12, 12, 8), ROUND = ring(12, 12, 9);
-const MAP = poly([[4, 7], [9, 5], [15, 7], [20, 5], [20, 17], [15, 19], [9, 17], [4, 19]], true);
-const ICONS = {
-  about: [ROUND, seg(12, 11, 12, 17), seg(12, 7.5, 12, 8)],
-  adv: [ROUND, ring(12, 10, 3), ...poly([[7, 17], [8.2, 15.4], [10, 14.3], [12, 14], [14, 14.3], [15.8, 15.4], [17, 17]])],
-    // the Settings page (key language, 11-11): a gear, eight teeth round a ring and its hub
-  language: [ring(12, 12, 6), ring(12, 12, 2.2), ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const t = i * Math.PI / 4; return seg(12 + 6.8 * Math.cos(t), 12 + 6.8 * Math.sin(t), 12 + 9.2 * Math.cos(t), 12 + 9.2 * Math.sin(t)); })],
-  ab: [BOX, seg(8, 9, 8, 15), seg(12, 9, 12, 15), seg(16, 9, 16, 15)],
-  uf: [BOX, seg(8, 10, 16, 10), seg(8, 14, 13, 14)],
-  rb: [BOX, seg(7, 10, 17, 10), seg(7, 14, 14, 14)],
-  au: [BOX, ...poly([[9, 12], [11, 14], [15, 10]])],
-  dm: [BOX, seg(9, 15, 9, 12), seg(12, 15, 12, 9), seg(15, 15, 15, 10)],
-  mm: [...MAP, seg(12, 9, 12, 15)],
-  qt: [...MAP, seg(9, 11, 15, 11)],
-  ch: [DIAL, seg(8, 11, 16, 11), seg(8, 14, 13, 14)],
-  tt: [DIAL, seg(12, 9, 12, 13), seg(12, 15, 12, 15.5)],
-  rm: [DIAL, seg(12, 4, 12, 8), seg(12, 16, 12, 20), seg(4, 12, 8, 12), seg(16, 12, 20, 12)],
-  qol: [DIAL, ...poly([[9, 12], [11, 14], [15, 10]])],
-};
 // the switch's stone track: a pill, 2:1 (Media/Panel/PillMask.tga, a mask)
 (() => {
   const W = 64, H = 32, r = 16;
@@ -112,10 +92,6 @@ tga(path.join(ROOT, 'PictureShade.tga'), 256, (x, y) => {
 // the dropdowns' arrow: a down chevron (Media/Panel/Chevron.tga)
 tga(path.join(ROOT, 'Chevron.tga'), 32, coverage(32, 32 / 24, (x, y) => poly([[6, 9.5], [12, 15.5], [18, 9.5]]).some((s) => s(x, y))));
 
-for (const [key, shapes] of Object.entries(ICONS)) {
-  tga(path.join(ROOT, 'Icons', key + '.tga'), 32, coverage(32, 32 / 24, (x, y) => shapes.some((s) => s(x, y))));
-}
-
 // the bags' Equipment Set Icon (Media/Icons/SetLock.tga): a white padlock, black keyhole and outline, so it reads
 // on any item. White over black by distance from the shape
 (() => {
@@ -142,4 +118,4 @@ for (const [key, shapes] of Object.entries(ICONS)) {
   }
   fs.writeFileSync(path.join(ROOT, '..', 'Icons', 'SetLock.tga'), Buffer.concat([header, px]));
 })();
-console.log('panel art: SetLock.tga, Circle.tga, PillMask.tga, RoundRect.tga, PictureRim.tga, PictureShade.tga + ' + Object.keys(ICONS).length + ' icons');
+console.log('panel art: SetLock.tga, Circle.tga, PillMask.tga, RoundRect.tga, PictureRim.tga, PictureShade.tga');

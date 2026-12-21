@@ -158,9 +158,27 @@ local function SavePosition(frame)
     store.x, store.y = math_floor(left + 0.5), math_floor((bag and bottom or top) + 0.5)
 end
 
+-- Bag windows are placed by Blizzard's bag stacking, not its panel layout: a reset bag went back only the next time
+-- the bags opened. Only once Blizzard has listed the open bags: building that list from here
+-- would be FlareUI's write in Blizzard's table.
+function Tweaks.Restack(frame)
+    local manager = rawget(_G, "ContainerFrameSettingsManager")
+    if not (Tweaks.IsBagWindow(frame) and CanTouch(frame) and type(manager) == "table" and rawget(manager, "bagsShown")
+        and UpdateContainerFrameAnchors) then return false end
+    pcall(UpdateContainerFrameAnchors)
+    return true
+end
+
+-- A window's own size: a bag's is Blizzard's bag size (Interface options), every other window's 100%
+function Tweaks.DefaultScale(frame)
+    local scale = Tweaks.IsBagWindow(frame) and GetContainerScale and GetContainerScale()
+    return type(scale) == "number" and scale > 0 and scale or 1
+end
+
 local function ResetPosition(frame)
     local store = GetFrameStore(frame.moveName)
     if store then store.point, store.relativePoint, store.x, store.y = nil, nil, nil, nil end
+    if Tweaks.Restack(frame) then return end
     if CanTouch(frame) and UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, frame) end
 end
 
@@ -238,9 +256,13 @@ local function OnMouseUp(handle, button)
     if IsControlKeyDown() and CanTouch(frame) then
         local store = GetFrameStore(frame.moveName)
         if store then store.scale = nil end
-        frame:SetScale(1)
-        -- a window that was never moved stays where Blizzard's panel layout puts it
-        if store and store.point then SavePosition(frame) end
+        -- a window that was never moved stays where Blizzard's layout puts it; a moved one keeps its corner
+        if store and store.point then
+            SetFrameScale(frame, Tweaks.DefaultScale(frame))
+            store.scale = nil
+        elseif not Tweaks.Restack(frame) then
+            frame:SetScale(Tweaks.DefaultScale(frame))
+        end
     end
 end
 
@@ -1172,7 +1194,7 @@ end
 Tweaks.VendorEvents = {}
 LibStub("AceEvent-3.0"):Embed(Tweaks.VendorEvents)
 
--- Gold in chat lines (repairs, junk sold): with the coin icons, as the game's own money lines (kiwi 12-13)
+-- Gold in chat lines (repairs, junk sold): with the coin icons, as the game's own money lines
 function Tweaks.Money(copper)
     if GetMoneyString then return GetMoneyString(copper, true) end
     return C_CurrencyInfo.GetCoinText(copper)
@@ -1543,7 +1565,7 @@ end
 
 -- Stop Fading While Moving (tweaks.mapNoFade): the game fades the world map while you move (the mapFade CVar,
 -- on by default, offered on no options page); this turns it off and gives your own value back when it goes off.
--- The old switch (tweaks.mapFade, 12-18) turned the fade on, which it already was: it is dropped, and a value
+-- The old switch (tweaks.mapFade) turned the fade on, which it already was: it is dropped, and a value
 -- it held is given back once (the same memory slot). Leatrix Maps has its own map fade option and sets the
 -- CVar at each login: while it is loaded the CVar is its alone.
 function Tweaks.ApplyMapFade()
@@ -2455,7 +2477,7 @@ function Tweaks.ZoneLevelText(mapID)
     return color and (RGBTableToColorCode(color) .. text .. FONT_COLOR_CODE_CLOSE) or text
 end
 
--- Quest levels (Quests section of the Quest Tracker page, both off by default; Prisma and jolee 12-16/12-17):
+-- Quest levels (Quests section of the Quest Tracker page, both off by default):
 -- Quest Levels in Quest Window puts "[12] Title" on the offer page, which doesn't say it, from the game's own level
 -- for that quest (C_QuestLog.GetQuestDifficultyLevel); the log and turn-in pages already say it. Quest Levels in NPC
 -- Dialogs does the same on each quest an NPC lists (gossip and the older greeting page). Run with Quality of Life off

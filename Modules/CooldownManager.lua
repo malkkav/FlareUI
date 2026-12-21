@@ -127,7 +127,7 @@ function CM.Started()
 end
 
 -- (asked by every icon at every global cooldown, up to three times each: the game's option is kept, not read
--- each time. The CVAR_UPDATE watch and CM:Refresh ask it again. 12-16, audit C1)
+-- each time. The CVAR_UPDATE watch and CM:Refresh ask it again)
 local function On()
     if not CM.Enabled() then return false end
     if CM.blizzOn == nil then CM.blizzOn = CM.BlizzardOn() end
@@ -428,7 +428,7 @@ local function Move(item, viewer, point, x, y)
         p.b1, p.b2, p.b3, p.b4, p.b5 = was, relative, relativePoint, wasX, wasY
     end
     -- (already there, by FlareUI's last move: nothing to do. Each icon shown or hidden moved every icon again,
-    -- and each SetPoint lays the icon out again. 12-16, audit C2)
+    -- and each SetPoint lays the icon out again)
     if relativePoint == point and Own(p, viewer, was, relative, wasX, wasY)
         and math_abs(x - wasX) < 0.01 and math_abs(y - wasY) < 0.01 then
         return
@@ -723,7 +723,7 @@ local function EffectCooldown(item)
     p.effect:SetCooldownFromDurationObject(duration)
 end
 
--- Cooldown Flash (MITTS 12-16): the action bars' burst on an Essential or Utility icon as its ability's
+-- Cooldown Flash: the action bars' burst on an Essential or Utility icon as its ability's
 -- cooldown ends, by the same rules (ActionBars.lua OnUpdateCooldown): the cooldown is timed here, from seen to
 -- its end seen, and only one at least the picked length (never a global cooldown, nor one ending with it)
 -- flashes. Saved as "off", or the shortest cooldown in seconds ("0": any length past the global cooldown).

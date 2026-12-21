@@ -94,4 +94,18 @@ do
     a.Name.SetText = nil
     ui.timers = {}
 end
+-- A dead member's range goes by your resurrection spell: the spell book is read once, again only after it changes
+do
+    local reads, IsSpellKnown = 0, env.C_SpellBook.IsSpellKnown
+    env.C_SpellBook.IsSpellKnown = function(...) reads = reads + 1 return IsSpellKnown(...) end
+    unit.party1.dead = true
+    ui:emit("SPELLS_CHANGED")
+    for _ = 1, 3 do pf.Tile.UpdateRange(a) end
+    assert(reads == 1, "three range checks on a dead member: the spell book read once")
+    ui:emit("SPELLS_CHANGED")
+    pf.Tile.UpdateRange(a)
+    assert(reads == 2, "a changed spell book: read again")
+    unit.party1.dead = nil
+    env.C_SpellBook.IsSpellKnown = IsSpellKnown
+end
 print("PASS: party tile unit events follow Power Height, Threat Glow and the portrait; one roster pass a burst")

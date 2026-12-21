@@ -423,8 +423,9 @@ env.C_NamePlate = {
     SetNamePlateSize = function(...) size = { ... } end,
 }
 env.C_NamePlateManager = { SetNamePlateSimplified = function(unit, on) simplified[unit] = on end }
-local cvars = { nameplateSelectedScale = "1.3", nameplateTargetRadialPosition = "0", nameplateMinAlpha = "0.6", nameplateNotSelectedAlpha = "0.5" }
+local cvars = { nameplateSelectedScale = "1.3", nameplateTargetRadialPosition = "0", nameplateMinAlpha = "0.6", nameplateNotSelectedAlpha = "0.5", nameplateMotionSpeed = "0.025" }
 env.C_CVar.GetCVar = function(name) return cvars[name] end
+env.C_CVar.GetCVarDefault = function(name) return name == "nameplateMotionSpeed" and "0.025" or nil end
 env.SetCVar = function(name, value) cvars[name] = tostring(value) end
 env.C_AddOns.DoesAddOnExist = function() return false end
 env.IsInGroup, env.IsInRaid, env.IsInInstance = function() return false end, function() return false end, function() return false end
@@ -550,6 +551,7 @@ assert(cvars.nameplateMinAlpha == "1" and cvars.nameplateNotSelectedAlpha == "-1
 assert(simplified[token] == false and cvars.nameplateTargetRadialPosition == "1")
 assert(math.abs(tonumber(cvars.nameplateSelectedScale) - db.targetScale / (db.notTargetScale or 1)) < 0.001,
     "the game's target zoom: " .. tostring(cvars.nameplateSelectedScale))
+assert(tonumber(cvars.nameplateMotionSpeed) == 0.0375, "stacking plates move 1.5 times the game's default speed: " .. tostring(cvars.nameplateMotionSpeed))
 assert(math.abs(plates.EngineTargetScale({ targetScale = 1.2, notTargetScale = 0.8 }) - 1.5) < 1e-9)
 assert(plates.EngineTargetScale({ targetScale = 1.2, notTargetScale = 0 }) == 1.2, "a broken value: no division by 0")
 -- the game plate's size: written only when it changed, never from inside Blizzard's
@@ -2523,6 +2525,7 @@ plates.StandDown()
 assert(not plates.PartsFor(gamePlate) and not next(callbacks) and size[1] == 110 and size[2] == 17)
 assert(cvars.nameplateSelectedScale == "1.3" and cvars.nameplateTargetRadialPosition == "0")
 assert(cvars.nameplateMinAlpha == "0.6" and cvars.nameplateNotSelectedAlpha == "0.5", "and back as they were")
+assert(cvars.nameplateMotionSpeed == "0.025", "the stacking speed back as it was")
 -- Name Only + Show Target's Plate + Names Above Plate: the name above follows
 -- this layout's target state, not the last one's (it went missing on the target, twice off it)
 do

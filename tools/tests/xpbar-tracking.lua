@@ -130,6 +130,20 @@ tracksXP, tracksHonor = false, true
 ui:emit("PLAYER_LEVEL_UP")
 ui:flushTimers()
 assert(left.info.kind == "rep" and right.info.kind == "honor")
+-- XP Text's Standing: the standing after the faction's name, only when ticked
+-- (the settings dropdown ticks it through the spec, so the spec must know the token)
+env.tContains = env.tContains or function(list, value)
+    for _, v in ipairs(list) do if v == value then return true end end
+    return false
+end
+assert(ns.Conditions.Toggle("hover,value", "standing", bar.TEXT_SPEC) == "hover,value,standing", "Standing can be ticked")
+assert(ns.Conditions.Toggle("hover,value,standing", "standing", bar.TEXT_SPEC) == "hover,value", "and unticked")
+assert(left.Text:GetText():find("Stormwind  ", 1, true) and not left.Text:GetText():find("(Friendly)", 1, true), "off: the name alone")
+bar.SetTextValue("always,remaining,standing")
+bar:Refresh()
+assert(left.Text:GetText():find("Stormwind (Friendly)  300 to go", 1, true), left.Text:GetText())
+bar.SetTextValue("remaining")
+bar:Refresh()
 paragon = true
 ui:emit("UPDATE_FACTION")
 ui:flushTimers()

@@ -43,6 +43,20 @@ assert(C.Owner("bags") == "ElvUI", "a missing ElvUI setting counts as on (its de
 env.ElvUI = nil
 loaded.ElvUI = nil
 
+-- (Audit 12-18 C5) EllesmereUI's and DaylightUI's chat restyle Blizzard's windows too: FlareUI's chat steps aside
+loaded.EllesmereUIChat = true
+assert(C.Owner("chat") == "EllesmereUIChat")
+loaded.EllesmereUIChat = nil
+loaded.DaylightUI_Chat = true
+env.DaylightUI = { API = { IsModuleEnabled = function(name) return name ~= "Chat" end } }
+assert(C.Owner("chat") == nil, "DaylightUI's chat module off: FlareUI's chat")
+env.DaylightUI.API.IsModuleEnabled = function() return true end
+assert(C.Owner("chat") == "DaylightUI_Chat")
+env.DaylightUI, loaded.DaylightUI_Chat = nil, nil
+loaded.EllesmereUIDamageMeters = true
+assert(C.Owner("meter") == "EllesmereUIDamageMeters", "its own meter in place of Blizzard's (D6)")
+loaded.EllesmereUIDamageMeters = nil
+
 -- a reader that breaks counts as in charge
 local entry = { addon = "Broken", active = function() error("boom") end }
 loaded.Broken = true
@@ -77,5 +91,16 @@ assert(C.Owner("lootRolls") == nil, "EllesmereUI's roll frame off (its default)"
 euiRolls = true
 assert(C.Owner("lootRolls") == "EllesmereUIQoL", "EllesmereUI's roll frame on")
 loaded.EllesmereUIQoL, env.EllesmereUI = nil, nil
+-- (mrray9553 12-19) gathering addons that write the node's skill line themselves
+assert(C.Owner("gatherTooltip") == nil)
+loaded.GatherLite = true
+assert(C.Owner("gatherTooltip") == "GatherLite", "GatherLite reads the game's own line")
+loaded.GatherLite = nil
+loaded.SkillUpForever = true
+env.SkillUpForeverDB = { gatherTooltip = false }
+assert(C.Owner("gatherTooltip") == nil, "SkillUp Forever's node tooltip off: FlareUI's line")
+env.SkillUpForeverDB.gatherTooltip = true
+assert(C.Owner("gatherTooltip") == "SkillUpForever", "SkillUp Forever's node tooltip on (its default)")
+loaded.SkillUpForever, env.SkillUpForeverDB = nil, nil
 
 print("PASS: compat: other addons own a part only while their own switch for it is on")

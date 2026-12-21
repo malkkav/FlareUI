@@ -25,6 +25,7 @@ end)
 -- the default) or Custom (Frame Opacity and Border as chosen). Opacity hides with Blizzard, Border with
 -- both Blizzard and FlareUI.
 local function Style() return S:GetPath("objectivetracker.frameStyle") or "custom" end
+local function BlizzardStyle() return Style() == "blizzard" end
 S:Row{ key = "qt.frameStyle", kind = "choice", path = "objectivetracker.frameStyle",
     choices = { "blizzard", "flareui", "custom" }, apply = Refresh }
 -- Colour Scheme, under Frame Style: FlareUI and Custom only, FlareUI's by default;
@@ -33,14 +34,14 @@ S:Row{ key = "qt.colorScheme", kind = "choice", choices = { "blizzard", "flareui
     get = function() return S:GetPath("objectivetracker.colorScheme") or "flareui" end,
     set = function(value) S:SetPath("objectivetracker.colorScheme", value) end,
     resetValue = function() return "flareui" end,
-    hidden = function() return Style() == "blizzard" end }
+    hidden = BlizzardStyle }
 S:Row{ key = "qt.opacity", kind = "range", path = "objectivetracker.opacity", choices = S:OpacityChoices(), apply = Refresh,
-    hidden = function() return Style() == "blizzard" end }
+    hidden = BlizzardStyle }
 S:Row{ key = "qt.border", kind = "choice", path = "objectivetracker.borderTexture", choices = S.BorderChoices,
     apply = Refresh, hidden = function() return Style() ~= "custom" end }
 -- Hide Scroll Bar (off), last in Frame: FlareUI and Custom only (Blizzard has none)
 S:Row{ key = "qt.hideScrollBar", path = "objectivetracker.hideScrollBar", apply = Refresh,
-    hidden = function() return Style() == "blizzard" end }
+    hidden = BlizzardStyle }
 
 -- one choice over the saved flags: zone (current zone first), zone and level (by level inside each zone),
 -- distance, level, progress

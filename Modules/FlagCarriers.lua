@@ -7,9 +7,10 @@ local L = ns.L
 -- Blizzard shows the flag carriers on its old arena frames (Blizzard_Deprecated_ArenaUI: arena1 and
 -- arena2). FlareUI's own frames replace them, on the boss frames' tile kit (PartyFrames.lua), in the
 -- player's frame style: the carrier's name, health and power, a class portrait (always), the faction
--- crest FlareUI's target frame uses, a cast bar. No auras (Blizzard's show none). Clicks as Blizzard's: left targets, right sets the focus.
--- Blizzard's container is parked on a hidden frame, out of combat only (it holds secure buttons); a
--- move held back by combat waits for the fight to end. Ours show and hide by a unit watch.
+-- crest FlareUI's target frame uses, a cast bar. No auras (Blizzard's show none). Clicks as Blizzard's: left
+-- targets, right sets the focus. Blizzard's container is parked on a hidden frame and its frames silenced, out
+-- of combat only (it holds secure buttons); a move held back by combat waits for the fight to end. Ours show
+-- and hide by a unit watch.
 --------------------------------------------------
 
 --------------------------------------------------
@@ -17,7 +18,7 @@ local L = ns.L
 --------------------------------------------------
 ns.FlagCarriers = ns.FlagCarriers or {}
 local FC = ns.FlagCarriers
-FC.LAYOUT_SIZES = { width = true, height = true, castHeight = true }   -- per Edit Mode layout (vyf 12-17)
+FC.LAYOUT_SIZES = { width = true, height = true, castHeight = true }   -- per Edit Mode layout
 FC.LAYOUT_SIZE_FIELDS = { "width", "height", "castHeight" }
 ns.modules["FlagCarriers"] = FC
 
@@ -256,6 +257,19 @@ end
 --------------------------------------------------
 -- 7. BLIZZARD'S FRAMES: parked on a hidden frame, out of combat only
 --------------------------------------------------
+-- Parked, Blizzard's carrier frames still took every health, power and cast event of arena1-5 and their pets.
+-- Their events go off once, as their bars' (nothing of theirs re-registers without those events)
+function FC.SilenceBlizzard()
+    local silence = ns.UnitFrames and ns.UnitFrames.SilenceBlizzard
+    local list = _G.ArenaEnemyMatchFramesContainer and _G.ArenaEnemyMatchFramesContainer.UnitFrames
+    if FC.silenced or not (silence and list) then return end
+    FC.silenced = true
+    for _, frame in ipairs(list) do
+        silence(frame)
+        if frame.petFrame then silence(frame.petFrame) end
+    end
+end
+
 local parking = false
 local function Park()
     local container = _G.ArenaEnemyFramesContainer
@@ -264,6 +278,7 @@ local function Park()
     parking = true
     if container:GetParent() ~= hidden then container:SetParent(hidden) end
     parking = false
+    FC.SilenceBlizzard()
 end
 
 --------------------------------------------------

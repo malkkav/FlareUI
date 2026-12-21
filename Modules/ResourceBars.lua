@@ -427,7 +427,7 @@ local function UpdateHealPrediction(holder)
     local heal, absorb = holder.HealBar, holder.AbsorbBar
     if not heal then return end
     -- (no heal coming and no shield: a health tick skips the overlays, UpdateHealthValue; a heal or shield event
-    -- draws them and arms it. As the unit frames, UnitFrames.lua UF.PredictionArmed. 12-16, audit R1)
+    -- draws them and arms it. As the unit frames, UnitFrames.lua UF.PredictionArmed)
     holder.predArmed = (not K.PredictionArmed) or K.PredictionArmed("player")
     local max = UnitHealthMax("player")
     heal:SetMinMaxValues(0, max)
@@ -491,6 +491,7 @@ local function UpdateHealth(holder, glide)
     UpdateHealthValue(holder, glide)
 end
 
+RB.FSR_KEYS = { "power", "mana" }
 local function UpdateFsrSpark()
     local power, mana = bars.power, bars.mana
     if fsrStart and GetTime() - fsrStart >= FSR_SECONDS then fsrStart = nil end
@@ -503,8 +504,10 @@ local function UpdateFsrSpark()
     if mana and mana.FsrSpark then
         mana.FsrSpark:SetShown(running and not onPower and mana:IsShown() and Cfg("mana").fsr == true)
     end
-    -- (R5) the window on the game's timer; Edit Mode's looping sample by the OnUpdate
-    for _, holder in ipairs({ power, mana }) do
+    -- the window on the game's timer; Edit Mode's looping sample by the OnUpdate. (By key: a list of the two
+    -- holders stopped at the first missing one, so with the power bar off the mana bar's spark ran by OnUpdate.)
+    for _, key in ipairs(RB.FSR_KEYS) do
+        local holder = bars[key]
         local spark = holder and holder.FsrSpark
         if spark and spark:IsShown() then
             if IsEditing() or not fsrStart then RB.TickSpark(spark)
@@ -574,7 +577,7 @@ end
 -- Health, the heal and shield overlays, power and mana: drawn once a frame, after that frame's events. A heal
 -- lands as health and prediction together; UNIT_POWER_UPDATE and UNIT_POWER_FREQUENT come in pairs, and in a
 -- fight the power value is secret, so the old same-value check let both redraw in full. As the unit frames
--- (UnitFrames.lua UF.MarkPending). 12-16, audit R1/R2
+-- (UnitFrames.lua UF.MarkPending).
 RB.pending = {}
 RB.pendDriver = CreateFrame("Frame")
 RB.pendDriver:Hide()
@@ -667,7 +670,7 @@ local function SwingZone(holder)
     end
 end
 
--- (12-16, R3/R5) Bars the game runs: a duration object armed on the bar moves its fill, and a text binding
+-- Bars the game runs: a duration object armed on the bar moves its fill, and a text binding
 -- writes the time; Lua runs only at the ends (one C_Timer). Where the client lacks them: an OnUpdate, as before.
 function RB.CanTime(bar)
     return C_DurationUtil and C_DurationUtil.CreateDuration and C_DurationUtil.CreateDurationTextBinding
@@ -718,7 +721,7 @@ function RB.TimeText(holder)
     holder.timeBinding = b
     return b
 end
--- (R5) a spark frame's track: a bar with an unseen fill the game moves; the spark rides its edge
+-- a spark frame's track: a bar with an unseen fill the game moves; the spark rides its edge
 function RB.SparkTrack(frame, holder)
     local track = CreateFrame("StatusBar", nil, frame)
     if not RB.CanTime(track) then return end
@@ -1495,7 +1498,7 @@ local function BuildSettings(key)
         return function(layoutName, value)
             local cfg = Cfg(key)
             if not cfg then return end
-            -- Width and Height per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua, vyf 12-17)
+            -- Width and Height per Edit Mode layout, as Blizzard keeps sizes (ProfileLayout.lua)
             local rdb = GetResourceDb()
             if RB.LAYOUT_SIZES[field] and rdb and ns.SetLayoutSize then
                 rdb.layouts = rdb.layouts or {}
@@ -2037,7 +2040,7 @@ end
 -- Each event is heard only when a bar that uses it was built (bars are built at login: RB:Init). The group, mount,
 -- form and flight Show conditions are Visibility.lua's, which listens itself: the bars stopped listening (each
 -- one redrew the swing, flight and seal bars for nothing; a druid's form change comes as UNIT_DISPLAYPOWER).
--- PLAYER_IN_COMBAT_CHANGED only repeated PLAYER_REGEN_DISABLED. 12-16, audit R4
+-- PLAYER_IN_COMBAT_CHANGED only repeated PLAYER_REGEN_DISABLED.
 local function AnySwing() return bars.swingMain or bars.swingOff or bars.swingRanged end
 local function AnyPower() return bars.power or bars.mana or bars.combo end
 local UNIT_EVENTS = {
@@ -3048,7 +3051,7 @@ function RB:Init()
         -- (the bar is built on every class; only a paladin's auras can teach a seal: Seal.Learn)
         local class = ClassFile()
         local paladin = class == nil or class == "PALADIN"
-        -- (R8) not in a fight, where Seal.Learn reads nothing: every aura change there made a timer for nothing
+        -- (not in a fight, where Seal.Learn reads nothing: every aura change there made a timer for nothing)
         if paladin then
             if not InCombatLockdown() then sealEvents:RegisterUnitEvent("UNIT_AURA", "player") end
             sealEvents:RegisterEvent("PLAYER_REGEN_DISABLED")

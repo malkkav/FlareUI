@@ -176,8 +176,9 @@ function MM.MaskBack(back)
 end
 -- The map frame's box in the border in use: width, height, its centre's offset from the cluster's,
 -- the terrain's side, the black backing's width and height, and the terrain's own offset up. The bronze
--- looks: the 244 square on the cluster's centre (taller with a title bar: room). A FlareUI border: its edge frame, grown per side (grow), with the terrain filling it
--- up to under the line and the backing out to the line's outside.
+-- looks: the 244 square on the cluster's centre (taller with a title bar: room). A FlareUI border: its
+-- edge frame, grown per side (grow), with the terrain filling it up to under the line and the backing
+-- out to the line's outside.
 function MM.ArtBox()
     local flare = HeaderStyle().flare
     -- (Map Size: the map's side; MM.MapSide is set further down, read when a layout runs)
@@ -275,14 +276,13 @@ end
 MM.infoTexts = {}
 
 -- Node addons' scans (Lueur, NodeSight, Nodeworthy): Forever's minimap tooltip only reads the real
--- mouse, so they slide the hidden map under the cursor with AdjustPointsOffset
--- and take their whole offset back at the end. The sum of those moves says where the map is: while
--- it is away, FlareUI keeps their offset when it anchors the map, leaves their empty mask on, keeps
--- the coordinates and auto zoom-out still and lets the mouse wheel through (it would zoom the hidden
--- map instead of the camera). What waited runs once the map is home. NodeRadar never moves it.
--- Node addons (Lueur, NodeSight, Nodeworthy) scan by sliding the hidden map under the cursor. A scan
--- is on while the map is away from home, while one of them holds the map's clicks off (each turns
--- them off at the start and back on at the end), and for a moment after the last move. Lueur
+-- mouse, so they slide the hidden map under the cursor with AdjustPointsOffset and take their whole
+-- offset back at the end. The sum of those moves says where the map is: while it is away, FlareUI
+-- keeps their offset when it anchors the map, leaves their empty mask on, keeps the coordinates and
+-- auto zoom-out still and lets the mouse wheel through (it would zoom the hidden map instead of the
+-- camera). What waited runs once the map is home. NodeRadar never moves it.
+-- A scan is on while the map is away from home, while one of them holds the map's clicks off (each
+-- turns them off at the start and back on at the end), and for a moment after the last move. Lueur
 -- parks the map at home, still hidden, while the pointer is on a window, then moves it again: home
 -- alone is not the end, and FlareUI's square mask put back there showed the map chasing the cursor.
 -- (clicks left off with no move for HELD seconds are not a scan: Lueur's longest wait is 2)
@@ -370,7 +370,7 @@ local function MinimapShape()
 end
 _G.GetMinimapShape = MinimapShape
 -- Once the settings are read (Core's ADDON_LOADED, before any addon loading after FlareUI): a switched-off
--- or round map gives the global back. Minimap addons that load later (OpenMap - MiniMap, #313) take a
+-- or round map gives the global back. Minimap addons that load later (OpenMap - MiniMap) take a
 -- GetMinimapShape of someone else's as "another addon changes the minimap" and stand aside. A square
 -- map sets it again (ApplySquareMap).
 function ns.MinimapShapeSettled()
@@ -1996,8 +1996,8 @@ end
 local function HoverWanted()
     return GetDb() and (MM.BarHover() or MM.ButtonsHover()) or false
 end
--- A faded button its addon shows again itself (its own SetAlpha after a reload: rudy's Geared Forever
--- 12-15) stays faded until the map is pointed at
+-- A faded button its addon shows again itself (its own SetAlpha after a reload) stays faded until the
+-- map is pointed at
 local inEdgeAlpha = false
 local function KeepEdgeFaded(b)
     if inEdgeAlpha or not b.FlareUI_EdgeFaded or MM.edgeOver or not MM.ButtonsHover() then return end
@@ -2155,15 +2155,14 @@ end
 
 -- Clicks on the map. A surface of FlareUI's own lies over the map and takes its clicks, so Blizzard's
 -- click handler is never replaced, wrapped or hooked:
--- * outside battlegrounds it does what FlareUI always did: the middle button opens the menu (no ping),
---   any other button pings (the square style's corners too; the round map only inside its circle, as
---   Blizzard's own), and the square style zooms with the wheel.
--- * in a battleground it lets every click through (Minimap:PingLocation is protected there:
---   ADDON_ACTION_BLOCKED): Blizzard's untouched map pings, and the square's corners don't ping. The
---   wheel still zooms.
+-- * outside instances the middle button opens the menu (no ping), and on the square style any other
+--   button pings (its corners too) and the wheel zooms.
+-- * inside an instance it lets every click through but the menu's (PingLocation is blocked there):
+--   Blizzard's untouched map pings, and the square's corners don't ping. The wheel still zooms.
+-- * the round map leaves its pings to Blizzard everywhere.
 local surface
--- Inside any instance PingLocation is blocked for addons (Archy 12-15: a dungeon, ADDON_ACTION_BLOCKED,
--- battlegrounds before): there the clicks go through to Blizzard's map, which pings itself
+-- Inside any instance (dungeons and battlegrounds) PingLocation is blocked for addons
+-- (ADDON_ACTION_BLOCKED): there the clicks go through to Blizzard's map, which pings itself
 local function PingsBlocked()
     return IsInInstance() and true or false
 end
@@ -2172,9 +2171,9 @@ end
 -- the hover on with them, and the pointer's focus over the map would be this surface)
 -- The surface sits well above the map (at the map's own level the map takes the clicks first) and
 -- lets through, to Blizzard's untouched map, every button it doesn't use:
--- * the middle button is the menu's while it's on (in a battleground too: no ping is involved);
--- * the square style takes the left and right buttons outside battlegrounds to ping its corners;
---   the round map and battlegrounds leave them to Blizzard.
+-- * the middle button is the menu's while it's on (in an instance too: no ping is involved);
+-- * the square style takes the left and right buttons outside instances to ping its corners;
+--   the round map and instances leave them to Blizzard.
 -- (SetPassThroughButtons can't change in a fight: the last setting stays until it ends.)
 function MM.UpdateMapMouse()
     if not surface then return end
@@ -2199,7 +2198,8 @@ local function Ping()
     local cx, cy = MinimapFrame:GetCenter()
     if not cx then return end
     x, y = x / scale - cx, y / scale - cy
-    -- the round map: inside its circle only, as Blizzard's own click
+    -- the round map: inside its circle only, as Blizzard's own click (the click area's buttons can't change in a
+    -- fight, so a style switched then can still send clicks here)
     if not squareStyle and math.sqrt(x * x + y * y) >= MinimapFrame:GetWidth() / 2 then return end
     pcall(MinimapFrame.PingLocation, MinimapFrame, x, y)
 end
@@ -2334,11 +2334,11 @@ end
 Scan.OnAway = function() if not Scan.hidden then HideMapDirect() end end
 -- A scan over: the wanted mask goes back on, whatever the scan put back (Lueur restores the last one
 -- it saw set, which can be stale)
--- The game draws the blips (player arrow, quest marks, party dots, gathering nodes) at
--- full strength whatever the map's alpha. While the map is faded at all they are scaled to nothing
+-- The game draws the blips (player arrow, quest marks, party dots, gathering nodes) at full strength
+-- whatever the map's alpha. While the map is faded at all they are scaled to nothing
 -- (Minimap:SetIconScale, as the node scanners do), and Edit Mode's Icon Size again once it shows fully
--- (a layout applied while faded sets it too: they go again then). Through the frame's own method, and again after a scan (the
--- scanners put their own scale back at the end).
+-- (a layout applied while faded sets it too: they go again then). Through the frame's own method, and
+-- again after a scan (the scanners put their own scale back at the end).
 -- 0, so nothing is left: at 0.001 the player arrow still draws a one-pixel dot in the middle. If the
 -- client refuses 0, the smallest size it takes.
 MM.ICONS_FADED = { 0, 0.001 }
@@ -2551,7 +2551,8 @@ function MM.OnMap(button)
     return parent ~= nil and (parent == MinimapFrame or parent == MM.ButtonHolder)
 end
 -- HidingBar collects only the direct children of Minimap and MinimapBackdrop (plus LibDBIcon's new
--- buttons): a button already moved to MM.ButtonHolder is never found, so it would stay on the map. While it collects, the buttons stay where their addon put them. FlareUI loads first, so before
+-- buttons): a button already moved to MM.ButtonHolder is never found, so it would stay on the map.
+-- While it collects, the buttons stay where their addon put them. FlareUI loads first, so before
 -- HidingBar has loaded, its enable state answers.
 function MM.HidingBarCollects()
     local bar = _G.HidingBarAddon
@@ -2618,7 +2619,7 @@ function MM.LiftMapButtonsNow(art)
         for _, button in ipairs({ holder:GetChildren() }) do LiftButton(button, above, want, sets) end
     end
     -- a button brought to the edge after the last hover pass (made late at login) fades at once with Only on
-    -- Mouseover, not at the next pointing at the map (rudy 12-15: Geared Forever's showed after every reload)
+    -- Mouseover, not at the next pointing at the map (else it shows after every reload)
     if holder and MM.ButtonsHover() and not MM.edgeOver then
         for _, button in ipairs({ holder:GetChildren() }) do
             if not button.FlareUI_EdgeFaded then UpdateCoordsHover() break end
@@ -2977,9 +2978,17 @@ local function WatchMapButtons()
     end
     MM.mapChildren = MinimapFrame:GetNumChildren()
     -- a new child at once (2 s), and every 6 s anyway: an addon can re-parent, re-layer or show a button
-    -- without anything to hook (a light walk of the map's children)
-    local beats = 0
+    -- without anything to hook (a light walk of the map's children). A hidden map draws none of them:
+    -- the watch sleeps then, and one pass runs as it shows again.
+    local beats, slept = 0, false
+    MinimapFrame:HookScript("OnShow", function()
+        if not slept then return end
+        slept = false
+        MM.AdoptOwnButtons()
+        MM.LiftSoon()
+    end)
     C_Timer.NewTicker(2, function()
+        if not MinimapFrame:IsVisible() then slept = true return end
         local count = MinimapFrame:GetNumChildren()
         beats = beats + 1
         if count ~= MM.mapChildren or beats >= 3 then

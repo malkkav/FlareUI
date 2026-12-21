@@ -125,6 +125,7 @@ function extensionMixin:UpdateButtons(numSettings)
 			button.layoutIndex = index
 			button:SetText(data.text)
 			button:SetOnClickHandler(data.click)
+			if data.onSetup then data.onSetup(button) end -- FlareUI: a button given a secure click over it
 			button:Show()
 			button:SetEnabled(true) -- reset from pool
 		end

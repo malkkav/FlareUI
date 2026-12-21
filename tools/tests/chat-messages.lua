@@ -106,6 +106,7 @@ local function window()
 end
 env.ChatFrame1, env.ChatFrame2, env.ChatFrame3 = window(), window(), window()
 local general, combat, guild = env.ChatFrame1, env.ChatFrame2, env.ChatFrame3
+local plainAdd = { general = general.AddMessage, combat = combat.AddMessage }
 env.CHAT_FRAMES = { "ChatFrame1", "ChatFrame2", "ChatFrame3" }
 env.FCF_OpenTemporaryWindow = function()
     env.ChatFrame11 = window()
@@ -295,6 +296,30 @@ assert(general:LastLine():find("<" .. os.date("!%H:%M", cameAt) .. ">", 1, true)
 env.C_ChatInfo.UncensorChatLine(78)
 env.C_ChatInfo.UncensorChatLine(secret)
 runTimers()
+-- the censored lines' times don't pile up all session: a line is still revealed with its time after 2000
+-- newer censored lines, and forgotten (left as Blizzard's) after 4000
+do
+    local function censor(id) add(general, rawSay .. " says: |Hcensoredmessage:" .. id .. "|h[Show]|h", "SAY", { [2] = "Frost-Realm", [11] = id, [12] = "Player-1" }) end
+    local function reveal(id)
+        env.C_ChatInfo.UncensorChatLine(id)
+        for _, entry in ipairs(general.history) do
+            if entry.extraData and entry.extraData[5] and entry.extraData[5][11] == id then entry.message = rawSay .. " says: shown " .. id end
+        end
+        runTimers()
+        for _, entry in ipairs(general.history) do
+            if type(entry.message) == "string" and entry.message:find("shown " .. id, 1, true) then return entry.message end
+        end
+    end
+    local lines = #general.history
+    censor(90)
+    for id = 1001, 3000 do censor(id) end
+    assert(reveal(90):find("66bbeeFrost", 1, true), "revealed after 2000 newer censored lines")
+    censor(91)
+    for id = 3001, 7000 do censor(id) end
+    assert(not reveal(91):find("66bbeeFrost", 1, true), "forgotten after 4000 newer censored lines")
+    assert(reveal(7000):find("66bbeeFrost", 1, true), "the newest still revealed")
+    for i = #general.history, lines + 1, -1 do general.history[i] = nil end
+end
 for _, key in ipairs(options) do profile[key] = kept[key] end
 assert(chat.PlainLine("|cnNORMAL_FONT_COLOR:" .. linked .. " |A:test:12:12|a|| |K1|k") == "[[https://example.com/path]], | ???")
 assert(chat.PlainLine("|K1|k: ||World |Wwrapped text|w", { ["|K1|k"] = "BattleFriend" }) == "BattleFriend: |World wrapped text")
@@ -335,6 +360,9 @@ leave()
 assert(not tooltip.visible)
 enter(nil, general, "item:bad")
 assert(not tooltip.visible, "invalid tooltip links are handled without escaping the hook")
+
+-- (Audit 12-18 C1) the Combat Log's lines never reach the rewriter: nothing to rewrite, hundreds a second
+assert(general.AddMessage ~= plainAdd.general and combat.AddMessage == plainAdd.combat, "the Combat Log isn't hooked")
 
 -- Conversation-only history merges open pop-out whispers and normalizes session-local Battle.net names.
 general.history, guild.history, combat.history = {}, {}, {}

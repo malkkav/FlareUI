@@ -477,7 +477,7 @@ local function HookButton(button, look)
     pcall(button.ClearDispelTypeTextures, button)
     -- Blizzard tints the border from the colour map, so a secret dispel type is never read by Lua
     -- A buff's border is the same colour for every type: set once here, not handed to Blizzard, which recoloured it
-    -- on every update of every buff button (12-16, performance audit B3). Debuffs keep their type colours.
+    -- on every update of every buff button. Debuffs keep their type colours.
     if look.isDebuff == false and look.colors and look.colors.None then
         local c = look.colors.None
         border:SetVertexColor(c.r, c.g, c.b, c.a or 1)
@@ -527,7 +527,7 @@ function AU.AnyRemoved(info)
     return info and info.removedAuraInstanceIDs and #info.removedAuraInstanceIDs > 0
 end
 -- While auras are secret (a fight) Blizzard's buttons refuse the animation calls: each one failed, twice per button
--- for every aura that went (12-16). The animation stays as it is then, and goes back on once they can be touched.
+-- for every aura that went. The animation stays as it is then, and goes back on once they can be touched.
 function AU.Locked()
     if not (C_Secrets and C_Secrets.ShouldAurasBeSecret) then return false end
     local ok, secret = pcall(C_Secrets.ShouldAurasBeSecret)
@@ -569,7 +569,7 @@ function AU.AuraGone()
     end
 end
 -- The player's UNIT_AURA is heard only while some button has Arrival Animation on: with it off everywhere,
--- each of the player's aura changes woke the frame for nothing. (12-16, performance audit B8 / U12)
+-- each of the player's aura changes woke the frame for nothing.
 function AU.SyncArrivalEvent()
     local events = AU.arrivalEvents
     if not events then return end   -- (Init sets it up, then calls this once)
@@ -945,7 +945,7 @@ local function EnchantTimer(holder)
         if b:IsShown() and b.enchant then
             local left = math_max(0, b.enchant.expires - now)
             -- (the text changes once a minute for a long poison: the same text isn't written again every
-            -- half second. 12-16, performance audit B8)
+            -- half second)
             local text = ns.FormatAuraTime(left)
             if b.FlareUI_EnchantText ~= text then
                 b.FlareUI_EnchantText = text
@@ -1086,7 +1086,7 @@ function AU.ShowEnchants(holder, list, look)
             icon = icon or 134400
             -- the same enchant as last time (inventory events come often: poison charges, durability, looting):
             -- nothing is written again, and the swipe isn't restarted. The end time is read anew each time, so
-            -- it only counts as changed past a second. 12-16, performance audit B5
+            -- it only counts as changed past a second.
             local was = b.FlareUI_EnchantWas
             if not (was and b:IsShown() and was.icon == icon and was.charges == e.charges and was.duration == e.duration
                 and was.inv == e.weapon.inv and was.type == e.type and math.abs(was.expires - e.expires) < 1) then
@@ -1105,7 +1105,7 @@ function AU.ShowEnchants(holder, list, look)
             b:Hide()
         end
     end
-    -- (the timer's script set only when the icons come or all go. 12-16, performance audit B5)
+    -- (the timer's script set only when the icons come or all go)
     local ticking = #list > 0
     if holder.FlareUI_EnchantTicking ~= ticking then
         holder.FlareUI_EnchantTicking = ticking

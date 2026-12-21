@@ -163,7 +163,9 @@ S:Row{ key = "au.hideEmpty", kind = "text", noTitle = true, tab = "hide", sectio
 -- (None first, as every toggle list; saved as "")
 local FRAMES = { exclusive = { "none" }, tokens = HA.PLACES, empty = "none" }
 local MODES = { { "hidden", L["Hide"] }, { "shown", L["Show"] } }
-for i = 1, 60 do
+-- one row per filtered aura, hidden while unused (60 cut off players with long lists, sorted A to Z)
+local MAX_LISTED = 200
+for i = 1, MAX_LISTED do
     local key = "au." .. i .. ".filterOn"
     local function Id() return SortedIds()[i] end
     local function List() local id = Id() return id and HA.ListOf(id) or "hidden" end

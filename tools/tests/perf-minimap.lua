@@ -309,3 +309,31 @@ do
     assert(not minimap.IsPinByName(nil) and not minimap.IsPinByName(env.CreateFrame("Button", nil, map)), "no name: no pin")
 end
 print("PASS: minimap pin names are matched once per frame")
+
+-- the 2 s button watch sleeps while the map is hidden (nothing on it draws) and runs one pass as it shows
+do
+    local case = setup("square")
+    local map, minimap = case.map, case.minimap
+    local watch
+    for _, t in ipairs(case.tickers) do if t.every == 2 then watch = t end end
+    assert(watch, "the button watch ticks every 2 s")
+    local lifts, adopts = 0, 0
+    local lift, adopt = minimap.LiftMapButtons, minimap.AdoptOwnButtons
+    minimap.LiftMapButtons = function(...) lifts = lifts + 1; return lift(...) end
+    minimap.AdoptOwnButtons = function(...) adopts = adopts + 1; return adopt(...) end
+    case.ui:flushTimers()
+    lifts, adopts = 0, 0
+    map:Hide()
+    for _ = 1, 6 do watch.fn() end
+    assert(lifts == 0 and adopts == 0, "hidden map: no passes")
+    map:Show()
+    case.ui:flushTimers()
+    assert(lifts == 1 and adopts == 1, "one pass as the map shows again")
+    map:Hide()
+    map:Show()
+    case.ui:flushTimers()
+    assert(lifts == 1, "a show with no missed beat runs nothing")
+    for _ = 1, 3 do watch.fn() end
+    assert(lifts == 2 and adopts == 2, "shown: the 6 s beat as before")
+end
+print("PASS: minimap button watch sleeps while the map is hidden and catches up as it shows")

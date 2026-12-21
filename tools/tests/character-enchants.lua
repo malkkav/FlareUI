@@ -32,7 +32,7 @@ local links, lines, itemTypes = {}, {}, {}
 local hooks, onEvent = {}, nil
 local listening = {}   -- the gear events registered now
 local sheet = { shown = true, IsShown = function(self) return self.shown end,
-    HookScript = function(_, _, fn) hooks[#hooks + 1] = fn end }
+    HookScript = function(_, script, fn) hooks[script] = fn end }
 local db = { profile = { tweaks = { charEnchants = "off" } } }
 local tip = { text = nil }
 function tip:SetOwner(owner) self.owner = owner end
@@ -67,7 +67,7 @@ setfenv(chunk, env)
 chunk("FlareUI", ns)
 local CE = ns.CharacterEnchants
 onEvent(CE.events, "PLAYER_LOGIN")
-assert(#hooks == 1, "the sheet's OnShow refreshes it")
+assert(hooks.OnShow == CE.Update and hooks.OnHide, "the sheet's OnShow refreshes it")
 assert(not listening.UNIT_INVENTORY_CHANGED and not listening.PLAYER_EQUIPMENT_CHANGED, "off: no gear events")
 
 -- gear: an enchanted cloak, a plain chest, a plain neck (takes none), a shield, a wand
@@ -143,6 +143,16 @@ db.profile.tweaks.enabled = false
 assert(CE.Mode() == "off", "Quality of Life off: off")
 db.profile.tweaks.enabled = nil
 assert(CE.Mode() == "show")
+
+-- the sheet closed: no gear events until it opens again (its OnShow reads every slot)
+sheet.shown = false
+hooks.OnHide(sheet)
+assert(not listening.UNIT_INVENTORY_CHANGED and not listening.PLAYER_EQUIPMENT_CHANGED, "closed: no gear events")
+CE.Update()
+assert(not listening.UNIT_INVENTORY_CHANGED, "a setting changed while closed: still none")
+sheet.shown = true
+hooks.OnShow(sheet)
+assert(listening.UNIT_INVENTORY_CHANGED and listening.PLAYER_EQUIPMENT_CHANGED, "open again: the gear events")
 
 -- back to Off: everything hidden
 db.profile.tweaks.charEnchants = "off"

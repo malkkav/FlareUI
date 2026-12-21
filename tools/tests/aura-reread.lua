@@ -10,6 +10,10 @@ local combat, inGroup = false, false
 ui.time = 100
 env.InCombatLockdown = function() return combat end
 env.IsInGroup = function() return inGroup end
+-- no aura frame watched yet (every aura module off): the watch hears nothing
+for _, event in ipairs({ "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED" }) do
+    assert(not AP.watcher:IsEventRegistered(event), "nothing watched: no " .. event)
+end
 
 local function Container(unit)
     local c = { unit = unit, shown = true, reads = 0 }

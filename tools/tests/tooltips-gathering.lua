@@ -213,6 +213,12 @@ show({ "Königsblut", "Kräuterkunde" }, 1624)
 assert(line(2):GetText() == "Kräuterkunde" and tip.added == nil, "module off: untouched")
 db.enabled = true
 
+-- 9b. A gathering addon in charge of the skill line (mrray9553 12-19): the game's line is left for it
+ns.Compat = { Owner = function(part) return part == "gatherTooltip" and "GatherLite" or nil end }
+show({ "Königsblut", "Kräuterkunde" }, 1624)
+assert(line(2):GetText() == "Kräuterkunde" and tip.added == nil, "a gathering addon: untouched")
+ns.Compat = nil
+
 -- 10. The same tooltip built twice keeps one number
 show({ "Königsblut", "Kräuterkunde" }, 1624)
 onObject(tip, { guid = "GameObject-0-4170-0-12-1624-0000ABCDEF" })

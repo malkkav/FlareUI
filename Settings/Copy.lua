@@ -422,11 +422,11 @@ ns.Copy = {
             tags = { "rested xp", "rest bonus", "stripes", "rested bar look" },
         },
         ["ab.xpText"] = {
-            choices = { L["Always"], L["Mouseover"], L["Percent"], L["Value"], L["Max"], L["Remaining"] },
-            desc = L["The numbers in the middle of the XP bar. Pick when they show, then tick the numbers you want."],
+            choices = { L["Always"], L["Mouseover"], L["Percent"], L["Value"], L["Max"], L["Remaining"], L["Standing"] },
+            desc = L["The numbers in the middle of the XP bar. Pick when they show, then tick the numbers you want. Standing adds a faction's standing after its name, like Revered."],
             label = L["XP Text"],
             section = "ab.xpInfo",
-            tags = { "xp bar text", "xp bar numbers", "xp text visibility", "mouseover", "percent", "remaining" },
+            tags = { "xp bar text", "xp bar numbers", "xp text visibility", "mouseover", "percent", "remaining", "standing", "reputation level", "revered", "exalted" },
             tip = L["Reputation and honor use the same numbers."],
         },
         ["ab.xpTexture"] = {
@@ -909,10 +909,12 @@ ns.Copy = {
             section = "br.timing",
         },
         ["br.classScope"] = {
-            choices = { L["Always"], L["In Instances"], L["In Raid Instances"], L["Mouseover"] },
+            choices = { L["Always"], L["In Instances"], L["In Raid Instances"], L["In Combat"], L["Mouseover"] },
             desc = L["Where reminders show for your class's own buffs."],
             label = L["Class Buffs"],
             section = "br.where",
+            tags = { "only in combat", "fight", "battle shout" },
+            tip = L["In Combat suits short buffs like Battle Shout: they show only once a fight starts. Group buffs like Fortitude can't show in a fight, so they still show outside one."],
         },
         ["br.consumables"] = {
             choices = { L["None"], L["Food"], L["Flask"], L["Elixirs"] },
@@ -1019,7 +1021,7 @@ ns.Copy = {
             tip = L["Group buffs, food and items in your bags wait until the fight ends."],
         },
         ["br.petScope"] = {
-            choices = { L["Always"], L["In Instances"], L["In Raid Instances"], L["Mouseover"] },
+            choices = { L["Always"], L["In Instances"], L["In Raid Instances"], L["In Combat"], L["Mouseover"] },
             desc = L["Where reminders show for a missing or dead pet."],
             label = L["Pets"],
             section = "br.where",
@@ -1067,7 +1069,7 @@ ns.Copy = {
             tip = L["Click an icon to use the oil, stone or sleeping bag. Right-click the weapon icon to pick which. Sharpening stones go on blades, weightstones on maces and staves."],
         },
         ["br.weaponScope"] = {
-            choices = { L["Always"], L["In Instances"], L["In Raid Instances"], L["Mouseover"] },
+            choices = { L["Always"], L["In Instances"], L["In Raid Instances"], L["In Combat"], L["Mouseover"] },
             desc = L["Where reminders show for weapon buffs: poisons, imbues, stones and oils."],
             label = L["Weapon Buffs"],
             section = "br.where",

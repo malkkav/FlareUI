@@ -262,9 +262,9 @@ local function IsLibDBIconButton(frame, name)
     return id ~= nil and lib ~= nil and lib:GetMinimapButton(id) == frame
 end
 
--- Buttons made by a private/renamed LibDBIcon copy that still register a standard
--- LibDataBroker-1.1 data object (or carry frame.dataObject): parked like LibDBIcon buttons
--- so watchdog SetPoint/SetParent ticks and HUD Hide() calls cannot disturb the drawer cell.
+-- Buttons made by a private or renamed LibDBIcon copy that still register a LibDataBroker-1.1 data
+-- object (or carry frame.dataObject): parked like LibDBIcon buttons, so another addon's SetPoint or
+-- SetParent watchdog and a HUD's Hide() calls can't disturb the drawer cell
 local function PrivateLDBMatch(frame, ldb)
     if not frame then return nil, nil end
     local name = frame.GetName and frame:GetName()
@@ -314,14 +314,12 @@ local function HasButtonBorder(frame)
     return false
 end
 
--- An addon's minimap button: named or wearing the button border, unprotected, small, clickable, and not
--- Blizzard's, LibDBIcon's, FlareUI's or a map pin
 -- Whether a frame's name passes the SKIP and PINS lists, kept per frame: a name never changes, and each
 -- sweep would otherwise match every named pin on the map against both lists again
 Bag.namePasses = setmetatable({}, { __mode = "k" })
 local function NamePasses(frame, name)
-    local known = Bag.namePasses[frame]
-    if known ~= nil then return known end
+    local cached = Bag.namePasses[frame]
+    if cached ~= nil then return cached end
     local passes = true
     -- some icon libraries name their buttons "MinimapButton_<lib>_LibDBIcon_<addon>": an addon's, not Blizzard's
     local addonIcon = name:find("^MinimapButton_") and name:find("LibDBIcon", 1, true)
@@ -339,6 +337,8 @@ local function NamePasses(frame, name)
     return passes
 end
 
+-- An addon's minimap button: named or wearing the button border, unprotected, small, clickable, and not
+-- Blizzard's, LibDBIcon's, FlareUI's or a map pin
 local function IsForeignButton(frame, sets)
     if not (frame and frame.IsObjectType and frame:IsObjectType("Button")) then return false end
     -- pins first: the cheapest test, and gathering addons add thousands
@@ -502,7 +502,7 @@ local function CollectEntries()
                     if ns.Minimap and ns.Minimap.PullButtonsIn then ns.Minimap.PullButtonsIn() end
                 end
                 -- (left alone: still "seen", so its compartment entry doesn't slip into the drawer)
-                -- (one its addon has hidden stays parked, out of the drawer too: 12-18, #322)
+                -- (one its addon has hidden stays parked, out of the drawer too)
                 if not Kept(name) and ParkIcon(frame, name) and not HiddenByAddon(frame) then
                     entries[#entries + 1] = { kind = "ldb", name = name, label = label, object = object, frame = frame }
                 end
@@ -663,20 +663,20 @@ function Bag.AddonChoices()
     -- one row per addon: its compartment entry, data object and own button are matched loosely by
     -- name (NameKey: "BtWQuests" = "BtWQuestsMinimapButton"), shown by the shortest of their labels
     for id, label in pairs(known) do
-      if not (other and (id:find("^ldb:") or id:find("^frame:"))) then
-        local key = NameKey(label)
-        if key == "" then key = label:lower():gsub("[,%s]", "") end
-        local row = byKey[key]
-        if not row then
-            row = { key, label }
-            byKey[key] = row
-            tokenIds[key] = {}
-            list[#list + 1] = row
-        elseif #label < #row[2] then
-            row[2] = label
+        if not (other and (id:find("^ldb:") or id:find("^frame:"))) then
+            local key = NameKey(label)
+            if key == "" then key = label:lower():gsub("[,%s]", "") end
+            local row = byKey[key]
+            if not row then
+                row = { key, label }
+                byKey[key] = row
+                tokenIds[key] = {}
+                list[#list + 1] = row
+            elseif #label < #row[2] then
+                row[2] = label
+            end
+            table.insert(tokenIds[key], id)
         end
-        table.insert(tokenIds[key], id)
-      end
     end
     table.sort(list, function(a, b) return a[2]:lower() < b[2]:lower() end)
     return list
@@ -705,8 +705,9 @@ function Bag.SetInDrawer(value)
     if ns.Minimap and ns.Minimap.UpdateFlareButton then ns.Minimap.UpdateFlareButton() end
 end
 
--- FlareUI itself (its compartment entry). FlareUI Minimap Button (minimap.flareButton, on) says whether FlareUI has a button at all; the drawer only says where: in it, unless unticked in
--- Addons in the Drawer, then on the minimap (Minimap.lua MM.UpdateFlareButton). Off, it is in neither.
+-- FlareUI itself (its compartment entry). FlareUI Minimap Button (minimap.flareButton, on) says whether
+-- FlareUI has a button at all; the drawer only says where: in it, unless unticked in Addons in the
+-- Drawer, then on the minimap (Minimap.lua MM.UpdateFlareButton). Off, it is in neither.
 local FLARE_ID = "compartment:FlareUI"   -- (the TOC title, as the compartment lists it)
 function Bag.FlareOn()
     local db = GetDb()

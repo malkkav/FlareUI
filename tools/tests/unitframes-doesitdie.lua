@@ -118,4 +118,24 @@ do
     assert(asks == 3, 'a new target asks')
     DoesItDie.GetRemainingDamage = ask
 end
+-- a health tick with no DoTs known looks nothing up (no custom path resolved) and stays hidden
+do
+    local onEvent = F.state[loader].scripts.OnEvent
+    local trims, trim = 0, strtrim
+    strtrim = function(s) trims = trims + 1; return trim(s) end
+    DoesItDieDB.customHealthBar = 'Missing.Path'
+    count = 0
+    callbacks.FlareUI('DOTS_CHANGED', 'target')
+    assert(not target:IsShown())
+    trims = 0
+    for _ = 1, 3 do onEvent(loader, 'UNIT_HEALTH', 'target') end
+    assert(trims == 0 and not target:IsShown(), 'no DoTs: a health tick does no lookups')
+    count = 1
+    callbacks.FlareUI('DOTS_CHANGED', 'target')
+    assert(target:IsShown(), 'DoTs again: shown')
+    trims = 0
+    onEvent(loader, 'UNIT_HEALTH', 'target')
+    assert(trims == 1 and target:IsShown(), 'with DoTs the tick still checks the custom path')
+    strtrim = trim
+end
 print('PASS: unit-frame stale/valid/late overrides, settings, API callback, fill and unread health passthrough')

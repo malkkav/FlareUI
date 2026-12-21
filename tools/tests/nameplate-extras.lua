@@ -125,6 +125,13 @@ do
     ui.combat = false
     ui:emit("PLAYER_REGEN_ENABLED")
     assert(picks() == "111" and held.cityFriendly == nil, "leaving: the players switch back")
+    -- a Hearthstone into a city: resting comes with the loading screen, no rest event (nell3201 12-19)
+    resting = true
+    ui:emit("PLAYER_ENTERING_WORLD")
+    assert(picks() == "011" and held.cityFriendly == "1", "after the loading screen: players off again")
+    resting = false
+    ui:emit("PLAYER_UPDATE_RESTING")
+    assert(picks() == "111" and held.cityFriendly == nil)
     -- with In Combat too: its hold keeps all off out of a fight; a fight in town leaves players off
     resting = true
     db.friendlyInCombat = true
@@ -266,6 +273,39 @@ do
     assert(not row:IsShown(), "the module is on: its own Combo Points decide")
     tweaks.enabled, tweaks.plateCombo, plate.UnitFrame = false, nil, nil
     NP.ready, NP.standDown, parts = true, true, ours
+end
+-- COMBO POINTS drawn only when they can change: another plate coming or going in a crowd draws nothing, and a
+-- class without combo points hears no event at all
+do
+    NP.standDown, db.comboPoints, db.enabled, points, maximum = nil, true, nil, 3, 5
+    local reads, count, find = 0, env.GetComboPoints, env.C_NamePlate.GetNamePlateForUnit
+    env.GetComboPoints = function(...) reads = reads + 1 return count(...) end
+    local other = env.CreateFrame("Frame", nil, env.UIParent)
+    env.C_NamePlate.GetNamePlateForUnit = function(token)
+        if token == "nameplate2" then return other elseif token == "nameplate1" then return plate end
+        return find(token)
+    end
+    NP.ApplyCombo()
+    assert(row:IsShown())
+    reads = 0
+    ui:emit("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    ui:emit("NAME_PLATE_UNIT_REMOVED", "nameplate2")
+    assert(reads == 0 and row:IsShown(), "another plate draws nothing")
+    ui:emit("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    assert(reads == 1, "the target's plate draws them")
+    unit.player.class = "WARRIOR"
+    NP.ApplyCombo()
+    assert(not row:IsShown())
+    reads = 0
+    ui:emit("PLAYER_TARGET_CHANGED")
+    ui:emit("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    ui:emit("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    assert(reads == 0 and not row:IsShown(), "no combo points class: nothing heard")
+    unit.player.class = "ROGUE"
+    NP.ApplyCombo()
+    assert(row:IsShown(), "a rogue: back")
+    env.GetComboPoints, env.C_NamePlate.GetNamePlateForUnit = count, find
+    NP.standDown = true
 end
 
 -- HIDE LEVEL BOX on Blizzard's plates, with the Nameplates module off: the box's alpha only,

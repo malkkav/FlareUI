@@ -55,8 +55,20 @@ ns.Dialogs["FLAREUI_DUPLICATE_PROFILE"] = {
     OnAccept = function(data, text)
         text = FreeName(text)
         if not (text and data and data.from) then return end
-        ns.db:SetProfile(text)
-        ns.db:CopyProfile(data.from)
+        -- copy first, then switch once: switching to an empty profile and copying after left every module
+        -- refreshing on defaults in between (and asked to reload twice)
+        local db = ns.db
+        local source = db.sv and db.sv.profiles and db.sv.profiles[data.from]
+        if source then
+            db.sv.profiles[text] = CopyTable(source)
+            db:SetProfile(text)
+        else
+            db:SetProfile(text)
+            db:CopyProfile(data.from)
+        end
+        -- the same setup under a new name: no offer to switch Edit Mode layout after the reload (a Switch there
+        -- moved the Cooldown Manager and hid Action Bar 5, the other layout's)
+        if ns.PlayerGUID and ns.PlayerGUID() and ns.CharDB then ns.CharDB().offerLayout = nil end
     end,
     hideOnEscape = true,
 }

@@ -72,7 +72,7 @@ S:Row{ key = "qol.plateLevel", half = true, tab = "gameplay", section = "qol.oth
     hidden = function() return S:GetPath("nameplates.enabled") and true or false end,
     disabled = function() return ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon() and true or false end }
 -- Map & Mail
--- World Map (12-18): Stop Fading While Moving, Zone Levels and Unexplored Areas as toggles, each its own saved switch
+-- World Map: Stop Fading While Moving, Zone Levels and Unexplored Areas as toggles, each its own saved switch
 -- (were three switches: qol.mapFade, qol.zoneLevels, qol.mapReveal). "fade" saves tweaks.mapNoFade: the old
 -- tweaks.mapFade turned on a fade the game already has (Tweaks.ApplyMapFade)
 local WORLD_MAP = { { "fade", "tweaks.mapNoFade" }, { "zoneLevels", "tweaks.zoneLevels" }, { "reveal", "tweaks.mapReveal" } }
@@ -96,7 +96,7 @@ S:Row{ key = "qol.worldMap", kind = "dropdown", tab = "gameplay", section = "qol
     end }
 S:Row{ key = "qol.way", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.way", reload = true, disabled = WayTaken }
 S:Row{ key = "qol.mailBook", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mailBook", apply = Refresh }
--- the flight list (by parchinskiy)
+-- the flight list
 S:Row{ key = "qol.flightDestinations", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.flightDestinations",
     apply = function() if ns.FlightDestinations then ns.FlightDestinations:Refresh() end end }
 -- Open Flight Map at Once last, beside the flight list

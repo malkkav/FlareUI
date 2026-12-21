@@ -6,10 +6,11 @@ local L = ns.L
 -- FlareUI's loot roll window in place of Blizzard's roll frames. Every roll still to decide gets a
 -- card (Need / Greed / Pass, timer, the leader); the ones you chose on are one-line rows below, and
 -- everyone's roll shows on hover. A roll you passed on or let run out leaves at once; the others hide
--- a few seconds after they are won or lost for you, which can be before the roll ends. The header icon opens Blizzard's loot history. Placed and scaled
--- in Edit Mode ("FlareUI Loot Rolls", the spot and scale the Movers' roll frame mover had). In the
--- Gamepad UI the window steps back for Blizzard's gamepad roll frame. Its text uses Bags & Looting >
--- Fonts > Loot Rolls. Roll handling after ForeverLootRoll by AKIMRX (MIT, LICENSES/ForeverLootRoll.txt).
+-- a few seconds after they are won or lost for you, which can be before the roll ends. The header icon
+-- opens Blizzard's loot history. Placed and scaled in Edit Mode ("FlareUI Loot Rolls", the spot and
+-- scale the Movers' roll frame mover had). In the Gamepad UI the window steps back for Blizzard's
+-- gamepad roll frame. Its text uses Bags & Looting > Fonts > Loot Rolls. Roll handling after
+-- ForeverLootRoll by AKIMRX (MIT, LICENSES/ForeverLootRoll.txt).
 --------------------------------------------------
 local LR = {}
 ns.LootRolls = LR
@@ -355,9 +356,10 @@ end
 local function TimeLeft(s)
     if s.status ~= "rolling" then return nil end
     if s.sample then return s.duration * 0.6 end
-    local left = GetLootRollTimeLeft(s.rollID)
-    left = left and left / 1000
-    -- no time, or one that can't be (the game has answered far more than the roll's length): our own clock
+    local left = Safe(GetLootRollTimeLeft(s.rollID))
+    left = type(left) == "number" and left / 1000 or nil
+    -- no time (or one this code may not read), or one that can't be (the game has answered far more than
+    -- the roll's length): our own clock
     if not left or left < 0 or left > s.duration + 1 then left = math_max(0, s.t0 + s.duration - GetTime()) end
     return left
 end
@@ -554,29 +556,7 @@ end
 --------------------------------------------------
 -- 4. FLAREUI PANEL PIECES
 --------------------------------------------------
-local function Panel(frame)
-    local edge = LSM:Fetch("border", "FlareUI Thick")
-    frame:SetBackdrop({ edgeFile = edge, edgeSize = ns.BorderEdgeSize(edge, 16) })
-    -- a little darker than FlareUI's bronze, on the plain rock
-    local c, dim = ns.BORDER_COLOR, 0.75
-    frame:SetBackdropBorderColor(c.r * dim, c.g * dim, c.b * dim, c.a)
-    if not frame.skin then
-        local rock = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
-        rock:SetPoint("TOPLEFT", 3, -3)
-        rock:SetPoint("BOTTOMRIGHT", -3, 3)
-        rock:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT")
-        rock:SetHorizTile(true)
-        rock:SetVertTile(true)
-        -- the settings window's ground, "Rock, natural" (Settings/Panel.lua LOOK_BG): the rock as it is,
-        -- with a shade toward the bottom
-        local shade = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
-        shade:SetAllPoints(rock)
-        shade:SetColorTexture(1, 1, 1)
-        shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.45), CreateColor(0, 0, 0, 0))
-        frame.skin = { rock, shade }
-    end
-    -- (always full strength, no Background Opacity: see-through reads badly)
-end
+local function Panel(frame) ns.LootPanel(frame, LSM) end
 
 local function Box(frame)
     frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = LSM:Fetch("border", "FlareUI Thin"), edgeSize = 8,
@@ -1404,18 +1384,7 @@ local function Scale()
 end
 
 -- (as Movers.lua GetLayoutStore: a layout with no spot of its own starts from the home layout's)
-local function GetLayoutStore(layoutName)
-    local db = GetDb()
-    if not db then return nil end
-    layoutName = layoutName or LEM:GetActiveLayoutName() or "Modern"
-    db.moverLayouts = db.moverLayouts or {}
-    local store = ns.LayoutHome(db.moverLayouts, layoutName)
-    if rawget(store, MOVER_KEY) == nil then
-        local home = store[MOVER_KEY]
-        store[MOVER_KEY] = type(home) == "table" and CopyTable(home) or {}
-    end
-    return store[MOVER_KEY]
-end
+local function GetLayoutStore(layoutName) return ns.MoverStore(LEM, MOVER_KEY, layoutName) end
 
 -- Growth (tweaks.lootRollGrowth): "down" hangs the window from the Edit Mode spot's top edge, "up"
 -- stands it on the bottom edge, as the Loot Window
@@ -1502,7 +1471,7 @@ local function OnMoved(_, layoutName, point, x, y)
     if reset then ApplyPosition(layoutName) end
 end
 
--- Growth, also on Bags & Looting > Loot Roll Window (Malkkav 12-16: in both places)
+-- Growth, also on Bags & Looting > Loot Roll Window
 function LR.GrowthSetting()
     return { name = L["Growth"], kind = LEM.SettingType.Dropdown, default = "down",
         values = {
@@ -1666,26 +1635,7 @@ function LR:Refresh()
 end
 
 -- the title in the chat's and Damage Meter's header font (Damage Meter > Fonts > Header) and gold
-function LR.StyleTitle()
-    local title = win and win.title
-    if not title then return end
-    local DM = ns.DamageMeter
-    local dm = ns.db and ns.db.profile and ns.db.profile.damagemeter
-    local font = DM and DM.HeaderFontDb and DM.HeaderFontDb(dm)
-    if not font then return end
-    local flags = font.flags or "NONE"
-    if flags == "NONE" then flags = "" end
-    ns.SetFont(title, ns.GetFontPath(font.face or "Friz Quadrata TT"), font.size or 12, flags)
-    if ns.ApplyShadow then ns.ApplyShadow(title, font) end
-    local c = font.color or { r = 0.80, g = 0.60, b = 0.34 }
-    title:SetTextColor(c.r, c.g, c.b, c.a or 1)
-    -- the close cross as tall as the title's capitals (as LootWindow.lua StyleTitle)
-    local close = win.close
-    if close and close.icon then
-        local size = math.floor((font.size or 12) * 0.95 + 0.5)
-        close.icon:SetSize(size, size)
-    end
-end
+function LR.StyleTitle() ns.StyleLootTitle(win) end
 
 -- Bags & Looting > Fonts > Loot Rolls changed: every text in the window, live
 function LR:ApplyFont()
@@ -1701,7 +1651,7 @@ function LR:ShouldLoad()
 end
 
 -- Compatibility with ConsolePort: its controller cursor reaches Blizzard's GroupLootFrame1-4 by name and not
--- our window, so the cursor could not get to the roll buttons (Nonayno 12-16). Its API adds the window to the
+-- our window, so the cursor could not get to the roll buttons. Its API adds the window to the
 -- frames it moves through, and it then picks the window up when it shows, as Blizzard's.
 function LR.ForControllers(frame)
     local add = function()
@@ -1850,7 +1800,7 @@ function LR:Init()
             ended[a] = nil
             local old = sessions[a]
             if old and old.status ~= "rolling" then RemoveQuiet(old) end
-            -- (#311) so does one still marked rolling from an earlier start: its end was missed (a loading
+            -- So does one still marked rolling from an earlier start: its end was missed (a loading
             -- screen) and the game now uses the number for a new item, which got no card until a /reload.
             -- One started moments ago is this same roll, found first by Recover.
             if old and old.status == "rolling" and not old.sample and GetTime() - old.t0 > LR.SAME_ROLL then

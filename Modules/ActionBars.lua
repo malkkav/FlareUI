@@ -480,7 +480,7 @@ local function UpdateButtonArtAll()
 end
 
 --------------------------------------------------
--- 6b. ACTIVE HIGHLIGHT (Button Appearance, off)
+-- 6c. ACTIVE HIGHLIGHT (Button Appearance, off)
 -- The active stance or form, a queued Heroic Strike / Cleave / Maul / Raptor Strike, auto attack and a
 -- repeating Auto Shot or wand, drawn plainly: a gold edge and a light over the icon, pulsing while an
 -- attack waits for the next swing. Worked out on events and on each SetChecked (IsActiveButton below).
@@ -779,7 +779,7 @@ local function UpdateActiveAll()
 end
 
 --------------------------------------------------
--- 6b2. PET AUTOCAST EDGE (no switch: a readability fix)
+-- 6d. PET AUTOCAST EDGE (no switch: a readability fix)
 -- Blizzard marks an autocast-on pet spell (Lash of Pain) with "ants" circling inside the button. On the
 -- 30 px pet button they are a 31 px ring a few pixels thick, so on a small pet bar they all but vanish,
 -- while the same spell on a 45 px action button shows plainly. With FlareUI Borders on, autocast on
@@ -840,7 +840,7 @@ function ActionBars.SetupPetAutoCast()
 end
 
 --------------------------------------------------
--- 6c. MICRO MENU AND BAG BAR (Bars Appearance)
+-- 6e. MICRO MENU AND BAG BAR (Bars Appearance)
 -- Borderless Micro Menu / Borderless Bag Bar: Forever's frame art round each (and the bag bar's
 -- dividers) goes invisible; that art only fits the bars' default places.
 -- Collapsible Bag Bar (needs Borderless Bag Bar: the frame would stay at full length round a folded
@@ -1326,7 +1326,7 @@ local function UpdateHotkeyText(button)
 end
 
 -- Clean Keybinds off, on FlareUI's own bars: the text on the button's Blizzard twin (what a keybind
--- addon such as the player's own wrote there, pro100tom 12-15), or nil to keep the game's. The twin's
+-- addon wrote there), or nil to keep the game's. The twin's
 -- text is watched, so a rewrite shows on ours too
 function ActionBars.TwinKeyText(button)
     local twin = button and button.flareTwin
@@ -2027,14 +2027,14 @@ end
 -- the shortest cooldown that flashes as it ends: longer than a global cooldown, and Flash When Ready's
 -- Minimum Cooldown on the bars (the Fake Cooldown Manager's buttons always flash). The span is timed here, from
 -- the cooldown seen to its end seen, so it runs a little over: an item in a fight (secret times, and no isOnGCD
--- as spells have) sat through a bear's flat 1.5 s global cooldown and was timed past 1.5 s, flashing every GCD
--- (12-12). The same 2 s line as Dim on Cooldown's (ActionBars.GCD_LOCK).
+-- as spells have) sat through a bear's flat 1.5 s global cooldown and was timed past 1.5 s, flashing every GCD.
+-- The same 2 s line as Dim on Cooldown's (ActionBars.GCD_LOCK).
 function ActionBars.FlashSpan(button, db)
     if fcmButtons[button] then return ActionBars.GCD_LOCK end
     return math.max(ActionBars.GCD_LOCK, tonumber(db and db.flashMinimum) or 0)
 end
 
--- Back-to-back global cooldowns (Kelvan 12-12, still 1 in 5 after the 2 s line): an item's lock runs on through
+-- Back-to-back global cooldowns (still 1 in 5 after the 2 s line): an item's lock runs on through
 -- them as one cooldown, long past 2 s, and ends as the last global cooldown ends. The global cooldown's own
 -- times can be read in a fight: when each one ends is kept (one read per cooldown event), and a cooldown
 -- ending within GCD_END of it is no flash. A real cooldown ending in that same moment loses its flash.
@@ -2551,7 +2551,11 @@ do
     local watch = CreateFrame("Frame")
     watch:RegisterEvent("SPELLS_CHANGED")
     watch:RegisterUnitEvent("UNIT_PET", "player")
-    watch:SetScript("OnEvent", function() ActionBars.PetRanks.Soon() end)
+    -- (spells change often: no scan is queued while Update Spell Ranks is off, Scan would only return)
+    watch:SetScript("OnEvent", function()
+        local db = GetBarConfig()
+        if db and db.enabled and db.autoRanks then ActionBars.PetRanks.Soon() end
+    end)
 end
 
 -- the book is complete at the first SPELLS_CHANGED after login; a moment later the rank texts are too
@@ -2668,7 +2672,7 @@ local function ApplyClassPaging()
     -- FlareUI's own bars page bar 1 themselves (ActionBarsPaging.lua OB.ApplyPaging)
     if ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() then
         -- (not twice in one frame: the first swap pages, then its layout's Refresh came here, 8 bars x 12 secure
-        -- runs again. 12-16)
+        -- runs again)
         if ns.OwnBars.swapped and ns.OwnBars.pagedAt ~= GetTime() then ns.OwnBars.ApplyPaging() end
         return
     end
@@ -2837,7 +2841,7 @@ function ActionBars:Refresh(event, zoning)
     if ActionBars.ApplyTotemScale then ActionBars.ApplyTotemScale() end   -- a profile's totem bar Size
     ActionBars.ApplyMenuBags()
     -- (a loading screen between zones changes no setting: the art and borders stand, their hooks keep them after
-    -- Blizzard's own redraws. ~23 ms a zone change, 12-17)
+    -- Blizzard's own redraws: ~23 ms saved a zone change)
     if not (event == "PLAYER_ENTERING_WORLD" and zoning == true) then
         UpdateButtonArtAll()
         UpdateBordersAll()
@@ -3066,7 +3070,7 @@ end
 -- LibActionButton's range and mana tints in FlareUI's Status Colours (Blizzard's with them off)
 -- The Status Colours an own button is set to: its colour table and how out of range shows. nil while unknown.
 -- The bars are made with them (ActionBarsOwn.lua ButtonConfig), so the first pass below has nothing to redo: it made
--- every one of the 96 buttons rebuild its config at login, ~29 ms (12-16)
+-- every one of the 96 buttons rebuild its config at login, ~29 ms
 function ActionBars.OwnColorConfig()
     local db = GetBarConfig()
     local on = db and db.colors and db.colors.enableRange

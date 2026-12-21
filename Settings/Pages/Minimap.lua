@@ -124,7 +124,7 @@ S:Row{ key = "mm.drawerStyle", kind = "choice", tab = "buttons", reload = true, 
         end
         return { "disabled", "sundial", "blizzard" }
     end }
--- Drawer Opens (12-18, ganonline): which side of its button the drawer opens on, Drawer Style's partner (live)
+-- Drawer Opens: which side of its button the drawer opens on, Drawer Style's partner (live)
 S:Row{ key = "mm.bagSide", kind = "choice", path = "minimap.bagSide", tab = "buttons", half = true, disabled = DrawerOff,
     choices = { "auto", "left", "right", "center" },
     apply = function() if ns.MinimapBag and ns.MinimapBag.Reanchor then ns.MinimapBag.Reanchor() end end }

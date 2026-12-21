@@ -333,6 +333,21 @@ ui.cursor = true
 firstBag:Click()
 assert(ui.putInBag == 21)
 ui.cursor = nil
+-- the bag buttons follow bag and gear changes only while the backpack shows; opening it repaints them
+do
+    local events = assert(bags.bagButtonEvents)
+    assert(events:IsEventRegistered("BAG_UPDATE_DELAYED") and events:IsEventRegistered("PLAYER_EQUIPMENT_CHANGED"), "open: listening")
+    combined:Hide()
+    assert(not events:IsEventRegistered("BAG_UPDATE_DELAYED") and not events:IsEventRegistered("PLAYER_EQUIPMENT_CHANGED"),
+        "closed: no bag or gear events")
+    local texture = env.GetInventoryItemTexture
+    env.GetInventoryItemTexture = function(_, id) if id == 21 then return 456 end end
+    combined:Show()
+    assert(events:IsEventRegistered("BAG_UPDATE_DELAYED") and firstBag.Icon:GetTexture() == 456, "opened: listening and repainted")
+    env.GetInventoryItemTexture = texture
+    ui:emit("PLAYER_EQUIPMENT_CHANGED")
+    assert(firstBag.Icon:GetTexture() == 123, "a gear change while open repaints")
+end
 
 combined:Hide()
 combined:Show()

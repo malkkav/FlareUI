@@ -64,8 +64,9 @@ end
 
 --------------------------------------------------
 -- 4. HELPERS
--- Never hook SetSessionDuration, SetMinimized or the entries' Init / UpdateValue: secure code with
--- secret values that styling taints. Styling is applied from Refresh(), out of combat (only the list's
+-- Never hook SetSessionDuration or SetMinimized, and never pre-hook or replace the entries' Init / UpdateValue:
+-- secure code with secret values that styling taints (a post-hook that only sets textures and sizes is fine:
+-- KeepBarTexture). Styling is applied from Refresh(), out of combat (only the list's
 -- anchors and the group buttons also follow changes in a fight).
 --------------------------------------------------
 local function GetDb()
@@ -880,7 +881,8 @@ end
 -- Blizzard shows them again on every style change. The border reaches 4 px past the bar, as the unit frames' (FlareUI Thin's line
 -- sits 3 px into its art: on the bar's edge the fill showed past it). Only the bar: the class icon
 -- stays beside it.
-DamageMeter.ROW_BORDER = { inset = 4, edge = 8, fill = 0.55, file = "FlareUI Thin" }
+DamageMeter.ROW_BORDER = { inset = 4, edge = 8, fill = 0.55, file = "FlareUI Thin",
+                           blizzard = { "Background", "BackgroundEdge" } }   -- (Blizzard's own, hidden under it)
 -- The border in eight plain textures, not Blizzard's backdrop: a backdrop works its pieces out from the frame's
 -- size on every size change, and with Show Spec Icon on the row's size can be secret (an error in
 -- Backdrop.lua). Each piece is cut from the border file as Blizzard's backdrop cuts it; the edges stretch
@@ -956,7 +958,7 @@ function DamageMeter.ApplyRowBorder(bar, db)
         border.fill:SetShown(on)
     end
     -- Blizzard's own background and edge: gone with the border, back without it
-    for _, key in ipairs({ "Background", "BackgroundEdge" }) do
+    for _, key in ipairs(look.blizzard) do
         local tex = bar[key]
         if tex and tex.SetAlpha then tex:SetAlpha(on and 0 or 1) end
     end
@@ -1034,8 +1036,8 @@ function DamageMeter.RowIcon(entry, db)
     end
     -- the icon as tall as the row (not Blizzard's 24 px beside taller bars); the height
     -- comes from SetBarHeight (the window's setting, a plain number), never read off the row. A row set up before
-    -- that hook (or whose call it missed) takes the meter's own setting: it fell back to 24 px, an icon smaller than
-    -- its bar (12-16)
+    -- that hook (or whose call it missed) takes the meter's own setting, not Blizzard's 24 px (an icon smaller than
+    -- its bar)
     local height = entry.fuiBarHeight or DamageMeter.MeterBarHeight()
     local size = (on and type(height) == "number" and height > 0) and height or DamageMeter.ROW_ICON.size
     if p.size ~= size then
@@ -1061,22 +1063,22 @@ end
 
 -- A row whose fill is Blizzard's atlas again gets the chosen texture back (it can go after a while;
 -- nothing in Blizzard's code sets it again, so whatever did is undone here)
+-- (runs for every shown row on each meter update: the settings are read once)
 function DamageMeter.KeepBarTexture(entry)
     local bar = entry and not entry:IsForbidden() and (entry.GetStatusBar and entry:GetStatusBar() or entry.StatusBar)
+    local db = GetDb()
     if bar then
-        DamageMeter.ApplyRowBorder(bar, GetDb())
-        DamageMeter.RowRoom(entry, bar, GetDb())
-        DamageMeter.RowIcon(entry, GetDb())
+        DamageMeter.ApplyRowBorder(bar, db)
+        DamageMeter.RowRoom(entry, bar, db)
+        DamageMeter.RowIcon(entry, db)
     end
     local want = bar and bar.fuiBarTexture
     if want == nil then
         -- a row never styled yet (new, or kept aside since it was made): the choice now
-        local db = GetDb()
         if bar and db and db.enabled and (db.barTexture or "") ~= "" then DamageMeter.ApplyBarTexture(bar, db) end
         return
     end
     -- a row kept aside while the choice changed (the refresh only reaches shown rows): the choice now
-    local db = GetDb()
     if db and (db.barTexture or "") ~= want then
         DamageMeter.ApplyBarTexture(bar, db)
         return
@@ -1085,7 +1087,7 @@ function DamageMeter.KeepBarTexture(entry)
     local fill = bar:GetStatusBarTexture()
     if not (fill and fill.GetAtlas and fill:GetAtlas()) then return end
     bar.fuiBarTexture = nil
-    DamageMeter.ApplyBarTexture(bar, GetDb())
+    DamageMeter.ApplyBarTexture(bar, db)
 end
 
 -- Blizzard calls SetTextScale on every row it sets up, so the bar font is re-applied there: hooked
@@ -1478,7 +1480,8 @@ local function FillRow(row, data, top, window, db, index, height, spacing)
     if row.ftValue ~= data.value or row.ftPercent ~= percent or row.ftDisplay ~= display then
         row.ftValue, row.ftPercent, row.ftDisplay = data.value, percent, display
         local pct = ("%d%%"):format(percent)
-        local amount = ns.ShortNumber(data.value / 100)
+        -- (the game gives the threat itself on Forever, not x100: checked in game)
+        local amount = ns.ShortNumber(data.value)
         local text
         if display == "percent" then
             text = pct
@@ -1527,10 +1530,10 @@ local function SampleThreat()
     local me = UnitName("player")
     local _, myClass = UnitClass("player")
     local samples = {
-        { names.WARRIOR or "Warrior", "WARRIOR", 1000000, 100, true },
-        { Readable(me) and me or "?", Readable(myClass) and myClass or nil, 960000, 87, false, true },
-        { names.MAGE or "Mage", "MAGE", 720000, 55 },
-        { names.PRIEST or "Priest", "PRIEST", 310000, 22 },
+        { names.WARRIOR or "Warrior", "WARRIOR", 10000, 100, true },
+        { Readable(me) and me or "?", Readable(myClass) and myClass or nil, 9600, 87, false, true },
+        { names.MAGE or "Mage", "MAGE", 7200, 55 },
+        { names.PRIEST or "Priest", "PRIEST", 3100, 22 },
     }
     for n, sample in ipairs(samples) do
         local data = s.pool[n] or {}
@@ -1549,7 +1552,10 @@ local function UpdateThreatView(window, view)
     local frame = view.frame
     local height = window.GetBarHeight and window:GetBarHeight() or 24
     local spacing = window.GetBarSpacing and window:GetBarSpacing() or 2
-    local capacity = math_max(1, math.floor((frame:GetHeight() + spacing) / (height + spacing)))
+    -- a size the game hides (a secure frame anchors the meter) is never used: the last good one stands in
+    local frameHeight = frame:GetHeight()
+    if canaccessvalue(frameHeight) then view.lastHeight = frameHeight else frameHeight = view.lastHeight or 0 end
+    local capacity = math_max(1, math.floor((frameHeight + spacing) / (height + spacing)))
 
     local list, message = threatScratch.list, nil
     -- the settings preview's sample view always shows the sample rows, and leaves the live mob alone
@@ -1644,6 +1650,7 @@ local function UpdateThreatView(window, view)
         local firstBar = view.rows[1]:GetStatusBar()
         local lastBar = view.rows[#shown]:GetStatusBar()
         local width = firstBar:GetWidth()
+        if not canaccessvalue(width) then width = nil end
         if width and width > 0 then
             view.lineRetry = nil
             line:ClearAllPoints()
@@ -4109,15 +4116,15 @@ end
 -- BLIZZARD'S OWN VISIBILITY CHECK: Blizzard's meter Visibility on Hidden or In a
 -- Group hides the meter as a fight starts, and no addon may show it again until the fight ends (nor
 -- change Edit Mode's value: that taints Blizzard's meter). So once per session, out of a fight, a
--- small window says so and opens Edit Mode, where the row shows while it's wrong (TrimMeterDialog).
+-- small window says so; Edit Mode, opened by the player, shows the row while it's wrong (TrimMeterDialog).
 -- Don't Show Again: damagemeter.visibilityNoWarn.
 ns.Dialogs["FLAREUI_METER_VISIBILITY"] = {
     text = L["FlareUI's meter needs two of Blizzard's own damage meter settings set this way in Edit Mode:\n\nVisibility: Always\nTransparency: 100%\n\nOpen Edit Mode, click the Damage Meter and set them there. FlareUI's own Visibility and Opacity then take over."],
-    button1 = L["Open Edit Mode"],
-    button2 = L["Not Now"],
-    button3 = L["Don't Show Again"],
-    OnAccept = function() if ns.Settings and ns.Settings.OpenEditMode then ns.Settings:OpenEditMode("dm") end end,
-    OnAlt = function()
+    -- (no Open Edit Mode button: Edit Mode opened from addon code taints Blizzard's stance bar, kylie 12-18; the
+    -- text says where to set it. Escape and the pad's back button answer Okay.)
+    button1 = L["Don't Show Again"],
+    button2 = OKAY or "Okay",
+    OnAccept = function()
         local db = GetDb()
         if db then db.visibilityNoWarn = true end
     end,

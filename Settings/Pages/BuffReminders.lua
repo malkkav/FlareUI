@@ -151,7 +151,7 @@ ListRow("br.hidden", "HiddenChoices", "HiddenTokens", "HiddenValue", "SetHidden"
 
 -- WHEN AND WHERE ------------------------------
 -- Timing: before it ends
--- (Venu: "15 seconds before Battle Shout runs out") seconds too, as fractions of a minute
+-- (seconds too, such as 15 seconds before Battle Shout runs out, as fractions of a minute)
 local BEFORE = { { 0, L["Only When Missing"] }, { 0.25, "15 s" }, { 0.5, "30 s" }, { 0.75, "45 s" }, { 1, "1 min" }, { 2, "2 min" }, { 3, "3 min" }, { 5, "5 min" }, { 10, "10 min" } }
 Row{ key = "br.before", kind = "choice", tab = "when", path = "auras.reminder.before", choices = BEFORE }
 -- In Combat: the kinds that still show in a fight (BR.CombatUpdate)
@@ -193,9 +193,10 @@ Row{ key = "br.hideWhere", kind = "dropdown", tab = "when", toggles = HIDE_SPEC,
     end,
     resetValue = function() return HideValue(function(p) return S:DefaultPath(p) end) end }
 local WHERE = { "always", "instance", "raid", "mouseover" }
-Row{ key = "br.classScope", kind = "choice", half = true, tab = "when", path = "auras.reminder.classScope", choices = WHERE }
-Row{ key = "br.weaponScope", kind = "choice", half = true, tab = "when", path = "auras.reminder.weaponScope", choices = WHERE }
-Row{ key = "br.petScope", kind = "choice", half = true, tab = "when", path = "auras.reminder.petScope", choices = WHERE }
+local WHERE_FIGHT = { "always", "instance", "raid", "combat", "mouseover" }   -- (food and flasks: never in a fight)
+Row{ key = "br.classScope", kind = "choice", half = true, tab = "when", path = "auras.reminder.classScope", choices = WHERE_FIGHT }
+Row{ key = "br.weaponScope", kind = "choice", half = true, tab = "when", path = "auras.reminder.weaponScope", choices = WHERE_FIGHT }
+Row{ key = "br.petScope", kind = "choice", half = true, tab = "when", path = "auras.reminder.petScope", choices = WHERE_FIGHT }
 -- Consumables' place: kept while Food and Flask is off, and used again when it comes back on
 -- (greyed while none is ticked)
 Row{ key = "br.consumablesWhere", kind = "choice", half = true, tab = "when", choices = WHERE,

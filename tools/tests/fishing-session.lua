@@ -2,7 +2,7 @@ local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local env = ui.env
 env.WorldFrame = env.CreateFrame("Frame", "WorldFrame", env.UIParent)
 local widget = env.CreateFrame("Frame", nil, env.UIParent)
-env.GetMouseFoci = function() return { ui.overUI and widget or env.WorldFrame } end
+env.GetMouseFoci = function() ui.foci = (ui.foci or 0) + 1 return { ui.overUI and widget or env.WorldFrame } end
 env.UnitExists = function(unit) return unit == "mouseover" and ui.hoverUnit end
 env.UnitChannelInfo = function() return ui.channeling end
 env.IsModifierKeyDown = function() return ui.modified end
@@ -71,6 +71,11 @@ for _, condition in ipairs({ "overUI", "hoverUnit", "modified", "channeling", "n
     assert(not bound, condition .. " must not arm a fishing cast")
     ui[condition] = false
 end
+-- a right-click without a pole in hand asks for no list of the frames under the pointer
+ui.noPole, ui.foci = true, 0
+click()
+assert(ui.foci == 0, "no pole: the frames under the pointer are not asked for")
+ui.noPole = false
 ui.time = 100
 ui:emit("GLOBAL_MOUSE_DOWN", "RightButton")
 ui.time = 100.3

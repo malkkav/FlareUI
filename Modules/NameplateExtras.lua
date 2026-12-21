@@ -217,10 +217,16 @@ local function Layout(count)
     row.count = count
 end
 
+-- The only classes with combo points: rogues and druids
+function NP.ComboClass()
+    local _, class = UnitClass("player")
+    return canaccessvalue(class) and (class == "ROGUE" or class == "DRUID") and class or nil
+end
+
 -- Rogues, and druids in cat form, on a hostile target
 local function PlayerBuildsComboPoints()
-    local _, class = UnitClass("player")
-    if not canaccessvalue(class) or (class ~= "ROGUE" and class ~= "DRUID") then return false end
+    local class = NP.ComboClass()
+    if not class then return false end
     if class == "DRUID" then
         local powerType = UnitPowerType("player")
         if not (canaccessvalue(powerType) and powerType == Enum.PowerType.Energy) then return false end
@@ -229,10 +235,23 @@ local function PlayerBuildsComboPoints()
     return canaccessvalue(hostile) and hostile or false
 end
 
-local function UpdateCombo(_, event, _, powerToken)
+-- A plate coming or going changes the points only when it is your target's, or the one they sit under: in a
+-- crowd, every other plate's arrival and removal is skipped. (An unreadable unit, or no plate found: drawn.)
+function NP.ComboPlateEvent(event, unit)
+    if not (row and canaccessvalue(unit) and type(unit) == "string") then return true end
+    if event == "NAME_PLATE_UNIT_REMOVED" and not row:IsShown() then return false end
+    local plate = C_NamePlate.GetNamePlateForUnit(unit)
+    if not plate then return true end
+    return plate == C_NamePlate.GetNamePlateForUnit("target") or (row:IsShown() and plate == row:GetParent())
+end
+
+local function UpdateCombo(_, event, unit, powerToken)
     if not row then return end
     -- energy ticks are not combo point changes
     if event == "UNIT_POWER_FREQUENT" and canaccessvalue(powerToken) and powerToken ~= "COMBO_POINTS" then return end
+    if (event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED") and not NP.ComboPlateEvent(event, unit) then
+        return
+    end
     local plate = C_NamePlate.GetNamePlateForUnit("target")
     local mode = NP.ComboMode()
     local p = plate and mode == "flare" and NP.PartsFor(plate)
@@ -275,7 +294,8 @@ end
 
 -- Switched on and off live from the options (Nameplates.lua NP:Init and NP:Refresh)
 function NP.ApplyCombo()
-    if not NP.ComboMode() then
+    -- (another class never shows them: no event is heard for nothing, energy and plate changes included)
+    if not (NP.ComboMode() and NP.ComboClass()) then
         if events then events:UnregisterAllEvents() end
         if row then row:Hide() end
         return
@@ -647,6 +667,8 @@ function Extras:Init()
     frame:RegisterEvent("PLAYER_REGEN_DISABLED")
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
     frame:RegisterEvent("PLAYER_UPDATE_RESTING")   -- Hide Friendly Players in Cities (OnCombat: out of a fight)
+    -- (a Hearthstone into a city sets resting during the loading screen: no rest event follows)
+    frame:RegisterEvent("PLAYER_ENTERING_WORLD")
     frame:SetScript("OnEvent", OnCombat)
     if ns.db.RegisterCallback then
         for _, event in ipairs({ "OnProfileChanged", "OnProfileCopied", "OnProfileReset" }) do

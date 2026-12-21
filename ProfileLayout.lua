@@ -171,7 +171,7 @@ function ns.ApplyLayoutPlateScale(layouts, name, key, settings)
     return true
 end
 
--- SIZES PER LAYOUT (12-17, vyf): Width and Height, as Blizzard's Edit Mode keeps each frame's size per layout.
+-- SIZES PER LAYOUT: Width and Height, as Blizzard's Edit Mode keeps each frame's size per layout.
 -- The same rule as Scale: a layout with no size of its own uses the base, the value the frame had before any
 -- layout kept its own (settings.sizeBase[field], saved the first time one is; "default" when it was unset).
 -- key: the layout store's name for it ("player:width"). Nothing changes until a player resizes a frame.

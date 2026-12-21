@@ -141,6 +141,9 @@ local function Place()
     if not (eye and eye.Spot) then return end
     button:SetScale(eye.ScaleFor("vehicle"))
     local own = button:GetEffectiveScale()
+    -- node addons slide the round map while they scan: wait for it to be home (as the Group Finder Icon)
+    local MM = ns.Minimap
+    if MM and not MM.IsSquare() and MM.AfterScan and MM.AfterScan("vehicleExit", Place) then return end
     local x, y = eye.Spot("vehicle", own)
     if not (x and y) then return end
     button:ClearAllPoints()

@@ -132,7 +132,10 @@ function S:FontRows(def)
         -- the settings preview reads a path, or the table itself (PreviewSamples.lua Font)
         local preview = font.path or font.font
         local heading = RowKey(font.key)
-        local function Closed() return not open[heading] or (font.hidden and font.hidden()) or false end
+        -- (a prefix's sections share their open headings and fold, as they share their fonts)
+        local openKey = def.prefix and (def.module .. ".font." .. font.key) or heading
+        if def.prefix then S.foldShared[def.section] = def.module .. ".fonts" end
+        local function Closed() return not open[openKey] or (font.hidden and font.hidden()) or false end
         local function Disabled()
             return (def.disabled and def.disabled()) or (font.disabled and font.disabled()) or false
         end
@@ -148,8 +151,8 @@ function S:FontRows(def)
             previewFont = preview, previewKind = def.previewKind, labelFn = font.label, hidden = font.hidden,
             pageHidden = def.pageHidden, beforeJump = def.beforeJump,
             get = function() return true end,   -- never greys out its child rows
-            isOpen = function() return open[heading] end,
-            toggle = function() open[heading] = not open[heading] end,
+            isOpen = function() return open[openKey] end,
+            toggle = function() open[openKey] = not open[openKey] end,
             -- the heading's Reset (Panel.lua Fill.expander): this font back to the profile's defaults
             reset = {
                 can = function() return not Disabled() and Changed() end,
@@ -194,31 +197,31 @@ function S:FontRows(def)
         if font.faceOnly then
             Control("face", { kind = "dropdown", dropdownWidth = 150, choices = OptionalFaces })
         else
-        Control("face", { kind = "dropdown", dropdownWidth = 150, choices = font.optional and OptionalFaces or FontFaces })
-        if not font.noSize then Control("size", { kind = "choice", choices = font.autoSize and AUTO_SIZES or SIZES }) end
-        -- Sharp Outline: the game's Slug text, drawn as shapes rather than pictures of
-        -- letters; Blizzard's own nameplate text is. No thick one: the game doesn't draw it
-        Control("flags", { kind = "choice", choices = { "NONE", "OUTLINE", "THICKOUTLINE", "OUTLINE, SLUG" },
-            -- (Global Font > Outline is over it)
-            disabled = function() local all = S:GetPath("fonts.outline"); return all ~= nil and all ~= "" end })
-        -- one choice sets the shadow and its offset
-        Control("shadow", { kind = "choice", choices = { "none", "soft", "strong" },
-            get = function()
-                if not Get("enableShadow") then return "none" end
-                return (Get("shadowX") or 1) >= 2 and "strong" or "soft"
-            end,
-            set = function(value)
-                local offset = SHADOWS[value]
-                Set("enableShadow", offset ~= nil)
-                if offset then
-                    Set("shadowX", offset)
-                    Set("shadowY", -offset)
-                end
-            end,
-            resetValue = function()
-                if not Default("enableShadow") then return "none" end
-                return (Default("shadowX") or 1) >= 2 and "strong" or "soft"
-            end })
+            Control("face", { kind = "dropdown", dropdownWidth = 150, choices = font.optional and OptionalFaces or FontFaces })
+            if not font.noSize then Control("size", { kind = "choice", choices = font.autoSize and AUTO_SIZES or SIZES }) end
+            -- Sharp Outline: the game's Slug text, drawn as shapes rather than pictures of
+            -- letters; Blizzard's own nameplate text is. No thick one: the game doesn't draw it
+            Control("flags", { kind = "choice", choices = { "NONE", "OUTLINE", "THICKOUTLINE", "OUTLINE, SLUG" },
+                -- (Global Font > Outline is over it)
+                disabled = function() local all = S:GetPath("fonts.outline"); return all ~= nil and all ~= "" end })
+            -- one choice sets the shadow and its offset
+            Control("shadow", { kind = "choice", choices = { "none", "soft", "strong" },
+                get = function()
+                    if not Get("enableShadow") then return "none" end
+                    return (Get("shadowX") or 1) >= 2 and "strong" or "soft"
+                end,
+                set = function(value)
+                    local offset = SHADOWS[value]
+                    Set("enableShadow", offset ~= nil)
+                    if offset then
+                        Set("shadowX", offset)
+                        Set("shadowY", -offset)
+                    end
+                end,
+                resetValue = function()
+                    if not Default("enableShadow") then return "none" end
+                    return (Default("shadowX") or 1) >= 2 and "strong" or "soft"
+                end })
         end
     end
 end

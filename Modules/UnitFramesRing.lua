@@ -2393,8 +2393,7 @@ local function ApplyTint(ring, color)
         end
         local shape = ring.flaring and FIGHT_PULSE.FLARE or (color == STATUS_RESTING and STATUS_PULSE or FIGHT_PULSE)
         local reshaped = SetPulseShape(f, shape)
-        -- (threat events come often in a fight: the same colour again isn't written again. 12-16, performance
-        -- audit F7)
+        -- (threat events come often in a fight: the same colour again isn't written again)
         if not ring.Tint:IsShown() or ring.tintR ~= color[1] or ring.tintG ~= color[2] or ring.tintB ~= color[3] then
             ring.tintR, ring.tintG, ring.tintB = color[1], color[2], color[3]
             ring.Tint:SetVertexColor(color[1], color[2], color[3])
@@ -2403,7 +2402,7 @@ local function ApplyTint(ring, color)
         Ring.PlateGlow(f, color)
         if reshaped or not ring.Pulse:IsPlaying() then Ring.SyncPulses(f) end
     elseif ring.Tint then
-        -- (already off, nothing flaring: only the plate's glow, which checks itself. 12-16, performance audit F7)
+        -- (already off, nothing flaring: only the plate's glow, which checks itself)
         if ring.Tint:IsShown() or ring.flarePending or ring.flaring or ring.Pulse:IsPlaying() then
             ring.flarePending, ring.flaring = nil, nil
             ring.flareToken = (ring.flareToken or 0) + 1
@@ -2512,8 +2511,7 @@ do
     events:SetScript("OnEvent", OnEvent)
     focusEvents:SetScript("OnEvent", OnEvent)
     -- Heard only while some frame is drawn in a ring style (Ring.Layout adds it to frames, Ring.Reset takes it
-    -- out): in Addon Style every threat event of a fight still woke this listener for nothing. 12-16,
-    -- performance audit F7
+    -- out): otherwise, in Addon Style, every threat event of a fight would wake this listener for nothing
     Ring.eventFrames = { events, focusEvents }
     function Ring.SyncEvents()
         local want = next(frames) ~= nil

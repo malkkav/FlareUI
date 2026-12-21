@@ -102,6 +102,9 @@ P:Open("about", "controls")
 assert(window:GetWidth() == width and not ui:find(function(w) return w:GetText() == "Embedded controls" and w:IsVisible() end))
 local frame = rowFrame("frame")
 assert(frame.edit:IsEnabled())
+-- (kylie 12-18) its Edit opens Edit Mode by a secure click over it (Settings.EditBox), as do the page's button
+-- and an Edit Mode banner's
+assert(frame.edit.fuiEditWants and frame.edit.fuiEditWants(frame.edit) == "open", "Edit: the secure box")
 ui.combat = true
 ui:emit("PLAYER_REGEN_DISABLED")
 ui:flushTimers()

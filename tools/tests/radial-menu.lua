@@ -9,6 +9,11 @@ function Widget:SetThickness(value) self.thickness = value end
 function Widget:SetStartPoint(...) self.startPoint = { ... } end
 function Widget:SetEndPoint(...) self.endPoint = { ... } end
 function Widget:SetCooldownFromDurationObject(duration) self.cooldownObject = duration end
+function Widget:RegisterUnitEvent(event, unit)
+    self.events[event] = true
+    self.eventUnits = self.eventUnits or {}
+    self.eventUnits[event] = unit
+end
 
 local listeners = {}
 env.LibStub = function(name)
@@ -166,9 +171,23 @@ local ns = {
 }
 ui:load("Modules/RadialMenu.lua", ns)
 local rm = ns.RadialMenu
+-- with the module off (no Init) only a macro change is heard, and it rewrites no macro
+local changes = rm.dirtyEvents
+assert(changes.events.UPDATE_MACROS and not changes.events.BAG_UPDATE_DELAYED and not changes.events.UNIT_PET,
+    "the change events wait for the module")
+do
+    local asked = 0
+    local count = env.GetNumMacros
+    env.GetNumMacros = function() asked = asked + 1 return count() end
+    ui:emit("UPDATE_MACROS")
+    assert(asked == 0, "off: the bar macros aren't read")
+    env.GetNumMacros = count
+end
 -- The secure host is only available after combat. This test inspects the attributes written to it.
 ui.combat = true
 rm:Init()
+assert(changes.events.BAG_UPDATE_DELAYED and changes.events.QUEST_ACCEPTED, "on: the change events are heard")
+assert(changes.events.UNIT_PET and changes.eventUnits.UNIT_PET == "player", "only the player's own pet")
 assert(rm.securePending and not env.FlareUI_RadialCaster)
 ui.combat = false
 rm:PLAYER_REGEN_ENABLED()
@@ -238,7 +257,7 @@ local function secureClick(frame, globals, control, button, down)
     return wrote, message
 end
 
--- every attribute an action sets reaches the secure button (11-23: "toy" didn't, so toys did nothing):
+-- every attribute an action sets reaches the secure button (an action key missing there does nothing in game):
 -- each kind of button is synced onto the real header, then fired by the caster's own click snippet
 do
     local actionKeys, seen = {}, {}
@@ -265,8 +284,12 @@ do
         for slot, info in ipairs(resolved.spread or { resolved }) do
             for c, child in ipairs(info.children or { info }) do
                 local prefix = "r1-s" .. slot .. "-" .. c .. "-"
-                local control = secureControl(function(key) return header:GetAttribute(key) end)
-                local wrote, message = secureClick(caster, secureGlobals({ FIRE = prefix }), control, "LeftButton", false)
+                -- (a hold's release with this button aimed)
+                local control = secureControl(function(key) return header:GetAttribute(key) end,
+                    function(name) if name == "flare-aimed" then return prefix end end)
+                local hold = header:GetAttribute("flare-assigned")
+                local wrote, message = secureClick(caster, secureGlobals({ MODE = "hold", HOLD = hold, ACTIVE = hold }),
+                    control, "LeftButton", false)
                 assert(message == "fired", entry.kind)
                 for key, value in pairs(child.attributes) do
                     assert(wrote[key] == value, ("%s: the secure button never gets %s"):format(entry.kind, key))
@@ -445,6 +468,25 @@ do
     assert(out.unit == "player")
     load("q-")
     assert(out.unit == "party1" and out.type == nil)
+    -- the self-cast and focus-cast modifiers on a spell slice, unless the press just targeted the
+    -- unit under the mouse
+    do
+        local attrs = { ["flare-keys"] = rm.ACTION_KEYS, ["s-type"] = "spell", ["s-checkselfcast"] = true, ["s-checkfocuscast"] = true }
+        local ctl = { GetAttribute = function(_, key) return attrs[key] end }
+        local function fire(globals)
+            local wrote = {}
+            local chunk = assert(loadstring("local self, control, prefix = ... " .. rm.FIRE_SNIPPET))
+            setfenv(chunk, globals)
+            chunk({ SetAttribute = function(_, key, value) wrote[key] = value end }, ctl, "s-")
+            return wrote
+        end
+        local plain = fire({ gmatch = string.gmatch })
+        assert(plain.checkselfcast and plain.checkfocuscast, "a spell slice checks the self-cast modifier")
+        local globals = { gmatch = string.gmatch, MOUSETARGET = true }
+        local aimed = fire(globals)
+        assert(aimed.checkselfcast == nil and aimed.checkfocuscast == nil and globals.MOUSETARGET == nil,
+            "just targeted by Target Mouseover: the spell goes there")
+    end
     -- every secure snippet that fires a button: a party spell alone goes to the friendly target there too
     do
         local was = answer
@@ -464,7 +506,6 @@ do
             assert(wrote.type == "spell" and wrote.spell == 201 and wrote.unit == "target", label .. ": the unit is resolved")
         end
         fires("hold release", caster, { MODE = "hold", HOLD = "r", ACTIVE = "r" }, "LeftButton")
-        fires("click on the radial", caster, { FIRE = "p-" }, "LeftButton")
         fires("catcher click", env.FlareUI_RadialCatcher, { MODE = "click", ACTIVE = "r" }, "LeftButton")
         fires("pad R3", env.FlareUI_RadialPad, { MODE = "pad", ACTIVE = "r", LAST = {} }, "MiddleButton")
         fires("pad repeat", env.FlareUI_RadialPad, { MODE = "pad", ACTIVE = "r", LAST = { r = "p-" } }, "r")
@@ -499,6 +540,18 @@ do
     assert(button.Count:GetText() == "")
     rm.ApplyButtonState(button, rm:ResolveEntry({ kind = "micromenu", panel = "character" }))
     assert(not button.Count:IsShown())
+    -- an owned toy isn't drawn as unusable: the item check says no to every toy
+    do
+        local was = env.C_Item.IsUsableItem
+        env.C_Item.IsUsableItem = function() return false end
+        local r, g, b
+        local set = button.Icon.SetVertexColor
+        button.Icon.SetVertexColor = function(_, ...) r, g, b = ... end
+        rm.ApplyButtonState(button, rm:ResolveEntry({ kind = "toy", id = 501 }))
+        button.Icon.SetVertexColor = set
+        assert(r == 1 and g == 1 and b == 1, "a toy keeps the usable colour")
+        env.C_Item.IsUsableItem = was
+    end
     answer = "player"
     rm.ApplyButtonState(button, info)
     assert(button.Label:GetText() == "Blink" and asked == "player", "no friendly target: the spell's own name again")
@@ -771,6 +824,72 @@ header.OnSecureClose(header)
 header.OnSecureOpen(header, "r1")
 assert(not rm:IsPadOpen())
 header.OnSecureClose(header)
+-- steering with the right mouse button stops while a radial is open, and goes on after it
+-- if the button is still held; once it comes up, steering ends
+do
+    local looking, held, events = false, true, {}
+    env.IsMouselooking = function() return looking end
+    env.MouselookStop = function() looking = false end
+    env.MouselookStart = function() looking = true end
+    env.IsMouseButtonDown = function(b) return b == "RightButton" and held end
+    looking = true
+    header.OnSecureOpen(header, "r1")
+    assert(not looking, "steering stops when a radial opens")
+    header.OnSecureClose(header)
+    assert(looking, "the button still held: steering goes on")
+    held = false
+    rm.lookWatch:GetScript("OnEvent")(rm.lookWatch, "GLOBAL_MOUSE_UP")
+    assert(not looking, "the button up: steering ends")
+    header.OnSecureOpen(header, "r1")
+    header.OnSecureClose(header)
+    assert(not looking, "not steering at the open: nothing started at the close")
+    env.IsMouselooking, env.MouselookStop, env.MouselookStart, env.IsMouseButtonDown = nil, nil, nil, nil
+end
+-- a hold closes only on the release of the key that opened it, as on the secure side
+do
+    caster:GetScript("PreClick")(caster, "r1", true)
+    assert(rm:IsOpenFor("hold"), "the press opens the hold radial")
+    caster:GetScript("PostClick")(caster, "r2", false)
+    assert(rm:IsOpenFor("hold"), "another key's release leaves it open")
+    caster:GetScript("PostClick")(caster, "r1", false)
+    assert(not rm:IsOpenFor("hold"), "its own key's release closes it")
+end
+-- while open, a burst of events reads the buttons once, on the next frame; range every 0.2 s without events
+do
+    local reads, getCooldown = 0, env.C_Spell.GetSpellCooldown
+    env.C_Spell.GetSpellCooldown = function(id) reads = reads + 1 return getCooldown(id) end
+    ui.time = 200
+    header.OnSecureOpen(header, "r1")
+    reads = 0
+    ui:emit("SPELL_UPDATE_COOLDOWN")
+    ui:emit("SPELL_UPDATE_USABLE")
+    ui:emit("ACTIONBAR_UPDATE_USABLE")
+    assert(reads == 0, "events only mark the buttons")
+    radial:RunScript("OnUpdate", 0.016)
+    local once = reads
+    assert(once > 0, "the next frame reads them")
+    radial:RunScript("OnUpdate", 0.016)
+    assert(reads == once, "read once for the whole burst")
+    ui.time = 200.25
+    radial:RunScript("OnUpdate", 0.016)
+    assert(reads == once * 2, "range: read again after the interval")
+    header.OnSecureClose(header)
+    ui:emit("SPELL_UPDATE_COOLDOWN")
+    assert(reads == once * 2, "closed: nothing listens")
+    env.C_Spell.GetSpellCooldown, ui.time = getCooldown, nil
+end
+-- controller support switched off in the Gamepad UI: macros open radials for the mouse again, as after a reload
+do
+    local wasPad, store = ui.gamepad, rm.GetStore()
+    local wasController = store.controller
+    ui.gamepad = true
+    rm:SetControllerEnabled(true)
+    assert(header:GetAttribute("flare-padui"), "on: macros open radials for the controller")
+    rm:SetControllerEnabled(false)
+    assert(header:GetAttribute("flare-padui") == nil, "off: cleared at once")
+    store.controller, ui.gamepad = wasController, wasPad
+    rm:ApplyBindings()
+end
 
 -- the secure snippets themselves, run with a stand-in for the restricted environment
 do
@@ -1051,7 +1170,7 @@ do
     local ok = chunk("r9")
     assert(ok ~= false and warmed == 1 and shown > 0, "a radial filled since the last sync opens")
 end
--- (dutra_, 7.1) Sub-Radials on Remember: a rebuild keeps each sub-radial's pick while it still fits
+-- Sub-Radials on Remember: a rebuild keeps each sub-radial's pick while it still fits
 do
     local rock = { name = "Rockbiter", icon = 1, attributes = { a = 1 } }
     local wind = { name = "Windfury", icon = 2, attributes = { a = 2 } }

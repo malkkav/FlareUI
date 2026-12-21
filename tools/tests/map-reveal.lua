@@ -129,6 +129,13 @@ function cases.explored_pieces_are_left_to_blizzard()
     assert(count == 14 and not files[8061980] and not files[8061983])
 end
 
+function cases.map_without_art_draws_nothing()
+    local w = World(true)
+    w.artID = nil           -- C_Map.GetMapArtID may return nothing
+    w:start()
+    assert(select(2, w:shown()) == 0)
+end
+
 function cases.explored_area_without_art_is_skipped()
     local w = World(true)
     w.explored = { { fileDataIDs = {} } }

@@ -301,10 +301,23 @@ do
     env.KerzosQuestLogAPI = nil
     env.QuestUtil, env.QuestLogPopupDetailFrame, env.QuestMapFrame_OpenToQuestDetails = util, popup, map
 end
+-- (JANGIREY 12-20) the list fades out at the edge it is cut at, in place of a hard cut
+local function edgeLines()
+    local first, faded = nil, 0
+    for _, w in ipairs(ui.widgets) do if w.ftY ~= nil and w:IsShown() then
+        if w.ftY == 0 then first = w end
+        if w:GetAlpha() < 1 then faded = faded + 1 end end
+    end
+    return first, faded
+end
+local first, faded = edgeLines()
+assert(first and first:GetAlpha() == 1 and faded > 0, "at the top: the first line clear, lines at the bottom edge fade")
 scroll:RunScript("OnMouseWheel", -1)
 assert(scroll:GetVerticalScroll() == 40)
+assert(first:GetAlpha() < 1, "scrolled down: the top edge fades too")
 scroll:RunScript("OnMouseWheel", 1)
 assert(scroll:GetVerticalScroll() == 0)
+assert(first:GetAlpha() == 1)
 
 header.zone:Click()
 assert(db.zoneOnly and lineContains("Time Remaining: 1:15"), "active timers stay visible outside the current zone")

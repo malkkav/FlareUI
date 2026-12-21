@@ -24,7 +24,7 @@ local LEM = LibStub("FlareEditMode")
 
 -- The defaults of each box's Edit Mode rows, then the rest. Blizzard's numbers (CombatTextConstants): a
 -- line lives 1.9 s, the last 0.6 s fading, and a crit is 1.2 times a hit. Its crits pop to 2.4 times first;
--- here to 1.6, as the next line sits right against it. The size (Blizzard's is 25) and the spots are Malkkav's
+-- here to 1.6, as the next line sits right against it. The size (Blizzard's is 25) and the spots are FlareUI's own
 local LIFE, FADE = 1.9, 0.6
 local GAP, MAX_LINES = 0, 9
 local SIZE, MIN_SIZE, MAX_SIZE = 20, 10, 60

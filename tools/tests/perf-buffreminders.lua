@@ -73,7 +73,11 @@ end
 env.UnitIsDeadOrGhost = function() return false end
 env.UnitIsConnected = function() return true end
 env.UnitIsVisible = function() return true end
-env.UnitIsUnit = function(a, b) return canonical(a) == canonical(b) end
+local aliasAsks = {}   -- [second unit] = UnitIsUnit calls
+env.UnitIsUnit = function(a, b)
+    aliasAsks[b] = (aliasAsks[b] or 0) + 1
+    return canonical(a) == canonical(b)
+end
 env.UnitIsDead = function() return false end
 env.UnitOnTaxi = function() return false end
 env.UnitLevel = function() return 60 end
@@ -162,7 +166,10 @@ reset()
 auras.raid5.Fortitude = nil
 for _ = 1, 100 do ui:emit("UNIT_AURA", "raid5") end
 assert(readCount() == 0, "nothing read before the pass")
+aliasAsks = {}
 flush()
+-- raid1..40 are never one another: only the player is asked about (it may be raid5)
+assert(aliasAsks.raid5 == 1, "one alias question for raid5, not " .. tostring(aliasAsks.raid5))
 local units = readUnits()
 assert(units.raid5 and not units.raid6 and not units.raid1, "only raid5 read again")
 assert(rosterReads == 1 and reachReads.raid40 == 1, "roster and reach still asked once in the pass")
@@ -245,5 +252,22 @@ br.Update()
 assert(counts[slot(lead)].clears == 2 and counts[slot(later)].clears == 3, "Growth moves every slot")
 br.Update()
 assert(counts[slot(lead)].clears == 2 and counts[slot(later)].clears == 3)
+
+-- secure attributes: a pass that changes nothing writes none; a changed one is written again
+do
+    local writes = {}
+    fort.SetAttribute = function(self, key, value)
+        writes[#writes + 1] = key
+        return Widget.SetAttribute(self, key, value)
+    end
+    local unit = fort:GetAttribute("*unit*")
+    br.Update()
+    br.Update()
+    assert(#writes == 0, "nothing changed: no attribute written (" .. table.concat(writes, ", ") .. ")")
+    Widget.SetAttribute(fort, "*unit*", "nobody")
+    br.Update()
+    assert(#writes == 1 and writes[1] == "*unit*" and fort:GetAttribute("*unit*") == unit, "only the changed one")
+    fort.SetAttribute = nil
+end
 
 print("PASS: reminder caches invalidate units/aliases, full/direct updates and expiry; bursts coalesce, combat skips work, roster/reach and layout reuse")

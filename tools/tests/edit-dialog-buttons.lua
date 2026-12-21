@@ -50,11 +50,14 @@ local function start(names)
     return dialog, made, env
 end
 
+local setUp
 -- short names: one row, in the row frame, the bar's first place; the frame's buttons after a line
 do
     local dialog, made, env = start({ revert = "Revert Changes", reset = "Reset Settings", position = "Default Position",
-        frameButtons = { { text = "FlareUI Settings", click = function() end } } })
+        frameButtons = { { text = "FlareUI Settings", click = function() end,
+            onSetup = function(button) setUp = button end } } })
     local bar, row = dialog.Buttons, dialog.Buttons.ResetRow
+    assert(setUp == made[4], "(kylie 12-18) the back link handed over for its secure box")
     assert(row:IsShown() and row.layoutIndex == 1, "the three share one row at the top")
     for i = 1, 3 do
         assert(made[i]:GetParent() == row and made[i].ignoreInLayout, "button " .. i .. " sits in the row")

@@ -6,6 +6,21 @@ local db = ns.db.profile.unitframes.flagCarriers
 unit.arena2 = { name = "Runner", class = "ROGUE", level = 60, health = 66, power = 12, hostile = true, mark = 2 }
 E.UnitFactionGroup = function(token) return token == "arena2" and "Horde" or "Alliance" end
 local arenaEnemy = E.CreateFrame("Frame", "ArenaEnemyFramesContainer", E.UIParent)
+-- Blizzard's carrier frames inside it, each with bars and a pet frame listening to their units
+local matchList = E.CreateFrame("Frame", "ArenaEnemyMatchFramesContainer", arenaEnemy)
+matchList.UnitFrames = {}
+for i = 1, 2 do
+    local m = E.CreateFrame("Button", "ArenaEnemyMatchFrame" .. i, matchList)
+    m.healthbar, m.manabar = E.CreateFrame("StatusBar", nil, m), E.CreateFrame("StatusBar", nil, m)
+    m.petFrame = E.CreateFrame("Button", nil, matchList)
+    m.petFrame.healthbar = E.CreateFrame("StatusBar", nil, m.petFrame)
+    m:RegisterEvent("ARENA_OPPONENT_UPDATE")
+    m.healthbar:RegisterEvent("UNIT_HEALTH")
+    m.manabar:RegisterEvent("UNIT_POWER_UPDATE")
+    m.petFrame:RegisterEvent("ARENA_OPPONENT_UPDATE")
+    m.petFrame.healthbar:RegisterEvent("UNIT_HEALTH")
+    matchList.UnitFrames[i] = m
+end
 ui:load("Modules/FlagCarriers.lua", ns)
 local fc = ns.FlagCarriers
 assert(not fc:ShouldLoad(), "the optional frames start disabled")
@@ -23,6 +38,11 @@ local function option(label)
 end
 local parking = arenaEnemy:GetParent()
 assert(fc.initialized and parking ~= E.UIParent and not parking:IsShown())
+for _, m in ipairs(matchList.UnitFrames) do
+    for _, w in ipairs({ m, m.healthbar, m.manabar, m.petFrame, m.petFrame.healthbar }) do
+        assert(next(w.events) == nil, "parked carrier frames, their bars and pets take no events")
+    end
+end
 arenaEnemy:SetParent(E.UIParent)
 assert(arenaEnemy:GetParent() == parking, "Blizzard reparenting is immediately corrected out of combat")
 assert(not a:IsShown() and b:IsShown() and b.unitWatched and b.Name:GetText() == "Runner")

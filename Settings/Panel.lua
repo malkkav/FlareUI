@@ -25,7 +25,6 @@ local rowInset = 0   -- where rows start: SEC_X inside section boxes, 0 for sear
 -- kinds drawn on a plate (text blocks, legends, style cards and headings are not)
 local PLATED = { toggle = true, choice = true, dropdown = true, range = true, frame = true, button = true,
     keybind = true, buttons = true, editmode = true }
-local INDENT = 0   -- dependent rows sit flush with the rest (no indented child rows; they grey instead)
 -- a choice or dropdown box (one width for both kinds)
 local BOX_W, BOX_HALF_W = 200, 150
 -- the header row's middle: halfway down the band above the boxes, past the border's 4 px line
@@ -270,17 +269,19 @@ local function PanelFont(name, face, size, color)
     font:SetTextColor(c[1], c[2], c[3])
     return font
 end
-local GOLD, GREY = { 1, 0.82, 0 }, { 0.5, 0.5, 0.5 }
+-- WoW's own yellow (NORMAL_FONT_COLOR): the window's name, page titles, section headers, the Info
+-- Panel's titles and the button text
+local TITLE_YELLOW, GREY = { 1, 0.82, 0 }, { 0.5, 0.5, 0.5 }
 local PANEL_FONT = {}   -- Blizzard font object name -> the window's own
 for blizzard, def in pairs({
     GameFontHighlight      = { "Text",      BODY_FONT,  13, TEXT_WHITE },
     GameFontHighlightSmall = { "TextSmall", BODY_FONT,  12, TEXT_WHITE },
-    GameFontNormal         = { "Gold",      BODY_FONT,  13, GOLD },
-    GameFontNormalSmall    = { "GoldSmall", BODY_FONT,  12, GOLD },
+    GameFontNormal         = { "Gold",      BODY_FONT,  13, TITLE_YELLOW },
+    GameFontNormalSmall    = { "GoldSmall", BODY_FONT,  12, TITLE_YELLOW },
     GameFontDisable        = { "Grey",      BODY_FONT,  13, GREY },
     GameFontDisableSmall   = { "GreySmall", BODY_FONT,  11, GREY },
-    GameFontNormalLarge    = { "Title",     TITLE_FONT, 17, GOLD },
-    GameFontNormalHuge     = { "TitleHuge", TITLE_FONT, 22, GOLD },
+    GameFontNormalLarge    = { "Title",     TITLE_FONT, 17, TITLE_YELLOW },
+    GameFontNormalHuge     = { "TitleHuge", TITLE_FONT, 22, TITLE_YELLOW },
 }) do
     local name = "FlareUI_Panel" .. def[1]
     PanelFont(name, def[2], def[3], def[4])
@@ -288,8 +289,8 @@ for blizzard, def in pairs({
 end
 Panel.FONT = PANEL_FONT
 -- the button text: Blizzard's yellow, as its buttons'
-local BUTTON_FONT = PanelFont("FlareUI_PanelButton", BODY_FONT, 13, GOLD)
-local BUTTON_FONT_SMALL = PanelFont("FlareUI_PanelButtonSmall", BODY_FONT, 11, GOLD)
+local BUTTON_FONT = PanelFont("FlareUI_PanelButton", BODY_FONT, 13, TITLE_YELLOW)
+local BUTTON_FONT_SMALL = PanelFont("FlareUI_PanelButtonSmall", BODY_FONT, 11, TITLE_YELLOW)
 -- hover (white, as Blizzard's buttons) and greyed text at the button's own size, so the small
 -- buttons' text doesn't grow on hover
 local BUTTON_FONTS = {
@@ -448,10 +449,6 @@ Panel.Plate = Plate
 -- The controls kit, drawn from one smooth disc (tools/panelart.js)
 local CIRCLE = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\Panel\\Circle.tga"
 local GOLD = { 1, 0.84, 0.50 }   -- palette goldHighlight
--- titles in WoW's own yellow (NORMAL_FONT_COLOR): the window's name,
--- page titles, section headers and the Info Panel's titles; buttons and sliders keep the bronze gold
-local TITLE_YELLOW = { 1, 0.82, 0 }
-Panel.TITLE_YELLOW = TITLE_YELLOW
 
 -- The toggles: Blizzard's checkbox with its gold checkmark. A plain CheckButton (SetChecked /
 -- GetChecked / Click) with the art of Blizzard's own settings checkbox (SettingsCheckboxTemplate): the
@@ -631,8 +628,9 @@ local function SideBoxes(on, top)
     end
 end
 
--- a picture shows the current settings; only the minimap drawer rows try a value on (value)
-local function ShowVisual(row, value)
+-- a picture shows the current settings; only the minimap drawer rows try a value on (value).
+-- noDraw: only note the page and tab it is for (nothing would see the picture now)
+local function ShowVisual(row, value, noDraw)
     if not preview.canvas then return end
     local side = SidePanel()
     if side then
@@ -650,6 +648,7 @@ local function ShowVisual(row, value)
     if preview.module ~= current or preview.tab ~= currentTab[current] then
         preview.spec = nil; preview.helpRow = nil; preview.module = current; preview.tab = currentTab[current]
     end
+    if noDraw then return end
     if preview.dirty and not row and preview.spec and S.rows and S.rows[preview.spec.key] then
         preview.spec = ns.SettingsPreview.Resolve(S.rows[preview.spec.key]) or preview.spec
     end
@@ -707,9 +706,9 @@ local function ShowPreview(title, desc, tip, meta)
     preview.tipLine:SetShown(tip ~= nil and tip ~= "")
 end
 
--- nothing hovered: the picture and a hint
-local function ShowModulePreview()
-    ShowVisual(nil)
+-- nothing hovered: the picture and a hint (noVisual: the text only, the picture isn't drawn)
+local function ShowModulePreview(noVisual)
+    ShowVisual(nil, nil, noVisual)
     local help = preview.helpRow
     if help then
         local title = S:Text(help.key, "info")
@@ -894,7 +893,7 @@ local function SetupChoiceMenu(dropdown, f)
         if row.slots then
             for _, s in ipairs(row.slots) do
                 local sub = root:CreateButton(s.text)
-                -- (each submenu scrolls past 20, as a plain list: sound packs add dozens. aiurjordan 12-17)
+                -- (each submenu scrolls past 20, as a plain list: sound packs add dozens)
                 if #choices > 20 and sub.SetScrollMode then sub:SetScrollMode(20 * 20) end
                 for _, c in ipairs(choices) do
                     if c.divider then
@@ -1093,6 +1092,26 @@ end
 
 -- Discrete numeric settings keep their registered choices, including Default/Auto.
 -- Dragging previews without writes; releasing commits once. Keyboard changes commit directly.
+-- A slider dragged quickly redraws its row's picture at most every DRAG_GAP seconds; the last value is drawn after
+Panel.DRAG_GAP = 0.05
+function Panel.DragPreview(f, value)
+    f.dragValue = value
+    if f.dragWait then return end
+    local now = GetTime()
+    local wait = (f.dragAt or 0) + Panel.DRAG_GAP - now
+    if wait <= 0 then
+        f.dragAt = now
+        ShowRowPreview(f.row, value)
+        return
+    end
+    f.dragWait = true
+    C_Timer.After(wait, function()
+        f.dragWait = nil
+        if not f.row then return end
+        f.dragAt = GetTime()
+        ShowRowPreview(f.row, f.dragValue)
+    end)
+end
 Build.range = function(f)
     -- Blizzard's own settings slider (MinimalSliderWithSteppersTemplate): its bar,
     -- diamond thumb and ‹ › steppers. FlareUI's handling stays: one step per choice, a live preview
@@ -1122,7 +1141,7 @@ Build.range = function(f)
         local choice = choices and choices[math.max(1, math.min(#choices, math.floor(value + 0.5)))]
         if not choice then return end
         f.rangeChoice = choice; f.value:SetText(choice.text); FitText(f.value, f.value:GetWidth())
-        if f.rangeDragging then ShowRowPreview(f.row, choice.value) else Commit() end
+        if f.rangeDragging then Panel.DragPreview(f, choice.value) else Commit() end
     end)
     ForwardHover(slider, f)
     ForwardHover(holder.Back, f)
@@ -1629,6 +1648,7 @@ local function EditButton(f, onClick)
         onClick(f.row)
     end)
     b:SetMotionScriptsWhileDisabled(true)
+    S.EditBox.Cover(b, function() return "open" end)   -- (a secure click opens Edit Mode)
     b:HookScript("OnEnter", function(self)
         if not self:IsEnabled() then
             ns.OwnGameTooltip(self, "ANCHOR_TOP")
@@ -1885,7 +1905,8 @@ local closedSections = {}   -- section key -> true / false
 local function SectionClick(h)
     if not h.sectionKey then return end
     ns.ButtonSound()
-    closedSections[h.sectionKey] = not closedSections[h.sectionKey]
+    local key = S.FoldKey(h.sectionKey)
+    closedSections[key] = not closedSections[key]
     Panel:Refresh()
 end
 
@@ -1945,7 +1966,7 @@ local function SectionHeader(parent, text, y, sectionKey)
     h.reset:SetEnabled(canReset)
     h.reset:Paint()
     h.chevron:SetShown(sectionKey ~= nil)
-    h.chevron:SetRotation(sectionKey and closedSections[sectionKey] and math.pi / 2 or 0)
+    h.chevron:SetRotation(sectionKey and closedSections[S.FoldKey(sectionKey)] and math.pi / 2 or 0)
     h.text:ClearAllPoints()
     h.text:SetPoint("BOTTOMLEFT", sectionKey and 24 or 6, 8)
     h.text:SetText(text)
@@ -1986,8 +2007,6 @@ local function GamepadNote(parent, y)
     return h
 end
 
--- lays rows out from y down and returns the new y; half rows pair up except in search results.
--- row.gapAbove: extra space over a full-width row (not in search results)
 -- a section's box: from its heading to its last row, under both (Thin edge, darker than the page)
 local function SectionBox(parent, top, bottom)
     local key = "secbox"
@@ -2007,10 +2026,12 @@ local function SectionBox(parent, top, bottom)
     used[#used + 1] = b
 end
 
+-- lays rows out from y down and returns the new y; half rows pair up except in search results.
+-- row.gapAbove: extra space over a full-width row (not in search results)
 local function PlaceRows(parent, rows, y, crumbOf)
     -- group: the rows sharing the line being filled (half rows two to a line; third rows,
     -- the Info Bar's three cells, three to a line)
-    local group, groupCols, groupIndent = {}, 0, 0
+    local group, groupCols = {}, 0
     local width = parent:GetWidth() - 2 * rowInset
     local function CloseGroup()
         if #group == 0 then return end
@@ -2025,14 +2046,11 @@ local function PlaceRows(parent, rows, y, crumbOf)
         f:ClearAllPoints()
         local cols = (row.third and 3) or (row.half and 2) or nil
         if cols and not crumbOf then
-            -- under a parent the pair indents as a full row does; a dependent
-            -- pairs only with rows at its own indent (its master's other dependents)
-            local indent = row.parent and INDENT or 0
-            if #group > 0 and (groupIndent ~= indent or groupCols ~= cols) then CloseGroup() end
-            groupIndent, groupCols = indent, cols
+            if #group > 0 and groupCols ~= cols then CloseGroup() end
+            groupCols = cols
             local col = #group
-            local w = math.floor((width - indent - (cols - 1) * HALF_GAP) / cols)
-            f:SetPoint("TOPLEFT", rowInset + indent + col * (w + HALF_GAP), y)
+            local w = math.floor((width - (cols - 1) * HALF_GAP) / cols)
+            f:SetPoint("TOPLEFT", rowInset + col * (w + HALF_GAP), y)
             f:SetWidth(w)
             FillRow(f, row)
             if row == page.jumpRow then page.jumpFrame, page.jumpTop = f, -y end
@@ -2041,9 +2059,8 @@ local function PlaceRows(parent, rows, y, crumbOf)
         else
             CloseGroup()
             if row.gapAbove and not crumbOf then y = y - row.gapAbove end
-            local indent = row.parent and INDENT or 0
-            f:SetPoint("TOPLEFT", rowInset + indent, y)
-            f:SetWidth(width - indent)
+            f:SetPoint("TOPLEFT", rowInset, y)
+            f:SetWidth(width)
             FillRow(f, row, crumbOf and crumbOf(row))
             if row == page.jumpRow and not crumbOf then page.jumpFrame, page.jumpTop = f, -y end
             y = y - f:GetHeight() - ROW_GAP
@@ -2069,11 +2086,6 @@ local GAME_ICONS = {
 -- an icon name under Interface\Icons, or a file ID as it is
 function Panel.IconPath(icon) return type(icon) == "number" and icon or ("Interface\\Icons\\" .. icon) end
 local RING_MASK, RING_ART, RING_TINT = "talents-node-circle-mask", "talents-node-circle-gray", { 0.80, 0.60, 0.34 }   -- as the aura borders (palette bronze4)
-local function GameIcons()
-    -- (clears the retired line-icons switch)
-    if ns.db and ns.db.global then ns.db.global.panelLineIcons = nil end
-    return true
-end
 -- an icon texture in the round look: masked to the circle, the ring over it (made once per texture)
 local function RingIcon(tex, parent)
     if not tex.ftRingMask then
@@ -2152,13 +2164,14 @@ local function UpdateHeader(module)
     local textH = math.ceil((page.title:GetStringHeight() or 22) + 4 + (page.desc:GetStringHeight() or 0))
     local height = math.max(52, textH + 10)
     if module.banner and module:IsOn() then
-        local text, button, onClick = module.banner()
+        local text, button, onClick, editMode = module.banner()
         if text then
             page.banner.text:SetText(text)
             page.banner.button:SetText(button or "")
             page.banner.button:SetShown(button ~= nil)
             page.banner.onClick = onClick
-            page.banner.button:SetEnabled(not module.bannerEditMode or S:CanEditFrames() and true or false)
+            page.banner.opensEditMode = (editMode or module.bannerEditMode) and true or nil
+            page.banner.button:SetEnabled(not page.banner.opensEditMode or S:CanEditFrames() and true or false)
             local buttonWidth = 0
             if button then
                 buttonWidth = ButtonWidthForText(page.banner.button, 110)
@@ -2184,6 +2197,7 @@ local function UpdateHeader(module)
         -- out of combat a secure button over this one reloads at once (PlaceSecureReload); this click
         -- only comes in a fight, and asks
         page.banner.reloads = true
+        page.banner.opensEditMode = nil
         page.banner.onClick = function() ns.ShowDialog("FLAREUI_RELOAD") end
         local buttonWidth = ButtonWidthForText(page.banner.button, 110)
         page.banner.button:SetWidth(buttonWidth)
@@ -2303,7 +2317,6 @@ local function UpdateHeader(module)
     end
     for k = labelsUsed + 1, #page.tabGroupLabels do page.tabGroupLabels[k]:Hide() end
     local tabbed = module.tabs and module:IsOn()
-    page.tabLine:SetShown(false)   -- (no line between the tabs and the boxes)
     if tabbed then height = height + 32 + (labelsUsed > 0 and GROUP_LABEL_H or 0) + stripH end
     page.header:SetHeight(height)
     Panel.PlaceSecureReload()   -- the banner's Reload Now came or went
@@ -2356,7 +2369,6 @@ local function ShowCustom(module, tab)
     host:Show()
     if tab.preview then
         if preview.canvas then preview.canvas:Reset(); preview.canvas.frame:Hide() end
-        if preview.pause then preview.pause:Hide() end
         for _, region in ipairs({ preview.picture, preview.title, preview.desc, preview.tip }) do region:Hide() end
         preview.host:Show()
     end
@@ -2378,16 +2390,23 @@ end
 
 function Panel:Refresh()
     if not frame or not frame:IsShown() or self.opening then return end
+    -- The page's picture isn't drawn when nothing would see it: a row with a picture just changed
+    -- (RowChanged draws that row's next), or a custom tab takes the right column
+    local noVisual = self.rowPreviewNext and true or false
+    self.rowPreviewNext = nil
     preview.dirty = true
     ReleaseAll()
     HideCustom()
-    ShowModulePreview()
     -- only a wide custom tab, shown (not search results or a module that is off), widens the window
+    local wide = false
     do
         local module = searchText == "" and S.modules[current]
         local tab = module and not (module.enabled and not module:IsOn()) and self:ActiveTab(module)
-        SetWide(tab and tab.wide and true or false)
+        if tab and tab.custom and tab.preview then noVisual = true end
+        wide = tab and tab.wide and true or false
     end
+    ShowModulePreview(noVisual)
+    SetWide(wide)
     page.offCard:Hide()
     page.scroll:Show()
     if preview.side then preview.side:Hide() end
@@ -2503,7 +2522,7 @@ function Panel:Refresh()
             local tab = activeTab or module.custom
             -- (not behind What's new, which opens by itself after an update)
             if not self.holdNewSeen and not frame.news:IsShown() then module:MarkNewSeen(activeTab and activeTab.key) end
-            ShowModulePreview()
+            ShowModulePreview(noVisual)
             if tab and tab.custom then
                 -- a custom tab's rows exist only for search
                 page.scroll:Hide()
@@ -2516,14 +2535,15 @@ function Panel:Refresh()
                     rowInset = SEC_X
                     local y = wholePage and -GamepadNote(content, 0) or 0
                     for _, section in ipairs(sections) do
-                        if tab and tab.key == "fonts" and section.title and closedSections[section.key] == nil then
-                            closedSections[section.key] = true
+                        local fold = S.FoldKey(section.key)
+                        if tab and tab.key == "fonts" and section.title and closedSections[fold] == nil then
+                            closedSections[fold] = true
                         end
                         local top = y
                         y = y - SEC_TOP
                         if section.title then y = y - SectionHeader(content, section.title, y, section.key) - 4 end
                         if pad and not wholePage and S:SectionGamepadOff(section) then y = y - GamepadNote(content, y) end
-                        if not (section.title and closedSections[section.key]) then
+                        if not (section.title and closedSections[fold]) then
                             y = PlaceRows(content, S.SectionRows(section), y)
                         end
                         y = y - SEC_BOTTOM + ROW_GAP
@@ -2536,7 +2556,7 @@ function Panel:Refresh()
             end
             return
         end
-        ShowModulePreview()
+        ShowModulePreview(noVisual)
     end
     LayoutPageScroll(function() return 8 end)
 end
@@ -2632,7 +2652,7 @@ function Panel:JumpTo(row)
     PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
     if row.kind ~= "editmode" then
         if module.tabs then currentTab[module.key] = row.tab or module.tabs[1].key end
-        if row.section then closedSections[row.section] = false end
+        if row.section then closedSections[S.FoldKey(row.section)] = false end
         -- a row folded under a closed heading: the heading opens
         local heading = row.collapsedBy and S.rows[row.collapsedBy]
         if heading and heading.isOpen and heading.toggle and not heading.isOpen() then heading.toggle() end
@@ -2662,6 +2682,8 @@ local function BuildNav(left)
         map = S:WindowText("leftListGroups2", L["Map & Quests"]),
         interface = S:WindowText("leftListGroups3", L["Interface"]),
     }
+    -- (clears the retired line-icons switch)
+    if ns.db and ns.db.global then ns.db.global.panelLineIcons = nil end
     for _, group in ipairs(S:Groups()) do
         local label = GROUP_LABEL[group.group]
         if label then
@@ -2674,16 +2696,10 @@ local function BuildNav(left)
             gap = gap + 10
         end
         for _, module in ipairs(group.modules) do
-            local icons = { about=true, adv=true, language=true, ab=true, uf=true, rb=true, au=true, dm=true,
-                mm=true, qt=true, ch=true, tt=true, rm=true, qol=true, bl=true }
-            if GameIcons() and GAME_ICONS[module.key] then
+            if GAME_ICONS[module.key] then
                 module.navIcon = Panel.IconPath(GAME_ICONS[module.key])
                 module.navIconRound = "ring"
                 module.navIconTint = false
-            elseif icons[module.key] then
-                module.navIcon = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\Panel\\Icons\\" .. module.key .. ".tga"
-                module.navIconRound = false
-                module.navIconTint = true
             end
             -- the open page sits on a warm plate with a gold bar at its left edge
             local b = CreateFrame("Button", nil, left)
@@ -2897,7 +2913,7 @@ function Panel.DressWindow(f)
     if edge then close:SetPoint("TOPRIGHT", edge, "TOPRIGHT", -2, -2) else close:SetPoint("TOPRIGHT", -4, -4) end
     close:SetFrameLevel(f:GetFrameLevel() + 40)
     -- (not the template's own click: the game refuses HideUIPanel to an addon's window in a fight, so the X
-    -- did nothing; BearAE)
+    -- would do nothing)
     close:SetScript("OnClick", function() f:Hide() end)
     return close
 end
@@ -2920,80 +2936,39 @@ function Panel.RimPicture(parent, tex, pad)
 end
 
 --------------------------------------------------
--- 6b. THE WINDOW'S STONE AND FRAME: the natural rock and the character select's heavy bronze
--- frame (rivets top left and bottom right)
+-- 6b. THE WINDOW'S FRAME: the character select's heavy bronze frame (rivets top left and bottom
+-- right), or the tooltip edge where the client lacks its art
 --------------------------------------------------
-local LOOK_BG = {
-    { "Rock, bronze tint", file = "Interface\\FrameGeneral\\UI-Background-Rock", tile = true, desat = true, tint = { 0.85, 0.68, 0.47 }, wash = 0.3 },
-    -- plain: no brown wash, no bronze glow
-    { "Rock, natural", file = "Interface\\FrameGeneral\\UI-Background-Rock", tile = true, wash = 0, plain = true },
-}
-local lookBg, lookFrame = 2, 3   -- the picks, drawn as the window is built
-
-local function TryBackground(n)
-    local o = LOOK_BG[n]
-    local art, wash = frame.ftArt, frame.ftWash
-    if o.atlas then
-        if not C_Texture.GetAtlasInfo(o.atlas) then return false end
-        art:SetHorizTile(false); art:SetVertTile(false)
-        art:SetAtlas(o.atlas)
-    else
-        art:SetTexture(o.file, o.tile and "REPEAT" or nil, o.tile and "REPEAT" or nil)
-        art:SetTexCoord(0, 1, 0, 1)
-        art:SetHorizTile(o.tile and true or false); art:SetVertTile(o.tile and true or false)
-    end
-    art:SetDesaturated(o.desat and true or false)
-    local t = o.tint or { 1, 1, 1 }
-    art:SetVertexColor(t[1], t[2], t[3])
-    wash:SetColorTexture(0.05, 0.038, 0.026, o.wash or 0.3)
-    -- a plain ground: no bronze glow along the top either
-    if frame.ftGlow then frame.ftGlow:SetShown(not o.plain) end
-    return true
-end
-
-local function TryFrame(n)
-    local style = ns.WINDOW_STYLE
-    if frame.ftBronze then frame.ftBronze:Hide() end
-    -- the stone reaches under the heavy bronze frame's top and bottom bars; the others sit on its edge
-    local art, under = frame.ftArt, n == 3 and 8 or -3
-    if art then
-        art:ClearAllPoints()
-        art:SetPoint("TOPLEFT", 3, under)
-        art:SetPoint("BOTTOMRIGHT", -3, -under)
-    end
-    if n == 1 then
+local function DressFrame(art)
+    local heavy = C_Texture.GetAtlasInfo("heavybronze-frame-basic") and true or false
+    -- the stone reaches under the heavy bronze frame's top and bottom bars; the tooltip edge's sits on it
+    local under = heavy and 8 or -3
+    art:ClearAllPoints()
+    art:SetPoint("TOPLEFT", 3, under)
+    art:SetPoint("BOTTOMRIGHT", -3, -under)
+    if not heavy then
+        local style = ns.WINDOW_STYLE
         frame:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16 })
         frame:SetBackdropBorderColor(style.border[1], style.border[2], style.border[3], 1)
-    elseif n == 2 then
-        local file = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\Borders\\FlareUI-Thick.tga"
-        frame:SetBackdrop({ edgeFile = file, edgeSize = ns.BorderEdgeSize(file, 16) })
-        local c = ns.BORDER_COLOR
-        frame:SetBackdropBorderColor(c.r, c.g, c.b, 1)
-    else
-        if not C_Texture.GetAtlasInfo("heavybronze-frame-basic") then return false end
-        frame:SetBackdrop(nil)
-        local b = frame.ftBronze
-        if not b then
-            -- as the character select list draws it: the frame stretched past the edges, brackets on the corners
-            b = CreateFrame("Frame", nil, frame)
-            b:SetAllPoints()
-            b:SetFrameLevel(frame:GetFrameLevel() + 30)
-            b.edge = b:CreateTexture(nil, "BORDER")
-            b.edge:SetAtlas("heavybronze-frame-basic")
-            -- where the character select list draws it, stretched (as a nine-slice it breaks)
-            b.edge:SetPoint("TOPLEFT", -9, 15)
-            b.edge:SetPoint("BOTTOMRIGHT", 9, -15)
-            -- the rivets top left and bottom right; the close button takes the top right corner
-            for _, c in ipairs({ { "TL", "TOPLEFT" }, { "BR", "BOTTOMRIGHT" } }) do
-                local t = b:CreateTexture(nil, "ARTWORK")
-                t:SetAtlas("heavybronze-horz-cornerbracket-" .. c[1], true)
-                t:SetPoint(c[2], b.edge, c[2])
-            end
-            frame.ftBronze = b
-        end
-        b:Show()
+        return
     end
-    return true
+    frame:SetBackdrop(nil)
+    -- as the character select list draws it: the frame stretched past the edges, brackets on the corners
+    local b = CreateFrame("Frame", nil, frame)
+    b:SetAllPoints()
+    b:SetFrameLevel(frame:GetFrameLevel() + 30)
+    b.edge = b:CreateTexture(nil, "BORDER")
+    b.edge:SetAtlas("heavybronze-frame-basic")
+    -- where the character select list draws it, stretched (as a nine-slice it breaks)
+    b.edge:SetPoint("TOPLEFT", -9, 15)
+    b.edge:SetPoint("BOTTOMRIGHT", 9, -15)
+    -- the rivets top left and bottom right; the close button takes the top right corner
+    for _, c in ipairs({ { "TL", "TOPLEFT" }, { "BR", "BOTTOMRIGHT" } }) do
+        local t = b:CreateTexture(nil, "ARTWORK")
+        t:SetAtlas("heavybronze-horz-cornerbracket-" .. c[1], true)
+        t:SetPoint(c[2], b.edge, c[2])
+    end
+    frame.ftBronze = b
 end
 
 local function BuildWindow()
@@ -3025,32 +3000,13 @@ local function BuildWindow()
         self:StopMovingOrSizing()
         PlaceSecureReload()
     end)
-    frame:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16 })
-    frame:SetBackdropBorderColor(style.border[1], style.border[2], style.border[3], 1)
-    -- FlareUI's own ground: the game's rock tile in warm dark bronze, a glow under the header,
-    -- a shade toward the bottom. 3 px in, under the border's line, so no gap shows between them.
-    local BG_INSET = 3
+    -- FlareUI's own ground: the game's rock tile as it is (no wash, no glow), a shade toward the
+    -- bottom; 3 px in from the sides, under the frame's line, so no gap shows between them
     local art = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
-    -- up and down under the frame's top and bottom bars, which sit further out than its sides
-    art:SetPoint("TOPLEFT", BG_INSET, 8)
-    art:SetPoint("BOTTOMRIGHT", -BG_INSET, -8)
     art:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT")
     art:SetHorizTile(true)
     art:SetVertTile(true)
-    art:SetDesaturated(true)
-    art:SetVertexColor(0.85, 0.68, 0.47)
-    local wash = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
-    wash:SetAllPoints(art)
-    wash:SetColorTexture(0.05, 0.038, 0.026, 0.3)
-    local glow = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
-    glow:SetPoint("TOPLEFT", art)
-    glow:SetPoint("TOPRIGHT", art)
-    glow:SetHeight(260)
-    glow:SetColorTexture(1, 1, 1)
-    glow:SetGradient("VERTICAL", CreateColor(0.55, 0.41, 0.22, 0), CreateColor(0.55, 0.41, 0.22, 0.20))
-    frame.ftArt, frame.ftWash, frame.ftGlow = art, wash, glow
-    TryBackground(lookBg)
-    if not TryFrame(lookFrame) then TryFrame(1) end   -- (the tooltip edge where the client lacks the art)
+    DressFrame(art)
     local shade = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
     shade:SetPoint("BOTTOMLEFT", art)
     shade:SetPoint("BOTTOMRIGHT", art)
@@ -3077,9 +3033,8 @@ local function BuildWindow()
         end
     end)
 
-    -- header (56): the logo, name and version, the Settings / What's New plates; search and close right
-    -- no header band of its own: the stone and
-    -- its soft top glow run on under the header row
+    -- header (56): the logo, name and version, the Settings / What's New plates; search and close right.
+    -- No header band of its own: the stone runs on under the header row
     local logo = frame:CreateTexture(nil, "ARTWORK", nil, 2)
     logo:SetTexture(LOGO)
     logo:SetSize(38, 38)
@@ -3247,10 +3202,6 @@ local function BuildWindow()
     right:SetPoint("BOTTOMRIGHT")
     right:SetWidth(RIGHT_W)
     Box(right, 0.40)
-    local rightLine = right:CreateTexture(nil, "BACKGROUND")   -- kept for custom tabs; the box has the edge
-    rightLine:SetSize(1, 1)
-    rightLine:SetPoint("TOPRIGHT", right, "TOPLEFT")
-    rightLine:SetAlpha(0)
 
     local middleBox = CreateFrame("Frame", nil, body, "BackdropTemplate")
     middleBox:SetPoint("TOPLEFT", left, "TOPRIGHT", GAP, 0)
@@ -3262,7 +3213,7 @@ local function BuildWindow()
     middle:SetPoint("TOPLEFT", INNER, -INNER)
     middle:SetPoint("BOTTOMRIGHT", -INNER, INNER)
     page.root = middle
-    page.body, page.right, page.rightLine = body, right, rightLine
+    page.right = right
 
     -- search
     local search = CreateFrame("EditBox", nil, frame, "SearchBoxTemplate")
@@ -3348,6 +3299,7 @@ local function BuildWindow()
         end
     end)
     page.editMode:Hide()
+    S.EditBox.Cover(page.editMode, function(self) return not self.customClick and "open" or nil end)
     page.desc = Text(header, "GameFontHighlightSmall")
     page.desc:SetPoint("TOPLEFT", page.title, "BOTTOMLEFT", 0, -4)
     page.desc:SetPoint("RIGHT", -4, 0)
@@ -3371,6 +3323,7 @@ local function BuildWindow()
         if banner.onClick then banner.onClick() end
         Panel:Refresh()
     end)
+    S.EditBox.Cover(banner.button, function() return banner.opensEditMode and not banner.reloads and "open" or nil end)
     -- the secure Reload Now over it follows it out of sight (search results, What's New)
     banner.button:HookScript("OnHide", function() Panel.PlaceSecureReload() end)
     banner:Hide()
@@ -3392,11 +3345,6 @@ local function BuildWindow()
         b:Hide()
         page.tabButtons[i] = b
     end
-    page.tabLine = Line(header)
-    page.tabLine:SetColorTexture(0.50, 0.38, 0.21, 1)
-    page.tabLine:SetPoint("BOTTOMLEFT", 0, 0)
-    page.tabLine:SetPoint("BOTTOMRIGHT", 0, 0)
-    page.tabLine:Hide()
 
     -- scrolling rows
     local scroll = CreateFrame("ScrollFrame", nil, middle)
@@ -3544,9 +3492,17 @@ local function BuildWindow()
     end)
 
     S:On("RowChanged", function(row)
-        if Panel.toggleHold then Panel.toggleRefreshPending = true else Panel:Refresh() end
-        -- Refresh recycles row controls; re-render only when this was a visual settings change.
-        if frame:IsShown() and ns.SettingsPreview.Resolve(row) then ShowRowPreview(row) end
+        -- Refresh recycles row controls; re-render only when this was a visual settings change
+        -- (the page's own picture is then skipped: this row's replaces it at once)
+        local visual = frame:IsShown() and ns.SettingsPreview.Resolve(row) and true or false
+        if Panel.toggleHold then
+            Panel.toggleRefreshPending = true
+        else
+            Panel.rowPreviewNext = visual
+            Panel:Refresh()
+            Panel.rowPreviewNext = nil
+        end
+        if visual then ShowRowPreview(row) end
     end)
     S:On("ReloadChanged", UpdateFooter)
 
@@ -3565,7 +3521,7 @@ local function BuildWindow()
         end
         if page.editMode:IsShown() and not page.editMode.customClick then page.editMode:SetEnabled(canEdit) end
         local module = S.modules[current]
-        if module and module.bannerEditMode then page.banner.button:SetEnabled(canEdit) end
+        if module and page.banner.opensEditMode then page.banner.button:SetEnabled(canEdit) end
     end
     local combat = CreateFrame("Frame")
     combat:RegisterEvent("PLAYER_REGEN_ENABLED")
