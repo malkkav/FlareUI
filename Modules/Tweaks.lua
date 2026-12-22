@@ -1426,20 +1426,25 @@ local function ApplyCamera()
     end
 end
 
--- LOOT_READY says whether to auto-loot: every slot is taken at once, on the first event only. The one
--- go is a moment long, not until LOOT_CLOSED (a missed close would use it up until a reload): the same
--- window's second event (LOOT_OPENED after LOOT_READY) is skipped, and any later window loots.
+-- LOOT_READY says whether to auto-loot: every eligible slot is taken at once, on the first event only.
+-- A duplicate event for the same loot (LOOT_OPENED after LOOT_READY) is skipped while grabbing or after
+-- the loot was handed back to the player (bounded by REVEAL so a missed LOOT_CLOSED self-heals), and
+-- LOOT_CLOSED clears state so the next loot starts right away.
 -- A slot the server turns down in that burst stays, and the window with it (a corpse's several slots
 -- now and then, a skin's one never). The slots still full are asked for again, a few times while the
--- window is open (as other fast loot addons retry), never with the bags full.
+-- window is open (as other fast loot addons retry); when general bags are full, item slots are left to
+-- Blizzard's auto-loot (avoiding duplicate full-bag errors) while money and currency still loot.
 -- (a table, not locals: this file's main chunk is near its 200 locals)
 -- The window (Blizzard's or FlareUI's) would show until the server's LOOT_CLOSED, a moment longer on a
 -- corpse with several slots than on a skin. So it goes see-through for the grab, never hidden (hiding
--- either closes the loot), and comes back when the player must act: a slot on a roll, full bags, a loot
--- error, a bind question, master loot, or loot still there after REVEAL seconds.
-Tweaks.loot = { takenAt = 0, window = 0, RETRY = 0.4, TRIES = 3, REVEAL = 1.5, faded = {},
+-- either closes the loot), and comes back when the player must act: a slot on a roll, full general bags
+-- with an item waiting, a loot error, a bind question, master loot, manual loot, or loot still there
+-- after REVEAL seconds.
+Tweaks.loot = { takenAt = 0, window = 0, tries = 0, state = nil, hidden = false,
+    RETRY = 0.4, TRIES = 3, REVEAL = 1.5, faded = {},
     FRAMES = { "FlareUI_LootWindow", "LootFrame" },
-    ERRORS = { "ERR_INV_FULL", "ERR_ITEM_MAX_COUNT", "ERR_LOOT_CANT_LOOT_THAT_NOW", "ERR_LOOT_ROLL_PENDING" } }
+    ERRORS = { "ERR_INV_FULL", "ERR_BAG_FULL", "ERR_LOOT_NO_SPACE", "ERR_ITEM_MAX_COUNT",
+        "ERR_LOOT_CANT_LOOT_THAT_NOW", "ERR_LOOT_ROLL_PENDING" } }
 
 -- see-through, or back to full: not the opacity it had before, since Blizzard's close animation leaves
 -- LootFrame at 0 and fast loot runs before it opens again
@@ -1449,26 +1454,55 @@ function Tweaks.FadeLoot(on)
         local frame = _G[name]
         -- Blizzard's loot window in the Gamepad UI: the controller focuses it, so it fades by animation
         -- and its alpha is never written (GamepadMode.lua ns.FadeBlizzard)
-        local byAnimation = name == "LootFrame" and ns.IsGamepadUI() and ns.FadeBlizzard
+        local gamepadLoot = name == "LootFrame" and ns.IsGamepadUI()
         if frame and on and not frame.isInEditMode then
-            loot.faded[name] = true
-            if byAnimation then ns.FadeBlizzard(frame, 0) else frame:SetAlpha(0) end
+            if gamepadLoot then
+                if ns.FadeBlizzard then
+                    loot.faded[name] = true
+                    ns.FadeBlizzard(frame, 0)
+                end
+            else
+                loot.faded[name] = true
+                frame:SetAlpha(0)
+            end
         elseif frame and not on and loot.faded[name] ~= nil then
             if ns.FadeBlizzard then ns.FadeBlizzard(frame, nil) end
-            if not byAnimation then frame:SetAlpha(1) end
+            if not gamepadLoot then frame:SetAlpha(1) end
             loot.faded[name] = nil
         end
     end
 end
 
+function Tweaks.StopFade()
+    local loot = Tweaks.loot
+    loot.hidden = false
+    if loot.driver then loot.driver:Hide() end
+    Tweaks.FadeLoot(false)
+end
+
+function Tweaks.EndLoot()
+    local loot = Tweaks.loot
+    loot.takenAt, loot.tries, loot.window, loot.state = 0, 0, loot.window + 1, nil
+    Tweaks.StopFade()
+end
+
 -- close: nothing left to take and the window still open
 function Tweaks.RevealLoot(close)
     local loot = Tweaks.loot
-    if not loot.hidden then return end
-    loot.hidden = nil
-    if loot.driver then loot.driver:Hide() end
-    Tweaks.FadeLoot(false)
-    if close then CloseLoot() end
+    if close then
+        if loot.hidden then
+            Tweaks.EndLoot()
+            CloseLoot()
+        end
+        return
+    end
+    loot.window = loot.window + 1
+    loot.tries = 0
+    if loot.state == "grabbing" then
+        loot.state = "handed"
+        loot.takenAt = GetTime()
+    end
+    Tweaks.StopFade()
 end
 
 function Tweaks.LootLeft()
@@ -1494,6 +1528,7 @@ function Tweaks.LootDriver()
         f:RegisterEvent(event)
     end
     f:SetScript("OnEvent", function(_, event, _, message)
+        if loot.state ~= "grabbing" then return end
         if event == "LOOT_BIND_CONFIRM" then
             -- Skip Loot Confirmations answers it itself (not in the Gamepad UI)
             local db = GetDb()
@@ -1509,14 +1544,29 @@ function Tweaks.LootDriver()
     return f
 end
 
--- asks for every slot still holding something (none waiting on a roll); returns how many
-function Tweaks.TakeLootSlots()
+-- general bags only (family 0): a profession bag, quiver, or soul bag holds only its own items
+function Tweaks.BagsFull()
+    if not (C_Container and C_Container.GetContainerNumFreeSlots) then return false end
+    for bag = _G.BACKPACK_CONTAINER or 0, NUM_BAG_SLOTS or 4 do
+        local free, family = C_Container.GetContainerNumFreeSlots(bag)
+        if (family or 0) == 0 and type(free) == "number" and free > 0 then return false end
+    end
+    return true
+end
+
+-- asks for every eligible slot still holding something (none waiting on a roll, and no item slots
+-- when general bags are full so Blizzard's auto-loot handles stacks/special bags without duplicate errors)
+function Tweaks.TakeLootSlots(skipItems)
     local asked = 0
+    if skipItems == nil then skipItems = Tweaks.BagsFull() end
+    local types = Enum and Enum.LootSlotType
     for slot = GetNumLootItems(), 1, -1 do
+        local slotType = GetLootSlotType and GetLootSlotType(slot)
         -- (as Blizzard's LootFrame.lua: an emptied slot is of type None)
-        local full = not (GetLootSlotType and Enum.LootSlotType) or GetLootSlotType(slot) ~= Enum.LootSlotType.None
+        local full = not (types and slotType == types.None)
         local locked = GetLootSlotInfo and select(6, GetLootSlotInfo(slot))
-        if full and not locked then
+        local itemBlocked = skipItems and not (types and (slotType == types.Money or slotType == types.Currency))
+        if full and not locked and not itemBlocked then
             LootSlot(slot)
             asked = asked + 1
         end
@@ -1524,19 +1574,27 @@ function Tweaks.TakeLootSlots()
     return asked
 end
 
-function Tweaks.BagsFull()
-    if not (C_Container and C_Container.GetContainerNumFreeSlots) then return false end
-    for bag = 0, NUM_BAG_SLOTS or 4 do
-        local free = C_Container.GetContainerNumFreeSlots(bag)
-        if type(free) == "number" and free > 0 then return false end
+-- full general bags with an unlocked item waiting, or a slot on a roll: the player's to deal with
+function Tweaks.NeedsWindow(full)
+    if full == nil then full = Tweaks.BagsFull() end
+    local types = Enum and Enum.LootSlotType
+    for slot = 1, GetNumLootItems() do
+        local locked = GetLootSlotInfo and select(6, GetLootSlotInfo(slot))
+        if locked then return true end
+        if full then
+            local slotType = GetLootSlotType and GetLootSlotType(slot)
+            if not (types and (slotType == types.Money or slotType == types.Currency or slotType == types.None)) then
+                return true
+            end
+        end
     end
-    return true
+    return false
 end
 
 -- one more go for this window's slots, then the next one later (window: the loot it was planned for)
 function Tweaks.RetryLoot(window)
     local loot = Tweaks.loot
-    if window ~= loot.window or not loot.open or loot.tries >= loot.TRIES or Tweaks.BagsFull() then return end
+    if window ~= loot.window or loot.state ~= "grabbing" or loot.tries >= loot.TRIES then return end
     loot.tries = loot.tries + 1
     if Tweaks.TakeLootSlots() > 0 then C_Timer.After(loot.RETRY, function() Tweaks.RetryLoot(window) end) end
 end
@@ -1544,23 +1602,26 @@ end
 local function FastLoot(_, autoLoot)
     local db = GetDb()
     local loot = Tweaks.loot
-    if not (autoLoot and db and db.fasterLoot and ns.BagModuleOn()) then return end
-    if GetTime() - loot.takenAt < 0.5 then return end   -- (half a second: the same window)
+    if not (autoLoot and db and db.fasterLoot and ns.BagModuleOn()) then
+        if loot.state or loot.hidden then Tweaks.EndLoot() end
+        return
+    end
+    -- skip duplicate events for the same loot while grabbing or after handing control back (bounded by REVEAL)
+    if (loot.state == "grabbing" or loot.state == "handed") and GetTime() - loot.takenAt < loot.REVEAL then return end
     -- an event that comes before the slots are filled must not use up this window's one go
     if GetNumLootItems() == 0 then return end
-    loot.takenAt, loot.open, loot.tries, loot.window = GetTime(), true, 0, loot.window + 1
+    loot.takenAt, loot.tries, loot.window, loot.state = GetTime(), 0, loot.window + 1, "grabbing"
     local window = loot.window
-    -- full bags or a slot on a roll: the player's to deal with, the window stays in sight
-    local mine = Tweaks.BagsFull()
-    for slot = 1, GetNumLootItems() do
-        if GetLootSlotInfo and select(6, GetLootSlotInfo(slot)) then mine = true end
-    end
-    if not mine then
+    local full = Tweaks.BagsFull()
+    local driver = Tweaks.LootDriver()
+    if not Tweaks.NeedsWindow(full) then
         loot.hidden = true
-        Tweaks.LootDriver():Show()
+        driver:Show()
         Tweaks.FadeLoot(true)
+    else
+        Tweaks.StopFade()
     end
-    if Tweaks.TakeLootSlots() > 0 then C_Timer.After(loot.RETRY, function() Tweaks.RetryLoot(window) end) end
+    if Tweaks.TakeLootSlots(full) > 0 then C_Timer.After(loot.RETRY, function() Tweaks.RetryLoot(window) end) end
 end
 
 -- Stop Fading While Moving (tweaks.mapNoFade): the game fades the world map while you move (the mapFade CVar,
@@ -1607,10 +1668,8 @@ local function InitCameraLoot()
     end)
     Tweaks:RegisterEvent("LOOT_READY", FastLoot)
     Tweaks:RegisterEvent("LOOT_OPENED", FastLoot)   -- the second chance, same payload (autoLoot first)
-    Tweaks:RegisterEvent("LOOT_CLOSED", function()
-        Tweaks.loot.takenAt, Tweaks.loot.open = 0, false
-        Tweaks.RevealLoot()
-    end)
+    Tweaks:RegisterEvent("LOOT_CLOSED", Tweaks.EndLoot)
+    Tweaks:RegisterEvent("PLAYER_LEAVING_WORLD", Tweaks.EndLoot)
 end
 
 --------------------------------------------------
@@ -3409,6 +3468,7 @@ function Tweaks:Refresh()
     ApplyPortraitNumbers()
     ApplyTips()
     if (GetDb() or {}).hideLootAlerts then Tweaks.ApplyLootAlerts() end
+    if not ((GetDb() or {}).fasterLoot and ns.BagModuleOn()) then Tweaks.RevealLoot() end
     UpdateTrainAll()
     ApplyMailBook()
     UpdatePetFood()

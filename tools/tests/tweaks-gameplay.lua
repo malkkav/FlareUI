@@ -355,13 +355,13 @@ ClearLoot()
 ui:emit("LOOT_READY", true)
 for _ = 1, 5 do ui:flushTimers() end
 assert(#loot == 4, "Three more tries at most")
--- bags full: the burst only, no tries (one "Inventory is full" is enough)
+-- bags full: item slots are skipped (left to Blizzard's auto-loot without duplicate full-bag errors)
 ui:emit("LOOT_CLOSED")
 freeSlots = 0
 ClearLoot()
 ui:emit("LOOT_READY", true)
 ui:flushTimers()
-assert(#loot == 1, "No retries with the bags full")
+assert(#loot == 0, "No item requests or retries with the bags full")
 ui:emit("LOOT_CLOSED")
 ui:flushTimers()
 -- the loot window goes see-through for the grab and comes back when the player must act
