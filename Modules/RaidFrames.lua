@@ -306,12 +306,12 @@ local function TankSize()
     return mt.w or 182, mt.h or 60
 end
 
--- The tile settings: the raid db plus fixed values (no cast bar, one row of three auras, striped
--- absorbs)
-local FIXED = { castbar = false, auraMax = 3, auraPerRow = 3 }
+-- The tile settings: the raid db plus fixed values (no cast bar, rows of three auras, one row until Max
+-- Buffs / Max Debuffs is set, striped absorbs)
+local FIXED = { castbar = false, auraMax = 3, auraPerRow = 3, insideAmount = true }
 -- main tank settings of their own (db.mainTanks), falling back to the raid's
 local TANK_OWN = { powerHeight = true, buffs = true, debuffs = true, dispels = true, dispelHighlight = true,
-                   auraSize = true, buffSize = true, debuffSize = true, hideBuffs = true, hideDebuffs = true, onlyMyBuffs = true, dispellableOnly = true,
+                   auraSize = true, buffSize = true, debuffSize = true, buffAmount = true, debuffAmount = true, hideBuffs = true, hideDebuffs = true, onlyMyBuffs = true, dispellableOnly = true,
                    auraSort = true, auraReverse = true, auraMineFirst = true,
                    powerManaOnly = true, powerText = true, tankTargets = true }
 local function View(sizeFn, own)
@@ -1214,6 +1214,16 @@ local function AuraItems(get, set, d, view)
             end
         end
     end
+    -- (unset: what the place holds now, 3 in a corner or as many as fit across Top, Centre and Bottom)
+    local function Amount(name, field, key, desc)
+        return { name = name, kind = LEM.SettingType.Slider, default = 3, minValue = 1, maxValue = PF.INSIDE_MAX, valueStep = 1,
+                 get = function() return math.min(PF.INSIDE_MAX, get(key)() or (Tile.AuraFit(view, get(field)() or "OFF")) or 3) end,
+                 set = function(layoutName, value, fromReset)
+                     if fromReset then value = nil end
+                     set(key)(layoutName, value)
+                 end,
+                 desc = desc }
+    end
     local items = {
         { name = L["Buffs"], kind = LEM.SettingType.Dropdown, default = d.buffs, values = RAID_PLACES, generator = Place("buffs"),
           get = get("buffs"), set = set("buffs"),
@@ -1232,6 +1242,8 @@ local function AuraItems(get, set, d, view)
           get = function() return ns.AuraSize(view, false, d.auraSize or 14) end, set = set("buffSize") },
         { name = L["Debuff Size"], kind = LEM.SettingType.Slider, default = d.auraSize or 14, minValue = 8, maxValue = 30, valueStep = 1,
           get = function() return ns.AuraSize(view, true, d.auraSize or 14) end, set = set("debuffSize") },
+        Amount(L["Max Buffs"], "buffs", "buffAmount", L["How many buffs show. They take as many rows as they need."]),
+        Amount(L["Max Debuffs"], "debuffs", "debuffAmount", L["How many debuffs show. They take as many rows as they need."]),
         { name = L["Only My Buffs"], kind = LEM.SettingType.Checkbox, default = true,
           get = get("onlyMyBuffs", true), set = set("onlyMyBuffs"),
           desc = L["Only the buffs you cast (your heals over time, your blessings). Off: everyone's buffs."] },

@@ -1363,13 +1363,21 @@ end
 
 -- Combine Empty Slots on the Crafting Bag in the backpack (its own section, so CombineEmpty never sees it):
 -- its filled slots, then one empty slot with the free count. The slots to place, in placing order: from
--- the last slot, so the free slot sits last, as the backpack's does.
+-- the last slot, with the free slot placed last, as CombineEmpty places the backpack's (so it sits at
+-- the same end of its section, with Reverse Bag Fill or without). The keyring's empty slots are hidden
+-- with no count: keys go there by themselves.
 function Bags.ExtraSlots(bagID, shown, buttonOf)
     local list, spare, free = {}, nil, 0
     local combine = Bags.CombineEmptyOn() and bagID == ReagentID()
+    local keys = Bags.CombineEmptyOn() and bagID == KeyringID()
     for slot = shown, 1, -1 do
         local b = buttonOf(slot)
-        if combine and not C_Container.GetContainerItemInfo(bagID, slot) then
+        if keys and not C_Container.GetContainerItemInfo(bagID, slot) then
+            if b then
+                SetSlotShown(b, false)
+                SetFreeCount(b, nil)
+            end
+        elseif combine and not C_Container.GetContainerItemInfo(bagID, slot) then
             free = free + 1
             if not spare then
                 spare = slot
@@ -1383,7 +1391,7 @@ function Bags.ExtraSlots(bagID, shown, buttonOf)
         end
     end
     if spare then
-        table.insert(list, 1, spare)
+        list[#list + 1] = spare
         local b = buttonOf(spare)
         if b then SetFreeCount(b, free) end
     end

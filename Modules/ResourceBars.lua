@@ -2083,7 +2083,8 @@ end
 -- (TaxiRequestEarlyLanding), one under 10 seconds, or one not caught from the start (a login in the
 -- air without the record a reload leaves). A flight started in a conversation, with no flight map (the
 -- druids' Moonglade to Rut'theran), is known by the answer picked; its name is the place it landed at
--- the first time (global.flightPlaces). Hovering a destination on the flight map adds its time.
+-- the first time (global.flightPlaces). Hovering a destination on the flight map adds its time. A route not
+-- flown yet whose way back is known uses that time as a guess, shown with a "~", until it lands (magg7925 12-21).
 --------------------------------------------------
 local Flight = {}
 RB.Flight = Flight
@@ -2113,11 +2114,23 @@ local function HereName()
 end
 local function RouteKey(from, to) return from .. " > " .. to end
 
--- the learned time from here to a slot on the open flight map, or nil
+-- a route's learned time, or its way back's as a guess (true second): nil when neither was flown. A talk's
+-- flight ("gossip 123") has no way back
+function Flight.Learned(key)
+    if not key then return nil end
+    local store = FlightStore()
+    if store[key] then return store[key], false end
+    local from, to = key:match("^(.-) > (.+)$")
+    local back = from and store[RouteKey(to, from)]
+    if back then return back, true end
+    return nil
+end
+
+-- the learned time from here to a slot on the open flight map (a guess: true second), or nil
 function Flight.TimeTo(slot)
     local here, there = HereName(), TaxiNodeName and TaxiNodeName(slot)
     if not (here and there) or here == there then return nil end
-    return FlightStore()[RouteKey(here, there)]
+    return Flight.Learned(RouteKey(here, there))
 end
 
 -- "Ironforge, Dun Morogh": the place, not its zone
@@ -2136,7 +2149,7 @@ local function FlightOnUpdate(holder, elapsed)
     if holder.flightTick < 0.2 then return end
     holder.flightTick = 0
     if now.total and now.total > 0 then
-        holder.Text:SetText(Clock(now.total - flown))
+        holder.Text:SetText(now.guess and "~" .. Clock(now.total - flown) or Clock(now.total - flown))
     elseif now.keep then
         -- a route not timed yet: the time so far, counting up
         holder.Text:SetText(string.format(L["New Route %s"], Clock(flown)))
@@ -2170,8 +2183,9 @@ end
 
 local function TakeOff(pending, startedAt)
     local global = ns.db and ns.db.global
+    local total, guess = Flight.Learned(pending and pending.key)
     Flight.now = { key = pending and pending.key, dest = pending and pending.dest, start = startedAt or GetTime(),
-                   total = pending and pending.key and FlightStore()[pending.key], keep = pending and pending.key and true or false }
+                   total = total, guess = guess or nil, keep = pending and pending.key and true or false }
     Flight.pending = nil
     if global and pending and pending.key and pending.gossip and not Flight.now.dest then
         Flight.now.dest = global.flightPlaces and global.flightPlaces[pending.key]
@@ -2233,9 +2247,10 @@ end
 
 -- the flight map's pins and the old taxi frame's buttons: the learned time under the cost
 local function AddFlightTime(slot)
-    local seconds = slot and Flight.TimeTo(slot)
+    local seconds, guess
+    if slot then seconds, guess = Flight.TimeTo(slot) end
     if not seconds then return end
-    GameTooltip_AddNormalLine(GameTooltip, string.format(L["Flight time: %s"], Clock(seconds)))
+    GameTooltip_AddNormalLine(GameTooltip, string.format(L["Flight time: %s"], (guess and "~" or "") .. Clock(seconds)))
     GameTooltip:Show()
 end
 

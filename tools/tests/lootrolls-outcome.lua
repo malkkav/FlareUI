@@ -201,4 +201,43 @@ do
     env.GetLootRollItemInfo = itemInfo
     ui:emit("CANCEL_LOOT_ROLL", 900)
 end
+-- (Awot 12-21) four drops at once, and the 4th roll's card went while the game still waited on it: the game's list
+-- wins. A fresh end is trusted (a roll you just answered can be listed a moment longer); after LR.ENDED_TRUST
+-- a roll the game still lists gets its card back, buttons and all
+do
+    local listed = { 911, 912, 913, 914 }
+    env.GetActiveLootRollIDs = function() return listed end
+    ui.time = 3000
+    for _, id in ipairs(listed) do ui:emit("START_LOOT_ROLL", id, 60000) end
+    for _, id in ipairs(listed) do assert(find(id, true), "a card for each of the four rolls") end
+    ui:emit("CANCEL_LOOT_ROLL", 914)   -- (its card closed, but the game keeps waiting on it)
+    assert(not find(914, true))
+    ui.time = 3001
+    ui:emit("LOOT_HISTORY_UPDATE_ENCOUNTER", 5)   -- (a loot event: Recover runs)
+    assert(not find(914, true), "a moment after its end: trusted")
+    ui.time = 3006
+    ui:flushTimers()   -- (the check timed after its end)
+    local card = assert(find(914, true), "the game still lists it: its card is back")
+    assert(card.session.status == "rolling" and card.session.choice == nil, "with its buttons")
+    listed = {}
+    for _, id in ipairs({ 911, 912, 913, 914 }) do ui:emit("CANCEL_LOOT_ROLL", id) end
+    ui.time = 3020
+    ui:flushTimers()
+    assert(not find(914, true), "answered and gone from the list: stays closed")
+    env.GetActiveLootRollIDs = function() return {} end
+end
+-- an item the game hasn't loaded yet is asked for, as its name may never come otherwise
+do
+    local asked, itemInfo, request = {}, env.GetLootRollItemInfo, env.C_Item.RequestLoadItemDataByID
+    env.C_Item.RequestLoadItemDataByID = function(id) asked[#asked + 1] = id end
+    env.GetLootRollItemInfo = function() return nil end
+    env.GetActiveLootRollIDs = function() return { 920 } end
+    ui:emit("START_LOOT_ROLL", 920, 60000)
+    assert(#asked >= 1 and asked[1] == tonumber(env.GetLootRollItemLink(920):match("item:(%d+)")), "the roll's item asked for")
+    env.GetLootRollItemInfo, env.C_Item.RequestLoadItemDataByID = itemInfo, request
+    ui:flushTimers()
+    assert(find(920, true) and find(920, true).session.loaded, "its name came: a full card")
+    env.GetActiveLootRollIDs = function() return {} end
+    ui:emit("CANCEL_LOOT_ROLL", 920)
+end
 print("PASS: loot roll rows know a lost roll and a decided win before the roll ends")

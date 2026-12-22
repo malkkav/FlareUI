@@ -819,6 +819,26 @@ do
     assert(store.bar5.visible == nil and store.bar6.visible == nil and store.bar7.visible == nil)
     visibility.show.bar5, visibility.show.bar7 = nil, nil
 end
+-- (Wolvegrimm 12-21) a layout the profile hasn't seen keeps the profile's own bars (read through from another
+-- layout): Blizzard's Hidden bar 5 there doesn't turn into Never, and no bar takes Blizzard's spot
+do
+    local plain = ns.LayoutHome
+    ns.LayoutHome = function(all, name)
+        all[name] = all[name] or setmetatable({}, { __index = function(_, key)
+            local home = rawget(all, "Modern")
+            return home and rawget(home, key)
+        end })
+        return all[name]
+    end
+    env.MultiBarLeft.visibility = "Hidden"
+    OB.Seed("Switched")
+    local switched = OB.Store("Switched")
+    assert(rawget(switched, "bar5") == nil and rawget(switched, "capLeft") == nil, "nothing copied from Blizzard")
+    assert(switched.bar5 == store.bar5, "the profile's own bar 5 read through")
+    assert(visibility.show.bar5 == nil, "bar 5 stays as the player had it")
+    env.MultiBarLeft.visibility = nil
+    ns.LayoutHome = plain
+end
 Row(h4, "Always Show Buttons").set(nil, false)
 assert(OB.Buttons("bar4")[1].config.showGrid == false)
 Row(h1, "# of Rows").set(nil, 2)

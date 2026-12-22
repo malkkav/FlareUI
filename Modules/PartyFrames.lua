@@ -315,6 +315,18 @@ function PF.AmountSetting(getS, setS, isDebuff)
                  or L["How many buffs show. They take as many rows as they need."] }
 end
 
+-- Max Buffs / Max Debuffs on the raid and main tank tiles, inside the bars: the place keeps its icons a row and takes as
+-- many rows as they need. Unset: the place's fixed grid. Up to 10: the game makes a group's buttons ten at a
+-- time, so more would double every tile's.
+PF.INSIDE_MAX = 10
+function PF.InsideAmount(st, pos)
+    if not (st and st.insideAmount) then return nil end
+    local buffs = st.buffs == pos and tonumber(st.buffAmount) or nil
+    local debuffs = st.debuffs == pos and tonumber(st.debuffAmount) or nil
+    if not (buffs or debuffs) then return nil end
+    return math_max(1, math_min(PF.INSIDE_MAX, math_floor(math_max(buffs or 1, debuffs or 1) + 0.5)))
+end
+
 PF.OTHER_SIDE = { ABOVE = "ABOVE_RIGHT", ABOVE_RIGHT = "ABOVE", BELOW = "BELOW_RIGHT", BELOW_RIGHT = "BELOW" }
 -- Returns how many a lane holds, how many to a row and, where Max Buffs / Max Debuffs count, the row's room
 local function AuraFit(st, pos, f, raw)
@@ -327,9 +339,12 @@ local function AuraFit(st, pos, f, raw)
         local rows = math.ceil((gridMax or 5) / math_max(1, gridPerRow or 5))
         local width = (f and f.Health and f.Health:GetWidth()) or ((st.width or 200) - 2 * K.INSET)
         local perRow = PerRow(width - 4)
-        return rows * perRow, perRow
+        return PF.InsideAmount(st, pos) or rows * perRow, perRow
     end
-    if not EDGE_PLACES[pos] then return AuraGrid(st) end
+    if not EDGE_PLACES[pos] then
+        local gridMax, gridPerRow = AuraGrid(st)
+        return PF.InsideAmount(st, pos) or gridMax, gridPerRow
+    end
     -- a kind with its own Max and nothing on the edge's other side: the whole width too
     local amount = PF.AmountTile(st) and (st.buffs == pos or st.debuffs == pos)
     local other = PF.OTHER_SIDE[pos]
@@ -1954,6 +1969,8 @@ local function ConfigureAuras(f)
             -- Edit Mode: Blizzard's 7 sample buffs / 4 debuffs repeated up to the Amount (UnitFrames.lua)
             if IsEditing() and EDGE_PLACES[pos] and PF.AmountTile(st) and (lane.key == "buffs" or lane.key == "debuffs") then
                 ns.UnitFrames.PreviewFillLanes(perPos[pos], lane, PF.TileAmount(st, lane.isDebuff))
+            elseif IsEditing() and (lane.key == "buffs" or lane.key == "debuffs") and PF.InsideAmount(st, pos) then
+                ns.UnitFrames.PreviewFillLanes(perPos[pos], lane, PF.InsideAmount(st, pos))
             end
         end
     end
@@ -3526,19 +3543,23 @@ local function ApplyPreviewExtras(f, data)
         local function Row(place, count, icons, isDebuff)
             if not place or place == "OFF" or (count or 0) <= 0 then return end
             local size = ns.AuraSize(st, isDebuff, 18)
-            local max = AuraFit(st, place, f)
-            local point, rel, relPoint, x, y, growH = AuraAnchor(f, place)
+            local max, perRow = AuraFit(st, place, f)
+            local point, rel, relPoint, x, y, growH, growV = AuraAnchor(f, place)
             local sx = growH == AnchorUtil.FlowDirection.Left and -1 or 1
-            local offset = 0
-            for i = 1, math_min(count, max) do
+            local sy = growV == AnchorUtil.FlowDirection.Up and 1 or -1
+            local across, down = size + AURA_SPACING, CellHeight(size) + AURA_SPACING
+            count = math_min(count, max)
+            -- a middle place: the rows are centred on it, from the top (PlaceAuraContainer)
+            if point == "LEFT" or point == "RIGHT" then y = y + (math.ceil(count / perRow) - 1) * down / 2 end
+            for i = 1, count do
                 auras = auras + 1
                 local b = PreviewAura(f, auras, size, isDebuff, icons[(i - 1) % #icons + 1])
-                b:SetPoint(point, rel, relPoint, x + sx * offset, y)
-                offset = offset + size + AURA_SPACING
+                b:SetPoint(point, rel, relPoint, x + sx * ((i - 1) % perRow) * across, y + sy * math_floor((i - 1) / perRow) * down)
             end
         end
-        Row(st.buffs, data.buffs, SAMPLE_BUFF_ICONS, false)
-        Row(st.debuffs, data.debuffs, SAMPLE_DEBUFF_ICONS, true)
+        -- (Max Buffs / Max Debuffs set on the raid or main tanks: every sample shows that many)
+        Row(st.buffs, PF.InsideAmount(st, st.buffs) or data.buffs, SAMPLE_BUFF_ICONS, false)
+        Row(st.debuffs, PF.InsideAmount(st, st.debuffs) or data.debuffs, SAMPLE_DEBUFF_ICONS, true)
     end
     -- sample dispel icons at their place (below the debuff rows when shared); the party's on the
     -- portrait of the sample with a dispellable debuff
@@ -4716,7 +4737,7 @@ PF.Tile = {
     UpdateReadyCheck = UpdateReadyCheck, UpdateStatus = UpdateStatus, UpdateThreat = UpdateThreat,
     OnEnter = OnEnter, OnLeave = OnLeave, ICON_ORDER = ICON_ORDER, ICON_LABELS = ICON_LABELS,
     PlacesClash = PlacesClash, ABOVE_PLACES = ABOVE_PLACES, BELOW_PLACES = BELOW_PLACES,
-    IconShown = IconShown, IconStore = IconStore, LanesExtent = LanesExtent,
+    IconShown = IconShown, IconStore = IconStore, LanesExtent = LanesExtent, AuraFit = AuraFit,
 }
 
 -- A settings preview's sample tile: a plain button with no unit, mouse or auras, built and laid

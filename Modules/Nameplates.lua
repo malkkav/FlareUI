@@ -2753,17 +2753,20 @@ end
 -- shrinks a little; another tank's stays as it is. One size per state, never animated (the target's is).
 C.THREAT_SCALE = { lost = 1.15, losing = 1.07, holding = 0.92 }
 
--- A target can exist without a visible plate. Share that lookup across a queued pass,
--- and skip it when both settings give the same result.
-local function OtherPlateValue(targetState, withTarget, noTarget)
-    withTarget, noTarget = withTarget or 1, noTarget or 1
-    if withTarget == noTarget then return withTarget end
+-- A target can exist without a visible plate. Share that lookup across a queued pass.
+function NP.HasTarget(targetState)
     local hasTarget = targetState and targetState.hasTarget
     if hasTarget == nil then
         hasTarget = not not UnitExists("target")
         if targetState then targetState.hasTarget = hasTarget end
     end
-    return hasTarget and withTarget or noTarget
+    return hasTarget
+end
+-- (no lookup when both settings give the same result)
+local function OtherPlateValue(targetState, withTarget, noTarget)
+    withTarget, noTarget = withTarget or 1, noTarget or 1
+    if withTarget == noTarget then return withTarget end
+    return NP.HasTarget(targetState) and withTarget or noTarget
 end
 
 function NP.ApplyScale(p, targetState)
@@ -2776,6 +2779,12 @@ function NP.ApplyScale(p, targetState)
         if p.targetShown then k = tonumber(db.notTargetScale) or 1
         elseif p.softShown and (tonumber(db.softTargetScale) or 0) > 0 then k = db.softTargetScale   -- (0: Off)
         else k = OtherPlateValue(targetState, db.notTargetScale, db.noTargetScale) end
+        -- with no target, the game's target zoom goes on the action target's plate: taken back out, so the plate
+        -- has the size set here
+        if p.softShown and not NP.HasTarget(targetState) then
+            local zoom = NP.EngineTargetScale(SharedSettings())
+            if zoom > 0 then k = k / zoom end
+        end
         if db.threatScale and state.role == "tank" and p.threatKey then k = k * (C.THREAT_SCALE[p.threatKey] or 1) end
         -- the type's own Scale: Minor at 80% and the rest at 100%, the target scale on top
         k = k * (tonumber(db.typeScale) or 100) / 100
@@ -3809,9 +3818,41 @@ function NP.QuestProgress(unit)
     -- the game answers "no" for mobs that only drop a quest item (Hillsbrad's turtles for
     -- Turtle Meat), though their tooltip lists the quest and its count. So the tooltip is read for every
     -- NPC too, and marks only an open objective of yours
-    if not related then return NP.QuestLines(unit, true) end
+    if not related then
+        local text, kind = NP.QuestLines(unit, true)
+        if text == nil then return NP.QuestieMark(unit) end
+        return text, kind
+    end
     if IsInInstance() then return "" end
     return NP.QuestLines(unit, false)
+end
+-- Questie loaded (its own nameplate icons off): the marks the game's data lacks. On Forever the game often lists
+-- nothing for a mob that only drops a quest item, while Questie's database knows it (zbee 12-21). Its public API
+-- (Questie.API, stable): an icon for an open objective of yours, nil for none. Mark only, no count; its icon
+-- gives the Objective Icon's kind. Open world only, NPCs only.
+function NP.QuestieMark(unit)
+    local q = _G.Questie
+    local api = type(q) == "table" and q.API
+    if not (type(api) == "table" and api.isReady and type(api.GetQuestObjectiveIconForUnit) == "function") then return nil end
+    if IsInInstance() then return nil end
+    local guid = UnitGUID(unit)
+    if not (canaccessvalue(guid) and type(guid) == "string") then return nil end
+    local what = guid:match("^(%a+)%-")
+    if what ~= "Creature" and what ~= "Vehicle" then return nil end
+    local ok, icon = pcall(api.GetQuestObjectiveIconForUnit, guid)
+    if not (ok and icon) then return nil end
+    local path = type(icon) == "string" and icon:lower() or ""
+    return "", (path:find("slay", 1, true) and "monster") or (path:find("loot", 1, true) and "item") or nil
+end
+-- Questie's quest updates (a kill or loot it counted) read the marks again, as the game's quest events do: one
+-- pass a second at most. Hooked once, when Questie is there
+function NP.HookQuestie()
+    local q = _G.Questie
+    local api = type(q) == "table" and q.API
+    if NP.questieHooked or not (type(api) == "table" and type(api.RegisterForQuestUpdates) == "function") then return end
+    NP.questieHooked = true
+    pcall(api.RegisterForQuestUpdates, NP.QuestieUpdated)
+    if type(api.RegisterOnReady) == "function" then pcall(api.RegisterOnReady, NP.QuestieUpdated) end
 end
 -- The unit's tooltip quest lines: what is left of the first open objective of yours, nil when all are done.
 -- strict (the game said the unit isn't related): only an open objective counts, never a bare quest; players,
@@ -5424,6 +5465,7 @@ function NP:OnEvent(event, unit)
     elseif event == "PLAYER_UPDATE_RESTING" then
         NP.UpdateResting()
     elseif event == "PLAYER_ENTERING_WORLD" then
+        NP.HookQuestie()
         NP.UpdateGroup()
         NP.UpdateRole()
         NP.UpdateResting()
@@ -5463,6 +5505,11 @@ C.QUEST_WAIT = 1
 function NP.QuestWaitOver()
     state.questWait = false
     if NP.ready and band(queue.world, D.QUEST) == 0 and NP.QuestOn() then QueueWorld(D.QUEST) end
+end
+function NP.QuestieUpdated()
+    if state.questWait then return end
+    state.questWait = true
+    C_Timer.After(C.QUEST_WAIT, NP.QuestWaitOver)
 end
 
 -- Out of Range Opacity: a few plates per tick, in turn (8 each 0.2 s: 40 plates a second)

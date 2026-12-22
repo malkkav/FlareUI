@@ -1,3 +1,38 @@
+# FlareUI 7.3.16
+
+This one is mostly your bug reports: missing minimap icons, a loot roll that never showed up and a Pyroblast glow that never glowed. You also get to choose how many buffs and debuffs your raid frames show. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Restart the game fully after updating.** There are new files.
+
+## Highlights
+- **Raid Frames:** **Max Buffs** and **Max Debuffs** set how many show on each raid frame, from 1 to 10. Your frames stay as they are until you change them.
+- **RestedXP Guides:** a FlareUI theme with a dark background and bronze borders. Pick it in RestedXP's own options: **Choose Theme** > **FlareUI by Malkkav**.
+
+## New
+- **Raid Frames:** **Max Buffs** and **Max Debuffs** are in Edit Mode, under Auras.
+  - Set them for all raid sizes or for each one.
+  - Main tanks follow the raid's numbers until you give them their own.
+- **Minimap:** right-click Friends or Guild on the Info Bar to whisper or invite someone who's online.
+- **Flight Timer:** a route you haven't flown yet uses the time of the flight back, if you've flown that one. It shows as a guess, like "~1:23".
+
+## Changed
+- **Buff Reminders:** in battlegrounds, dungeons and raids, reminders for group buffs, food, flasks and elixirs now show between fights. They only check you, and you can't click them there.
+- **Nameplates:** with Questie on and its nameplate icons off, **Quest Marks** also marks enemies that only Questie knows you need.
+- **Minimap:** a long zone name shrinks to fit its bar.
+- **Bags:** **Combine Empty Slots** hides the keyring's empty slots. The Crafting Bag's free slot now sits at the same end as the backpack's.
+- **Translations:** French for 7.3.15's new text. By Brainc3ll.
+
+## Fixed
+- **Minimap:** the player arrow and other icons disappeared when the minimap's **Opacity** was under 100.
+- **Loot Rolls:** when several items dropped at once, one roll could be missing its card. The card now comes back by itself.
+- **Faster Auto Loot:** full bags showed the same error several times. You now get one error, and money is still looted. By tylxr59.
+- **Proc Glow:** Pyroblast didn't light up with a full Hot Streak.
+- **Nameplates:** with no target, the action target's nameplate was bigger than the size you set.
+- **Action Bars:** copying a profile or switching Edit Mode layouts could move your bars and hide Action Bar 5.
+- **Chat:** a language picked in the chat menu, like Darnassian, now works in every chat window.
+- **/way:** French map names work with a straight apostrophe. By GregDuhamel.
+
 # FlareUI 7.3.15
 
 This update audits radial menus, Buff Reminders, chat and meters against the best addons for each, and adds a few of your ideas. It also includes a cleanup of the whole addon: less work in the background, and a set of small bug fixes. If anything looks or acts differently, let us know on Discord.
@@ -176,44 +211,3 @@ This update fixes two problems that 7.3.11 brought in: raid frames could fail to
 - **Quest Tracker:** in a fight, a quest's title stays next to its item button when the list moves.
 - **Translations:** French updated for 7.3.11. By Brainc3ll.
 
-# FlareUI 7.3.11
-
-This update is mostly under the hood. We went through the action bars, nameplates, unit frames, resource bars and Cooldown Manager piece by piece, measured what each one costs, and cut whatever wasn't needed. Loading and /reload are much faster, and FlareUI uses far less of your PC's time in fights and big pulls. Along the way we fixed several bugs that only showed up under heavy load. If anything looks or acts differently, let us know on Discord.
-
-## Heads up
-- **Scrolling Combat Text:** **Only First Names** (Healing Received) is gone. The game hides who healed you from addons, so the option never had a name to shorten and did nothing.
-- **Nameplates:** **Targeted Scale** now uses the game's own target zoom. Sizes stay the same, but moving from one target to another is smoother.
-
-## Highlights
-- **Faster loading:** the freeze when you log in or /reload is much shorter. Raid frames, boss frames and nameplates now set themselves up a little at a time in the seconds after the loading screen.
-- **Smoother fights:** action bars, nameplates, unit frames and resource bars do far less work in combat.
-
-## New
-- **Action Bars:** stance bar **Growth** (Centre) in Edit Mode: Centre, Right/Down or Left/Up.
-- **Action Bars:** SpellCoda's numbers show on FlareUI's own bars.
-- **Cooldown Manager:** **Cooldown Flash** (Off) flashes an Essential or Utility icon when its cooldown ends. Pick which cooldowns flash: any length, or 10 s, 30 s, 1 min or 2 min and longer.
-- **Damage Meter:** the separate Threat Meter has its own **Fade Delay** (0 s).
-- **Loot Rolls:** **Growth** (Down) in Edit Mode. It's the same setting as Bags & Looting > Loot Roll Window.
-
-## Changed
-- **Buff Reminders:** Divine Spirit now reminds you for every group member, including warriors and rogues.
-- **Tooltips:** herb and mining tooltips no longer show "Your skill" once you're at 300.
-- **Action Bars:** less work when you change page, form or stance, and on cooldown, range and usable changes.
-- **Nameplates:** new plates no longer stutter when a big pull comes into view. A plate switching between Name Only and the whole plate updates in place.
-- **Unit Frames, Party and Raid:** health, power and icons are redrawn at most once a frame in fights.
-- **Resource Bars:** swing timers and the GCD and Five-Second Rule sparks now run on the game's own timer.
-
-## Fixed
-- **Action Bars:** the mouseover-macro lag fix from 7.3.8 was switched off by mistake in 7.3.10. It works again.
-- **Action Bars:** a stance or form change in a fight no longer causes a stutter when the fight ends.
-- **Action Bars:** with **Clean Keybinds** off, a keybind addon's text now shows on FlareUI's own bars.
-- **Edit Mode:** turning on **Bar Frame Art** for action bar 2 no longer causes an error.
-- **Meters:** the class icon always matches the bar's height.
-- **Minimap:** OpenMap - MiniMap works again when FlareUI's Minimap is off or round.
-- **Minimap:** clicking the square minimap in a dungeon or raid no longer causes an error.
-- **Minimap:** with **Addon Buttons Only on Mouseover**, a button that its addon shows again stays faded.
-- **Nameplates:** faint Blizzard bars no longer show under names after PvP.
-- **Raid Frames:** Group Order "Group, Tanks First" no longer causes an error.
-- **Tooltips:** buff tooltips use FlareUI's colours and scale.
-- **Tooltips:** herb and mining nodes show their required skill in every language.
-- **Translations:** French updated for 7.3.10. By Brainc3ll.

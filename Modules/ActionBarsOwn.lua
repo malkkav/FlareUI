@@ -237,7 +237,10 @@ function OB.NewSpot(key)
 end
 
 -- the first time a layout is seen, Blizzard's bars and gryphons are copied into it (only with the layout's name
--- known: Blizzard's bars then stand as that layout has them); a new player's come from OB.NEW_LAYOUT
+-- known: Blizzard's bars then stand as that layout has them); a new player's come from OB.NEW_LAYOUT. A bar the
+-- profile already has in another layout (the store reads it from there, ns.LayoutHome) is left to that: a new
+-- or switched layout keeps the profile's own bars, and Blizzard's Hidden bar 5 never turns into Never
+-- (Wolvegrimm 12-21: a copied profile hid Action Bar 5)
 function OB.Seed(layoutName)
     layoutName = layoutName or LEM:GetActiveLayoutName()
     if not layoutName then return end
@@ -255,7 +258,7 @@ function OB.Seed(layoutName)
         db.ownArtAll = true
     end
     for _, def in ipairs(OB.BARS) do
-        if rawget(store, def.key) == nil then
+        if store[def.key] == nil then   -- (read through: another layout of the profile counts)
             local s = OB.NewSpot(def.key) or OB.ReadBlizzard(def)
             if s and s.point then store[def.key] = s end
         end
@@ -272,7 +275,7 @@ function OB.Seed(layoutName)
         end
     end
     for _, c in ipairs(OB.CAPS) do
-        if rawget(store, c.key) == nil then
+        if store[c.key] == nil then   -- (read through, as the bars)
             local s = OB.NewSpot(c.key) or OB.ReadCap(c)
             if s then store[c.key] = s end
         end

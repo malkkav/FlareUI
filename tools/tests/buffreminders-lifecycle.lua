@@ -1337,6 +1337,27 @@ do
     assert(src:find("key = \"soulLink\", cast = { 19028 }, buffs = { 19028, 25228 }", 1, true), "the list carries the buff ID")
 end
 
+-- Battlegrounds (eshreff 12-21): out of a fight, a group buff and food / flask / elixirs show while gone from
+-- you, through the aura containers; blessings, stones and custom items stay out
+do
+    local was = env.UnitClass
+    local intellect = { def = { key = "intellect", group = true, casters = true, cast = { 1459 }, buffs = { 1459, 23028 },
+        stronger = { [11396] = 25 } }, classBuff = true, names = {} }
+    local food = { def = { key = "food", consumable = true, buffs = { 19705 }, ids = { 18192 }, lockedIDs = { 24799 } }, names = {} }
+    local elixir = { def = { key = "mongoose", elixir = true, buff = 17538 }, names = {} }
+    assert(br.LockedOnYou(intellect) and br.LockedOnYou(food) and br.LockedOnYou(elixir))
+    assert(not br.LockedOnYou({ def = { key = "blessing", blessing = true, group = true }, classBuff = true, names = {} }))
+    assert(not br.LockedOnYou({ def = { key = "healthstone", healthstone = true }, classBuff = true, names = {} }))
+    env.UnitClass = function() return "Warrior", "WARRIOR" end
+    assert(not br.LockedOnYou(intellect), "a mana buff never reminds a warrior")
+    env.UnitClass = was
+    local ids = br.SelfIDs(intellect)
+    assert(ids[1459] and ids[23028] and ids[11396], "Brilliance and a stronger Intellect buff count as on you")
+    ids = br.SelfIDs(food)
+    assert(ids[19705] and ids[18192] and ids[24799], "every Well Fed by ID")
+    assert(br.SelfIDs(elixir)[17538])
+end
+
 -- (12-21 audit B1) Only Provider: a warrior in another raid group doesn't give you Battle Shout
 do
     local raid, num, exists, cls = env.IsInRaid, env.GetNumGroupMembers, env.UnitExists, env.UnitClass

@@ -462,6 +462,41 @@ do
     lines, title = {}, nil
     bar.Hovers[2]:RunScript("OnEnter")
     assert(table.concat(lines, ";") == "Cy1=Loch Modan;Cy3=Loch Modan")
+    -- right-click on Friends or Guild: everyone online, each with Whisper and Invite; other buttons pass
+    do
+        assert(bar.Hovers[1].clicks and bar.Hovers[2].clicks, "Friends and Guild take the right button")
+        local people, told, invited = {}, {}, {}
+        local menuWas, utilWas, partyWas, titleWas = env.MenuUtil, env.ChatFrameUtil, env.C_PartyInfo, square.ns.MenuTitle
+        square.ns.MenuTitle = function() end
+        env.MenuUtil = { CreateContextMenu = function(owner, build)
+            people = {}
+            build(owner, { CreateButton = function(_, name)
+                local person = { name = name, actions = {} }
+                function person:CreateButton(label, action) self.actions[label] = action end
+                people[#people + 1] = person
+                return person
+            end })
+        end }
+        env.ChatFrameUtil = {
+            SendTell = function(name, frame) told[#told + 1] = name .. (frame == env.DEFAULT_CHAT_FRAME and "@main" or "") end,
+            SendBNetTell = function(name) told[#told + 1] = "bnet:" .. name end,
+        }
+        env.C_PartyInfo = { InviteUnit = function(name) invited[#invited + 1] = name end }
+        bar.Hovers[1]:RunScript("OnMouseUp", "LeftButton")
+        assert(#people == 0, "a left click is the map's")
+        bar.Hovers[1]:RunScript("OnMouseUp", "RightButton")
+        assert(#people == 2 and people[1].name == "Ann1 (Fern)" and people[2].name == "Bo2")
+        assert(not people[1].actions.Invite, "a Battle.net friend in another game can't be invited")
+        people[1].actions.Whisper()
+        people[2].actions.Whisper()
+        people[2].actions.Invite()
+        bar.Hovers[2]:RunScript("OnMouseUp", "RightButton")
+        assert(#people == 2 and people[1].name == "Cy1")
+        people[1].actions.Invite()
+        assert(table.concat(told, ";") == "bnet:Ann1;Bo2@main", table.concat(told, ";"))
+        assert(table.concat(invited, ";") == "Bo2;Cy1", table.concat(invited, ";"))
+        env.MenuUtil, env.ChatFrameUtil, env.C_PartyInfo, square.ns.MenuTitle = menuWas, utilWas, partyWas, titleWas
+    end
     -- a zone matching yours shows green, the others grey
     local zoneColours = {}
     tip.AddDoubleLine = function(_, left, right, _, _, _, zr, zg) zoneColours[#zoneColours + 1] = right .. ":" .. zr .. "," .. zg end
@@ -976,5 +1011,21 @@ do
     assert(not pOpenMap and not cOpenMap, "world map coords yielded when OpenMap is loaded")
     local pLeatrix, cLeatrix = worldMapCoordsStyled("Leatrix_Maps")
     assert(not pLeatrix and not cLeatrix, "world map coords yielded when Leatrix_Maps is loaded")
+end
+-- a long zone name shrinks to fit the bar, never under 75%; a short one keeps its size
+do
+    local zoneText = env.MinimapZoneText
+    local hadWidth, hadScale = zoneText.width, zoneText.SetTextScale
+    zoneText.width = 120
+    zoneText.SetTextScale = function(self, scale) self.textScale = scale end
+    zoneText:SetText("Elwynn Forest")                -- 13 letters x 6 = 78 px
+    assert(zoneText.textScale == 1, "fits: full size")
+    zoneText:SetText("The Stockade Courtyard")       -- 22 x 6 = 132 px into 120
+    assert(math.abs(zoneText.textScale - 120 / 132) < 1e-6, "a little long: shrinks just enough")
+    zoneText:SetText(string.rep("x", 40))            -- 240 px: past the floor, the game cuts it
+    assert(zoneText.textScale == 0.75, "far too long: stops at 75%")
+    zoneText:SetText("Goldshire")
+    assert(zoneText.textScale == 1, "a short name again: back to full size")
+    zoneText.width, zoneText.SetTextScale = hadWidth, hadScale
 end
 print("PASS: minimap borders, info bar, pings, scanning, HUD handoff and edge icons")

@@ -184,8 +184,11 @@ local CONSUMABLES = {
     -- Well Fed by name; the six by ID, as their names are shared ("Mana Regeneration" is also
     -- Elixir of Mageblood's, which would hide this reminder)
     -- switch: its own box under Consumables
+    -- lockedIDs: where auras are secret only IDs can match (BR.SelfIDs), so the other Well Fed buffs by ID too
+    -- (Classic IDs, unverified on Forever; every Well Fed seen on you out of an instance counts as well)
     { key = "food", consumable = true, switch = "food", buffs = { 19705 }, icon = 19705,
-      ids = { 18192, 18194, 22730, 25661, 18125, 18141 } },
+      ids = { 18192, 18194, 22730, 25661, 18125, 18141 },
+      lockedIDs = { 19706, 19708, 19709, 19710, 19711, 24799, 24870, 25694, 25941 } },
     -- the four flasks and Forever's four Natural flasks, and their items: a click drinks
     -- the one in your bags
     { key = "flask", consumable = true, switch = "flask", buffs = { 17626, 17627, 17628, 17629, 1293740, 1293741, 1293742, 1293743 },
@@ -2945,10 +2948,30 @@ function BR.NativeReady()
     n.ready = C_AddOns.IsAddOnLoaded("Blizzard_AuraContainer") and true or false
     return n.ready
 end
--- the spell IDs that count: the list's, and every rank seen on you (out of a fight)
+-- Out of a fight where auras are secret, these show while gone from you, through the same containers as Your
+-- Buffs: Your Buffs, a group buff (Arcane Intellect, Fortitude: on you only, the group can't be read there;
+-- mana buffs only on a mana user) and food, flask and elixirs. No clicks there, as Your Buffs.
+function BR.LockedOnYou(entry)
+    if BR.SelfBuff(entry) then return true end
+    local def = entry.def
+    if not def or def.custom then return false end
+    if def.consumable or def.elixir then return (def.buffs or def.buff) ~= nil end
+    if entry.classBuff and def.group and not def.blessing then
+        if def.casters and NO_MANA[select(2, UnitClass("player"))] then return false end
+        return (def.buffs or def.cast) ~= nil
+    end
+    return false
+end
+-- the spell IDs that count: the list's (a food with its own buff, an elixir's buff, a stronger buff of the same
+-- stat), and every rank seen on you (out of a fight)
 function BR.SelfIDs(entry)
     local set = {}
-    for _, id in ipairs(entry.def.buffs or entry.def.cast or entry.def.combatIDs or {}) do set[id] = true end
+    local def = entry.def
+    for _, id in ipairs(def.buffs or def.cast or def.combatIDs or {}) do set[id] = true end
+    for _, id in ipairs(def.ids or {}) do set[id] = true end
+    for _, id in ipairs(def.lockedIDs or {}) do set[id] = true end
+    if def.buff then set[def.buff] = true end
+    for id in pairs(def.stronger or {}) do set[id] = true end
     for name in pairs(entry.names or {}) do
         for id in pairs(BR.seenRanks[name] or {}) do set[id] = true end
     end
@@ -3139,7 +3162,7 @@ function BR.NativeOutside(db, count)
             and not UnitIsDeadOrGhost("player") and not UnitOnTaxi("player") and not (db.hideMounted and IsMounted())
             and BR.NativeReady() then
         for _, entry in ipairs(active) do
-            if Enabled(entry) and BR.SelfBuff(entry) and BR.KindMode(entry, db) ~= "mouseover"
+            if Enabled(entry) and BR.LockedOnYou(entry) and BR.KindMode(entry, db) ~= "mouseover"
                     and not snoozed[BR.HideKey(entry)] and not (entry.def.needPet and not UnitExists("pet")) then
                 items[#items + 1] = { entry = entry, aura = true }
             end

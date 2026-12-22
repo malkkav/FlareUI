@@ -5285,7 +5285,39 @@ function Chat.OnLineSound(event, guid)
     ns.PlayAlertSound(pick)
 end
 
+-- Spoken language (Common, Darnassian): Blizzard's chat menu sets it on the default window's typing
+-- box only (ChatFrameMenuButtonMixin.SetLanguageSelected), and in the IM chat style every window types
+-- in its own box, which then speaks the default language. Each other box takes the default box's
+-- language when it differs; a box with none speaks the default, so a player who never picks a language
+-- has no box touched. Not inside a dungeon, raid or battleground (chat there stays Blizzard's own; the
+-- same guard Total RP 3 uses). Runs when the language changes and when a box gains focus.
+function Chat.SyncLanguage()
+    local main = DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox
+    if not main then return end
+    local inInstance, kind = IsInInstance()
+    if inInstance and kind ~= "neighborhood" and kind ~= "interior" then return end
+    local default = select(2, GetDefaultLanguage())
+    local id, name = main.languageID, main.language
+    for i = 1, NUM_CHAT_WINDOWS do
+        local eb = _G["ChatFrame" .. i .. "EditBox"]
+        if eb and eb ~= main and (eb.languageID or default) ~= (id or default) then
+            eb.languageID, eb.language = id, name
+            if eb.UpdateHeader then eb:UpdateHeader() end
+        end
+    end
+end
+
+function Chat.HookLanguage()
+    if Chat.languageHooked then return end
+    local main = DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox
+    if not (main and main.SetGameLanguage) then return end
+    Chat.languageHooked = true
+    hooksecurefunc(main, "SetGameLanguage", Chat.SyncLanguage)
+    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusGained", Chat.SyncLanguage, Chat)
+end
+
 function Chat:Init()
+    Chat.HookLanguage()
     local whispers = CreateFrame("Frame")
     whispers:RegisterEvent("CHAT_MSG_WHISPER")
     whispers:RegisterEvent("CHAT_MSG_BN_WHISPER")

@@ -260,6 +260,7 @@ function MM:ApplyFonts()
     local db = GetDb()
     if not db then return end
     ApplyFont(_G.MinimapZoneText, db.zoneFont)
+    MM.FitZone()
     ApplyFont(_G.TimeManagerClockTicker, db.clockFont)
     if self.FitClock then self.FitClock(true) end
     -- Info Text: the coordinates
@@ -581,12 +582,26 @@ end
 -- The zone button spans the bar up to the clock; Forever's cluster re-places it, so every layout
 -- pass puts it back
 local clockWidth = CLOCK_WIDTH
+
+-- A long zone name shrinks to fit the bar (down to ZONE_MIN_SCALE of its size; past that the game
+-- cuts it with "..."), measured at full size each time the name, the font or the bar's width changes
+MM.ZONE_MIN_SCALE = 0.75
+function MM.FitZone()
+    local zoneText = _G.MinimapZoneText
+    if not (zoneText and zoneText.SetTextScale) then return end
+    zoneText:SetTextScale(1)
+    local room, need = zoneText:GetWidth(), zoneText:GetUnboundedStringWidth()
+    if not (room and need and room > 0 and need > room) then return end
+    zoneText:SetTextScale(math.max(MM.ZONE_MIN_SCALE, room / need))
+end
+
 local function PlaceZone()
     local zoneButton, header = Cluster.ZoneTextButton, MM.Header
     zoneButton:ClearAllPoints()
     zoneButton:SetPoint("TOPLEFT", header, "TOPLEFT", HEADER_GAP, 0)
     zoneButton:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -clockWidth, 0)
     Raise(zoneButton)
+    MM.FitZone()
 end
 
 -- Forever's round art, parked: an alpha of 0 isn't enough, as any addon tinting it with
@@ -636,6 +651,7 @@ local function StyleHeader()
     zoneText:SetPoint("BOTTOMRIGHT", zoneButton, "BOTTOMRIGHT", 0, 0)
     zoneText:SetJustifyH("LEFT")
     zoneText:SetWordWrap(false)
+    hooksecurefunc(zoneText, "SetText", MM.FitZone)
 
     -- clock: the bar's right end; grows with the time text, taking width from the zone text
     EventUtil.ContinueOnAddOnLoaded("Blizzard_TimeManager", function()
@@ -839,15 +855,19 @@ function Bar.FriendList()
         if game and game.isOnline then
             local name, char = Plain(info.accountName), Plain(game.characterName)
             if name then
+                -- invite: a friend in this same game only (Blizzard's friends list checks the same)
+                local sameGame = BNET_CLIENT_WOW ~= nil and game.clientProgram == BNET_CLIENT_WOW
+                    and game.wowProjectID == WOW_PROJECT_ID and canaccessvalue(game.gameAccountID)
                 list[#list + 1] = { name = char and (name .. " (" .. char .. ")") or name,
-                    where = Plain(game.areaName) or Plain(game.richPresence) }
+                    where = Plain(game.areaName) or Plain(game.richPresence),
+                    tell = name, bnet = true, inviteID = sameGame and game.gameAccountID or nil }
             end
         end
     end
     for i = 1, C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetNumFriends() or 0 do
         local info = C_FriendList.GetFriendInfoByIndex(i)
         if info and info.connected and Plain(info.name) then
-            list[#list + 1] = { name = info.name, where = Plain(info.area) }
+            list[#list + 1] = { name = info.name, where = Plain(info.area), tell = info.name, invite = info.name }
         end
     end
     return list
@@ -857,7 +877,8 @@ function Bar.GuildList()
     for i = 1, (GetNumGuildMembers()) or 0 do
         local name, _, _, _, _, zone, _, _, online, _, class = GetGuildRosterInfo(i)
         if online and Plain(name) then
-            list[#list + 1] = { name = Ambiguate and Ambiguate(name, "guild") or name, where = Plain(zone), class = Plain(class) }
+            list[#list + 1] = { name = Ambiguate and Ambiguate(name, "guild") or name, where = Plain(zone), class = Plain(class),
+                tell = name, invite = name }
         end
     end
     return list
@@ -881,11 +902,42 @@ function Bar.ListTip(owner, title, list)
     if #list == 0 then GameTooltip:AddLine(L["Nobody is online."], 0.7, 0.7, 0.7) end
     GameTooltip:Show()
 end
+-- Right-click on Friends or Guild: everyone online, each with Whisper and Invite. The whisper opens in the
+-- main chat window (no temporary whisper window opened from addon code).
+function Bar.Whisper(entry)
+    local util = ChatFrameUtil
+    if not util then return end
+    if entry.bnet then util.SendBNetTell(entry.tell) else util.SendTell(entry.tell, DEFAULT_CHAT_FRAME) end
+end
+function Bar.Invite(entry)
+    if entry.inviteID then
+        C_BattleNet.InviteFriend(entry.inviteID)
+    elseif entry.invite then
+        C_PartyInfo.InviteUnit(entry.invite)
+    end
+end
+function Bar.ListMenu(owner, title, list)
+    if #list == 0 then return end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    GameTooltip_Hide()
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        ns.MenuTitle(root, title)
+        for i = 1, math.min(#list, Bar.TIP_MAX) do
+            local entry = list[i]
+            local person = root:CreateButton(entry.name)
+            person:CreateButton(_G.WHISPER or "Whisper", function() Bar.Whisper(entry) end)
+            if entry.invite or entry.inviteID then
+                person:CreateButton(_G.PARTY_INVITE or "Invite", function() Bar.Invite(entry) end)
+            end
+        end
+    end)
+end
 Bar.sources.friends = {
     text = function() return (_G.FRIENDS or "Friends") .. " " .. Bar.FriendCount() end,
     sample = function() return (_G.FRIENDS or "Friends") .. " 88" end,
     events = { "FRIENDLIST_UPDATE", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE", "BN_FRIEND_LIST_SIZE_CHANGED", "BN_CONNECTED" },
     tip = function(owner) Bar.ListTip(owner, _G.FRIENDS or "Friends", Bar.FriendList()) end,
+    menu = function(owner) Bar.ListMenu(owner, _G.FRIENDS or "Friends", Bar.FriendList()) end,
 }
 Bar.sources.guild = {
     text = function() return (_G.GUILD or "Guild") .. " " .. (Bar.GuildCount() or "-") end,
@@ -895,6 +947,9 @@ Bar.sources.guild = {
         if not Bar.GuildCount() then return end
         if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
         Bar.ListTip(owner, _G.GUILD or "Guild", Bar.GuildList())
+    end,
+    menu = function(owner)
+        if Bar.GuildCount() then Bar.ListMenu(owner, _G.GUILD or "Guild", Bar.GuildList()) end
     end,
 }
 -- Ammo: the arrows or bullets in the ammo slot, or the thrown weapons in the ranged slot, with the
@@ -930,7 +985,19 @@ Bar.sources.shards = {
     sample = "|T134075:0|t 28",
     events = { "BAG_UPDATE_DELAYED" },
 }
--- The cell's hover, for a source with a tip: it takes no clicks, so the map below keeps them
+-- A cell with a menu (Friends, Guild) takes the right button; every other button goes through to the
+-- map below. (Neither call can change in a fight: the cell waits for the next pass out of one.)
+function Bar.HoverClicks(hover)
+    local want = hover.menu ~= nil
+    if hover.clicks == want or InCombatLockdown() then return end
+    hover.clicks = want
+    if want and hover.SetPassThroughButtons then
+        hover:SetPassThroughButtons("LeftButton", "MiddleButton", "Button4", "Button5")
+    end
+    if hover.SetMouseClickEnabled then hover:SetMouseClickEnabled(want) end
+end
+-- The cell's hover, for a source with a tip: it takes no clicks (but a menu's right button), so the map
+-- below keeps them
 function Bar.PlaceHover(i, centre, width)
     local source = Bar.sources[Bar.picks[Bar.SIDES[i]]]
     local f = Bar.frame
@@ -949,8 +1016,13 @@ function Bar.PlaceHover(i, centre, width)
         if hover.SetPropagateMouseMotion and not InCombatLockdown() then pcall(hover.SetPropagateMouseMotion, hover, true) end
         hover:SetScript("OnEnter", function(self) if self.tip then self.tip(self) end end)
         hover:SetScript("OnLeave", GameTooltip_Hide)
+        hover:SetScript("OnMouseUp", function(self, button)
+            if button == "RightButton" and self.menu then self.menu(self) end
+        end)
+        hover.clicks = false
     end
-    hover.tip = source.tip
+    hover.tip, hover.menu = source.tip, source.menu
+    Bar.HoverClicks(hover)
     hover:ClearAllPoints()
     hover:SetPoint("CENTER", f, "LEFT", centre, 0)
     hover:SetSize(math.max(1, width), Bar.height or HEADER_HEIGHT)

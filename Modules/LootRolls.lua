@@ -64,7 +64,7 @@ local RANK = { [1] = 1, [4] = 2, [2] = 3, [0] = 4 }
 local sessions, order = {}, {}   -- rollID -> session; sessions by start
 local bound = {}                  -- DropKey -> session, or true once forgotten
 local sharedKeys = {}             -- "encounter:lootListKey" -> true once two drops were seen under it
-local ended = {}                  -- rollID -> true once the game ended your part of it (Recover leaves it alone)
+local ended = {}                  -- rollID -> when the game ended your part of it (Recover leaves it alone a while)
 local guard, scroll, hold = 0, 0, 0
 local holder, win, more, queued
 local Refresh, BindAll, FitHolder
@@ -251,6 +251,10 @@ end
 local function ReadItem(s)
     local texture, name, count, quality, bop, canNeed, canGreed, _, reasonNeed, reasonGreed = GetLootRollItemInfo(s.rollID)
     if not name then
+        -- an item the game hasn't loaded yet: ask for it, or its name may never come
+        local link = GetLootRollItemLink(s.rollID)
+        local id = type(link) == "string" and (not canaccessvalue or canaccessvalue(link)) and ItemID(link)
+        if id and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
         if s.status == "rolling" then
             C_Timer.After(ITEM_RETRY_DELAY, function()
                 if sessions[s.rollID] == s then ReadItem(s) end
@@ -299,7 +303,7 @@ local function StartRoll(rollID, rollTimeMs, resumed)
             C_Timer.After(5, CloseLate)
             return
         end
-        ended[rollID] = true
+        ended[rollID] = GetTime()
         Close(s)
         Refresh()
     end
@@ -330,7 +334,7 @@ function LR.TakeEarly(s)
     if not e or GetTime() - e.t > LR.EARLY_TIME or s.status ~= "rolling" then return end
     s.pending, s.confirmed = e.choice, e.confirmed
     if e.over then
-        ended[s.rollID] = true
+        ended[s.rollID] = GetTime()
         Close(s)
     elseif e.asked and s.pending and not s.confirmed then
         LR.WatchConfirm(s)
@@ -339,11 +343,21 @@ function LR.TakeEarly(s)
 end
 
 -- Every roll the game still waits on you for has a card: one whose start was missed, or whose card went too
--- early, comes back without a /reload (run on each loot event)
+-- early, comes back without a /reload (run on each loot event, and a moment after a roll starts or ends). The
+-- game's list wins, as in Blizzard's own roll frames: a roll marked ended that it still lists after
+-- LR.ENDED_TRUST is open again (Awot 12-21: a 4th roll had no card while the game waited on it)
+LR.ENDED_TRUST = 5
 local function Recover()
+    local now = GetTime()
     for _, rollID in ipairs(GetActiveLootRollIDs and GetActiveLootRollIDs() or {}) do
         local s = sessions[rollID]
-        if not ended[rollID] and not (s and s.status == "rolling") then
+        local mark = ended[rollID]
+        if mark and now - mark >= LR.ENDED_TRUST then
+            ended[rollID], mark = nil, nil
+        end
+        if s and s.status == "rolling" then
+            s.dismissed = nil
+        elseif not mark then
             if s then
                 RemoveQuiet(s)
                 if s.key then bound[s.key] = nil end
@@ -352,6 +366,7 @@ local function Recover()
         end
     end
 end
+LR.Recover = Recover
 
 local function TimeLeft(s)
     if s.status ~= "rolling" then return nil end
@@ -498,7 +513,7 @@ local function OnDrop(encounterID, drop)
         -- the history has your choice and the game no longer waits for one: the buttons go, also when the roll's
         -- CANCEL_LOOT_ROLL was missed
         if answered and not over then
-            ended[s.rollID] = true
+            ended[s.rollID] = GetTime()
             Close(s)
         end
     end
@@ -1810,6 +1825,8 @@ function LR:Init()
             StartRoll(a, b)
             if sessions[a] then LR.TakeEarly(sessions[a]) end
             Recover()
+            -- (several drops come at once: a roll the game lists a moment later gets its card too)
+            C_Timer.After(1, LR.Recover)
         elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
             LR.inCombat = event == "PLAYER_REGEN_DISABLED"
             LR.UpdateFade()
@@ -1821,7 +1838,9 @@ function LR:Init()
                 LR.Early(a).asked = true
             end
         elseif event == "CANCEL_LOOT_ROLL" then
-            ended[a] = true
+            ended[a] = GetTime()
+            -- (once the mark stops counting: a roll the game still waits on gets its card back)
+            C_Timer.After(LR.ENDED_TRUST + 0.5, LR.Recover)
             local s = sessions[a]
             if not s or s.status ~= "rolling" then LR.Early(a).over = true end
             if s then
@@ -1831,7 +1850,7 @@ function LR:Init()
         elseif event == "CANCEL_ALL_LOOT_ROLLS" then
             for _, s in ipairs(order) do
                 if not s.sample then
-                    ended[s.rollID] = true
+                    ended[s.rollID] = GetTime()
                     Close(s)
                 end
             end

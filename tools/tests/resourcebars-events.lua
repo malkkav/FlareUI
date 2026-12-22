@@ -389,6 +389,20 @@ do
     ui.time = ui.time + 60
     local again = fly(function() ui:emit("GOSSIP_SHOW") ui:emit("GOSSIP_CLOSED") end, 95)
     assert(again.total == 96 and again.dest == "Rut'theran Village", "the second one counts down")
+    -- (magg7925 12-21) the way back of a learned route counts down on its time as a guess ("~") until it lands
+    local function route(key)
+        return function() flight.pending = { key = key, dest = key:match("> (.+)$"), at = ui.time } end
+    end
+    ui.time = ui.time + 60
+    local out = fly(route("Ironforge > Stormwind"), 200)
+    assert(not out.total and out.keep, "a new route counts up")
+    local back = fly(route("Stormwind > Ironforge"), 210)
+    assert(back.total == 200 and back.guess, "the way back: its time, as a guess")
+    assert(ns.db.global.flightTimes["Stormwind > Ironforge"] == 210, "landing learns the way back's own")
+    local known = fly(route("Stormwind > Ironforge"), 209)
+    assert(known.total == 210 and not known.guess, "learned: no guess")
+    assert(flight.Learned("gossip 512") == ns.db.global.flightTimes["gossip 512"] and select(2, flight.Learned("gossip 512")) == false, "a talk's flight has no way back")
+    assert(flight.Learned("Darnassus > Auberdine") == nil)
     env.C_Timer.After, ns.db.global = after, global
 end
 

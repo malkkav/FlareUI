@@ -1127,6 +1127,17 @@ do
     plates.UpdateFade(live)
     plates.ApplyScale(live)
     assert(live.root:GetAlpha() == 1 and math.abs(live.root:GetScale() - 1.1) < 1e-6, "its own once set")
+    -- with no target the game zooms the action target's plate: root scale times that zoom is the size set
+    local target, zoom = aliases.target, plates.EngineTargetScale(db)
+    assert(zoom ~= 1, "a zoom to take out")
+    aliases.target = nil
+    live.scaleFresh = true
+    plates.ApplyScale(live)
+    assert(math.abs(live.root:GetScale() * zoom - 1.1) < 1e-6, "Action Target Scale, not multiplied: " .. live.root:GetScale())
+    live.tdb, live.scaleFresh = was, true
+    plates.ApplyScale(live)
+    assert(math.abs(live.root:GetScale() * zoom - (was.noTargetScale or 1)) < 1e-6, "Off: the size of the others")
+    aliases.target = target
     live.tdb = was
     aliases.softenemy = nil
     live.scaleFresh = true
@@ -1637,6 +1648,46 @@ do
     assert(plates.QuestProgress(token) == "3/8", "the log is there: marked")
     env.GetTime = clock
     tooltipLine.leftText = "Spider fangs: 8/8"
+    -- (zbee 12-21) the game lists nothing for a mob that only drops a quest item: Questie, when loaded with its own
+    -- icons off, marks it through its public API (its icon gives the Objective Icon kind); open world NPCs only
+    do
+        local asked, icon, ready = {}, "Interface\\Addons\\Questie\\Icons\\loot.blp", true
+        local callbacks = {}
+        env.Questie = { db = { profile = {} }, API = {
+            GetQuestObjectiveIconForUnit = function(g) asked[#asked + 1] = g; return icon end,
+            RegisterForQuestUpdates = function(fn) callbacks[#callbacks + 1] = fn end,
+            RegisterOnReady = function(fn) callbacks[#callbacks + 1] = fn end } }
+        env._G.Questie = env.Questie
+        env.Questie.API.isReady = ready
+        local text, kind = plates.QuestProgress(token)
+        assert(text == "" and kind == "item" and asked[1] == "Creature-0-1-2-3-456-789", "Questie's mark: no count, a loot kind")
+        icon = "Interface\\Addons\\Questie\\Icons\\slay.blp"
+        assert(select(2, plates.QuestProgress(token)) == "monster")
+        icon = nil
+        assert(plates.QuestProgress(token) == nil, "nothing open for you in Questie either: no mark")
+        icon = "x"
+        env.Questie.API.isReady = false
+        assert(plates.QuestProgress(token) == nil, "Questie not ready: nothing asked")
+        env.Questie.API.isReady = true
+        local instance = env.IsInInstance
+        env.IsInInstance = function() return true, "party" end
+        assert(plates.QuestProgress(token) == nil, "never inside")
+        env.IsInInstance = instance
+        env.UnitGUID = function() return "Player-1-0001" end
+        assert(plates.QuestProgress(token) == nil, "never on players")
+        env.UnitGUID = function() return "Creature-0-1-2-3-456-789" end
+        tooltipLine.leftText = "Spider fangs: 3/8"
+        for k in pairs(plates.questNone) do plates.questNone[k] = nil end
+        assert(plates.QuestProgress(token) == "3/8", "the game's own count wins")
+        tooltipLine.leftText = "Spider fangs: 8/8"
+        -- its updates read the marks again, hooked once
+        plates.questieHooked = nil
+        plates.HookQuestie()
+        plates.HookQuestie()
+        assert(#callbacks == 2 and callbacks[1] == plates.QuestieUpdated, "hooked once: updates and ready")
+        env.Questie, env._G.Questie = nil, nil
+        plates.questieHooked = nil
+    end
     env.UnitGUID = guid
     for k in pairs(plates.questNone) do plates.questNone[k] = nil end
 end

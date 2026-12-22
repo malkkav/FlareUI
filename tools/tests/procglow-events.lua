@@ -204,7 +204,8 @@ local function revenge()
     assert(not t.shown(3) and not t.registered("UNIT_COMBAT"))
 end
 
--- Hot Streak: Pyroblast lights once it casts far faster than usual next to Fireball, as DaylightUI reads it
+-- Hot Streak: Pyroblast lights while it casts faster than Fireball (Forever: 3 stacks, full about half the cast, never
+-- instant; d3rburn3r 12-21: 7.3.15 waited for instant and never lit)
 local function hotStreak()
     local t = setup("MAGE", { { "spell", 11366 } })
     local info = t.facts.spellInfo
@@ -217,19 +218,36 @@ local function hotStreak()
     t.send("UNIT_AURA", "player")
     t.advance(0.1)
     assert(not t.shown(1), "haste is no proc")
+    info.Pyroblast.castTime = 2970   -- (2 stacks, with the haste above)
+    t.send("UNIT_AURA", "player")
+    t.advance(0.1)
+    assert(not t.shown(1), "2 stacks: still slower than Fireball, dark")
+    info.Pyroblast.castTime = 2070   -- (full Hot Streak, with the haste above)
+    t.send("UNIT_AURA", "player")
+    t.advance(0.1)
+    assert(t.shown(1), "full Hot Streak lights")
     info.Pyroblast.castTime = 0
     t.send("UNIT_AURA", "player")
     t.advance(0.1)
-    assert(t.shown(1), "Hot Streak: instant Pyroblast lights")
+    assert(t.shown(1), "instant Pyroblast lights too")
     info.Fireball.castTime = 0
     t.send("UNIT_AURA", "player")
     t.advance(0.1)
     assert(not t.shown(1), "Presence of Mind makes everything instant: not Hot Streak")
-    -- one quick Pyroblast reading never keeps it lit at a normal cast time
-    info.Pyroblast.castTime, info.Fireball.castTime = 2000, 3500
+    -- one odd reading never keeps it lit: back at a normal cast time, dark again
+    info.Pyroblast.castTime, info.Fireball.castTime = 1000, 3500
     t.send("UNIT_AURA", "player")
     t.advance(0.1)
-    assert(not t.shown(1), "faster but not instant: dark")
+    assert(t.shown(1))
+    info.Pyroblast.castTime, info.Fireball.castTime = 6000, 3000   -- (Improved Fireball)
+    t.send("UNIT_AURA", "player")
+    t.advance(0.1)
+    assert(not t.shown(1), "nothing learned: dark at the usual speed")
+    info.Pyroblast.castTime = 2760
+    t.send("UNIT_AURA", "player")
+    t.advance(0.1)
+    assert(t.shown(1), "full Hot Streak lights with Improved Fireball too")
+    info.Pyroblast.castTime, info.Fireball.castTime = 6000, 3500
     -- the new cast time comes after the aura event: read again a moment later, and when spells change
     info.Pyroblast.castTime = 0
     t.send("UNIT_AURA", "player")

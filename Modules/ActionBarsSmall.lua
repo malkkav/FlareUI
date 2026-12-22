@@ -88,7 +88,7 @@ function SB.Seed(layoutName)
     local store = OB.Store(layoutName)
     if not store then return end
     for _, def in ipairs(SB.BARS) do
-        if rawget(store, def.key) == nil then
+        if store[def.key] == nil then   -- (read through: another layout of the profile counts, OB.Seed)
             local s = OB.NewSpot(def.key) or SB.Read(def)
             if s and s.point then store[def.key] = s end
         end

@@ -255,8 +255,9 @@ for _, view in ipairs({'filters', 'all'}) do
     for _, name in ipairs({'Other', 'Materials', 'Consumables', keys, reagents}) do
         assert(not visibleHeader(name), 'header leaked into ' .. view .. ': ' .. name)
     end
-    -- Combine Empty Slots reaches the Crafting Bag too (schwipschwap 12-20): its two free slots are one, counted
-    assert(slotsVisible(0) == 3 and slotsVisible(-1) == 2 and slotsVisible(5) == 1, 'uncategorized items restored')
+    -- Combine Empty Slots reaches the Crafting Bag too (schwipschwap 12-20): its two free slots are one, counted;
+    -- the keyring shows its key only, its empty slot hidden (schwipschwap 12-21)
+    assert(slotsVisible(0) == 3 and slotsVisible(-1) == 1 and slotsVisible(5) == 1, 'uncategorized items restored')
 end
 do
     local spare

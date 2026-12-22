@@ -486,6 +486,23 @@ do
     assert(not locked:IsShown() and not soul2:IsShown() and not free2:IsShown())
     bags.CombineEmpty({}, false)
     assert(locked:IsShown() and soul2:IsShown() and free2:IsShown())
+    -- the Crafting Bag (5): its free slot placed last, as the backpack's; the keyring (-1): empty slots hidden
+    local filledIn = { [5] = { [2] = true }, [-1] = { [3] = true } }
+    env.C_Container = setmetatable({
+        GetContainerItemInfo = function(bag, s) if filledIn[bag] and filledIn[bag][s] then return { itemID = 1 } end end,
+    }, { __index = container })
+    db.bagCombineEmpty = true
+    local craft = { slot(5, 1), slot(5, 2), slot(5, 3) }
+    local order = bags.ExtraSlots(5, 3, function(s) return craft[s] end)
+    assert(table.concat(order, ",") == "2,3", "the filled slot, then the free slot last: " .. table.concat(order, ","))
+    assert(tostring(craft[3].fuiFreeCount:GetText()) == "2" and not craft[1]:IsShown())
+    local keyring = { slot(-1, 1), slot(-1, 2), slot(-1, 3) }
+    order = bags.ExtraSlots(-1, 3, function(s) return keyring[s] end)
+    assert(table.concat(order, ",") == "3", "only the key: " .. table.concat(order, ","))
+    assert(not keyring[1]:IsShown() and not keyring[2]:IsShown() and not keyring[1].fuiFreeCount, "empty key slots hidden, no count")
+    db.bagCombineEmpty = nil
+    bags.CombineEmpty({}, false)
+    assert(keyring[1]:IsShown() and craft[1]:IsShown(), "Combine Empty Slots off: every slot back")
     env.C_Container, env.IsAccountSecured = container, secured
 end
 bags.otherAddon, ui.bagAddon = nil, "Bagnon"

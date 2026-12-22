@@ -608,9 +608,11 @@ end
 
 --------------------------------------------------
 -- 2d. FASTER CASTS: a proc that only shortens a cast, with no alert and a buff that stacks first
--- (Hot Streak: Pyroblast instant once it is full). Lit while the spell is instant and a reference spell the
--- proc leaves alone is not (both instant = Presence of Mind). Haste never makes a cast instant. (A ratio
--- against the highest ever seen stayed lit for the session after one odd reading.) Cast
+-- (Hot Streak on Forever: 3 stacks, each shortening Pyroblast; full is about half its cast, never 0). Lit while the
+-- spell casts faster than a reference spell the proc leaves alone (Pyroblast under Fireball: usually 1.7-2x it,
+-- full Hot Streak under 0.95x, 2 stacks still over 1.1x). Haste speeds both, so it never counts; both instant =
+-- Presence of Mind. Nothing learned: a ratio against the highest ever seen stayed lit for the session after one
+-- odd reading, and "instant only" never lit (Pyroblast is never instant on Forever). Cast
 -- times are never secret. Checked on your auras changing, again just after (the new cast time can come a
 -- moment after the aura event), after a cast and when your spells change.
 --------------------------------------------------
@@ -631,7 +633,7 @@ function CT.Check()
         local name, ref = SpellName(data.id), SpellName(data.ref)
         local ct, rt = name and CT.CastTime(name), ref and CT.CastTime(ref)
         local on = false
-        if ct and rt then on = ct == 0 and rt > 0 end
+        if ct and rt then on = rt > 0 and ct < rt end
         if name and (CT.lit[name] or false) ~= on then
             CT.lit[name] = on or nil
             changed = true

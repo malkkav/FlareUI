@@ -267,6 +267,10 @@ local ns = {
         Wake = function() wakes = wakes + 1 end,
     },
 }
+env.GetDefaultLanguage = function() return "Common", 7 end
+local instance = false
+env.IsInInstance = function() return instance, instance and "party" or "none" end
+function general.editBox:SetGameLanguage(language, id) self.language, self.languageID = language, id end
 ui:load("Modules/Chat.lua", ns)
 local chat = ns.Chat
 chat:Init()
@@ -1150,5 +1154,20 @@ do
     assert(passes == first + 2 and not chat.windowsChanged, "a window newly held: one pass")
     chat.ApplyWindowFades = real
     chat:FadeApply(1)
+end
+-- Spoken language: Blizzard's menu sets the default box only; the other boxes follow it
+do
+    local box1, box2, box3 = general.editBox, combat.editBox, trade.editBox
+    assert(box2.languageID == nil and box3.languageID == nil, "nothing picked: no box is touched")
+    box1:SetGameLanguage("Common", 7)
+    assert(box3.languageID == nil, "the default language: a box with none already speaks it")
+    box1:SetGameLanguage("Darnassian", 2)
+    assert(box2.languageID == 2 and box3.language == "Darnassian", "a picked language reaches every box")
+    instance = true
+    box1:SetGameLanguage("Common", 7)
+    assert(box3.languageID == 2, "inside an instance no box is touched")
+    instance = false
+    env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusGained", box3)
+    assert(box3.languageID == 7 and box2.language == "Common", "a box gaining focus catches up")
 end
 print("PASS: chat window styling, dock tabs, edit box history, previews and independent fading")
