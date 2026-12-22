@@ -2298,7 +2298,7 @@ local mapNameCache
 -- continent, then a dungeon, then a micro map
 local function MapKey(name)
     -- Latin-1 letters in UTF-8: a capital (second byte 128-158) lowers by 32, then folds to its base letter
-    local key = name:lower():gsub("\195([\128-\191])", function(byte)
+    local key = name:lower():gsub("\226\128\153", "'"):gsub("\195([\128-\191])", function(byte)
         local b = byte:byte()
         if b >= 128 and b <= 158 and b ~= 151 then b = b + 32 end
         if b >= 160 and b <= 165 then return "a" end
