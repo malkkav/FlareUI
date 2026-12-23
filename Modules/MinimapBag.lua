@@ -1256,6 +1256,8 @@ local function CreateCompartmentButton()
     badgeButton:SetScript("OnLeave", function(self) self.Add:Hide() end)
     badgeButton:SetScript("OnMouseDown", function(self) self.Add:SetAlpha(0.2) end)
     badgeButton:SetScript("OnMouseUp", function(self) self.Add:SetAlpha(0.1) end)
+    -- (the calendar's own place, with Hide Minimap Top Bar)
+    if ns.Minimap and ns.Minimap.ApplyTopBar then ns.Minimap.ApplyTopBar() end
 end
 
 -- the open drawer beside the badge again after the player slid or resized the sundial along the map's

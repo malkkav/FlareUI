@@ -269,4 +269,12 @@ do
     db.watchGained = false
     bar:Refresh()
 end
+-- the Data Bar's Experience and Reputation read the same sections and lines
+do
+    bar.NoteXP()
+    assert(bar.Experience().kind == "xp")
+    faction = nil
+    env.C_Reputation.GetWatchedFactionData = function() return nil end
+    assert(bar.Reputation() == nil and bar.TipLines({ kind = "none" }) == false)
+end
 print("PASS: XP/reputation/honor tracking, XP overlays, and layout controls")

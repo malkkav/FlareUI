@@ -930,6 +930,14 @@ local function SetupChoiceMenu(dropdown, f)
             elseif row.toggles then
                 c.row = row
                 local option = root:CreateCheckbox(c.text, IsTicked, Tick, c)
+                -- a list kept in the order of the ticks (row.place): each tick's place beside it
+                if row.place and option and option.AddInitializer then
+                    option:AddInitializer(function(button)
+                        if not button.fontString then return end
+                        local place = row.place(c.value)
+                        button.fontString:SetText(place and (c.text .. "  |cffffd100" .. place .. "|r") or c.text)
+                    end)
+                end
                 -- a choice with a picture, as in the single-choice menus below (the plates' Arrow sides)
                 if c.icon and option and option.AddInitializer then
                     option:AddInitializer(function(button)
@@ -967,6 +975,7 @@ local function SetupChoiceMenu(dropdown, f)
                 end
             end
         end
+        if row.place and row.boxText then owner:OverrideText(row.boxText()) end
     end)
     -- the Gamepad UI: FlareUI's plain list in place of Blizzard's menu (PadNav.GuardDropdown)
     if ns.PadNav and ns.PadNav.GuardDropdown then
@@ -2080,6 +2089,7 @@ local GAME_ICONS = {
     ch = "INV_Misc_Note_06", dm = "INV_Misc_Ribbon_01", tt = "INV_Misc_Spyglass_02", rm = "INV_Misc_Orb_05", qol = "INV_Drink_04",
     bl = "INV_Misc_Bag_08",   -- Bags & Looting
     br = "Ability_Warrior_BattleShout",   -- Buff Reminders, its own page: a shout for the buffs you lack
+    db = "INV_Misc_PocketWatch_01",   -- Data Bar
     np = "Ability_Hunter_SniperShot",   -- Nameplates: Hunter's Mark, a target in the crosshairs
     cdm = "Spell_Nature_TimeStop",   -- Cooldown Manager, its own page
 }

@@ -328,6 +328,12 @@ local function WatchedReputation()
     if data and data.name and data.name ~= "" and data.factionID and data.factionID ~= 0 then return data end
 end
 
+-- the tracked faction as a section shows it, or nil (the Data Bar's Reputation)
+function XPB.Reputation()
+    local data = WatchedReputation()
+    return data and Read.rep(data) or nil
+end
+
 local function TracksHonor()
     return (IsWatchingHonorAsXP and IsWatchingHonorAsXP()) or (C_PvP.IsActiveBattlefield and C_PvP.IsActiveBattlefield())
         or (IsInActiveWorldPVP and IsInActiveWorldPVP()) or false
@@ -373,6 +379,19 @@ local function XPPerHour()
     return xpRate.total * 3600 / elapsed
 end
 
+-- For the Data Bar's Experience. With the XP bar on, its own events keep the hourly rate and the quest list; with it
+-- off, NoteXP (on every XP change) and Experience (on pointing) keep them here.
+function XPB.NoteXP()
+    if not flare then TrackXP() end
+end
+function XPB.Experience()
+    if not flare then
+        questXPStale = true
+        TrackXP()
+    end
+    return Read.xp()
+end
+
 -- The bar's tooltip, unless Tooltips > On action/data bars hides it (Hold Shift shows it)
 local function ShowSectionTooltip(section)
     local info = section.info
@@ -382,6 +401,10 @@ local function ShowSectionTooltip(section)
         return
     end
     ns.OwnGameTooltip(section, "ANCHOR_TOP")
+    if XPB.TipLines(info) then GameTooltip:Show() else GameTooltip:Hide() end
+end
+-- a section's lines on the tooltip already placed (the Data Bar's Reputation shows them too)
+function XPB.TipLines(info)
     local function Pct(v, m) return m > 0 and math.floor(v / m * 100 + 0.5) or 0 end
     if info.kind == "xp" then
         GameTooltip:AddLine(LEVEL and (LEVEL .. " " .. (info.level or "")) or L["XP"], 1, 0.82, 0)
@@ -427,10 +450,9 @@ local function ShowSectionTooltip(section)
         if info.level and HONOR_LEVEL_LABEL then GameTooltip:AddLine(HONOR_LEVEL_LABEL:format(info.level), 1, 1, 1) end
         GameTooltip:AddDoubleLine(HONOR, ("%s / %s (%d%%)"):format(BreakUpLargeNumbers(info.value), BreakUpLargeNumbers(info.max), Pct(info.value, info.max)), 1, 1, 1, 1, 1, 1)
     else
-        GameTooltip:Hide()
-        return
+        return false
     end
-    GameTooltip:Show()
+    return true
 end
 
 -- Edit Mode samples, so the frame can be placed whatever is tracked

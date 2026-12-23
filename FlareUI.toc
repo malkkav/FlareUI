@@ -112,6 +112,7 @@ Modules\ZoneText.lua
 Modules\Tooltips.lua
 Modules\ItemStats.lua
 Modules\ObjectiveTracker.lua
+Modules\DataBar.lua
 Modules\RadialMenu.lua
 
 # Settings panel
@@ -136,6 +137,7 @@ Settings\Pages\ResourceBars.lua
 Settings\Pages\Nameplates.lua
 Settings\Pages\Chat.lua
 Settings\Pages\DamageMeter.lua
+Settings\Pages\DataBar.lua
 Settings\Pages\Tooltips.lua
 Settings\Pages\Auras.lua
 Settings\Pages\BuffReminders.lua

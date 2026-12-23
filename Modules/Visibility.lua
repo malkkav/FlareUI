@@ -75,6 +75,7 @@ local ELEMENTS = {
     -- (never: Visibility > Never hides them for good)
     { key = "buffs", delay = 0, module = "auras", never = true },
     { key = "debuffs", delay = 0, module = "auras", never = true },
+    { key = "databar", delay = 0, module = "databar", never = true },
     { key = "quest", delay = 0, module = "objectivetracker" },
     -- the three Scrolling Combat Text boxes (ScrollingText.lua), each its own
     { key = "sct_damage", sct = "damage", delay = 0 },
@@ -174,6 +175,8 @@ local function GetFrame(key)
     if ownFrame then return ownFrame end
     if key == "xp" then
         return ns.XPBar and ns.XPBar.GetFrame and ns.XPBar:GetFrame() or nil
+    elseif key == "databar" then
+        return ns.DataBar and ns.DataBar:GetFrame() or nil
     elseif key == "buffs" or key == "debuffs" then
         return ns.Auras and ns.Auras.GetFrame and ns.Auras:GetFrame(key) or nil
     elseif key == "quest" then
@@ -1733,9 +1736,9 @@ local function AddEditModeSettings()
             end
         end
     end
-    -- FlareUI's own frames (XP bar, buffs, debuffs, quest tracker, totems, the separate threat window):
+    -- FlareUI's own frames (XP bar, buffs, debuffs, data bar, quest tracker, totems, the separate threat window):
     -- their rows go after their own
-    for _, key in ipairs({ "xp", "buffs", "debuffs", "quest", "uf_totems", "threat", "sct_damage", "sct_healing", "sct_other" }) do
+    for _, key in ipairs({ "xp", "buffs", "debuffs", "databar", "quest", "uf_totems", "threat", "sct_damage", "sct_healing", "sct_other" }) do
         local frame = not frameAdded[key] and ElementOn(ELEMENT_BY_KEY[key]) and GetFrame(key)
         -- a Fading section after the frame's own, one of the dialog's sections (one open at a time),
         -- built with them when the frame's dialog first opens
@@ -2125,7 +2128,8 @@ function Visibility:Refresh()
                     if e.own then unitValues[key] = top end
                 else
                     local group = self:GetGroup(key)
-                    local owner = (key == "quest" and ns.ObjectiveTracker) or ((key == "buffs" or key == "debuffs") and ns.Auras)
+                    local owner = (key == "quest" and ns.ObjectiveTracker) or (key == "databar" and ns.DataBar)
+                        or ((key == "buffs" or key == "debuffs") and ns.Auras)
                         or (key == "threat" and ns.DamageMeter) or nil
                     local unit = e.unit
                     local mouse = unit and function() return ns.UnitFrames:IsMouseOverUnit(unit) end or nil

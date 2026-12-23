@@ -1,0 +1,636 @@
+-- The Data Bar (: the whole module, its settings page's saving and its click areas, with a fake Edit Mode).
+local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
+local env = ui.env
+local function noop() end
+
+-- widget pieces the shared double leaves out
+local meta = getmetatable(env.UIParent)
+local W = meta.__index
+W.SetPassThroughButtons = function(self, ...) self.passes = ... end
+W.SetMouseClickEnabled = function(self, on) self.clicksOn = on end
+W.SetMouseMotionEnabled = function(self, on) self.motionOn = on end
+W.IsOwned = function(self, owner) return self.owner == owner end
+W.ClearLines = function(self) self.lines = {} end
+W.SetItemByID = function(self, id) self.item = id end
+W.AddDoubleLine = function(self, a, b) self:AddLine(a .. "=" .. b) end
+-- real places, for frames anchored on one LEFT point to the bar
+function W:GetLeft()
+    local p = self.points[1]
+    if p and p[1] == "LEFT" and type(p[4]) == "number" then return p[4] end
+    return self.left or 0
+end
+function W:GetBottom() return 0 end
+
+local callbacks, edit = {}, { SettingType = { Slider = "slider", Checkbox = "checkbox" }, layout = "Modern" }
+function edit:GetActiveLayoutName() return self.layout end
+function edit:IsInEditMode() return self.editing == true end
+function edit:AddFrame(_, move, default, name) self.move, self.default, self.name = move, default, name end
+function edit:SetFrameSnapper(_, fn) self.snap = fn end
+function edit:AddFrameSettings(_, rows) self.rows = type(rows) == "function" and rows() or rows end
+function edit:RefreshFrameSettings() self.refreshed = true end
+function edit:RegisterCallback(event, fn) callbacks[event] = fn end
+local media = { IsValid = function(_, _, name) return name == "FlareUI Thick" or name == "Custom" end,
+    Fetch = function(_, _, name) return "border/" .. name end }
+env.LibStub = function(name) return name == "FlareEditMode" and edit or media end
+
+local calls, cvars, minute = {}, {}, "9:41"
+local prof = { [1] = { "Mining", 11, 75, 150, 1, 10, 186 }, [2] = { "Smithing", 12, 150, 150, 1, 20, 164 }, [5] = { "Cooking", 13, 30, 75, 1, 30, 185 } }
+local hearth, cooldown = 6948, { 0, 0 }
+env.canaccessvalue = function(v) return v ~= "SECRET" end
+env.GetProfessions = function() return prof[1] and 1, prof[2] and 2, nil, nil, 5 end
+env.GetProfessionInfo = function(i) return unpack(prof[i] or {}) end
+env.GetBindLocation = function() return "Goldshire" end
+env.GameTime_GetTime = function() return minute end
+env.GameTime_UpdateTooltip = function() env.GameTooltip:AddLine("time") end
+env.GetCVarBool = function(name) return cvars[name] == true end
+env.GetServerTime = function() return 30 end
+env.date = os.date
+local purse, day, char = 1000, "20261222", {}
+env.GetMoney = function() return purse end
+env.date = function(fmt, ...) return fmt == "%Y%m%d" and day or os.date(fmt, ...) end
+env.GetRealmName, env.UnitName, env.UnitClass = function() return "Realm" end, function() return "Me" end, function() return "Mage", "MAGE" end
+env.GetMoneyString = function(v) return v .. "c" end
+env.SecondsToTime = function(v) return v .. "s" end
+env.UnitLevel = function() return 60 end
+env.SetPortraitTexture = function(tex) tex:SetTexture("portrait") end
+env.Enum = { SpellBookSpellBank = { Player = 0 }, ForbiddenAspect = { ScriptedInput = 1 } }
+env.C_Texture = { GetAtlasInfo = function() return { width = 32, height = 41 } end }
+env.C_SpellBook = { GetSpellBookItemInfo = function(slot) return { spellID = slot * 100 } end }
+env.C_TradeSkillUI = { CanTradeSkillShowCraftingUI = function(id) return id == 2100 end }
+env.C_Item = { GetItemIconByID = function() return 5 end, GetItemCount = function() return hearth and 1 or 0 end }
+env.GetMinimapZoneText = function() return "Deathknell" end
+env.GetZoneText, env.GetSubZoneText = function() return "Tirisfal Glades" end, function() return "Deathknell" end
+env.C_PvP = { GetZonePVPInfo = function() return "friendly" end }
+env.ShowUIPanel, env.HideUIPanel = function(f) f:Show() end, function(f) f:Hide() end
+env.GameMenuFrame = env.CreateFrame("Frame", "GameMenuFrame", env.UIParent)
+env.GameMenuFrame:Hide()
+env.C_Container = { GetItemCooldown = function() return unpack(cooldown) end }
+env.RegisterStateDriver = function(frame, state, rule)
+    assert(not ui.combat, "no protected change in a fight")
+    frame.rule = rule
+end
+for _, name in ipairs({ "CharacterMicroButton", "ProfessionMicroButton", "SpellbookMicroButton", "TalentMicroButton", "LegacyMicroButton",
+    "QuestLogMicroButton", "GuildMicroButton", "LFDMicroButton", "CollectionsMicroButton", "MainMenuMicroButton",
+    "MainMenuBarBackpackButton", "QuickJoinToastButton", "GameTimeFrame", "TimeManagerClockButton" }) do
+    local button = env.CreateFrame("Button", name, env.UIParent)
+    button.HasAccessConstraints = function(self) return self.locked == true end
+    button.HasAnyForbiddenAspects = function() return false end
+    button.tooltipText = name .. " (K)"
+end
+env.TalentMicroButton:Disable()
+env.MinimapCluster = { ZoneTextButton = env.CreateFrame("Button", nil, env.UIParent) }
+env.MinimapCluster.ZoneTextButton.HasAccessConstraints = function() return false end
+env.MinimapCluster.ZoneTextButton.HasAnyForbiddenAspects = function() return false end
+
+env.GetNumSavedInstances, env.RequestRaidInfo = function() return 0 end, noop
+local db = {
+    enabled = true, borderTexture = "FlareUI Thick", opacity = 0.75, fullWidth = true, width = 1000, height = 28,
+    left = "micro", center = "zone,clock,professions", right = "durability,bags,gold,hearthstone",
+    font = { face = "A", size = 12, flags = "NONE" }, clockFont = { face = "B", size = 16, flags = "OUTLINE" },
+}
+local money, show, strips, reads = "12g", "always", nil, 0
+local ns = {
+    L = setmetatable({}, { __index = function(_, key) return key end }), modules = {},
+    db = { profile = { databar = db } },
+    PALETTE = { ground = { 0, 0, 0 }, bronze4 = { 1, 1, 1 } }, BORDER_COLOR = { r = 1, g = 1, b = 1, a = 1 },
+    LayoutHome = function(layouts, key) layouts[key] = layouts[key] or {}; return layouts[key] end,
+    EditSection = function(_, rows) return rows end,
+    SetFont = function(w, ...) w:SetFont(...) end, GetFontPath = function(face) return "Fonts/" .. face end,
+    GetWantedFont = function(w) return w:GetFont() end, ApplyShadow = noop,
+    BorderEdgeSize = function(_, size) return size end, EdgeBackdropOf = function(file, size) return { edgeFile = file, edgeSize = size } end,
+    OwnGameTooltip = function(owner, anchor) env.GameTooltip.lines = nil; env.GameTooltip:SetOwner(owner, anchor) end,
+    IsGamepadUI = function() return ui.gamepad == true end,
+    Conditions = { Has = function(value, token) return ("," .. value .. ","):find("," .. token .. ",", 1, true) ~= nil end },
+    Visibility = { Refresh = noop, GetShow = function() return show end },
+    XPBar = { SnapTarget = function() return 700, 14 end, Reputation = function() return calls.rep end,
+        TipLines = function(rep) env.GameTooltip:AddLine(rep.name) return true end },
+    Chat = { VolumeIcon = function() return "speaker" end,
+        VolumeTip = function() env.GameTooltip:AddLine(env.C_CVar.GetCVar("Sound_MasterVolume")) end },
+    ObjectiveTracker = { C = { ART_TITLE = "t", ART_KNOB_IN = 2, ART_TITLE_LEFT = 1, ART_TITLE_RIGHT = 8, ART_FOOT_BAND = {}, ART_FOOT_Y = 2.5 },
+        Build = { ArtReach = function() return 4 end, PlaceStrip = function() strips = true end, HideStrip = function() strips = false end } },
+    InfoSources = {
+        gold = { text = function(size) calls.size = size; return money end, events = { "PLAYER_MONEY" } },
+        bags = { text = function() return "|TInterface\\Buttons\\Bag:0:0:0:-1|t 3/16" end, events = { "BAG_UPDATE_DELAYED" } },
+        durability = { text = function() return "|T136:0|t 90%" end, events = { "UPDATE_INVENTORY_DURABILITY" } },
+        fps = { text = function() reads = reads + 1; return "60 fps" end, every = 1, sample = "888 fps" },
+        xp = { text = function() return "XP 25%" end, events = { "PLAYER_XP_UPDATE" }, sample = "XP 88%" },
+        friends = { text = function() return "Friends 1" end, sample = function() return "Friends 88" end, events = { "FRIENDLIST_UPDATE" },
+            tip = function(owner) calls.tip = owner.tipAnchor end, menu = function() calls.menu = true end },
+    },
+}
+ns.db.global = { characters = { me = char } }
+ns.CharDB = function() return char end
+ns.XPBar.NoteXP = function() calls.noted = (calls.noted or 0) + 1 end
+ns.XPBar.Experience = function() return { name = "xp tip" } end
+ui:load("Modules/DataBar.lua", ns)
+local D = ns.DataBar
+assert(ns.modules.DataBar == D and D:ShouldLoad())
+D:Init()
+ui:flushTimers()
+local bar = assert(env.FlareUI_DataBar)
+local function texts(side)
+    local list = {}
+    for _, cell in ipairs(bar.sides[side]) do if cell.used and cell.unit.text then list[#list + 1] = cell.text:GetText() end end
+    return table.concat(list, "|")
+end
+
+-- look: Full Width, the default border, the money in the bar's own font size
+assert(bar:GetWidth() == 1920 and bar:GetHeight() == 28)
+assert(strips == nil, "no second line over the border's own bottom edge")
+assert(bar.edge:GetBackdrop().edgeFile == "border/FlareUI Thick" and calls.size == 12)
+assert(#bar.sides.left == 10 and texts("center") == "|cff1aff1aDeathknell|r|9:41|Mining|Smithing", texts("center"))
+assert(texts("right") == "90%|3/16|12g|Goldshire", texts("right"))
+-- an icon the Info Bar writes into its text is drawn as the bar's own: in the middle, and round for the bags
+do
+    local durability, bags = bar.sides.right[1], bar.sides.right[2]
+    assert(durability.lead == 136 and bags.lead == "Interface\\Buttons\\Bag" and bags.icon:IsShown())
+    assert(bags.unit.round and bags.icon:GetHeight() == 16 and not durability.unit.round and durability.icon:GetHeight() == 14)
+    assert(select(5, bags.icon:GetPoint()) == 0 and durability.unit.crop == 0.14 and bags.unit.crop == nil)
+    local mining = bar.sides.center[3]
+    assert(not mining.icon:IsShown() and mining.track:IsShown() and mining.skill == 0.5, "professions: the name and the skill line only")
+    local icon, rest = D.SplitLead("60 fps")
+    assert(icon == nil and rest == "60 fps" and D.SplitLead(nil) == nil)
+end
+-- the clock at the exact middle, in its own font
+local clock = bar.sides.center[2]
+assert(bar.sides.center[1]:GetLeft() < clock:GetLeft(), "the zone left of the clock")
+assert(math.abs(clock:GetLeft() + clock:GetWidth() / 2 - 960) < 0.01 and select(2, clock.text:GetFont()) == 16)
+-- a disabled Blizzard button shows its disabled art
+assert(bar.sides.left[4].icon:GetAtlas() == "UI-HUD-MicroMenu-SpecTalents-Disabled")
+
+-- click areas: Blizzard's own buttons, on a holder that isn't the bar's
+local function click(name, value)
+    for _, b in ipairs(D.clicks.buttons) do if b:IsShown() and b:GetAttribute(name) == value then return b end end
+end
+assert(D.clicks.holder:GetParent() == env.UIParent and D.clicks.holder.rule == "[combat] show; show")
+assert(click("clickbutton1", env.CharacterMicroButton) and click("item1", "item:6948") and click("clickbutton1", env.MainMenuBarBackpackButton))
+local clockClick = assert(click("clickbutton1", env.GameTimeFrame))
+assert(clockClick:GetAttribute("clickbutton2") == env.TimeManagerClockButton and clockClick.motionOn == false)
+assert(select(2, clockClick:GetPoint()) == env.UIParent, "never anchored to the bar")
+assert(click("spell1", 2100), "a crafting profession opens its window")
+assert(click("clickbutton2", env.ProfessionMicroButton).attributes.type1 ~= nil)
+
+-- a change in a fight: the text at once, the protected parts after it
+ui.combat = true
+hearth, money = nil, "9999999g"
+ui:emit("BAG_UPDATE_DELAYED")
+ui:emit("PLAYER_MONEY")
+assert(texts("right"):find("9999999g", 1, true))
+ui.combat = false
+ui:emit("PLAYER_REGEN_ENABLED")
+hearth = 6948
+-- the cooldown: whole minutes, never a global cooldown, never a secret
+ui.time = 1000
+cooldown = { 900, 3600 }
+ui:emit("BAG_UPDATE_COOLDOWN")
+assert(texts("right"):find("Goldshire |cff99999959 m", 1, true), texts("right"))
+cooldown = { 999, 1.5 }
+assert(D.HearthLeft() == 0)
+cooldown = { "SECRET", "SECRET" }
+assert(D.HearthLeft() == 0)
+cooldown = { 0, 0 }
+-- the clock follows the minute, and Blizzard's own clock settings only
+minute = "9:42"
+ui:flushTimers()
+assert(texts("center"):find("9:42", 1, true))
+minute = "21:42"
+ui:emit("CVAR_UPDATE", "somethingElse")
+assert(texts("center"):find("|9:42", 1, true))
+ui:emit("CVAR_UPDATE", "timeMgrUseMilitaryTime")
+assert(texts("center"):find("|21:42", 1, true))
+
+-- a button the game won't let us press gets no click area
+env.GameTimeFrame.locked, env.TimeManagerClockButton.locked = true, true
+D.PlaceClicks()
+assert(not click("clickbutton1", env.GameTimeFrame) and not click("clickbutton2", env.TimeManagerClockButton))
+env.GameTimeFrame.locked, env.TimeManagerClockButton.locked = nil, nil
+
+-- every micro picture is drawn the same size, and inside the bar
+for i = 2, 10 do
+    local icon, micro = bar.sides.left[i].icon, bar.sides.left[i].unit.micro
+    assert(math.abs(icon:GetHeight() * micro.drawn / 82 - 14) < 0.01 and bar.sides.left[i]:GetWidth() == bar.sides.left[1]:GetWidth())
+end
+assert(bar.sides.left[1].icon:GetHeight() == 16 and bar.sides.right[4].icon:GetHeight() == 14)
+-- the Game Menu: Blizzard's button ignores a click from elsewhere, so the cell opens the menu; not in a fight
+local gameMenu = bar.sides.left[10]
+assert(not click("clickbutton1", env.MainMenuMicroButton) and gameMenu.clicksOn == true)
+ui.combat = true
+gameMenu:RunScript("OnMouseUp", "LeftButton")
+assert(not env.GameMenuFrame:IsShown())
+ui.combat = false
+gameMenu:RunScript("OnMouseUp", "LeftButton")
+assert(env.GameMenuFrame:IsShown())
+gameMenu:RunScript("OnMouseUp", "LeftButton")
+assert(not env.GameMenuFrame:IsShown())
+-- the zone: its tooltip, and a click for the map
+bar.sides.center[1]:RunScript("OnEnter")
+assert(table.concat(env.GameTooltip.lines, ";") == "Tirisfal Glades;Deathknell;Click: World Map")
+bar.sides.center[1]:RunScript("OnLeave")
+assert(click("clickbutton1", env.MinimapCluster.ZoneTextButton))
+-- Hide Minimap Top Bar: only with FlareUI's square minimap, the zone and the clock on the bar
+assert(not D.CanHideMinimapBar())
+ns.db.profile.minimap = { enabled = true, style = "square" }
+assert(D.CanHideMinimapBar() and not D.HidesMinimapBar())
+db.hideMinimapBar = true
+assert(D.HidesMinimapBar())
+db.center = "clock"
+assert(not D.HidesMinimapBar(), "no zone on the bar: the minimap keeps its own")
+db.center, ns.db.profile.minimap.style = "zone,clock", "round"
+assert(not D.HidesMinimapBar())
+
+-- tooltips: the profession list, a micro button's name and key
+local smith = bar.sides.center[4]
+smith:RunScript("OnEnter")
+assert(table.concat(env.GameTooltip.lines, ";") == "Professions;Mining=75 / 150;Smithing=150 / 150;Cooking=30 / 75")
+smith:RunScript("OnLeave")
+assert(not env.GameTooltip:IsShown())
+bar.sides.left[2]:RunScript("OnEnter")
+assert(env.GameTooltip:GetText() == "ProfessionMicroButton (K)" and bar.sides.left[2].icon:GetAtlas():find("Mouseover"))
+bar.sides.left[2]:RunScript("OnLeave")
+clock:RunScript("OnEnter")
+assert(env.GameTooltip.lines[#env.GameTooltip.lines] == "Right-click: Clock Settings")
+clock:RunScript("OnLeave")
+bar.sides.right[4]:RunScript("OnEnter")
+assert(env.GameTooltip.item == 6948)
+bar.sides.right[4]:RunScript("OnLeave")
+-- no professions: no cells and no click area for them
+local kept = prof
+prof = { [5] = kept[5] }
+ui:emit("SKILL_LINES_CHANGED")
+assert(not texts("center"):find("Mining", 1, true) and not click("spell1", 2100))
+prof = { { "Mining", 11, 299, 300, 1, 10, 186 }, { "Smithing", 12, 300, 300, 1, 20, 164 } }
+ui:emit("SKILL_LINES_CHANGED")
+assert(bar.sides.center[3].track:IsShown() and not smith.track:IsShown() and not smith.fill:IsShown(), "mastered: no line")
+prof = kept
+ui:emit("SKILL_LINES_CHANGED")
+assert(smith.track:IsShown(), "150 of 150: a trainer can take it further")
+assert(texts("center"):find("Mining|Smithing", 1, true))
+
+-- the settings: ticking keeps the order, an item sits in one section only
+D.SetItems("center", "clock,fps,gold")
+assert(db.center == "clock,fps,gold" and db.right == "durability,bags,hearthstone")
+D.SetItems("center", "clock,gold")
+D.SetItems("center", "clock,friends,gold")
+assert(db.center == "clock,gold,friends", "the new one goes last: " .. db.center)
+D.SetItems("right", "none")
+assert(db.right == "none" and #D.Items("right") == 0)
+D.SetItems("right", "durability,bags,gold,hearthstone", true)
+assert(db.right == "durability,bags,gold,hearthstone" and db.center == "clock,friends", "Reset gives the default order")
+D.SetItems("center", "friends")
+D.SetItems("center", "clock,friends")
+assert(db.center == "friends,clock")
+D.SetItems("left", "fps")
+D:Refresh()
+clock = bar.sides.center[2]
+assert(math.abs(clock:GetLeft() + clock:GetWidth() / 2 - 960) < 0.01, "still the exact middle with an item before it")
+assert(bar.sides.center[1]:GetLeft() < clock:GetLeft())
+local friends = bar.sides.center[1]
+assert(friends.clicksOn == true and clock.clicksOn == false)
+assert(click("clickbutton1", env.QuickJoinToastButton).passes == "RightButton" and click("clickbutton1", env.GameTimeFrame).passes == nil)
+assert(D.OPENS.coords == "QuestLogMicroButton" and D.OPENS.guild == "GuildMicroButton")
+friends:RunScript("OnEnter")
+friends:RunScript("OnMouseUp", "LeftButton")
+assert(calls.tip and not calls.menu)
+friends:RunScript("OnMouseUp", "RightButton")
+assert(calls.menu)
+
+-- the timer runs for FPS, and stops while the bar is faded out: no reads, no clicks, no tooltips
+assert(D.ticker and D.ticking == 1)
+local before = reads
+ui.time = 1010
+D.ticker.callback()
+assert(reads == before + 1)
+show = "nocombat"
+bar:SetAlpha(0)
+assert(not D.ticker and friends:IsMouseEnabled() == false and D.clicks.holder.rule == "[combat] hide; hide")
+before = reads
+ui:emit("FRIENDLIST_UPDATE")
+D.Update()
+assert(reads == before)
+bar:SetAlpha(1)
+assert(D.ticker and reads == before + 1 and friends:IsMouseEnabled() and D.clicks.holder.rule == "[combat] hide; show")
+show = "mouseover"
+ns.Visibility.Refresh()
+assert(D.clicks.holder.rule == "[combat] show; show")
+
+-- Edit Mode: no click areas, places per layout, Full Width keeps it in the middle, Width hidden with it
+edit.editing = true
+callbacks.enter()
+assert(D.clicks.holder.rule == "[combat] hide; hide")
+assert(edit.rows[2].hidden() and edit.rows[4].get() == true)
+assert(select(1, edit.snap(bar)) == 960)
+edit.move(bar, "Modern", "TOP", 40.4, -3.6)
+assert(bar:GetPoint() == "TOP" and select(4, bar:GetPoint()) == 0 and select(5, bar:GetPoint()) == -4)
+edit.rows[4].set(nil, false)
+assert(bar:GetWidth() == 1000 and select(4, bar:GetPoint()) == 40 and not edit.rows[2].hidden() and edit.refreshed)
+assert(select(1, edit.snap(bar)) == 700)
+edit.rows[2].set(nil, 640)
+edit.rows[3].set(nil, 36)
+assert(bar:GetWidth() == 640 and bar:GetHeight() == 36 and edit.rows[2].get() == 640 and edit.rows[3].get() == 36)
+edit.editing = false
+callbacks.exit()
+assert(D.clicks.holder.rule == "[combat] show; show")
+edit.layout = "Other"
+callbacks.layout("Other")
+assert(bar:GetPoint() == "BOTTOM")
+
+-- Drag to reorder, from the settings: the window goes, a Done button brings it back; a handle per item where a section has two or more; the drop follows the pointer
+do
+    db.left, db.center, db.right = "micro", "zone,clock,professions", "bags,durability,fps"
+    D:Refresh()
+    assert(not D.handles.holder and not D:IsSettingsPreview(), "none until asked for")
+    local window = {}
+    ns.SettingsPanel = { Hide = function() window.hidden = true end, Open = function(_, key) window.opened = key end }
+    bar:SetAlpha(0)
+    D.StartReorder()
+    local H = D.handles
+    assert(window.hidden and D.done:IsShown() and D:IsSettingsPreview() and bar:GetAlpha() == 1)
+    assert(H.holder:IsShown() and not (H.micro and H.micro:IsShown()) and H.professions:IsShown() and H.bags:IsShown())
+    local pair = D.Blocks("center")
+    assert(#pair == 3 and pair[3].item == "professions" and pair[3].right - pair[3].left == bar.sides.center[3].width + bar.sides.center[4].width)
+    local function drop(item, x)
+        local scale = bar:GetEffectiveScale()
+        H[item]:RunScript("OnDragStart")
+        ui.cursorX = (x + bar:GetLeft()) * scale
+        H[item]:RunScript("OnUpdate", 0.1)
+        local line = H.line:IsShown()
+        H[item]:RunScript("OnDragStop")
+        return line
+    end
+    local blocks = D.Blocks("right")
+    assert(drop("fps", blocks[1].left + 1) and db.right == "fps,bags,durability", db.right)
+    assert(bar.sides.right[1].item == "fps" and not H.line:IsShown() and bar.sides.right[1]:GetAlpha() == 1)
+    drop("fps", 99999)
+    assert(db.right == "bags,durability,fps")
+    blocks = D.Blocks("right")
+    drop("bags", blocks[1].left)
+    assert(db.right == "bags,durability,fps", "dropped where it was")
+    drop("professions", 0)
+    assert(db.center == "professions,zone,clock")
+    -- closed in the middle of a drag: nothing moves
+    H.fps:RunScript("OnDragStart")
+    H.fps:RunScript("OnHide")
+    assert(db.right == "bags,durability,fps" and bar.sides.right[3]:GetAlpha() == 1)
+    D.MoveItem("right", "gold", "bags")
+    assert(db.right == "bags,durability,fps", "an item of another section stays there")
+    D.done:RunScript("OnClick")
+    assert(not H.holder:IsShown() and not D.done:IsShown() and window.opened == "db" and not D:IsSettingsPreview())
+    window.opened = nil
+    D.StartReorder()
+    callbacks.enter()
+    assert(not D.reordering and window.opened == nil, "Edit Mode ends it, without the window")
+    ns.SettingsPanel = nil
+end
+
+-- Content: a submenu per section; ticks in the order made, an item in one section, None and Reset
+do
+    local content = edit.rows[1]
+    local subs, buttons = {}, {}
+    local function menu()
+        for i = #subs, 1, -1 do subs[i] = nil end
+        content.generator({ OverrideText = function(_, text) buttons.box = text end }, { CreateButton = function(_, name)
+            local sub = { name = name }
+            subs[#subs + 1] = sub
+            function sub:CreateCheckbox(label, ticked, tick)
+                local box = { ticked = ticked, tick = tick, label = function() return label end }
+                function box:AddInitializer(init)
+                    self.label = function()
+                        local shown
+                        init({ fontString = { SetText = function(_, text) shown = text end } })
+                        return shown
+                    end
+                end
+                sub[#sub + 1], sub[label] = box, box
+                return box
+            end
+            return sub
+        end })
+    end
+    ns.Copy = { rows = { ["db.left"] = { choices = { "None", unpack(D.ITEMS) } } } }
+    db.left, db.center, db.right = "none", "clock", "none"
+    menu()
+    assert(content.name == "Content" and #subs == 3 and subs[1].name == "Left" and #subs[1] == #D.ITEMS + 1)
+    assert(subs[1].None.ticked() and not subs[1].bags.ticked() and buttons.box == "Left 0  \194\183  Centre 1  \194\183  Right 0")
+    subs[1].bags.tick()
+    subs[1].clock.tick()
+    subs[1].gold.tick()
+    assert(db.left == "bags,clock,gold" and db.center == "none" and not subs[2].clock.ticked())
+    assert(subs[1].gold.label() == "gold  |cffffd1003|r" and subs[1].fps.label() == "fps")
+    subs[1].bags.tick()
+    subs[1].bags.tick()
+    assert(db.left == "clock,gold,bags" and content.get():find("Left 3", 1, true), "ticked again: last")
+    subs[1].None.tick()
+    assert(db.left == "none" and D.PlaceOf("left", "bags") == nil)
+    ns.defaults = { profile = { databar = { left = "micro", center = "clock", right = "bags" } } }
+    content.set()
+    assert(db.left == "none")
+    content.set(nil, nil, true)
+    assert(db.left == "micro" and db.center == "clock" and db.right == "bags")
+end
+
+-- borders: another addon's has no gold line, None no border at all, a lost one falls back to the default
+db.borderTexture = "Custom"
+D:Refresh()
+assert(bar.edge:GetBackdrop().edgeFile == "border/Custom")
+db.borderTexture = "None"
+D:Refresh()
+assert(bar.edge:GetBackdrop() == nil)
+db.borderTexture = "Gone"
+D:Refresh()
+assert(bar.edge:GetBackdrop().edgeFile == "border/FlareUI Thick")
+
+-- Experience: the same line, none at the level cap; Show Progress Bars takes them all off
+do
+    local xp, capped = 250, false
+    env.UnitXP, env.UnitXPMax = function() return xp end, function() return 1000 end
+    env.IsPlayerAtEffectiveMaxLevel = function() return capped end
+    db.left, db.center = "xp", "clock,professions"
+    D:Refresh()
+    local cell, mining = bar.sides.left[1], bar.sides.center[2]
+    assert(cell.used and cell.skill == 0.25 and cell.track:IsShown() and cell.fill:IsShown() and mining.track:IsShown())
+    xp = 500
+    ui:emit("PLAYER_XP_UPDATE")
+    assert(cell.skill == 0.5)
+    db.progress = false
+    D:Refresh()
+    assert(not cell.track:IsShown() and not cell.fill:IsShown() and not mining.track:IsShown())
+    db.progress = true
+    D:Refresh()
+    assert(cell.track:IsShown() and mining.track:IsShown())
+    capped = true
+    ui:emit("PLAYER_XP_UPDATE")
+    assert(cell.used and not cell.track:IsShown(), "the level cap: no line")
+end
+
+-- Reputation: the tracked faction and its line, no line at the top standing, a hint with none tracked
+do
+    db.left, db.center = "reputation", "clock"
+    D:Refresh()
+    local cell = bar.sides.left[1]
+    assert(cell.text:GetText() == "Reputation -" and not cell.track:IsShown())
+    cell:RunScript("OnEnter")
+    assert(env.GameTooltip.lines[2]:find("No faction tracked", 1, true))
+    cell:RunScript("OnLeave")
+    calls.rep = { name = "Argent Dawn", value = 450, max = 1000 }
+    ui:emit("UPDATE_FACTION")
+    assert(cell.text:GetText() == "Argent Dawn 45%" and cell.skill == 0.45 and cell.track:IsShown())
+    cell:RunScript("OnEnter")
+    assert(env.GameTooltip.lines[1] == "Argent Dawn")
+    cell:RunScript("OnLeave")
+    assert(click("clickbutton1", env.CharacterMicroButton))
+    calls.rep.capped = true
+    ui:emit("UPDATE_FACTION")
+    assert(cell.text:GetText() == "Argent Dawn" and not cell.track:IsShown())
+end
+-- Volume: a click mutes and brings back, the wheel goes 5% at a time and stops at the ends
+do
+    local volume = "0.5"
+    env.C_CVar = { GetCVar = function() return volume end, SetCVar = function(_, v) volume = tostring(v) end }
+    db.left = "volume"
+    D:Refresh()
+    local cell = bar.sides.left[1]
+    assert((cell.text:GetText() or "") == "" and cell.icon:IsShown() and cell.clicksOn == true, "the speaker alone")
+    cell:RunScript("OnEnter")
+    cell:RunScript("OnMouseUp", "LeftButton")
+    assert(volume == "0" and #env.GameTooltip.lines == 1 and env.GameTooltip.lines[1] == "0", "the open tooltip follows")
+    cell:RunScript("OnMouseUp", "LeftButton")
+    assert(volume == "0.5")
+    cell:RunScript("OnMouseWheel", 1)
+    assert(volume == "0.55" and env.GameTooltip.lines[1] == "0.55")
+    volume = "0.98"
+    cell:RunScript("OnMouseWheel", 1)
+    assert(volume == "1")
+    cell:RunScript("OnLeave")
+end
+
+-- Durability's tooltip: the worst first, low ones in red, and the repair cost of what is damaged
+do
+    local worn = { [1] = { 50, 100 }, [5] = { 10, 100 }, [16] = { 100, 100 } }
+    env.GetInventoryItemDurability = function(slot) return unpack(worn[slot] or {}) end
+    env.GetInventoryItemLink = function(_, slot) return "item" .. slot end
+    env.C_TooltipInfo = { GetInventoryItem = function(_, slot) return { repairCost = slot == 5 and "SECRET" or 30 } end }
+    db.left, db.center, db.right = "durability", "clock", "gold,xp"
+    D:Refresh()
+    local cell = bar.sides.left[1]
+    cell:RunScript("OnEnter")
+    local lines = env.GameTooltip.lines
+    assert(lines[2] == "item5=10%" and lines[3] == "item1=50%" and lines[4] == "item16=100%", table.concat(lines, ";"))
+    assert(lines[#lines] == "Repair Cost=30c", "whole or unreadable items cost nothing")
+    -- repaired while pointing at it: the tooltip follows
+    worn = {}
+    ui:emit("UPDATE_INVENTORY_DURABILITY")
+    assert(#env.GameTooltip.lines == 2 and env.GameTooltip.lines[2]:find("Nothing you wear", 1, true))
+    cell:RunScript("OnLeave")
+end
+-- Experience's: the XP bar's own; at the cap, the level
+do
+    local cell = bar.sides.right[2]
+    assert((calls.noted or 0) > 0)
+    env.IsPlayerAtEffectiveMaxLevel = function() return false end
+    env.UnitXP, env.UnitXPMax = function() return 25 end, function() return 100 end
+    cell:RunScript("OnEnter")
+    assert(env.GameTooltip.lines[1] == "xp tip")
+    env.UnitXPMax = function() return 0 end
+    cell:RunScript("OnEnter")
+    assert(env.GameTooltip.lines[1]:find("60", 1, true))
+    cell:RunScript("OnLeave")
+end
+-- Gold's: the session, today, and the characters of this realm
+do
+    char.gold, D.goldRead = nil, nil
+    D.NoteGold("PLAYER_ENTERING_WORLD", true)
+    purse = 1500
+    ui:emit("PLAYER_MONEY")
+    assert(char.gold.session == 1000 and char.gold.dayStart == 1000 and char.gold.now == 1500 and char.gold.name == "Me")
+    -- past midnight the day starts over, the session goes on
+    day, purse = "20261223", 1400
+    ui:emit("PLAYER_MONEY")
+    assert(char.gold.session == 1000 and char.gold.dayStart == 1500)
+    -- a /reload keeps the session, a new login or a long gap starts one
+    D.NoteGold("PLAYER_LOGOUT")
+    D.goldRead = nil
+    D.NoteGold("PLAYER_ENTERING_WORLD", false)
+    assert(char.gold.session == 1000)
+    char.gold.left, D.goldRead = -1000, nil
+    D.NoteGold("PLAYER_ENTERING_WORLD", false)
+    assert(char.gold.session == 1400 and char.gold.dayStart == 1500)
+    local alt, far = { gold = { now = 9000, name = "Alt", class = "MAGE", realm = "Realm" } }, { gold = { now = 5, name = "Far", realm = "Else" } }
+    ns.db.global.characters.alt, ns.db.global.characters.far = alt, far
+    local cell = bar.sides.right[1]
+    cell:RunScript("OnEnter")
+    local all = table.concat(env.GameTooltip.lines, ";")
+    assert(all:find("This Session=0c;Today=-100c", 1, true) and all:find("Alt=9000c;Me=1400c", 1, true), all)
+    assert(all:find("Gold on This Realm=10400c", 1, true) and not all:find("Far", 1, true), all)
+    -- right-click removes another character, never this one
+    local buttons = {}
+    env.GameTooltip_Hide = noop
+    ns.MenuTitle = noop
+    env.MenuUtil = { CreateContextMenu = function(_, build)
+        build(nil, { CreateButton = function(_, name, fn) buttons[#buttons + 1] = { name, fn } end })
+    end }
+    cell:RunScript("OnMouseUp", "RightButton")
+    assert(#buttons == 1 and buttons[1][1] == "Alt")
+    buttons[1][2]()
+    assert(not alt.gold and #D.GoldList() == 1)
+    D.GoldMenu(cell)
+    assert(#buttons == 1, "no menu with nobody else")
+    cell:RunScript("OnLeave")
+end
+-- the clock's: saved raids, world bosses, dungeons, drawn again when the server answers, asked for once
+do
+    local saved = {}
+    env.GetNumSavedInstances = function() return #saved end
+    env.GetSavedInstanceInfo = function(i) return unpack(saved[i], 1, 12) end
+    env.GetNumSavedWorldBosses, env.GetSavedWorldBossInfo = function() return 1 end, function() return "Azuregos", 1, 70 end
+    D.lockoutsAt, calls.asked = nil, 0
+    env.RequestRaidInfo = function() calls.asked = calls.asked + 1 end
+    local cell = bar.sides.center[1]
+    cell:RunScript("OnEnter")
+    saved = { { "Scholomance", 1, 50, 1, true, false, 0, false, 5, "Normal", 0, 0 },
+        { "Molten Core", 2, 90, 1, true, false, 0, true, 40, "", 10, 3 }, { "Old", 3, 0, 1, false, false, 0, true, 40, "", 0, 0 } }
+    ui:emit("UPDATE_INSTANCE_INFO")
+    local all = table.concat(env.GameTooltip.lines, ";")
+    assert(calls.asked == 1 and all:find("Molten Core |cff9999993/10|r=90s;Azuregos=70s;Scholomance |cff999999Normal|r=50s", 1, true), all)
+    assert(not all:find("Old", 1, true), "an expired one is left out")
+    cell:RunScript("OnLeave")
+end
+
+-- latency: which is home and which is world
+env.GetNetStats = function() return 0, 0, 32, 40 end
+db.left = "latency"
+D:Refresh()
+assert(texts("left") == "H 32 / W 40", texts("left"))
+bar.sides.left[1]:RunScript("OnEnter")
+assert(table.concat(env.GameTooltip.lines, ";") == "Latency (Home)=32 ms;Latency (World)=40 ms")
+bar.sides.left[1]:RunScript("OnLeave")
+
+-- the Gamepad UI: values only, no click areas
+ui.gamepad = true
+local rule = D.clicks.holder.rule
+bar:SetAlpha(0)
+assert(D.clicks.holder.rule == rule)
+
+-- the settings page saves through the module
+do
+    local rows, saved = {}, { ["databar.left"] = "fps", ["databar.right"] = "bags" }
+    ns.Settings = {
+        Module = function(_, def) rows.module = def end, Row = function(_, def) rows[def.key] = def end,
+        FontRows = function(_, def) rows.fonts = def end, OpacityChoices = function() return {} end,
+        GetPath = function(_, path) return saved[path] end, DefaultPath = function() return "clock" end,
+    }
+    ui:load("Settings/Pages/DataBar.lua", ns)
+    assert(rows.module.enabled == "databar.enabled" and rows.module.editMode() == bar and #rows.fonts.fonts == 2)
+    assert(rows["db.left"].get() == "fps" and rows["db.center"].get() == "none" and rows["db.left"].choices[1] == "none")
+    assert(rows["db.right"].resetValue() == "clock")
+    rows["db.reorder"].apply()
+    assert(D.reordering)
+    D.StopReorder()
+    db.right = "gold,bags"
+    assert(rows["db.right"].place("bags") == 2 and rows["db.right"].place("xp") == nil and rows["db.right"].boxText() == "gold, bags")
+    db.right = "none"
+    assert(rows["db.right"].boxText() == "None")
+    rows["db.right"].set("bags,xp")
+    assert(db.right == "bags,xp")
+    rows["db.border"].apply()
+end
+print("PASS: data bar items, clock, click areas, fading, Edit Mode, borders and settings")

@@ -390,6 +390,26 @@ do
     db.scaleLayouts = nil
     minimap:UpdateLayout()
 end
+-- Data Bar > Hide Minimap Top Bar: the zone, the clock and their plate go; the calendar only where the drawer's button
+-- takes its place; all back when it is switched off
+do
+    local env, ns = square.ui.env, square.ns
+    local hides = true
+    ns.DataBar = { HidesMinimapBar = function() return hides end }
+    local zone, clock, calendar = cluster.ZoneTextButton, env.TimeManagerClockButton, env.GameTimeFrame
+    minimap:UpdateLayout()
+    assert(not minimap.Header:IsShown() and zone:GetAlpha() == 0 and clock:GetAlpha() == 0 and not clock:IsMouseEnabled())
+    assert(calendar:GetAlpha() == 1, "no drawer button: the calendar stays")
+    local drawer = env.CreateFrame("Button", "FlareUI_DrawerButton", cluster)
+    minimap.ApplyTopBar()
+    assert(calendar:GetAlpha() == 0 and drawer:GetPoint() == "CENTER" and select(2, drawer:GetPoint()) == calendar)
+    hides = false
+    minimap.ApplyTopBar()
+    assert(minimap.Header:IsShown() and zone:GetAlpha() == 1 and clock:IsMouseEnabled() and calendar:GetAlpha() == 1)
+    assert(drawer:GetPoint() == "TOP" and select(3, drawer:GetPoint()) == "BOTTOM")
+    env.FlareUI_DrawerButton, ns.DataBar = nil, nil
+    drawer:Hide()
+end
 assert(not db.coords and not db.coordsOnHover and not db.fps and not db.latency)
 assert(square.dialogs[1][1] == "FLAREUI_NODE_SCAN" and square.dialogs[1][2] == "NodeSight")
 minimap.NoticeScanners()

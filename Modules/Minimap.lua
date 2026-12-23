@@ -681,6 +681,7 @@ local function StyleHeader()
         hooksecurefunc("TimeManagerClockButton_Update", FitClock)
         MM.FitClock = FitClock
         MM:ApplyFonts()
+        MM.ApplyTopBar()
     end)
     MM:ApplyFonts()
 end
@@ -700,9 +701,36 @@ function MM.PlaceHeaderRow(frame, tracking, header, calendar)
     calendar:SetPoint("LEFT", header, "RIGHT", HEADER_GAP, 0)
 end
 
+-- Data Bar > Hide Minimap Top Bar: the zone and the clock are on the Data Bar, so theirs goes from the map. With the
+-- drawer's own button the calendar goes too and the button takes its place; else the calendar stays. Seen or not by
+-- opacity and mouse alone: Blizzard shows and places these frames itself, and the Data Bar still presses them.
+function MM.ApplyTopBar()
+    if not MM.Header then return end
+    local gone = ns.DataBar and ns.DataBar.HidesMinimapBar and ns.DataBar.HidesMinimapBar() or false
+    if not gone and not MM.topBarGone then return end
+    -- (a gathering addon's secure button on the map protects it: the layout after the fight does this)
+    if InCombatLockdown() and MinimapFrame:IsProtected() then MM:UpdateLayout() return end
+    MM.topBarGone = gone
+    local calendar, drawer = _G.GameTimeFrame, _G.FlareUI_DrawerButton
+    local function Set(frame, off)
+        if not frame then return end
+        frame:SetAlpha(off and 0 or 1)
+        frame:EnableMouse(not off)
+    end
+    MM.Header:SetShown(not gone)
+    Set(Cluster.ZoneTextButton, gone)
+    Set(_G.TimeManagerClockButton, gone)
+    Set(calendar, gone and drawer ~= nil)
+    if drawer then
+        drawer:ClearAllPoints()
+        if gone then drawer:SetPoint("CENTER", calendar, "CENTER") else drawer:SetPoint("TOP", calendar, "BOTTOM", 0, 1) end
+    end
+end
+
 local function PlaceHeader()
     MM.PlaceHeaderRow(MM.Frame, Cluster.Tracking, MM.Header, _G.GameTimeFrame)
     PlaceZone()
+    MM.ApplyTopBar()
 end
 
 -- Mail and similar indicators: top-left, just below the title band
@@ -733,19 +761,20 @@ Bar.COINS = { "coin-gold", "coin-silver", "coin-copper" }
 Bar.COIN_SIZE, Bar.COIN_GAP, Bar.COIN_UP = 13 / 14, 4 / 14, 1
 Bar.WARN, Bar.ALERT, Bar.BAGS_WARN = "|cffff9933", "|cffff4040", 0.85
 
-local function BarMoney()
+-- (size: the text's font size, for the Data Bar; unset, the Info Bar's own cells)
+local function BarMoney(size)
     local cash = GetMoney() or 0
     local coins = { math.floor(cash / 10000), math.floor(cash / 100) % 100, cash % 100 }
     -- copper only below 1 gold; silver dropped from 1000 gold
     local last = coins[1] >= 1000 and 1 or coins[1] >= 1 and 2 or 3
     local parts = {}
-    local font
-    if Bar.cells[1] then font = select(2, ns.GetWantedFont(Bar.cells[1])) end
+    local font = size
+    if not font and Bar.cells[1] then font = select(2, ns.GetWantedFont(Bar.cells[1])) end
     font = tonumber(font) or 12
-    local size = math.floor(font * Bar.COIN_SIZE + 0.5)
+    local coin = math.floor(font * Bar.COIN_SIZE + 0.5)
     for i = 1, last do
         if coins[i] > 0 or #parts > 0 or i == last then
-            parts[#parts + 1] = ("%d|A:%s:%d:%d:0:%d|a"):format(coins[i], Bar.COINS[i], size, size, Bar.COIN_UP)
+            parts[#parts + 1] = ("%d|A:%s:%d:%d:0:%d|a"):format(coins[i], Bar.COINS[i], coin, coin, Bar.COIN_UP)
         end
     end
     return table.concat(parts, ("|TInterface\\Common\\Spacer:1:%d|t"):format(math.floor(font * Bar.COIN_GAP + 0.5)))
@@ -884,7 +913,7 @@ function Bar.GuildList()
     return list
 end
 function Bar.ListTip(owner, title, list)
-    ns.OwnGameTooltip(owner, "ANCHOR_BOTTOMLEFT")
+    ns.OwnGameTooltip(owner, owner.tipAnchor or "ANCHOR_BOTTOMLEFT")
     GameTooltip:AddLine(title)
     table.sort(list, function(a, b) return a.name < b.name end)
     -- the zone of anyone in yours shows green, as the well-known guild and friends info texts do
@@ -985,6 +1014,8 @@ Bar.sources.shards = {
     sample = "|T134075:0|t 28",
     events = { "BAG_UPDATE_DELAYED" },
 }
+-- the Data Bar shows the same sources (DataBar.lua); this file loads whether or not the Minimap module is on
+ns.InfoSources = Bar.sources
 -- A cell with a menu (Friends, Guild) takes the right button; every other button goes through to the
 -- map below. (Neither call can change in a fight: the cell waits for the next pass out of one.)
 function Bar.HoverClicks(hover)
@@ -3688,6 +3719,7 @@ do
             sq:SetHeight(MAP_SIZE + 2 * FRAME_PAD + MM.TitleRoom())
             ApplyBorder(sq.Art, sq.Above)
             MM.PlaceHeaderRow(sq.Art, sq.Tracking, sq.Header, sq.Calendar)
+            sq.Header:SetShown(not MM.topBarGone)
             f.sunOverhang = MM.SquareBorder().sun
             MM.sampleHeader = nil
             -- the zone text runs up to the clock, which grows with its time (StyleHeader)
@@ -3740,7 +3772,10 @@ do
             f.Badge.Highlight:SetShown(drawerOn and style == "sundial")
             f.Compartment:SetShown(drawerOn and style == "blizzard")
             f.Compartment:ClearAllPoints()
-            f.Compartment:SetPoint("TOP", base.Calendar, "BOTTOM", 0, 1)
+            local gone = square and MM.topBarGone or false
+            base.Calendar:SetShown(not (gone and f.Compartment:IsShown()))
+            if gone then f.Compartment:SetPoint("CENTER", base.Calendar, "CENTER")
+            else f.Compartment:SetPoint("TOP", base.Calendar, "BOTTOM", 0, 1) end
         end
         if drawer and drawerOn then
             local w, h, count = bag.DrawSample(drawer, preview)

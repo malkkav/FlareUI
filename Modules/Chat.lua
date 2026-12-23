@@ -3832,6 +3832,20 @@ function Chat.VolumeIcon()
     return ICON_HIGH
 end
 
+-- The volume on the open tooltip: red at 0%, orange at 50%, green at 100% (the Data Bar's Volume shows it too)
+function Chat.VolumeTip()
+    local vol = tonumber(C_CVar.GetCVar("Sound_MasterVolume")) or 0
+    local r, g
+    if vol <= 0.5 then
+        r, g = 1, vol
+    else
+        local t = (vol - 0.5) * 2
+        r, g = 1 - t, 0.5 + 0.5 * t
+    end
+    -- (rounded: 0.55 of the setting can come back as 0.54999)
+    GameTooltip:AddLine(string_format("%d%%", math.floor(vol * 100 + 0.5)), r, g, 0)
+end
+
 function Chat:SetupVolumeButton(chatFrame, db)
     if not chatFrame.FlareUI_Skin then return end
     if not HeaderButtonShown(db, "volume") or IsPopped(chatFrame) then
@@ -3865,17 +3879,7 @@ function Chat:SetupVolumeButton(chatFrame, db)
 
         btn:SetScript("OnEnter", function(self)
             ns.OwnGameTooltip(self, "ANCHOR_TOP")
-            local vol = tonumber(C_CVar.GetCVar("Sound_MasterVolume")) or 0
-
-            -- red at 0%, orange at 50%, green at 100%
-            local r, g
-            if vol <= 0.5 then
-                r, g = 1, vol
-            else
-                local t = (vol - 0.5) * 2
-                r, g = 1 - t, 0.5 + 0.5 * t
-            end
-            GameTooltip:AddLine(string_format("%d%%", vol * 100), r, g, 0)
+            Chat.VolumeTip()
             GameTooltip:Show()
             Chat:HoverChat()
             UpdateIcon()

@@ -349,7 +349,7 @@ do
         local key = ns.RelayoutKey()
         if key == ns.RelayoutState.key then return end
         ns.RelayoutState.key = key
-        for _, module in ipairs({ ns.ResourceBars, ns.UnitFrames, ns.XPBar }) do
+        for _, module in ipairs({ ns.ResourceBars, ns.UnitFrames, ns.XPBar, ns.DataBar }) do
             if module and module.initialized and module.Refresh then ns.SafeCall("Relayout Refresh", module.Refresh, module) end
         end
         local ot = ns.ObjectiveTracker
@@ -689,6 +689,20 @@ local defaults = {
             bars = FCMBars(),           -- Fake CM is on while a bar is picked
             show = "combat",            -- always, or toggles joined by commas (ns.Conditions, Modules/Visibility.lua)
             onlyReady = false,          -- Show Only When Ready: a button on cooldown see-through (ActionBars.PaintReady)
+        },
+
+        -- [[ DATA BAR MODULE ]] (DataBar.lua; its position per Edit Mode layout in databar.layouts)
+        databar = {
+            enabled = false,
+            borderTexture = "FlareUI Thick",
+            opacity = 0.75,
+            fullWidth = true, width = 1000, height = 28,
+            progress = true,            -- Show Progress Bars: the thin line under Professions and Experience
+            hideMinimapBar = false,     -- Hide Minimap Top Bar (Minimap.lua MM.ApplyTopBar)
+            -- each section's items, in the order they were ticked
+            left = "micro", center = "zone,clock,professions", right = "durability,bags,gold,hearthstone",
+            font = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
+            clockFont = { face = "__global", size = 16, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
         },
 
         -- [[ DAMAGE METER MODULE ]]
@@ -3282,7 +3296,7 @@ do
         -- dropdowns
         "Style", "Party Style", "Icon Shape", "Raid Size", "Orientation", "Groups", "Growth", "Direction", "Alignment", "Wrap", "Group Order", "Sort By", "Anchor", "Pets", "Party Targets", "Tank Targets",
         -- a Fade Group decides the rows after it (Fading: Fade Group, Visibility, Show Speed, Hide Speed)
-        "Fade Group", "Visibility", "Hide", "Show Speed", "Hide Speed", "Portrait", "Health Text", "Power Text", "Druid Mana Text", "Name Above Frames", "Text",
+        "Content", "Fade Group", "Visibility", "Hide", "Show Speed", "Hide Speed", "Portrait", "Health Text", "Power Text", "Druid Mana Text", "Name Above Frames", "Text",
         "Tint Health", "Combo Points",
         "Bar Texture", "Border", "Absorb Texture",
         -- the Cast Bar section's rows have no prefix: placed by their canon names
