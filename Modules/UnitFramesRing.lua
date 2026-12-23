@@ -1548,29 +1548,50 @@ local function PlaceRegion(f, g, region, e, atlas)
     return true
 end
 
+-- An addon that draws on the portraits (FlareUI_UnitFramesAPI: MiniAuras) puts its icon up to 13 levels above the
+-- ring's rim, over the level disc. While one is registered, everything above the rim goes over its icon.
+Ring.ICON_LIFT = 24
+function Ring.IconLift(f)
+    local api = ns.UnitFrames and ns.UnitFrames.PortraitAPI
+    return api and not f.fuiSample and api.UNITS[f.fuiUnit or ""] and next(api.callbacks) ~= nil and Ring.ICON_LIFT or 0
+end
+-- bottom to top above the frame's own levels: portrait, ring, (+11: the Dispel Highlight's copy of
+-- the ring, Ring.SyncDispelTint), icons, level disc, PvP crest (the combo gems above all)
+function Ring.SetLevels(f)
+    local ring, level, lift = f.RingFrame, f:GetFrameLevel(), Ring.IconLift(f)
+    f.Portrait:SetFrameLevel(level + 9)
+    ring:SetFrameLevel(level + 10)
+    ring.Icons:SetFrameLevel(level + lift + 12)
+    ring.Disc:SetFrameLevel(level + lift + 13)
+    ring.PvP:SetFrameLevel(level + lift + 14)
+    local combo = _G.ComboFrame
+    if combo and combo:GetParent() == f then combo:SetFrameLevel(level + lift + 15) end
+    -- FlareUI Style: the auras and the cast bar over the ring, the elite / rare frame and the combo
+    -- gems (+15), so the bottom corners' icons aren't hidden under the dragon. Forever
+    -- Style keeps them under: its plate holds the art clear of them.
+    f.auraLift = not Ring.Plate(f) and lift + 16 or nil
+    if ns.UnitFrames and ns.UnitFrames.RestackAuras then ns.UnitFrames.RestackAuras(f) end
+end
+-- an addon registered or left: the levels again, after the fight if one is on
+function Ring.RefreshLevels()
+    Ring.levelsPending = InCombatLockdown() or nil
+    if Ring.levelsPending then return end
+    for f in pairs(frames) do
+        if f.RingFrame and not f.fuiSample then Ring.SetLevels(f) end
+    end
+end
+
 -- Lays out the ring, portrait, discs and extras (called from UnitFrames' LayoutBars)
 function Ring.Layout(f)
     local ring = Build(f)
     local g = Geometry(f)
     -- FlareUI Style: no plate (Forever Style lays it out from LayoutBars)
     if not Ring.Plate(f) then Ring.HidePlate(f) end
-    local level = f:GetFrameLevel()
     local left = g.side == "LEFT"
     local blizz = BLIZZ[Kind(f)]
     if not f.fuiSample then frames[f] = true Ring.SyncEvents() end
 
-    -- bottom to top above the frame's own levels: portrait, ring, (+11: the Dispel Highlight's copy of
-    -- the ring, Ring.SyncDispelTint), icons, level disc, PvP crest (the combo gems above all)
-    f.Portrait:SetFrameLevel(level + 9)
-    ring:SetFrameLevel(level + 10)
-    ring.Icons:SetFrameLevel(level + 12)
-    ring.Disc:SetFrameLevel(level + 13)
-    ring.PvP:SetFrameLevel(level + 14)
-    -- FlareUI Style: the auras and the cast bar over the ring, the elite / rare frame and the combo
-    -- gems (+15), so the bottom corners' icons aren't hidden under the dragon. Forever
-    -- Style keeps them under: its plate holds the art clear of them.
-    f.auraLift = not Ring.Plate(f) and 16 or nil
-    if ns.UnitFrames and ns.UnitFrames.RestackAuras then ns.UnitFrames.RestackAuras(f) end
+    Ring.SetLevels(f)
     for _, key in ipairs(RING_ICONS) do
         local region = f[key]
         if region then
@@ -2054,7 +2075,7 @@ end
 
 -- Your own name box: empty, as Blizzard's, but red and pulsing with the ring while you are in a fight
 -- with Combat Glow on (ring.fightStrip, set by Ring.Update). Class Colour Name Box (udb.nameBoxClass,
--- off; Av): out of a fight it holds your class colour, as the target's and party's do.
+-- off): out of a fight it holds your class colour, as the target's and party's do.
 function Ring.FightStrip(f)
     local plate, ring = f.PlateFrame, f.RingFrame
     if not (plate and plate.StripPulse) then return end
@@ -2669,7 +2690,8 @@ end
 -- cleared), and `from`'s comes back
 local function SwapSmallPositions(db, unit, into, from)
     for layoutName, store in pairs(db.layouts or {}) do
-        into[layoutName] = store[unit]
+        -- the layout's own spot only: a plain read gives a layout without one the home layout's (ProfileLayout.lua)
+        into[layoutName] = rawget(store, unit)
         store[unit] = nil
     end
     db.layouts = db.layouts or {}

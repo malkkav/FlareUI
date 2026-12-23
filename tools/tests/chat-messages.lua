@@ -229,6 +229,9 @@ assert(add(guild, "|Hchannel:GUILD|h[Guild]|h hey", "GUILD") == "|Hchannel:GUILD
 profile.formatNPC, profile.whisperMarkers = true, true
 assert(add(general, "Guard says: move along", "MONSTER_SAY", { [2] = "Guard" })
     == "|cffFFB033[Guard]|r move along")
+local npcStamp = os.date("!" .. timestamps, now)
+assert(add(general, npcStamp .. "Guard says: halt", "MONSTER_SAY", { [2] = "Guard" })
+    == npcStamp .. "|cffFFB033[Guard]|r halt", "behind Blizzard's timestamp too")
 assert(add(general, "An unknown NPC says: hi", "MONSTER_SAY", { [2] = secret })
     == "An unknown NPC says: hi")
 local ally = " |A:alliance:12:12|a"

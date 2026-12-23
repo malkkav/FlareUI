@@ -156,7 +156,7 @@ end
 -- Edit Mode's preview of a slot: Blizzard shows no pet buttons without a pet, so the bar could
 -- not be placed by its look. An empty button's slot and frame, Blizzard's art (the small button's, no bar art),
 -- drawn on the grid: under the buttons, so a real one covers it.
-SB.PREVIEW_FRAME = 34   -- the thick frame round a 30 px button (51 x 51 round 45: ActionBarsOwn UpdateButtonArt)
+SB.PREVIEW_FRAME = 35   -- the thick frame of a 30 px button (Blizzard's SmallActionButtonMixin:UpdateButtonArt)
 function SB.MakePreview(grid, slot)
     local art = grid:CreateTexture(nil, "BACKGROUND")
     art:SetAtlas("ui-hud-actionbar-iconframe-slot")
@@ -164,7 +164,8 @@ function SB.MakePreview(grid, slot)
     local frame = grid:CreateTexture(nil, "BORDER")
     frame:SetAtlas("UI-HUD-ActionBar-IconFrame-AddRow")
     frame:SetSize(SB.PREVIEW_FRAME, SB.PREVIEW_FRAME)
-    frame:SetPoint("CENTER", slot, "CENTER")
+    -- from the corner, as on a button: the art's shadow is on its right and bottom, so centred it sat off the slot
+    frame:SetPoint("TOPLEFT", slot, "TOPLEFT")
     if ns.ActionBars and ns.ActionBars.TintArt then ns.ActionBars.TintArt(frame) end
     art:Hide()
     frame:Hide()

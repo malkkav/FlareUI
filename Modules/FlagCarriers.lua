@@ -384,7 +384,7 @@ local function BuildSettings()
           formatter = function(value) return value end,   -- plain: "100%" clips the value box
           get = function() local v = get("levelSize")(); return math.floor((tonumber(v) or 1) * 100 + 0.5) end,
           set = function(layoutName, value) set("levelSize")(layoutName, value ~= 100 and value / 100 or nil) end,
-          hidden = function() return not (ns.UFRing and ns.UFRing.Style() ~= "addon") or not (get("showLevel")() == true) end },
+          hidden = function() return not (ns.UFRing and ns.UFRing.Style() ~= "addon") or get("showLevel")() ~= true end },
         -- Flip Portrait (on: the portrait on the right) and Mirror Bars, as on the boss frames
         { name = L["Flip Portrait"], kind = LEM.SettingType.Checkbox, default = true,
           desc = L["The portrait on the right, as on the target frame. Off: on the left, as on the player frame."],

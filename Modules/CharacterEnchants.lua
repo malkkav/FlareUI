@@ -125,7 +125,8 @@ function CE.Icon(button, side)
     return b
 end
 
-function CE.UpdateSlot(name, side, mode)
+-- loaded: called once the item's data came in
+function CE.UpdateSlot(name, side, mode, loaded)
     local button = _G["Character" .. name .. "Slot"]
     if not button then return end
     local b = CE.icons[button]
@@ -140,11 +141,12 @@ function CE.UpdateSlot(name, side, mode)
     if not link then return end
     local text = CE.EnchantOf(slotID, link)
     if text == nil then
-        -- the item isn't loaded yet: again once it is
+        -- the item isn't loaded yet: again once it is. Only once: an enchant the game has no line for would ask forever
+        if loaded then return end
         local item = Item and Item.CreateFromItemLink and Item:CreateFromItemLink(link)
         if item and not item:IsItemEmpty() then
             item:ContinueOnItemLoad(function()
-                if GetInventoryItemLink("player", slotID) == link then CE.UpdateSlot(name, side, CE.Mode()) end
+                if GetInventoryItemLink("player", slotID) == link then CE.UpdateSlot(name, side, CE.Mode(), true) end
             end)
         end
         return

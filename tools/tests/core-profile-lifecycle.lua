@@ -39,6 +39,10 @@ load("Libs/LibStub/LibStub.lua")
 load("Libs/CallbackHandler-1.0/CallbackHandler-1.0.lua")
 load("Libs/AceDB-3.0/AceDB-3.0.lua")
 env.LibStub:NewLibrary("FlareEditMode", 1).IsInEditMode = function() return false end
+local layoutRenamed
+env.LibStub("FlareEditMode").RegisterCallback = function(_, event, callback)
+    if event == "rename" then layoutRenamed = callback end
+end
 
 load("Core.lua")
 load("Shared.lua")   -- (right after Core.lua, as in the TOC: LoadCheck looks for it)
@@ -366,6 +370,262 @@ end
 ns.db:SetProfile("Another")
 assert(ns.CharDB().profileName == "Another" and ns.CharDB().offerLayout)
 assert(dialogs[#dialogs].key == "FLAREUI_RELOAD_PROFILE" and dialogs[#dialogs].message == "Another", "a switch names the new profile")
+-- (12-23) one reload for the profile and its Edit Mode layout
+do
+    local last = function() return dialogs[#dialogs] end
+    local D = ns.Dialogs.FLAREUI_RELOAD_PROFILE
+    assert(D.button3 == nil and D.macro(last().data) == "/reload", "no layout of its own: the plain reload")
+    ns.db.profile.homeLayout = "100% Mine"
+    local layouts = env.EditModeManagerFrame.layoutInfo.layouts
+    layouts[4] = { layoutName = "100% Mine", layoutType = 1 }
+    ns.AskProfileReload()
+    assert(D.text:format("Another"):find("100% Mine", 1, true), "the question names the layout")
+    assert(D.macro(last().data) == "/run C_EditMode.SetActiveLayout(4)\n/reload" and D.button3 and D.reloads)
+    local adopted
+    local tweaks = ns.Tweaks
+    ns.Tweaks = { AdoptSyncedLayout = function(layout) adopted = layout end }
+    D.OnMacro(last().data)
+    assert(adopted == layouts[4], "the layout per mode memory follows")
+    ns.Tweaks = tweaks
+    -- Keep My Layout: the plain question, and nothing offered after the reload
+    ns.CharDB().offerLayout = true
+    D.OnAlt(last().data)
+    assert(last().key == "FLAREUI_RELOAD_PROFILE" and last().data == nil and D.button3 == nil and not ns.CharDB().offerLayout)
+    ns.keepLayout = true
+    ns.AskProfileReload()
+    assert(last().data == nil, "a duplicate keeps the layout on screen")
+    ns.keepLayout = nil
+    assert(ns.ProfileLayoutState().kind == "switch")
+
+    -- the layout's code: what is on screen, else the home layout, else the code a shared profile brought
+    env.C_EditMode = {
+        ConvertLayoutInfoToString = function(layout) return "code " .. layout.layoutName end,
+        ConvertStringToLayoutInfo = function(code) if code:find("^code ") then return { systems = { {} } } end end,
+    }
+    env.Enum.EditModeLayoutType.Preset = 9
+    layouts[1].layoutType = 9
+    local name, code = ns.ProfileLayoutCode()
+    assert(name == "100% Mine" and code == "code 100% Mine", "on a preset: the home layout")
+    env.EditModeManagerFrame.layoutInfo.activeLayout = 2
+    assert(ns.ProfileLayoutCode() == "Elsewhere", "on a layout of their own: that one")
+    env.EditModeManagerFrame.layoutInfo.activeLayout = 1
+    ns.db.profile.homeLayout = "Modern"
+    assert(ns.ProfileLayoutCode() == nil and ns.ProfileLayoutState().kind == "match", "a preset has no code")
+    ns.db.profile.homeLayout, ns.db.profile.layoutCode = "Shared", { name = "Shared", code = "code Shared" }
+    name, code = ns.ProfileLayoutCode()
+    assert(name == "Shared" and code == "code Shared", "shared again before it was added")
+    -- missing here, with its code: the code and the steps; without a code this game reads: where to get it
+    assert(ns.ProfileLayoutState().kind == "missing" and ns.ProfileLayoutState().code == "code Shared")
+    ns.OfferLayout()
+    assert(last().key == "FLAREUI_PROFILE_LAYOUT_CODE" and ns.Dialogs[last().key].editText(last().data) == "code Shared")
+    ns.db.profile.layoutCode.code = "junk"
+    ns.OfferLayout()
+    assert(last().key == "FLAREUI_PROFILE_LAYOUT_MISSING")
+    assert(ns.ReadLayoutCode("code " .. ("x"):rep(3000)) == nil, "longer than Blizzard's Import box takes")
+    -- a taken name gets a number, unless it is the very same layout
+    env.strlenutf8 = string.len
+    assert(ns.LayoutImportName("Shared", "code Shared") == "Shared")
+    assert(ns.LayoutImportName("Elsewhere", "code Elsewhere") == "Elsewhere")
+    assert(ns.LayoutImportName("Elsewhere", "code other") == "Elsewhere (2)")
+    layouts[5] = { layoutName = ("n"):rep(30), layoutType = 1 }
+    assert(ns.LayoutImportName(("n"):rep(30), "code other") == ("n"):rep(25) .. " (2)", "within Edit Mode's 30 letters")
+    ns.db.profile.homeLayout, ns.db.profile.layoutCode = nil, nil
+    layouts[4], layouts[5], env.C_EditMode = nil, nil, nil
+    assert(ns.ProfileLayoutState().kind == "none")
+end
+-- (12-23) a layout of its own per profile, added inside the reload click
+do
+    local last = function() return dialogs[#dialogs] end
+    local manager, LEM = env.EditModeManagerFrame, env.LibStub("FlareEditMode")
+    function LEM:SetPaused(paused) self.paused = paused or nil end
+    local before = manager.layoutInfo
+    local function Systems(n) local t = {} for i = 1, n do t[i] = { system = i } end return t end
+    local function Preset() return { { layoutName = "Modern", layoutType = 9, layoutIndex = 0, systems = Systems(10) } } end
+    local game   -- what the game holds: no presets, activeLayout counts them
+    local saved, added, switched, pausedDuring = nil, nil, nil, nil
+    local function Reset(active, ...)
+        game = { activeLayout = active, layouts = { ... } }
+        local all = Preset()
+        for _, layout in ipairs(game.layouts) do all[#all + 1] = layout end
+        manager.layoutInfo = { activeLayout = active, layouts = all }
+        saved, added, switched = nil, nil, nil
+    end
+    env.Enum.EditModeLayoutType = { Account = 0, Character = 1, Preset = 9 }
+    env.Constants = env.Constants or {}
+    env.Constants.EditModeConsts = { EditModeMaxLayoutsPerType = 5 }
+    env.EditModePresetLayoutManager = { GetCopyOfPresetLayouts = Preset }
+    env.strlenutf8 = string.len
+    manager.accountSettings = {}
+    manager:Hide()
+    local codes = { good = 10, short = 3 }
+    local D
+    -- each call is a new session (one write a session): the file is loaded again
+    local function Session()
+        env.C_EditMode = {
+            GetLayouts = function() return env.CopyTable(game) end,
+            SaveLayouts = function(info) saved, pausedDuring = info, LEM.paused end,
+            OnLayoutAdded = function(...) added = { ... } end,
+            SetActiveLayout = function(index) switched = index end,
+            IsValidLayoutName = function(name) return not name:find("!") end,
+            ConvertLayoutInfoToString = function(layout) return "code " .. layout.layoutName end,
+            ConvertStringToLayoutInfo = function(code) return codes[code] and { systems = Systems(codes[code]) } end,
+        }
+        ui:load("ProfileLayout.lua", ns)
+        D = ns.Dialogs.FLAREUI_RELOAD_PROFILE
+    end
+    local function Layout(name, kind, mark2) return { layoutName = name, layoutType = kind, systems = Systems(10), mark = mark2 } end
+
+    -- planned: named after the profile, the frames' spots copied, nothing written yet
+    Reset(2, Layout("Mine", 0, "mine"), Layout("Char", 1))
+    Session()
+    local p = { homeLayout = "Mine", layoutCode = { name = "Mine", code = "good" },
+        tweaks = { scrollingTextLayouts = { damage = { Mine = { point = "TOP", x = 6 } } } },
+        unitframes = { layouts = { Mine = { player = { x = 3 }, values = { scale = 2 } } } } }
+    assert(ns.PlanOwnLayout(p, "Healer") == nil and saved == nil)
+    assert(p.homeLayout == "FlareUI - Healer" and p.layoutPlan.from == "Mine" and p.layoutCode == nil)
+    local spots = p.unitframes.layouts
+    assert(p.tweaks.scrollingTextLayouts.damage["FlareUI - Healer"].x == 6)
+    assert(spots["FlareUI - Healer"].player.x == 3 and spots["FlareUI - Healer"].values.scale == 2
+        and spots["FlareUI - Healer"] ~= spots.Mine and spots["FlareUI - Healer"].player ~= spots.Mine.player)
+
+    -- one question; the reload click writes
+    local profile = ns.db.profile
+    profile.homeLayout, profile.layoutPlan = p.homeLayout, p.layoutPlan
+    assert(ns.ProfileLayoutState().kind == "add")
+    ns.AskProfileReload()
+    assert(D.macro(last().data) == "/reload" and D.button3 and D.text:find("FlareUI - Healer", 1, true) and saved == nil)
+    D.OnMacro(last().data)
+    assert(#saved.layouts == 4 and saved.layouts[1].layoutType == 9, "the presets first, as the game does")
+    assert(saved.layouts[2].layoutName == "Mine" and saved.layouts[4].layoutName == "Char", "the player's own stay as they were")
+    local new = saved.layouts[3]
+    assert(new.layoutName == "FlareUI - Healer" and new.layoutType == 0 and new.mark == "mine" and new.layoutIndex == nil)
+    assert(added[1] == 3 and added[2] == true and added[3] == false and saved.activeLayout == 2)
+    assert(pausedDuring, "FlareUI's own frames stay put while the game applies the layouts")
+    -- once per session
+    saved = nil
+    assert(not ns.AddLayout({ name = "Again" }) and saved == nil and ns.CantAddLayout() == true)
+    ui:flushTimers()
+    assert(not LEM.paused, "no reload came: the frames follow again")
+
+    -- never in a fight, in the Gamepad UI, or with Edit Mode open; asked for by itself only once
+    Session()
+    assert(profile.layoutTried == "FlareUI - Healer")
+    local count = #dialogs
+    ns.OfferLayout(true)
+    assert(#dialogs == count, "tried before: not offered at each login")
+    ns.OfferLayout()
+    assert(last().key == "FLAREUI_ADD_LAYOUT", "the button still offers it")
+    ui.combat = true
+    assert(not ns.AddLayout({ name = "New" }))
+    ui.combat = false
+    manager:Show()
+    assert(not ns.AddLayout({ name = "New" }))
+    manager:Hide()
+    local pad = ns.IsGamepadUI
+    ns.IsGamepadUI = function() return true end
+    assert(ns.PlanOwnLayout({}, "Pad") == true and not ns.AddLayout({ name = "New" }))
+    ns.IsGamepadUI = pad
+    assert(saved == nil)
+
+    -- on a character's layout: the new one goes before it, and the active one is counted along
+    Reset(3, Layout("Mine", 0), Layout("Char", 1, "char"))
+    assert(ns.AddLayout({ name = "New" }) and saved.activeLayout == 4 and added[1] == 3 and saved.layouts[3].mark == "char")
+    -- already there: only the switch
+    Session()
+    Reset(1, Layout("Mine", 0), Layout("New", 0))
+    assert(ns.AddLayout({ name = "New" }) and saved == nil and switched == 3)
+
+    -- a shared layout: from its code; one that isn't whole is never written
+    Session()
+    Reset(1)
+    profile.homeLayout, profile.layoutPlan, profile.layoutCode = "Shared", nil, { name = "Shared", code = "short" }
+    assert(ns.ProfileLayoutState().kind == "missing" and not ns.AddLayout({ name = "Shared", code = "short" }) and saved == nil)
+    ns.TakeSharedLayout("Friend", "Shared", "short")
+    assert(last().key == "FLAREUI_PROFILE_LAYOUT_CODE", "its code to paste instead")
+    ns.TakeSharedLayout("Friend", "Shared", "good")
+    assert(last().key == "FLAREUI_ADD_LAYOUT")
+    profile.layoutCode.code = "good"
+    assert(ns.ProfileLayoutState().source.code == "good")
+    ns.Dialogs.FLAREUI_ADD_LAYOUT.OnMacro(last().data)
+    assert(saved.layouts[2].layoutName == "Shared" and added[1] == 2 and added[3] == true)
+
+    -- the game refuses it: said so, nothing switched
+    Session()
+    Reset(1)
+    env.C_EditMode.SaveLayouts = function() error("refused") end
+    assert(not ns.AddLayout({ name = "New" }) and added == nil)
+
+    -- no room: the profile shares the layout on screen, and the question says so
+    Session()
+    Reset(2, Layout("a", 0), Layout("b", 0), Layout("c", 0), Layout("d", 0), Layout("e", 0))
+    local full = {}
+    assert(ns.PlanOwnLayout(full, "More") == "full" and full.homeLayout == nil)
+    ns.keepLayout, ns.layoutsFull = true, true
+    ns.AskProfileReload()
+    assert(D.text:find("no room", 1, true) and last().data == nil)
+    ns.keepLayout, ns.layoutsFull = nil, nil
+
+    -- names: 30 letters at most, letters the game takes, a taken one numbered
+    Reset(1, Layout("FlareUI - Main", 0))
+    local long, odd, twice = {}, {}, {}
+    ns.PlanOwnLayout(long, ("n"):rep(32)); ns.PlanOwnLayout(odd, "Wow!"); ns.PlanOwnLayout(twice, "Main")
+    assert(#long.homeLayout == 30 and odd.homeLayout == "FlareUI - Wow" and twice.homeLayout == "FlareUI - Main (2)")
+
+    -- Keep My Layout: a layout never made is forgotten
+    profile.layoutCode = nil
+    profile.homeLayout, profile.layoutPlan = "FlareUI - Kept", { name = "FlareUI - Kept", from = "Modern", back = "Mine" }
+    ns.AskProfileReload()
+    D.OnAlt(last().data)
+    assert(profile.homeLayout == "Mine" and profile.layoutPlan == nil and last().data == nil)
+    -- its own layout deleted in Edit Mode: made again from the one on screen
+    profile.homeLayout = "FlareUI - Gone"
+    assert(ns.ProfileLayoutState().kind == "add")
+
+    profile.homeLayout, profile.layoutTried, profile.homeLayoutPast, profile.homeLayoutPrev = nil, nil, nil, nil
+    manager.layoutInfo, manager.accountSettings, env.C_EditMode = before, nil, nil
+end
+-- a layout renamed in Edit Mode: its spots, Scales and sizes, and the profile's home, take the new name
+do
+    local current = ns.db.profile
+    local saved = ns.db.sv.profiles
+    local layouts = { { layoutName = "Raid 2", layoutType = 0 }, { layoutName = "Mine", layoutType = 1 } }
+    env.C_EditMode = { GetLayouts = function() return { activeLayout = 1, layouts = layouts } end }
+    local function Fill(p)
+        p.homeLayout, p.homeLayoutPast, p.homeLayoutPrev = "Raid", { "Old", "Raid" }, "Raid"
+        p.layoutCode = { name = "Raid", code = "good" }
+        p.renameTest = { layouts = { Raid = { player = { x = 7 }, values = { player = 1.3 } } },
+            scrollingTextLayouts = { damage = { Raid = { point = "TOP", x = 9 } } } }
+    end
+    saved.Alt = {}
+    Fill(current); Fill(saved.Alt)
+    layoutRenamed("Raid", "Raid 2", 1)
+    for _, p in ipairs({ current, saved.Alt }) do
+        local t = p.renameTest
+        assert(t.layouts["Raid 2"].player.x == 7 and t.layouts["Raid 2"].values.player == 1.3)
+        assert(t.layouts["Raid 2"] ~= t.layouts.Raid and t.layouts.Raid.player.x == 7, "a copy: no table shared")
+        assert(t.scrollingTextLayouts.damage["Raid 2"].x == 9, "Scrolling Text keeps its spots per box")
+        assert(p.homeLayout == "Raid 2" and p.layoutCode.name == "Raid 2" and p.homeLayoutPrev == "Raid 2"
+            and p.homeLayoutPast[2] == "Raid 2" and p.homeLayoutPast[1] == "Old")
+    end
+    -- a character's own layout: only the profile in use
+    layouts[1].layoutType = 1
+    Fill(current); Fill(saved.Alt)
+    layoutRenamed("Raid", "Raid 2", 1)
+    assert(current.homeLayout == "Raid 2" and saved.Alt.homeLayout == "Raid" and not saved.Alt.renameTest.layouts["Raid 2"])
+    -- the new name is another layout's too: that one's spots stay
+    layouts[2].layoutName = "Raid 2"
+    Fill(current)
+    current.renameTest.layouts["Raid 2"] = { player = { x = 1 } }
+    layoutRenamed("Raid", "Raid 2", 1)
+    assert(current.renameTest.layouts["Raid 2"].player.x == 1 and current.homeLayout == "Raid")
+    -- another layout still has the old name: the home stays with it
+    layouts[2].layoutName = "Raid"
+    Fill(current)
+    layoutRenamed("Raid", "Raid 2", 1)
+    assert(current.renameTest.layouts["Raid 2"].player.x == 7 and current.homeLayout == "Raid")
+    current.homeLayout, current.homeLayoutPast, current.homeLayoutPrev, current.layoutCode, current.renameTest = nil, nil, nil, nil, nil
+    saved.Alt, env.C_EditMode = nil, nil
+end
 -- Duplicate: the copy into the new profile right after the switch asks nothing more while the switch's question stands
 do
     local asked = #dialogs
@@ -386,12 +646,47 @@ ns.reloading = true
 ns.db.profile.resetMarker = true
 ns.db.sv.profiles.OtherProfile = { otherMarker = true }
 assert(ns.Dialogs.FLAREUI_RESET_PROFILE.reloads and ns.Dialogs.FLAREUI_RESET_PROFILE.text:find("%s", 1, true))
+-- safety copies: what the reset replaces is kept, only the changes from the defaults
+local clock = 100
+env.time = function() clock = clock + 1 return clock end
+local resetName = ns.db:GetCurrentProfile()
 ns.Dialogs.FLAREUI_RESET_PROFILE.OnAccept()
+do
+    local copies = ns.ProfileCopies()
+    assert(#copies == 1 and copies[1].name == resetName and copies[1].profile.resetMarker and copies[1].when == 101)
+    assert(copies[1].reason == "Reset Profile")
+    ns.KeepProfileCopies("Delete", { "NoSuchProfile" })
+    assert(#ns.ProfileCopies() == 1, "nothing to lose: no copy")
+    -- a copy is its own table, and the oldest go first
+    for i = 1, 6 do
+        ns.db.sv.profiles.OtherProfile.run = { i }
+        ns.KeepProfileCopies("Import", { "OtherProfile" })
+    end
+    ns.db.sv.profiles.OtherProfile.run[1] = 99
+    copies = ns.ProfileCopies()
+    assert(#copies == 5 and copies[1].profile.run[1] == 6 and copies[5].profile.run[1] == 2, "the newest five, newest first")
+    ns.db.sv.profiles.OtherProfile.run = nil
+    -- a failure never stops the action
+    local real, logged, log = ns.ProfileChanges, nil, ns.LogError
+    ns.ProfileChanges = function() error("broken") end
+    ns.LogError = function(where) logged = where end
+    ns.KeepProfileCopies("Delete", { "OtherProfile" })
+    ns.ProfileChanges, ns.LogError = real, log
+    assert(logged == "Profile safety copy" and #ns.ProfileCopies() == 5)
+end
 assert(ns.db.profile.resetMarker == nil, "the profile in use is back to its defaults")
 assert(ns.db.sv.profiles.OtherProfile.otherMarker, "other profiles stay")
 assert(ns.db.global.unrelated, "account-wide data stays")
 assert(ns.Dialogs.FLAREUI_RESET.text:find("every character", 1, true), "the full reset warns it reaches every character")
 ns.Dialogs.FLAREUI_RESET.OnAccept()
+do
+    local entry, found = ns.db.global.profileCopies[1], false
+    for _, kept in ipairs(entry.profiles) do
+        if kept.name == "OtherProfile" then found = kept.profile.otherMarker end
+    end
+    assert(entry.reason == "Reset FlareUI" and found and #ns.db.global.profileCopies == 5,
+        "every changed profile is kept as one entry, and the copies outlive the reset")
+end
 assert(ns.db.sv.imported == "1.x" and ns.db.global.hiddenBubbles and ns.db.global.unrelated == nil)
 assert(ns.CharDB().forcedCVars.autoLootDefault == "0")
 assert(ns.db.global.nameplateZoomBackup.a == 1 and ns.db.global.uiScaleBack.use == "1" and ns.db.global.padStickKeysRestore == "1",
@@ -429,6 +724,8 @@ do
     env.GetScreenWidth = screen
 end
 
+-- off by default and saved as such: with no default a section's Reset couldn't turn them off again
+assert(ns.defaults.profile.nameplates.guildColor == false and ns.defaults.profile.nameplates.nameOnlyLevel == false)
 -- Quest Complete Sound starts Off
 assert(ns.defaults.profile.objectivetracker.completeSound == "off")
 -- the new action bar switches start off; Show Casting Animations (Blizzard's look) on; Cooldown Numbers Automatic

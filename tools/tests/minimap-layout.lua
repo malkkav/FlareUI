@@ -390,8 +390,8 @@ do
     db.scaleLayouts = nil
     minimap:UpdateLayout()
 end
--- Data Bar > Hide Minimap Top Bar: the zone, the clock and their plate go; the calendar only where the drawer's button
--- takes its place; all back when it is switched off
+-- Data Bar > Hide Minimap Top Bar: the zone, the clock and their plate go; tracking takes the calendar's corner, with
+-- the drawer's button under it (or the calendar, without one); all back when it is switched off
 do
     local env, ns = square.ui.env, square.ns
     local hides = true
@@ -399,14 +399,23 @@ do
     local zone, clock, calendar = cluster.ZoneTextButton, env.TimeManagerClockButton, env.GameTimeFrame
     minimap:UpdateLayout()
     assert(not minimap.Header:IsShown() and zone:GetAlpha() == 0 and clock:GetAlpha() == 0 and not clock:IsMouseEnabled())
-    assert(calendar:GetAlpha() == 1, "no drawer button: the calendar stays")
+    local tracking = cluster.Tracking
+    local function At(frame, point, to, toPoint)
+        local p, rel, relPoint = frame:GetPoint()
+        return p == point and rel == to and relPoint == toPoint
+    end
+    assert(At(tracking, "TOPRIGHT", minimap.Frame, "TOPRIGHT"))
+    assert(calendar:GetAlpha() == 1 and At(calendar, "TOP", tracking, "BOTTOM"), "no drawer button: the calendar under tracking")
     local drawer = env.CreateFrame("Button", "FlareUI_DrawerButton", cluster)
     minimap.ApplyTopBar()
-    assert(calendar:GetAlpha() == 0 and drawer:GetPoint() == "CENTER" and select(2, drawer:GetPoint()) == calendar)
+    assert(calendar:GetAlpha() == 0 and At(drawer, "TOP", tracking, "BOTTOM"))
+    minimap:UpdateLayout()
+    assert(At(tracking, "TOPRIGHT", minimap.Frame, "TOPRIGHT") and At(drawer, "TOP", tracking, "BOTTOM"), "a new layout keeps it")
     hides = false
     minimap.ApplyTopBar()
     assert(minimap.Header:IsShown() and zone:GetAlpha() == 1 and clock:IsMouseEnabled() and calendar:GetAlpha() == 1)
-    assert(drawer:GetPoint() == "TOP" and select(3, drawer:GetPoint()) == "BOTTOM")
+    assert(At(drawer, "TOP", calendar, "BOTTOM") and At(tracking, "TOPLEFT", minimap.Frame, "TOPLEFT")
+        and At(calendar, "LEFT", minimap.Header, "RIGHT"))
     env.FlareUI_DrawerButton, ns.DataBar = nil, nil
     drawer:Hide()
 end

@@ -490,6 +490,13 @@ for i = 1, 10 do assert(pet.slots[i].previewArt:IsShown() and pet.slots[i].previ
 assert(pet.slots[3].previewArt:GetParent() == pet.grid and pet.slots[3].previewArt:GetAtlas() == "ui-hud-actionbar-iconframe-slot")
 assert(tinted[pet.slots[3].previewFrame] and stance.slots[4].previewArt:IsShown() and not stance.slots[5].previewArt:IsShown(), "as many as its forms")
 assert(possess.slots[2].previewFrame:IsShown() and totem.slots[1] == nil)
+-- the frame sits as Blizzard's does on a small button: 35 px from the top left corner (pro100tom 12-23)
+do
+    local frame = pet.slots[3].previewFrame
+    local point, rel, relPoint, x, y = frame:GetPoint()
+    assert(point == "TOPLEFT" and rel == pet.slots[3] and (relPoint or point) == "TOPLEFT" and (x or 0) == 0 and (y or 0) == 0)
+    assert(frame:GetWidth() == 35 and frame:GetHeight() == 35)
+end
 -- a shown button draws its own frame: no preview under it (pro100tom 12-23, a double border)
 env.PetActionButton3:Show()
 SB.UpdatePreview(SB.BY_KEY.pet)

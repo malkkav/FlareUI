@@ -577,6 +577,7 @@ local function onEditModeExit()
 end
 
 local function onEditModeChanged(_, layoutInfo)
+	if lib.paused then return end   -- (FlareUI: see lib:SetPaused)
 	local activeLayout = layoutInfo.activeLayout
 	if activeLayout ~= lib.activeLayout then
 		lib.activeLayout = activeLayout
@@ -609,6 +610,7 @@ local function onSpecChanged(_, unit)
 end
 
 local function onEditModeLayoutChanged()
+	if lib.paused then return end
 	local layoutInfo = C_EditMode.GetLayouts()
 	local layouts = layoutInfo.layouts
 
@@ -668,6 +670,13 @@ local function onEditModeLayoutChanged()
 
 	lib._layoutCopySource = nil
 	lib.layoutCache = layouts
+end
+
+-- FlareUI: while a layout is written from addon code the game applies it inside that call. Our frames stay
+-- where they are meanwhile (a reload follows at once); resumed, they catch up.
+function lib:SetPaused(paused)
+	lib.paused = paused or nil
+	if not paused then onEditModeChanged(nil, C_EditMode.GetLayouts()) end
 end
 
 do -- deal with hooks and events

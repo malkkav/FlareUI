@@ -227,7 +227,7 @@ local function RunText(i, r)
     Add(SideLine("in combat", r.combat))
     -- (recordings made before the 500 and 1000 ms counters have five)
     local limits = {}
-    for i = 1, #r.spikes do limits[i] = Perf.SPIKE_LIMITS[i] end
+    for n = 1, #r.spikes do limits[n] = Perf.SPIKE_LIMITS[n] end
     Add(("  FlareUI frames over %s ms: %s"):format(table.concat(limits, "/"), table.concat(r.spikes, "/")))
     if r.newPeak then Add(("  new worst FlareUI frame: %.1f ms"):format(r.newPeak)) end
     if r.memStart or r.memEnd then

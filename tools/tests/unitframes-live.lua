@@ -442,6 +442,17 @@ do
     units.target.rangeCheck = true
     UF.SyncRangeTicker()
     assert(UF.rangeTicker and not UF.rangeIdle.target and UF.rangeIdle.pet, "on for the target: checked, the pet skipped")
+    -- the switch itself: off stops the check, on starts it, with no reload
+    local function find(rows)
+        for _, row in ipairs(rows) do if row.name == "Range Check" then return row end end
+    end
+    local row = assert(find(settings[env.FlareUI_UnitFramesAPI:GetFrame("target")]))
+    UF.rangeKnown = { harm = {}, help = {}, melee = {} }
+    row.set(nil, false)
+    assert(not UF.rangeTicker and UF.rangeIdle.target)
+    row.set(nil, true)
+    assert(UF.rangeTicker and not UF.rangeIdle.target, "switched on: checked at once")
+    UF.rangeKnown = nil
     for _, unit in ipairs(UF.RANGE_UNITS) do
         units[unit] = saved[unit][1]
         if units[unit] then units[unit].rangeCheck = saved[unit][2] end
@@ -596,7 +607,11 @@ assert(player.NameAboveText:GetParent() == player.NameAboveHolder and player.Nam
 player.auraLift = 16
 ns.NameAbove.Layout(player, playerDb, player, player.Name)
 assert(player.NameAboveHolder:GetFrameLevel() == player:GetFrameLevel() + 16)
+player.auraLift = 40   -- an addon's portrait icon registered later: the levels again, with no new layout
+UF.RestackAuras(player)
+assert(player.NameAboveHolder:GetFrameLevel() == player:GetFrameLevel() + 40, "the name above follows the auras' lift")
 player.auraLift = nil
+UF.RestackAuras(player)
 ns.NameAbove.Layout(player, playerDb, player, player.Name)
 
 -- The level before the name above: the bar's + and R, a new level, Show Level off, the skull

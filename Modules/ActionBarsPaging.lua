@@ -126,6 +126,15 @@ function OB.FormCondition(entry)
     return ("[form:%d]"):format(index)
 end
 
+-- the class's forms as the drivers find them now: another key, another driver (ActionBars.lua formWatch)
+function OB.FormsKey()
+    local out = {}
+    for _, entry in ipairs(OB.PAGE_FORMS[OB.PlayerClass() or ""] or {}) do
+        out[#out + 1] = entry.key .. (OB.FormCondition(entry) or "")
+    end
+    return table.concat(out, ";")
+end
+
 --------------------------------------------------
 -- 2. THE PICKS
 --------------------------------------------------

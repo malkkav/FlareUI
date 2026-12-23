@@ -463,7 +463,13 @@ local function Add(p, token, theme)
     return true
 end
 
--- A plate about to go on a unit for the first time with the liquid: added where its size can be read
+-- whether Prepare has this plate's bar to add
+function Sab.Waits(p, unit)
+    return not p.sabMade and Sab.Side(p, unit) ~= nil
+end
+
+-- A plate about to go on a unit for the first time with the liquid: added where its size can be read.
+-- It takes the plate's anchor away: only for a plate that is anchored to its game plate right after.
 function Sab.Prepare(p, unit)
     local side = not p.sabMade and Sab.Side(p, unit)
     if not side then return end

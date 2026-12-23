@@ -726,6 +726,15 @@ do
         .. "[actionbar:1,bonusbar:1] 7; [actionbar:1,form:1] 9; [actionbar:1,bonusbar:3] 9"), D())
     Choose(h1, "Stances and Forms", "Moonkin Form", "Spare Page 10")
     assert(D():find("[actionbar:1,bonusbar:3] 9; [actionbar:1,form:3] 10; [bar:2] 2", 1, true), D())
+    -- the forms the drivers go by, for the forms event: one learnt with no bonus bar (Travel Form) counts too
+    do
+        local before = OB.FormsKey()
+        assert(before == OB.FormsKey())
+        shapeshift = { 5487, 768, 24858, 783 }
+        assert(OB.FormsKey() ~= before, "Travel Form learnt")
+        shapeshift = { 5487, 768, 24858 }
+        assert(OB.FormsKey() == before)
+    end
     -- held keys and the target: keys first (a combo before its single keys), the target after the game's bonus bars
     Choose(h1, "Held Keys", "Shift", "Spare Page 2")
     assert(Choose(h1, "Held Keys", "Ctrl + Shift", "Spare Page 11") == "Shift, Ctrl + Shift")
@@ -1150,12 +1159,19 @@ do
     ui.combat = true
     OB.UpdateVisibility(def)
     assert(#OB.Buttons("bar7") == 0 and OB.visibilityPending, "switched on in a fight: made after it")
+    -- (paged while it had no buttons: only Blizzard's hidden ones are on the page)
+    ui.combat = false
+    OB.ApplyBarPaging(def)
+    holder.grid:SetAttribute("flare-page", def.page)
+    holder.grid:SetAttribute("state-page", "stale")
+    ui.combat = true
     assert(not OB.pending, "(12-17) only which bars show waits, not the whole swap")
     ui.combat = false
     OB.visibilityPending = nil
     OB.UpdateVisibility(def)
     assert(#OB.Buttons("bar7") == 12 and not def.lazy and holder.actionButtons == OB.buttons.bar7, "on: its 12 buttons")
     assert(char.ownBarsOff.bar7 == nil, "and noted on")
+    assert(holder.grid:GetAttribute("state-page") ~= "stale", "the page is sent again, as the new buttons have not had it")
     assert(OB.buttons.bar7[1]:GetParent() == holder.grid)
     for _, b in ipairs(kept) do b:Hide() end
     ns.CharDB = CharDB

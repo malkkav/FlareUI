@@ -404,8 +404,7 @@ end
 local resetPaths = {
     ['uf.main']='unitframes.units.player.enabled',
     ['qol.move']='tweaks.moveAnyFrame',
-    ['tt.anchor']='tooltips.anchor', ['tt.posWorld']='tooltips.anchor', ['tt.posFrames']='tooltips.anchorFrames',
-    ['tt.posBars']='tooltips.anchorBars', ['tt.posOther']='tooltips.anchorOther', ['tt.posAuras']='tooltips.anchorAuras', ['tt.posGroupAuras']='tooltips.anchorGroupAuras', ['tt.borders']='tooltips.borderByReaction',
+    ['tt.borders']='tooltips.borderByReaction',
     ['tt.ids']='tooltips.showItemID', ['tt.showWorld']='tooltips.visibility.worldUnits',
 }
 function Row:ResetValue()
@@ -428,15 +427,11 @@ function Row:ResetValue()
     if key == 'qol.uiScaleCustom' then return 100 end
     if key == 'tt.healthBar' then return D('tooltips.hideHealthBar') and 'off' or ((D('tooltips.healthBarPlace') == 'inside' and 'inside' or 'below') .. (D('tooltips.healthBarNumbers') and ',numbers' or '')) end
     if key == 'tt.classNames' then return D('tooltips.nameColor') == 'class' end
-    local hide = ({['ch.social']='chat.socialHide',['ch.channels']='chat.channelHide',['ch.menu']='chat.menuHide'})[key]
-    if hide then return not D(hide) end
     if key == 'ab.xpQuest' then return D('actionbars.xpbar.questXP') and (D('actionbars.xpbar.questXPMode') or 'done') or 'off' end
     if key == 'qt.sort' then
         return D('objectivetracker.sortByLevel') and 'level' or D('objectivetracker.sortByProgress') and 'progress' or D('objectivetracker.zoneFirst') and 'zone' or 'distance'
     end
     if key == 'qt.minimizeButton' then return D('objectivetracker.minimizeStyle') == 'button' end
-    if key == 'qt.minInstances' then return D('objectivetracker.autoMinimize.dungeon') == 'minimize' end
-    if key == 'qt.minCombat' then return D('objectivetracker.autoMinimize.combat') == 'minimize' end
 end
 -- What a section's Reset changes: only rows the player can see and use, that differ from their
 -- default. Never a keybind (it would unbind a key), a row that needs a reload (a frame switch, the

@@ -161,6 +161,20 @@ ns.Totems.ApplyLayout()
 -- (the layer is hidden: Blizzard colours the text every frame, which shows the text itself again)
 duration:SetAlpha(1)
 assert(duration:GetEffectiveAlpha() == 0 and not cooldown.drawSwipe)
+-- timer None: its time is not formatted or written each frame; switched on again, it is
+do
+    local asked = 0
+    env.GetTotemTimeLeft = function() asked = asked + 1; return 9 end
+    all[1].slot = 1
+    ns.Totems.UnitTimer(all[1])
+    assert(asked == 0, "timer None: no work")
+    db.totems.timer = "middle"
+    ns.Totems.ApplyLayout()
+    ns.Totems.UnitTimer(all[1])
+    assert(asked == 1 and duration:GetText() == "9")
+    db.totems.timer, env.GetTotemTimeLeft = "none", nil
+    ns.Totems.ApplyLayout()
+end
 assert(holder.preview == nil, "no Edit Mode samples are made until Edit Mode first shows them")
 ns.Totems.SetFaded(true)
 assert(not all[1]:IsMouseEnabled())

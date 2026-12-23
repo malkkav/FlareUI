@@ -181,11 +181,6 @@ function ns.UnitLevelColor(unit, level)
     return ns.LevelDifficultyColor(unit, level)
 end
 
--- A unit's name on the frames. Forever's UnitName returns first name and surname apart; the full name
--- joins them as NameUtil.FormatUnitNameForDisplay does. A unit frame's text slot picks First Name, Full
--- Name or Last Name (full: false, true or "lastname"; the surname alone, or the name of a unit without
--- one); "focus" and "targetof" (the party target tiles) always show the first name only.
--- A secret name or surname leaves the first name alone.
 -- TOTAL RP 3 (Apache-2.0, its public AddOn_TotalRP3.Player API): with TRP3 loaded, a
 -- player's roleplay name on every FlareUI frame, the name pick choosing its first, full or last name. No
 -- profile, an empty name or a hidden unit: the game's name. TRP3's own Nameplates setting for custom names
@@ -247,6 +242,11 @@ if EventUtil and EventUtil.ContinueOnAddOnLoaded then
     EventUtil.ContinueOnAddOnLoaded("totalRP3", function() ns.RP.Hook() end)
 end
 
+-- A unit's name on the frames. Forever's UnitName returns first name and surname apart; the full name
+-- joins them as NameUtil.FormatUnitNameForDisplay does. A unit frame's text slot picks First Name, Full
+-- Name or Last Name (full: false, true or "lastname"; the surname alone, or the name of a unit without
+-- one); "focus" and "targetof" (the party target tiles) always show the first name only.
+-- A secret name or surname leaves the first name alone.
 -- gameName: the game's name, never the roleplay one (the nameplates, which follow TRP3's own plate data)
 function ns.UnitDisplayName(unit, frameKind, full, gameName)
     if _G.AddOn_TotalRP3 and not gameName then
@@ -1014,6 +1014,7 @@ local defaults = {
                          tooltip = "always",   -- Tooltips: never | always | combat (Hide in Combat); Shift shows a hidden one
                          classScope = "always", timeLeft = true,   -- Where > Class Buffs; Edit Mode > Alerts > Time Left
                          supplies = false, durability = false,   -- Low Supplies, Low Durability
+                         training = false, talents = false,   -- New Trainer Spells (TrainerSpells.lua), Unspent Talent Points
                          supplyMin = 0,   -- Low Supplies Below: 0 = each reagent's own count (3 Soul Shards, 10 Arcane Powder...)
                          trinkets = false, extras = "none", hideMounted = false, soulstone = "healer",
                          hideTank = false, hideHealer = false, hideDamage = false, hideNoRole = false,
@@ -1142,6 +1143,8 @@ local defaults = {
             focusedFirst = false,       -- Focused Quest First: the focused quest (and its zone) at the top
             keepFocus = false,          -- Keep Quest Focus: a newly accepted quest gives the focus back
             completeSound = "off",      -- Quest Complete Sound: off | an ns.ALERT_SOUNDS key, once as a quest turns complete
+            dialogSpace = false,        -- Space in NPC Dialogs: accepts, continues or hands in a quest (QuestRewards.lua)
+            dialogNumbers = false,      -- Number Keys in NPC Dialogs: 1-9 pick a reply, quest or reward
             showTags = true,
             showRecipes = true,
             frameStyle = "custom",      -- Frame Style: blizzard | flareui | custom (Modern; the default, older setups keep FlareUI) (ObjectiveTracker.lua Build.FrameStyle)
@@ -1234,6 +1237,8 @@ local defaults = {
             auraAlign = "center",       -- Aura Alignment (per type): left | center | right, a row with the full width
             typeScale = 100,            -- Scale (per type, %): the whole plate, under the target scale
             -- nameAbove = "<left|middle|right>:<firstname|fullname|lastname>" once picked: Names Above Plate (per type)
+            guildColor = false,         -- Colour Guild Members (Friendly Player, Name Only)
+            nameOnlyLevel = false,      -- Show Level (per type, Name Only)
             nameOnlyFull = true,        -- Show Name (per type): a Name Only plate's player names: true full | false first | "lastname"
             nameFont = { face = "__global", size = 11, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
             nameOnlyFont = { face = "__global", size = 11, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },   -- Name Only plates
@@ -1254,10 +1259,15 @@ local defaults = {
             enabled = false,
             moveAnyFrame = true,        -- drag any Blizzard panel by its header; positions in frames{}
             charEnchants = "off",       -- Character Sheet Enchants: "off", or the ticked "show" / "missing" ("show,missing") (CharacterEnchants.lua)
+            smartMacros = "none",       -- Best Item Macros: "none", or the ticked "food" / "water" / "health" / "mana" / "bandage", joined by commas (SmartMacros.lua)
             way = false,                -- /way map pins
             syncUI = false,             -- account-wide copy of character-specific Blizzard settings
             sellJunk = false,
             autoRepair = false,
+            restock = "none",           -- Restock at Vendors: "none", or the ticked "reagents" / "ammo" / "water" ("reagents,water") (Restock.lua)
+            restockReagents = 1,        -- Reagent Stacks: stacks of each reagent to keep
+            restockAmmo = 5,            -- Ammo Stacks (200 each)
+            restockWater = 2,           -- Water Stacks (20 each)
             maxCameraZoom = false,      -- Better Camera's old switch: on becomes cameraMaxZoom 2.6 (Tweaks.lua ApplyCamera)
             fasterCameraZoom = false,   -- ...and cameraZoomSpeed 50. The two sliders have no default: nil = Blizzard's own
             fasterLoot = true,
@@ -1336,6 +1346,9 @@ local defaults = {
             mapNoFade = false,          -- Stop Fading While Moving: Blizzard's mapFade CVar off (the game fades by default)
             zoneLevels = false,         -- Zone Levels on the World Map: a zone's level range under its name
             mapReveal = false,          -- Show Unexplored Map Areas: a zone map's unexplored parts, a little darker (MapReveal.lua)
+            mapDungeons = false,        -- Dungeon Entrances on the World Map: dungeons and raids on zone maps (MapPins.lua)
+            mapFlights = false,         -- Flight Masters on the World Map: those your faction can use
+            mapBoats = false,           -- Boats and Zeppelins on the World Map, the tram included
             keyDown = false,            -- Cast on Key Press: Blizzard's ActionButtonUseKeyDown CVar
             skipGossip = false,         -- Skip Gossip: a lone banker / vendor / trainer... option is picked at once (Tweaks.lua GOSSIP_SHOW)
             deleteJunkWhenFull = false, -- Delete Junk When Full: bags full, a loot click deletes the cheapest grey item first (JunkDelete.lua)
@@ -1510,7 +1523,7 @@ function ns.BlockedLog.OnEvent(_, event, addon, func)
     -- the insecure list below names the addon that wrote what the click read
     local itemUse = canaccessvalue(func) and tostring(func):find("UseContainerItem", 1, true)
     if blamed ~= "FlareUI" and not itemUse and not stack:find("AddOns[/\\]FlareUI[/\\]") then return end
-    local log, list = ns.BlockedLog, nil
+    local log = ns.BlockedLog
     func = canaccessvalue(func) and tostring(func) or "?"
     if blamed ~= "FlareUI" then func = func .. " (blamed on " .. tostring(blamed or "?") .. ")" end
     local kind = event == "ADDON_ACTION_FORBIDDEN" and "forbidden" or "blocked"
@@ -1519,7 +1532,7 @@ function ns.BlockedLog.OnEvent(_, event, addon, func)
     local seen = log.seen[key]
     if seen then
         seen.count = seen.count + 1
-        list = ns.db and ns.db.global and ns.db.global.errors
+        local list = ns.db and ns.db.global and ns.db.global.errors
         for i = #(list or {}), 1, -1 do
             if list[i] == seen.line then
                 seen.line = seen.base .. " | " .. seen.count .. " times"
@@ -1534,7 +1547,7 @@ function ns.BlockedLog.OnEvent(_, event, addon, func)
     if insecure ~= "" then insecure = " | insecure: " .. insecure end
     ns.LogError("action " .. kind, ("%s, %s, %s%s | %s"):format(func, fight,
         ns.IsGamepadUI and ns.IsGamepadUI() and "Gamepad mode" or "keyboard and mouse", insecure, stack))
-    list = ns.db and ns.db.global and ns.db.global.errors
+    local list = ns.db and ns.db.global and ns.db.global.errors
     local line = list and list[#list]
     if line then log.seen[key] = { count = 1, base = line, line = line } end
 end
@@ -1743,8 +1756,6 @@ function ns.MarkAuraTooltip(button, kind)
     if ns.Tooltips and ns.Tooltips.ApplyAuraButton then ns.Tooltips.ApplyAuraButton(button, kind) end
 end
 
--- GameTooltip for FlareUI's own buttons. Another owner's tooltip is hidden first: Blizzard clears its
--- health, money and progress bars only in OnHide.
 -- an item tooltip opens away from the screen edge, as Blizzard's bag buttons do
 -- (ContainerFrameItemButton_CalculateItemTooltipAnchors): on the right half it opens left, so the
 -- comparison tooltip beside it has room instead of being squeezed over it at the edge
@@ -1755,6 +1766,8 @@ function ns.ItemTipAnchor(owner)
     return right * owner:GetEffectiveScale() > screen / 2 and "ANCHOR_LEFT" or "ANCHOR_RIGHT"
 end
 
+-- GameTooltip for FlareUI's own buttons. Another owner's tooltip is hidden first: Blizzard clears its
+-- health, money and progress bars only in OnHide.
 function ns.OwnGameTooltip(owner, anchor)
     if GameTooltip:IsShown() and not GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
     GameTooltip:SetOwner(owner, anchor)
@@ -2651,7 +2664,9 @@ do
         -- rule drops it. Read as "your own debuffs on a friend" (for a priest, only that one): the client
         -- refuses spell ID lists for debuffs on friends, but takes this filter in a fight and in instances.
         -- (Another priest's Weakened Soul isn't yours, so it doesn't show.)
-        if st.dispellableOnly and not opts.editing and select(2, UnitClass("player")) == "PRIEST" then
+        -- (not with a heal spot of its own)
+        local spots = not opts.editing and opts.spots or nil
+        if st.dispellableOnly and not opts.editing and not (spots and spots.soul) and select(2, UnitClass("player")) == "PRIEST" then
             lanes[#lanes + 1] = { key = "weakenedSoul", kind = "debuffs", place = st.debuffs, isDebuff = true,
                                   policy = "none", joinPrevious = true, filter = "HARMFUL|PLAYER" }
         end
@@ -2683,7 +2698,18 @@ do
                 end
             end
         end
-        return AP.ApplyHidden(lanes, opts.place, opts.editing)
+        lanes = AP.ApplyHidden(lanes, opts.place, opts.editing)
+        -- the spells with a heal spot (PartyFrames.lua PF.SpotRules) leave the buffs row
+        for _, lane in ipairs(spots and spots.ids and lanes or {}) do
+            if lane.key == "buffs" then
+                local candidates = lane.candidates and CopyTable(lane.candidates) or {}
+                local exclude = CopyTable(candidates.excludeSpellIDs or {})
+                for id in pairs(spots.ids) do exclude[id] = true end
+                candidates.excludeSpellIDs = exclude
+                lane.candidates = candidates
+            end
+        end
+        return lanes
     end
 
     -- The Buffs & Debuffs frames (Modules/Auras.lua): the player's whole list, permanent buffs too
@@ -2836,8 +2862,22 @@ do
         end)
     end
 
+    -- The heal spots (PartyFrames.lua PF.ConfigureSpots) hide while the member is too far to be visible: the game
+    -- then no longer knows whose buffs they are, so a spot could show another healer's.
+    function AP.SpotReach(f, unit)
+        local spots = f.HealSpots
+        if not spots then return end
+        local far = unit and unit ~= "player" and UnitExists(unit) and not UnitIsVisible(unit) or false
+        if spots.far == far then return end
+        spots.far = far
+        spots.container:SetAlpha(far and 0 or 1)
+        -- back in sight: read again, or a heal that ended meanwhile would still show
+        if not far and spots.container:IsShown() then pcall(spots.container.UpdateAllAuras, spots.container) end
+    end
+
     -- noReach: enemy tiles and the player (always visible)
     function AP.UpdateReach(f, unit)
+        AP.SpotReach(f, unit)
         local live = f.auraLive
         if not (live and #live.reach > 0) then return end
         local far = unit and unit ~= "player" and UnitExists(unit) and not UnitIsVisible(unit) or false
@@ -2848,11 +2888,12 @@ do
         end
     end
 
-    -- Every aura container a frame owns: unit frames (f.Auras), tiles (f.AuraPos, f.AuraHighlight)
+    -- Every aura container a frame owns: unit frames (f.Auras), tiles (f.AuraPos, f.AuraHighlight, f.HealSpots)
     local function EachContainer(f, fn)
         for _, entry in pairs(f.Auras or {}) do fn(entry.container) end
         for _, entry in pairs(f.AuraPos or {}) do fn(entry.container) end
         if f.AuraHighlight then fn(f.AuraHighlight.container) end
+        if f.HealSpots then fn(f.HealSpots.container) end   -- (PartyFrames.lua PF.ConfigureSpots)
     end
     local function RebuildShown(container)
         if container:IsShown() then pcall(container.UpdateAllAuras, container) end
@@ -3333,7 +3374,7 @@ do
     }
     -- a switch that shows the rows under it goes first in its section (Loot Rolls' Fade in Combat shows
     -- its Faded Opacity)
-    local LEAD = { "Cast Bar", "Fade in Combat" }
+    local LEAD = { "Cast Bar", "Fade in Combat", "Heal Spots" }
     -- "Name@switch": the place of a name that is a dropdown on some frames and a switch on others
     local canon, lead   -- localized name -> place, built on first use (the locale is loaded by then)
     local function KindRank(kind)
@@ -3768,7 +3809,7 @@ do
     -- (tools/enus.js reads L["..."] literals)
     ns.EDIT_SECTION_TITLES = function()
         return ns.L["Size"], ns.L["Text"], ns.L["Look"], ns.L["Behaviour"], ns.L["Cast Bar"], ns.L["Auras"],
-            ns.L["Icons"], ns.L["Fading"], ns.L["Pets & Targets"], ns.L["Main Tanks"]
+            ns.L["Icons"], ns.L["Fading"], ns.L["Pets & Targets"], ns.L["Main Tanks"], ns.L["Heal Spots"]
     end
     local partOf
     function ns.SplitFrameItems(items)
@@ -4611,11 +4652,13 @@ ns.Dialogs["FLAREUI_SYNC_SOURCE"] = {
 -- Only the profile in use: AceDB's OnProfileReset asks Core's OnProfileChanged nothing more, as
 -- this dialog is already reloading
 ns.Dialogs["FLAREUI_RESET_PROFILE"] = {
-    text = L["Reset the profile |cffffff00%s|r to FlareUI's defaults?\n\nEvery character on it resets with it. Your other profiles stay as they are. This cannot be undone."],
+    text = L["Reset the profile |cffffff00%s|r to FlareUI's defaults?\n\nEvery character on it resets with it. Your other profiles stay as they are. A safety copy is kept on the Profiles page."],
     button1 = L["Reset"],
     button2 = L["Cancel"],
     OnAccept = function()
-        if ns.db then ns.db:ResetProfile() end
+        if not ns.db then return end
+        if ns.KeepProfileCopies then ns.KeepProfileCopies(L["Reset Profile"], { ns.db:GetCurrentProfile() }) end
+        ns.db:ResetProfile()
     end,
     reloads = true,
     hideOnEscape = true,
@@ -4623,15 +4666,18 @@ ns.Dialogs["FLAREUI_RESET_PROFILE"] = {
 }
 
 ns.Dialogs["FLAREUI_RESET"] = {
-    text = L["Reset FlareUI on every character?\n\nEvery profile goes back to FlareUI's defaults, on all your characters. This cannot be undone.\n\nTo reset only the profile in use, choose Reset Profile."],
+    text = L["Reset FlareUI on every character?\n\nEvery profile goes back to FlareUI's defaults, on all your characters. The Profiles page keeps a safety copy of each profile; nothing else can be brought back.\n\nTo reset only the profile in use, choose Reset Profile."],
     button1 = L["Reset"],
     button2 = L["Cancel"],
     showAlert = true,
-    -- what undoes FlareUI's changes to the player's own settings, and the import marker, outlive the reset
+    -- what undoes FlareUI's changes to the player's own settings, the profiles' safety copies and the import
+    -- marker outlive the reset
     OnAccept = function()
+        if ns.KeepProfileCopies then ns.KeepProfileCopies(L["Reset FlareUI"]) end
         local global, kept = ns.db.global, {}
         for _, key in ipairs({ "forcedCVars", "hiddenBubbles", "chatStyleBeforeGamepad", "padCameraRestore", "fishingSounds",
-                             "editModeSwitchesSet", "nameplateZoomBackup", "uiScaleBack", "padStickKeysRestore" }) do
+                             "editModeSwitchesSet", "nameplateZoomBackup", "uiScaleBack", "padStickKeysRestore",
+                             "profileCopies" }) do
             kept[key] = global[key]
         end
         -- CVars saved per character keep their memory per character
@@ -4708,14 +4754,7 @@ ns.Dialogs["FLAREUI_RELOAD"] = {
     hideOnEscape = true,
 }
 
--- another profile picked (Profiles, /fui profile); %s is its name
-ns.Dialogs["FLAREUI_RELOAD_PROFILE"] = {
-    text = L["You're now on the profile %s. Reload now to load it?"],
-    button1 = L["Reload Now"],
-    button2 = L["Later"],
-    reloads = true,
-    hideOnEscape = true,
-}
+-- (another profile picked: FLAREUI_RELOAD_PROFILE, ProfileLayout.lua)
 
 --------------------------------------------------
 -- 11b. BLIZZARD'S SETTINGS LOADED
@@ -4723,8 +4762,8 @@ ns.Dialogs["FLAREUI_RELOAD_PROFILE"] = {
 -- PLAYER_LOGIN, even after PLAYER_ENTERING_WORLD. A Blizzard setting read before then can be a
 -- default, and one written before then is overwritten by the saved value, whose CVAR_UPDATE then
 -- looks like the player's own change. Blizzard's Settings and Cooldown Manager wait for both events;
--- Other addons write CVars on VARIABLES_LOADED. FlareUI's every read, write
--- and put-back of a Blizzard setting at login waits here (ns.AfterSettingsLoaded).
+-- other addons write CVars on VARIABLES_LOADED. Every read, write and put-back of a Blizzard setting
+-- at login waits here (ns.AfterSettingsLoaded).
 -- SETTLE: a moment after both, for the CVAR_UPDATEs the loading sends; GIVE_UP: after
 -- PLAYER_ENTERING_WORLD, in case VARIABLES_LOADED came before FlareUI listened.
 --------------------------------------------------
@@ -4876,7 +4915,7 @@ f:SetScript("OnEvent", function(self, event, ...)
             -- a switch names the profile; a copy or reset into this one asks the plain question, unless the
             -- switch just before it already asks
             if event == "OnProfileChanged" and ns.db then
-                ns.ShowDialog("FLAREUI_RELOAD_PROFILE", ns.db:GetCurrentProfile())
+                ns.AskProfileReload()
             elseif not (ns.DialogPending and ns.DialogPending("FLAREUI_RELOAD_PROFILE")) then
                 ns.ShowDialog("FLAREUI_RELOAD")
             end

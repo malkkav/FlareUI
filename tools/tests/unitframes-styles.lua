@@ -64,6 +64,38 @@ do
     end
     assert(plate.backs[1]:IsShown() and not plate.backs[4]:IsShown(), "no second power slot")
 end
+-- an addon's icon on the portrait (MiniAuras: the portrait's level + 10, and 13 above that) stays under the level disc,
+-- the PvP crest and the small icons while it is registered (iPulse 12-23)
+do
+    local api, ring, level = UF.PortraitAPI, player.RingFrame, player:GetFrameLevel()
+    local function levels() return ring.Icons:GetFrameLevel() - level, ring.Disc:GetFrameLevel() - level, ring.PvP:GetFrameLevel() - level end
+    local sample, unit = player.fuiSample, player.fuiUnit
+    player.fuiSample, player.fuiUnit = nil, "player"
+    Ring.SetLevels(player)
+    local a, b, c = levels()
+    assert(a == 12 and b == 13 and c == 14, "no addon: as before")
+    api.callbacks.test = function() end
+    Ring.SetLevels(player)
+    a, b, c = levels()
+    local icon = player.Portrait:GetFrameLevel() - level + 23
+    assert(icon < a and a < b and b < c, "over the addon's icon, in the same order")
+    assert(ring:GetFrameLevel() == level + 10 and player.Portrait:GetFrameLevel() == level + 9)
+    player.fuiUnit = "pet"
+    assert(Ring.IconLift(player) == 0, "only the frames the lookup has")
+    player.fuiUnit, api.callbacks.test = "player", nil
+    -- registered in a fight: the levels wait for its end
+    local was = ui.combat
+    ui.combat = true
+    Ring.RefreshLevels()
+    assert(Ring.levelsPending)
+    ui.combat = false
+    Ring.RefreshLevels()
+    assert(not Ring.levelsPending)
+    ui.combat = was
+    Ring.SetLevels(player)
+    assert(select(2, levels()) == 13, "back when it leaves")
+    player.fuiSample, player.fuiUnit = sample, unit
+end
 -- your own name box has no glow, with Class Colours on too
 do
     local on, sample, unit = ns.ClassColorsOn, player.fuiSample, player.fuiUnit
@@ -184,6 +216,15 @@ db.simplePet = true
 assert(not Ring.PetStyled() and db.units.pet.width == 90)
 db.simplePet = false
 assert(Ring.PetStyled() and db.layouts.Main.pet.x == 23)
+-- a layout with no pet spot of its own reads the home layout's (ProfileLayout.lua): switching the pet
+-- frame's kind must not save that spot as its own
+db.layouts.Other = setmetatable({}, { __index = function(_, key) return db.layouts.Main[key] end })
+db.simplePet = true
+assert(not Ring.PetStyled())
+db.simplePet = false
+assert(Ring.PetStyled() and db.layouts.Main.pet.x == 23)
+assert(rawget(db.layouts.Other, "pet") == nil, "the other layout still follows the home layout")
+db.layouts.Other = nil
 
 Ring.SetStyle("forever")
 assert(Ring.Style() == "forever" and Ring.GetPlateScale("player") == 130)

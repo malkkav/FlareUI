@@ -147,6 +147,11 @@ for _, key in ipairs({ "autoAcceptQuests", "autoTurnInQuests", "questLevelWindow
         -- (picked here, so Tweaks:ShouldLoad keeps it: after a profile reset without a reload too)
         apply = function() S:SetPath("tweaks.questsMoved", true) Refresh() end }
 end
+-- Space | 1-9 answer NPCs (QuestRewards.lua)
+for _, key in ipairs({ "dialogSpace", "dialogNumbers" }) do
+    S:Row{ key = "qt." .. key, path = "objectivetracker." .. key, section = "qt.quests", half = true, tab = "behaviour",
+        apply = function() if ns.QuestRewards then ns.QuestRewards:Apply() end end }
+end
 -- Minimize: one switch sets every instance type
 local INSTANCES = { "dungeon", "raid", "pvp", "arena" }
 S:Row{

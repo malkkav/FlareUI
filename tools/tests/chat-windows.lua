@@ -31,7 +31,11 @@ env.time = function() return 1000 end
 env.TimeUtil = { BetterDate = function(format, at) return os.date("!" .. format, at) end }
 env.Constants = { ChatFrameConstants = { MaxChatWindows = 3 } }
 env.canaccessvalue = function() return true end
-env.canaccessallvalues, env.canaccesstable = env.canaccessvalue, env.canaccessvalue
+env.canaccesstable = env.canaccessvalue
+env.canaccessallvalues = function(...)
+    for i = 1, select("#", ...) do if not env.canaccessvalue((select(i, ...))) then return false end end
+    return true
+end
 env.IsInInstance = function() return false, "none" end
 env.IsInGuild = function() return true end
 env.IsInGroup = function(category) return category == env.LE_PARTY_CATEGORY_HOME end
@@ -376,6 +380,22 @@ do
     trade.isTemporary, trade.chatType, trade.chatTarget, trade.privateMessageList, trade.poppedIn = nil, nil, nil, nil, nil
     env.canaccessvalue, env.canaccesstable = access, accessTable
 end
+-- a tab bar whose place the game hides: the boxes go, nothing errors, and they come back with it
+do
+    local access, left, width = env.canaccessvalue, bar.GetLeft, bar.GetWidth
+    env.canaccessvalue = function(v) return v ~= "SECRET" end
+    bar.GetLeft, bar.GetWidth = function() return "SECRET" end, function() return "SECRET" end
+    bar.GetRight = bar.GetLeft
+    chat:UpdateCustomTabs(general, db)
+    chat.SyncTabHits()
+    ui:flushTimers()
+    assert(not hits:IsShown(), "no box where the place can't be read")
+    bar.GetRight = nil
+    bar.GetLeft, bar.GetWidth, env.canaccessvalue = left, width, access
+    chat.SyncTabHits()
+    ui:flushTimers()
+    assert(hits:IsShown())
+end
 -- a line under the pointer doesn't start fading again on a refresh
 general.FlareUI_LinesHeld = true
 chat.LineFadeOn(general, ns.db.profile.chat)
@@ -649,6 +669,56 @@ volume:Click()
 assert(cv.Sound_MasterVolume == "0" and volume.FlareUI_Icon:GetTexture():find("Mute", 1, true))
 volume:Click()
 assert(tonumber(cv.Sound_MasterVolume) == 0.6)
+-- muted on one window's button, brought back on another's: the volume it had, never full
+do
+    volume:Click()
+    assert(combat.FlareUI_VolumeBtn):Click()
+    assert(tonumber(cv.Sound_MasterVolume) == 0.6, "another window's button brings the same volume back")
+end
+-- right-click: the five volumes, from the chat's button (the Data Bar's opens the same)
+do
+    cv.Sound_MusicVolume, cv.Sound_SFXVolume, cv.Sound_AmbienceVolume, cv.Sound_DialogVolume = "0.55", "1", "0.3", "0"
+    cv.Sound_EnableMusic = "0"
+    assert(#env.GameTooltip.lines == 1, "the tooltip: the volume alone")
+    local master = cv.Sound_MasterVolume
+    volume:RunScript("OnClick", "RightButton")
+    local panel = assert(env.FlareUI_VolumePanel)
+    assert(panel:IsShown() and #panel.rows == 5 and cv.Sound_MasterVolume == master, "opens, mutes nothing")
+    assert(not env.GameTooltip:IsShown(), "the tooltip makes way")
+    local rows = panel.rows
+    assert(rows[1].slider:GetValue() == 60 and rows[2].slider:GetValue() == 55 and rows[5].slider:GetValue() == 0)
+    assert(rows[1].value:GetText() == "60%" and rows[2].value:GetText() == "Off", "a sound switched off says so")
+    assert(cv.Sound_EnableMusic == "0" and cv.Sound_MusicVolume == "0.55", "opening changes nothing")
+    rows[3].slider:SetValue(41)
+    assert(tonumber(cv.Sound_SFXVolume) == 0.41 and rows[3].value:GetText() == "41%", "one step is 1%")
+    rows[2].slider:SetValue(56)
+    assert(cv.Sound_EnableMusic == "1" and tonumber(cv.Sound_MusicVolume) == 0.56 and rows[2].value:GetText() == "56%", "raised: on again")
+    rows[4]:RunScript("OnMouseWheel", 1)
+    assert(tonumber(cv.Sound_AmbienceVolume) == 0.35)
+    rows[5]:RunScript("OnMouseWheel", -1)
+    assert(tonumber(cv.Sound_DialogVolume) == 0, "stops at the ends")
+    -- changed elsewhere (the button's wheel, the game's options): it follows
+    env.C_CVar.SetCVar("Sound_MasterVolume", 0.25)
+    assert(rows[1].slider:GetValue() == 25)
+    env.C_CVar.SetCVar("Sound_MasterVolume", master)
+    -- a click on it or on its button leaves it; anywhere else closes it
+    panel.mouseOver = true
+    panel:RunScript("OnEvent", "GLOBAL_MOUSE_DOWN", "LeftButton")
+    panel.mouseOver, volume.mouseOver = nil, true
+    panel:RunScript("OnEvent", "GLOBAL_MOUSE_DOWN", "RightButton")
+    assert(panel:IsShown())
+    volume:RunScript("OnClick", "RightButton")
+    assert(not panel:IsShown(), "a second right-click closes it")
+    volume:RunScript("OnClick", "RightButton")
+    volume.mouseOver = nil
+    panel:RunScript("OnEvent", "GLOBAL_MOUSE_DOWN", "LeftButton")
+    assert(not panel:IsShown())
+    local pad = ns.IsGamepadUI
+    ns.IsGamepadUI = function() return true end
+    volume:RunScript("OnClick", "RightButton")
+    assert(not panel:IsShown(), "not in the Gamepad UI")
+    ns.IsGamepadUI = pad
+end
 volume:RunScript("OnLeave")
 assert(not env.GameTooltip:IsShown())
 
@@ -856,6 +926,8 @@ assert(chat:MeterTabActive() and general.FontStringContainer:GetAlpha() == 0 and
 general:AddMessage("Hidden under meter", 1, 0.7, 0.8, 2, nil, nil, "CHAT_MSG_PARTY")
 ui:flushTimers()
 assert(bar.buttons[1].isUnread and bar.buttons[1].FlareUI_UnreadGlow:IsShown())
+chat:StyleChatFrame(general, db)
+assert(general.ScrollToBottomButton:GetAlpha() == 0, "styled again under the meter: the scroll arrow stays hidden")
 chat:SelectMeterTab(false)
 assert(general.FontStringContainer:GetAlpha() == 1 and general.FlareUI_CopyButton:IsShown())
 -- Keep Messages Shown: the lines ignore the window's fade; off again, they follow it
@@ -1123,7 +1195,7 @@ do
     local passes, real = 0, chat.ApplyWindowFades
     chat.ApplyWindowFades = function() passes = passes + 1 return false end
     ui.time = 600
-    chat.windowHolds.dock = 602
+    chat.windowHolds.dock, chat.windowsChanged = 602, nil
     chat.StartWindowTicker()
     local ticker = chat.windowTicker
     local tick = ticker:GetScript("OnUpdate")
@@ -1154,6 +1226,31 @@ do
     assert(passes == first + 2 and not chat.windowsChanged, "a window newly held: one pass")
     chat.ApplyWindowFades = real
     chat:FadeApply(1)
+end
+-- While a popped-out window holds itself up, the docked windows still follow the shared reasons and their own
+do
+    chat.holdUntil = 0
+    for key in pairs(chat.windowHolds) do chat.windowHolds[key] = nil end
+    ui.time = 700
+    chat:ShowChatFrame(popup, db)
+    chat.windowHolds[popup] = 900
+    local ticker = chat.windowTicker
+    local function Pass(ruled)
+        assert(chat.FadeHold(ruled, false))
+        chat:FadeApply(1)
+        for _ = 1, 60 do ticker:GetScript("OnUpdate")(ticker, 0.06) end
+        assert(popup:GetAlpha() == 1)
+        return trade:GetAlpha()
+    end
+    assert(math.abs(Pass(false) - 0.2) < 0.001, "the dock faded alone")
+    assert(Pass(true) == 1, "a ticked condition brings the dock back")
+    ui.time = 750
+    assert(math.abs(Pass(false) - 0.2) < 0.001, "the condition over: the dock fades again")
+    chat:ShowChatFrame(general, db)
+    assert(Pass(false) == 1, "a new line brings the dock back")
+    ui.time = 800
+    assert(math.abs(Pass(false) - 0.2) < 0.001, "its hold over, seen by the fader first: it fades")
+    chat.windowHolds[popup] = nil
 end
 -- Spoken language: Blizzard's menu sets the default box only; the other boxes follow it
 do

@@ -687,23 +687,32 @@ local function StyleHeader()
 end
 
 -- Tracking, the zone / clock bar and the calendar, left to right along the frame art's top (the
--- real row and the settings preview's sample)
-function MM.PlaceHeaderRow(frame, tracking, header, calendar)
+-- real row and the settings preview's sample). gone: Hide Minimap Top Bar, tracking in the calendar's corner and
+-- the calendar under it (the drawer's button takes that spot when there is one: MM.ApplyTopBar)
+function MM.PlaceHeaderRow(frame, tracking, header, calendar, gone)
     tracking:ClearAllPoints()
     calendar:ClearAllPoints()
     header:ClearAllPoints()
     local side = HeaderStyle().side or HEADER_SIDE   -- (the bronze frame's sides are thicker: the zone bar narrows)
     -- shift: the row centred on the frame art, not the map (the bronze reaches 9 out on the left, 7 on
     -- the right: its centre is 1 left of the map's)
-    tracking:SetPoint("TOPLEFT", frame, "TOPLEFT", side + (HeaderStyle().shift or 0), -HeaderStyle().headerTop)
-    header:SetPoint("LEFT", tracking, "RIGHT", HEADER_GAP, 0)
+    local shift, top = HeaderStyle().shift or 0, -HeaderStyle().headerTop
     header:SetWidth(frame:GetWidth() - 2 * side - tracking:GetWidth() - calendar:GetWidth() - 2 * HEADER_GAP)
+    if gone then
+        tracking:SetPoint("TOPRIGHT", frame, "TOPRIGHT", shift - side, top)
+        header:SetPoint("RIGHT", tracking, "LEFT", -HEADER_GAP, 0)
+        calendar:SetPoint("TOP", tracking, "BOTTOM", 0, -HEADER_GAP)
+        return
+    end
+    tracking:SetPoint("TOPLEFT", frame, "TOPLEFT", side + shift, top)
+    header:SetPoint("LEFT", tracking, "RIGHT", HEADER_GAP, 0)
     calendar:SetPoint("LEFT", header, "RIGHT", HEADER_GAP, 0)
 end
 
--- Data Bar > Hide Minimap Top Bar: the zone and the clock are on the Data Bar, so theirs goes from the map. With the
--- drawer's own button the calendar goes too and the button takes its place; else the calendar stays. Seen or not by
--- opacity and mouse alone: Blizzard shows and places these frames itself, and the Data Bar still presses them.
+-- Data Bar > Hide Minimap Top Bar: the zone and the clock are on the Data Bar, so theirs goes from the map and
+-- tracking takes the calendar's place. The drawer's own button sits under it, as it did under the calendar, which
+-- goes; without that button the calendar sits there. Hidden by opacity and mouse alone: Blizzard shows and places
+-- these frames itself, and the Data Bar still presses them.
 function MM.ApplyTopBar()
     if not MM.Header then return end
     local gone = ns.DataBar and ns.DataBar.HidesMinimapBar and ns.DataBar.HidesMinimapBar() or false
@@ -717,18 +726,19 @@ function MM.ApplyTopBar()
         frame:SetAlpha(off and 0 or 1)
         frame:EnableMouse(not off)
     end
+    MM.PlaceHeaderRow(MM.Frame, Cluster.Tracking, MM.Header, calendar, gone)
     MM.Header:SetShown(not gone)
     Set(Cluster.ZoneTextButton, gone)
     Set(_G.TimeManagerClockButton, gone)
     Set(calendar, gone and drawer ~= nil)
     if drawer then
         drawer:ClearAllPoints()
-        if gone then drawer:SetPoint("CENTER", calendar, "CENTER") else drawer:SetPoint("TOP", calendar, "BOTTOM", 0, 1) end
+        drawer:SetPoint("TOP", gone and Cluster.Tracking or calendar, "BOTTOM", 0, 1)
     end
 end
 
 local function PlaceHeader()
-    MM.PlaceHeaderRow(MM.Frame, Cluster.Tracking, MM.Header, _G.GameTimeFrame)
+    MM.PlaceHeaderRow(MM.Frame, Cluster.Tracking, MM.Header, _G.GameTimeFrame, MM.topBarGone)
     PlaceZone()
     MM.ApplyTopBar()
 end
@@ -3729,7 +3739,7 @@ do
             MM.sampleArt = nil
             sq:SetHeight(MAP_SIZE + 2 * FRAME_PAD + MM.TitleRoom())
             ApplyBorder(sq.Art, sq.Above)
-            MM.PlaceHeaderRow(sq.Art, sq.Tracking, sq.Header, sq.Calendar)
+            MM.PlaceHeaderRow(sq.Art, sq.Tracking, sq.Header, sq.Calendar, MM.topBarGone)
             sq.Header:SetShown(not MM.topBarGone)
             f.sunOverhang = MM.SquareBorder().sun
             MM.sampleHeader = nil
@@ -3785,8 +3795,7 @@ do
             f.Compartment:ClearAllPoints()
             local gone = square and MM.topBarGone or false
             base.Calendar:SetShown(not (gone and f.Compartment:IsShown()))
-            if gone then f.Compartment:SetPoint("CENTER", base.Calendar, "CENTER")
-            else f.Compartment:SetPoint("TOP", base.Calendar, "BOTTOM", 0, 1) end
+            f.Compartment:SetPoint("TOP", gone and base.Tracking or base.Calendar, "BOTTOM", 0, 1)
         end
         if drawer and drawerOn then
             local w, h, count = bag.DrawSample(drawer, preview)

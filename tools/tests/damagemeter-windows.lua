@@ -341,6 +341,35 @@ meterUI:ApplyVisibility()
 tick(0.25)
 assert(meter:GetAlpha() == 1)
 
+-- Never: gone at once, whatever its Fade Delay and Faded Opacity, also under the pointer; Edit Mode still shows it
+visibility.wanted, visibility.mouseover, visibility.min, visibility.delay = false, nil, 25, 5
+visibility.GetShow = function() return "never" end
+meter.mouseOver = true
+meterUI:ApplyVisibility()
+assert(not meter:IsShown(), "no Fade Delay, no Faded Opacity")
+env.EditModeManagerFrame:Show()
+meterUI:ApplyVisibility()
+assert(meter:IsShown() and meter:GetAlpha() == 1)
+env.EditModeManagerFrame:Hide()
+meterUI:ApplyVisibility()
+assert(not meter:IsShown(), "Edit Mode closed: gone at once")
+meter:UpdateShownState()
+ui:flushTimers()
+tick(1)
+assert(not meter:IsShown(), "Blizzard's own check doesn't bring it back")
+-- any other choice keeps its Fade Delay
+visibility.GetShow = function() return "combat" end
+visibility.wanted, visibility.min, meter.mouseOver = true, 0, false
+meterUI:ApplyVisibility()
+tick(0.25)
+visibility.wanted = false
+meterUI:ApplyVisibility()
+assert(meter:IsShown() and meter:GetAlpha() == 1, "Fade Delay: still up")
+visibility.GetShow, visibility.wanted, visibility.min, visibility.delay = nil, true, 25, nil
+meterUI:ApplyVisibility()
+tick(0.25)
+assert(meter:IsShown() and meter:GetAlpha() == 1)
+
 ui.combat = true
 meterUI.SetThreatWindow(true)
 assert(not env.FlareUI_ThreatMeter and meterUI.threatPlacePending)
@@ -393,6 +422,43 @@ do
     db.threatWindow = wasWindow
     ui.time = (ui.time or 100) + 0.5
     meterUI:Refresh()
+end
+-- a window being dragged hides the pointer's answer from addons: read as "not over it"
+do
+    local access, over, hidden = env.canaccessvalue, meter.IsMouseOver, {}
+    env.canaccessvalue = function(v) return v ~= hidden end
+    meter.IsMouseOver = function() return hidden end
+    assert(not meterUI.Over(meter) and meterUI.FadeMouse() == false)
+    meter.IsMouseOver, env.canaccessvalue = over, access
+end
+-- the Meter tab: the chat's alpha changes while the meter still fades in, and the meter ends at the new one
+do
+    local chatFrame, wasAlpha, wasShown = env.ChatFrame1, meter:GetAlpha(), meter:IsShown()
+    ns.db.profile.chat = { enabled = true }
+    env.ChatFrame1 = env.CreateFrame("Frame", nil, env.UIParent)
+    env.ChatFrame1.FlareUI_Skin = env.CreateFrame("Frame", nil, env.ChatFrame1)
+    env.ChatFrame1.FlareUI_TargetAlpha = 0.5
+    db.chatTab, db.chatTabOpen = true, ""
+    ns.Conditions = { Set = function() return {} end }
+    meterUI:ApplyVisibility()
+    meter:SetAlpha(0)
+    meterUI:SetChatTab(true)
+    assert(meterUI:ChatTabAvailable() and meterUI.chatTabActive and meter:GetAlpha() < 0.5, "fading in")
+    env.ChatFrame1.FlareUI_TargetAlpha = 1
+    meterUI:SetChatTabAlpha(1)
+    for _ = 1, 30 do
+        for _, frame in ipairs(ui.widgets) do
+            local update = frame:IsShown() and frame.GetScript and frame:GetScript("OnUpdate")
+            if update and frame.stageHold == nil and frame.restWait then update(frame, 0.1) end
+        end
+    end
+    assert(meter:GetAlpha() == 1, "at the chat's alpha: " .. meter:GetAlpha())
+    ui:flushTimers()
+    db.chatTab, db.chatTabOpen, ns.db.profile.chat, env.ChatFrame1 = nil, nil, nil, chatFrame
+    meterUI:ApplyVisibility()
+    meter:SetAlpha(wasAlpha)
+    meter:SetShown(wasShown)
+    ui:flushTimers()
 end
 -- a row whose fill is Blizzard's atlas again gets the chosen Bar Texture back
 do

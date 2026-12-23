@@ -629,6 +629,28 @@ do
     rule = drivers[#drivers]
     assert(PageFor(rule, { actionbar = 1, form = 2, nostealth = true }) == 7, rule)
     assert(PageFor(rule, { actionbar = 1, form = 2, stealth = true }) == 8, "Prowl keeps its own page")
+    -- FlareUI's own bars page every form (OB.FormsKey), Travel Form too, which adds no clause here
+    do
+        local own, paged, key = ns.OwnBars, 0, "cat bear"
+        ns.OwnBars = { swapped = true, Active = function() return true end, FormsKey = function() return key end,
+            ApplyPaging = function() paged = paged + 1 end }
+        bars.formWatch:GetScript("OnEvent")(bars.formWatch, "UPDATE_SHAPESHIFT_FORMS")
+        assert(paged == 1)
+        bars.formWatch:GetScript("OnEvent")(bars.formWatch, "UPDATE_SHAPESHIFT_FORMS")
+        assert(paged == 1, "the same forms: nothing again")
+        key = "cat bear travel"
+        bars.formWatch:GetScript("OnEvent")(bars.formWatch, "UPDATE_SHAPESHIFT_FORMS")
+        assert(paged == 2, "Travel Form learnt: the own bars page again")
+        -- a priest's Shadowform is not on the stance bar: it comes with the spells
+        env.UnitClass = function() return "Priest", "PRIEST" end
+        key = "shadowform"
+        bars.formWatch:GetScript("OnEvent")(bars.formWatch, "SPELLS_CHANGED")
+        assert(paged == 3 and bars.formWatch:IsEventRegistered("SPELLS_CHANGED"))
+        bars.formWatch:GetScript("OnEvent")(bars.formWatch, "SPELLS_CHANGED")
+        assert(paged == 3, "nothing learnt: nothing again")
+        env.UnitClass = function() return "Druid", "DRUID" end
+        ns.OwnBars = own
+    end
     -- Keep Page 1 On Shapeshift: both forms hold page 1, powershift or not
     db.keepFormPage = true
     bars:Refresh()

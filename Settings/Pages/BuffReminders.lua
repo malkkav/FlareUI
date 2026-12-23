@@ -95,7 +95,7 @@ Row{ key = "br.elixirs", kind = "dropdown", tab = "reminders", parent = "br.cons
 Row{ key = "br.consumablesInBags", tab = "reminders", path = "auras.reminder.consumablesInBags", parent = "br.consumables",
     disabled = function() return not ConsumablesOn() end }
 -- Upkeep: one dropdown of toggles over auras.reminder.<key>
-local UPKEEP = { "weaponOil", "supplies", "durability", "trinkets", "camping", "gathering" }
+local UPKEEP = { "weaponOil", "supplies", "durability", "trinkets", "camping", "gathering", "training", "talents" }
 local UPKEEP_SPEC = { exclusive = { "none" }, tokens = UPKEEP, empty = "none" }
 local function UpkeepValue(read)
     local on = {}
@@ -103,7 +103,8 @@ local function UpkeepValue(read)
     return #on > 0 and table.concat(on, ",") or "none"
 end
 Row{ key = "br.upkeepPick", kind = "dropdown", tab = "reminders", toggles = UPKEEP_SPEC,
-    choices = { "none", { divider = true }, "weaponOil", "supplies", "durability", "trinkets", "camping", "gathering" },
+    choices = { "none", { divider = true }, "weaponOil", "supplies", "durability", "trinkets", "camping", "gathering",
+        "training", "talents" },
     get = function() return UpkeepValue(function(key) return S:GetPath("auras.reminder." .. key) end) end,
     set = function(value)
         local set = ns.Conditions.Set(value, UPKEEP_SPEC)

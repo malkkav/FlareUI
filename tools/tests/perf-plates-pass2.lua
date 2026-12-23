@@ -432,6 +432,61 @@ do
     assert(n == 1 and still == waiting - 1, "one new row; the others still wait: " .. n .. " " .. still)
 end
 
+-- Smooth Animated Bars with Name Only: a fight turns the plate whole, and its bar is handed over for the first time
+-- then. The plate must keep its place on the game plate (12-23: it lost its anchor and wasn't drawn at all)
+do
+    if not NP.Sab then T.ui:load("Modules/NameplateExtras.lua", T.ns) end
+    local bars = {}
+    local savedSAB, savedAttack = T.ns.SAB, env.UnitCanAttack
+    T.ns.SAB = { owned = {}, MIN_HEIGHT = 6, TrailChanged = function() end }
+    env.UnitCanAttack = function() return true end
+    env.SmoothAnimatedBars = {
+        apiVersion = 2, IsEnabled = function() return true end, RegisterCallback = function() end,
+        AddBar = function(bar, token) bars[bar] = token return true end,
+        RemoveBar = function(bar) bars[bar] = nil return true end,
+    }
+    env.SmoothAnimatedBarsDB = { global = { plateHealth = true } }
+    local plate = GamePlate("nameplate24")
+    local db = T.ns.db.profile.nameplates
+    db.types = db.types or {}
+    db.types.enemyNpc = { preset = "custom", custom = { plate = "name" } }
+    NP:Refresh()
+    local full, ShowsFull = false, NP.ShowsFull
+    NP.ShowsFull = function(kind, p) if full then return true end return ShowsFull(kind, p) end
+    T.claim("nameplate24")
+    local p = assert(T.parts(plate))
+    p.sabMade = nil
+    assert(p.nameOnly and not bars[p.health], "Name Only: no bar to hand over")
+    for _, readable in ipairs({ true, false }) do
+        p.sabMade = nil
+        local measure = p.health.GetWidth
+        if not readable then p.health.GetWidth = function() return 0 end end
+        full = true
+        NP.LayOutHeld(p)
+        local point, relative = p.root:GetPoint(1)
+        assert(point == "CENTER" and relative == plate, "the whole plate stands on its game plate")
+        assert(p.holder:GetParent() == plate and p.holder:IsShown() and p.root:IsShown() and p.health:IsShown(), "and shows")
+        if readable then assert(bars[p.health] == "nameplate24", "with the liquid") end
+        p.health.GetWidth = measure
+        full = false
+        NP.LayOutHeld(p)
+        assert(p.nameOnly and select(2, p.root:GetPoint(1)) == plate, "and Name Only again")
+    end
+    -- handed over once: the next fights switch in place
+    p.sabMade = true
+    local parked, Park = 0, NP.Park
+    NP.Park = function(...) parked = parked + 1 return Park(...) end
+    full = true
+    NP.LayOutHeld(p)
+    assert(parked == 0 and select(2, p.root:GetPoint(1)) == plate, "in place from then on")
+    NP.Park, NP.ShowsFull = Park, ShowsFull
+    T.release("nameplate24")
+    db.types.enemyNpc = nil
+    env.SmoothAnimatedBars, env.SmoothAnimatedBarsDB = nil, nil
+    T.ns.SAB, env.UnitCanAttack = savedSAB, savedAttack
+    NP:Refresh()
+end
+
 -- L1 / N1: Name Only <-> whole plate switched in place on the game plate (no park, no whole layout)
 do
     local plate = GamePlate("nameplate23")
@@ -469,6 +524,147 @@ do
     end
     NP.ShowsFull = ShowsFull
     T.release("nameplate23")
+    db.types.enemyNpc = nil
+    NP:Refresh()
+end
+
+-- a target with no plate (yourself, one far away) still counts as a target: the others take Non-Target Scale
+do
+    local db = T.ns.db.profile.nameplates
+    local other, none = db.notTargetScale, db.noTargetScale
+    db.notTargetScale, db.noTargetScale = 0.5, 1
+    NP:Refresh()
+    local Exists, target = env.UnitExists, false
+    env.UnitExists = function(unit) if unit == "target" then return target end return Exists(unit) end
+    local one, two = GamePlate("nameplate31"), GamePlate("nameplate32")
+    T.claim("nameplate31")
+    local p = assert(T.parts(one))
+    local function Target(on)
+        target = on
+        NP:OnEvent("PLAYER_TARGET_CHANGED")
+        Flush()
+    end
+    Target(false)
+    assert(p.scaleNow == 1, "no target: No Target Scale")
+    Target(true)
+    assert(p.scaleNow == 0.5, "a target with no plate: Non-Target Scale")
+    Target(false)
+    assert(p.scaleNow == 1, "and back")
+    -- a plate used again: what the last unit's plate saw is not kept
+    T.release("nameplate31")
+    target = true
+    T.claim("nameplate31")
+    p = assert(T.parts(one))
+    assert(p.scaleNow == 0.5, "claimed with a target")
+    Target(false)
+    assert(p.scaleNow == 1, "the first change after a claim counts")
+    T.release("nameplate31")
+    -- your action target's plate, claimed in the same frame as another one before it
+    local Get, soft = env.C_NamePlate.GetNamePlateForUnit, nil
+    env.C_NamePlate.GetNamePlateForUnit = function(unit)
+        if unit == "softenemy" then return soft end
+        return Get(unit)
+    end
+    T.ui.time = (T.ui.time or 0) + 1
+    T.claim("nameplate31")
+    soft = two
+    T.claim("nameplate32")
+    assert(T.parts(two).softShown, "the action target's plate is marked")
+    env.C_NamePlate.GetNamePlateForUnit = Get
+    T.release("nameplate31")
+    T.release("nameplate32")
+    env.UnitExists = Exists
+    db.notTargetScale, db.noTargetScale = other, none
+    NP:Refresh()
+end
+
+-- a held plate laid out again: a dead mob's stays hidden, DoesItDie's bar comes back, and your target's thin
+-- outline (Border: None) is not drawn round a Name Only plate
+do
+    local db = T.ns.db.profile.nameplates
+    db.types = db.types or {}
+    db.types.enemyNpc = { preset = "custom", custom = { plate = "name", border = "None" } }
+    NP:Refresh()
+    env.DoesItDie = {}
+    local plate = GamePlate("nameplate33")
+    local full, ShowsFull = false, NP.ShowsFull
+    NP.ShowsFull = function(kind, p) if full then return true end return ShowsFull(kind, p) end
+    T.claim("nameplate33")
+    local p = assert(T.parts(plate))
+    for _, whole in ipairs({ false, true }) do
+        full = true
+        if whole then p.layGen = -1 end   -- (parked and laid out whole)
+        NP.LayOutHeld(p)
+        assert(plate.FlareUI_DieHealth and plate.FlareUI_DieHealth:IsShown(), "DoesItDie's bar shows with the plate")
+        full = false
+        NP.LayOutHeld(p)
+    end
+    p.targetShown = nil
+    NP.UpdateTarget(p, plate)
+    assert(p.nameOnly and not p.edgeFile and p.targetShown and not p.outline:IsShown(), "no box round the name")
+    env.UnitIsDead = function() return true end
+    NP.UpdateDead(p)
+    assert(not p.root:IsShown(), "dead: hidden")
+    for _, whole in ipairs({ false, true }) do
+        full = true
+        if whole then p.layGen = -1 end
+        NP.LayOutHeld(p)
+        assert(not p.root:IsShown(), "still hidden after the switch")
+        full = false
+        NP.LayOutHeld(p)
+        assert(not p.root:IsShown(), "and after the switch back")
+    end
+    env.UnitIsDead = function() return false end
+    NP.UpdateDead(p)
+    assert(p.root:IsShown(), "alive: shown")
+    NP.ShowsFull, env.DoesItDie = ShowsFull, nil
+    T.release("nameplate33")
+    db.types.enemyNpc = nil
+    NP:Refresh()
+end
+
+-- a plate let go with aura rows still waiting: the rest are built by its next claim
+do
+    local plate = GamePlate("nameplate34")
+    T.claim("nameplate34")
+    local p = assert(T.parts(plate))
+    assert(p.auras, "a whole plate has rows")
+    local entry = p.auras.buffs
+    entry.all, entry.waiting = nil, true
+    NP.QueueRows(p)
+    T.release("nameplate34")
+    T.ui.time = (T.ui.time or 0) + 1
+    NP.RowQueue.driver:RunScript("OnUpdate", 0)
+    assert(p.warmPending, "marked: rows missing")
+    T.claim("nameplate34")
+    assert(T.parts(plate) == p, "the same plate")
+    for _ = 1, 6 do
+        T.ui.time = T.ui.time + 1
+        NP.RowQueue.driver:RunScript("OnUpdate", 0)
+    end
+    for place, e in pairs(p.auras) do assert(not e.waiting, place .. " is built") end
+    T.release("nameplate34")
+end
+
+-- a mob whose level or kind comes late takes its mob type colour then
+do
+    local db = T.ns.db.profile.nameplates
+    db.types = db.types or {}
+    db.types.enemyNpc = { preset = "custom", custom = { plate = "bar", colorElite = true, mobTypesWhere = "everywhere" } }
+    NP:Refresh()
+    local plate = GamePlate("nameplate35")
+    T.claim("nameplate35")
+    local p = assert(T.parts(plate))
+    Flush()
+    local Class, BarColor, painted = env.UnitClassification, NP.BarColor, nil
+    env.UnitClassification = function() return "elite" end
+    NP.BarColor = function(q, r, g, b) if q == p then painted = { r, g, b } end return BarColor(q, r, g, b) end
+    p.events:RunScript("OnEvent", "UNIT_CLASSIFICATION_CHANGED", "nameplate35")
+    Flush()
+    local want = NP.Color("elite")
+    assert(painted and painted[1] == want[1] and painted[2] == want[2] and painted[3] == want[3], "the elite colour")
+    NP.BarColor, env.UnitClassification = BarColor, Class
+    T.release("nameplate35")
     db.types.enemyNpc = nil
     NP:Refresh()
 end

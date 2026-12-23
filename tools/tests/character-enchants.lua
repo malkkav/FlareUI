@@ -137,6 +137,28 @@ links[10] = "|Hitem:105:900:0|h[Gloves]|h"
 CE.Update()
 assert(not Shown("Hands") and CE.cache[links[10]] == nil)
 
+-- the item is in, but the game has no line for its enchant: asked once more, not forever
+local waits = 0
+env.Item = { CreateFromItemLink = function()
+    return { IsItemEmpty = function() return false end, ContinueOnItemLoad = function(_, fn)
+        waits = waits + 1
+        assert(waits < 10, "an enchant with no line asks for its item again and again")
+        fn()
+    end }
+end }
+CE.UpdateSlot("Hands", "right", "show")
+assert(waits == 1 and not Shown("Hands"), "asked once, nothing shown")
+-- the line came in with the item: shown
+env.Item.CreateFromItemLink = function()
+    return { IsItemEmpty = function() return false end, ContinueOnItemLoad = function(_, fn)
+        lines[10] = { { type = 15, leftText = "+5 Fishing" } }
+        fn()
+    end }
+end
+CE.UpdateSlot("Hands", "right", "show")
+assert(Shown("Hands") == "+5 Fishing", "shown once the item is in")
+links[10], lines[10] = nil, nil
+
 -- a Quality of Life row: with the module off, nothing shows
 db.profile.tweaks.charEnchants = "show"
 db.profile.tweaks.enabled = false

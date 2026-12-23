@@ -540,9 +540,9 @@ function UF.Font(key, element)
     -- the Player Cast Bar's own fonts (added after the first copy): it starts as the player frame's
     if key == "playercast" and fonts and rawget(fonts, "playercast") == nil then
         local from, to = fonts.player, fonts.playercast
-        for element in pairs(ns.UF_FONT_DEFAULTS) do
+        for name in pairs(ns.UF_FONT_DEFAULTS) do
             for _, field in ipairs({ "face", "size", "flags", "enableShadow", "shadowX", "shadowY" }) do
-                to[element][field] = from[element][field]
+                to[name][field] = from[name][field]
             end
         end
     end
@@ -1859,7 +1859,7 @@ local function SetCastTimer(cast, duration)
     end
 end
 
--- (kelvan) The Player Cast Bar's icon divider: one straight side of the bar's own border, from the
+-- The Player Cast Bar's icon divider: one straight side of the bar's own border, from the
 -- outer border's top line to its bottom one, on the join between the icon and the bar (a whole second
 -- border would bend at its ends and leave a hole). It is that border's right side, its box ending wrap past
 -- the bar's left edge as the outer border ends wrap past its right one, so the line sits on the join as the
@@ -1919,7 +1919,7 @@ local function LayoutCastBar(cast, style, anchor, mode, leftExtra, rightExtra)
     local edgeFile = GetBorderFile(style.borderTexture)
     local texture = GetBarTexture(style.texture)
     local height = style.height
-    -- (kelvan) the Player Cast Bar's icon in a frame of its own, joined to the bar's: the bar's border
+    -- the Player Cast Bar's icon in a frame of its own, joined to the bar's: the bar's border
     -- drawn again round the icon, its right side the divider; the bar starts after it (UF.CastIconFrame)
     local joined = style.icon and style.border and true or false   -- (every cast bar with its icon and border)
     local _, joinGap = BorderFit(height, joined and edgeFile)
@@ -3770,6 +3770,7 @@ function UF.RestackAuras(f)
             if pos ~= "PORTRAIT" then entry.container:SetFrameLevel(f:GetFrameLevel() + (f.auraLift or 6)) end
         end
     end
+    if f.NameAboveHolder then f.NameAboveHolder:SetFrameLevel(f:GetFrameLevel() + (f.auraLift or 6)) end   -- (as BarText.lua places it)
     -- the frame's cast bar too (placed above the frame it would go under the dragon), its pieces kept
     -- in their order above it: backdrop, bar, border, text
     local cast = f.Cast
@@ -7599,6 +7600,7 @@ local function BuildSettings(unit)
                 local u = GetUnitDb(unit)
                 if not u then return end
                 u.rangeCheck = value
+                UF.SyncRangeTicker()   -- (the check skips a frame that had it off)
                 UF.ApplyRangeAlpha(frames[unit], unit)
             end }
     end
@@ -7891,7 +7893,7 @@ local function BuildSettings(unit)
     return settings
 end
 
--- COPY LOOK TO ALL FRAMES (tuska1): a button in each unit frame's Edit Mode dialog, next to
+-- COPY LOOK TO ALL FRAMES: a button in each unit frame's Edit Mode dialog, next to
 -- Reset Settings. Copies this frame's look (Bar Texture, Border, Absorb Texture, Background, Class
 -- Colours, Bar Effects) to every other unit frame, the party (both styles), raid, boss and flag carrier
 -- frames, and the Resource Bars' health, power and mana bars, after a yes. Each frame keeps its own
@@ -8071,6 +8073,7 @@ function UF:RefreshPartyHide()
 end
 
 function UF:PLAYER_REGEN_ENABLED()
+    if ns.UFRing and ns.UFRing.levelsPending then ns.UFRing.RefreshLevels() end
     if pendingLayout then
         UF.lastPendingWhy = pendingLayout
         -- (the raid tiles' share of a held-back layout: a few a frame, RaidFrames.lua RF.QueueTile)
@@ -8311,8 +8314,12 @@ FlareUI_UnitFramesAPI = {
             error("usage: FlareUI_UnitFramesAPI:RegisterCallback(owner, function(unit, portrait, mask) end)", 2)
         end
         UF.PortraitAPI.callbacks[owner] = callback
+        if ns.UFRing and ns.UFRing.RefreshLevels then ns.UFRing.RefreshLevels() end
     end,
-    UnregisterCallback = function(_, owner) UF.PortraitAPI.callbacks[owner] = nil end,
+    UnregisterCallback = function(_, owner)
+        UF.PortraitAPI.callbacks[owner] = nil
+        if ns.UFRing and ns.UFRing.RefreshLevels then ns.UFRing.RefreshLevels() end
+    end,
     -- FlareUI's frame for "player", "target" or "focus", or nil (module off, or that frame off)
     GetFrame = function(_, unit)
         return type(unit) == "string" and frames[unit] or nil

@@ -148,6 +148,24 @@ importIntoCurrent({ nameplates = { rangeAlpha = 0.8 }, tweaks = { autoRepair = f
 assert(#observed == 2 and observed[2].alpha == 0.8 and observed[2].quest == false,
     "the cache is notified once, after both plate-related sections have been replaced")
 
+-- a second type a key is saved as: the XP bar's separators (false, 10 or 20), and an older string's switch
+-- that is a choice now, for the module to convert
+do
+    local kept = ns.defaults.profile.nameplates
+    ns.defaults.profile.nameplates = { clickThrough = "none", rangeAlpha = 0.8, arrows = "off" }
+    ns.Nameplates.ProfileChanged = function() end
+    importIntoCurrent({ nameplates = { clickThrough = true, arrows = true } })
+    local now = db.sv.profiles[db:GetCurrentProfile()].nameplates
+    assert(now.clickThrough == true, "Click-Through of an older string is kept")
+    assert(now.arrows == "off", "any other wrong type goes back to the default")
+    ns.defaults.profile.nameplates = kept
+    ns.defaults.profile.actionbars = { xpbar = { bubbles = false, tooltip = false } }
+    importIntoCurrent({ actionbars = { xpbar = { bubbles = 20, tooltip = 3 } } })
+    local bar = db.sv.profiles[db:GetCurrentProfile()].actionbars.xpbar
+    assert(bar.bubbles == 20 and bar.tooltip == false, "the XP bar's separators are kept")
+    ns.defaults.profile.actionbars = nil
+end
+
 -- the red warning sits first in What a Profile Saves, above the explanation
 do
     local S = ns.Settings
@@ -156,6 +174,155 @@ do
     local list = S.SectionRows(S.modules.adv.sectionByKey["adv.saves"])
     assert(list[1].key == "adv.warning" and list[2].key == "adv.holds", "the warning comes before the explanation")
     assert(S:Text("adv.warning", "text", true):find("A profile saves FlareUI's settings and frames.", 1, true), "warning copy is loaded, in sentence case")
+end
+
+-- (12-23) a shared profile brings its Edit Mode layout
+do
+    local shown
+    ns.ReadLayoutCode = function(code) return code == "good" and {} or nil end
+    ns.LayoutImportName = function(name) return name == "Taken" and "Taken (2)" or name end
+    ns.SetHomeLayout = function(p, name) p.homeLayout = name end
+    ns.EachLayoutStores = function(profile, fn)   -- (the real one: core-profile-lifecycle.lua)
+        if profile.chat and profile.chat.layouts then fn(profile.chat.layouts) end
+    end
+    ns.TakeSharedLayout = function(profile, name, code) shown = { profile, name, code } end
+    ns.ProfileLayoutCode = function() return "Mine", "good" end
+    local realChanges = ns.ProfileChanges
+    ns.ProfileChanges = function() return { layoutCode = { name = "Old", code = "old" } } end
+    D.FLAREUI_EXPORT_PROFILE.editText()
+    assert(lastExport.layout.name == "Mine" and lastExport.layout.code == "good" and lastExport.profile.layoutCode == nil,
+        "export: the layout beside the profile, once")
+    ns.ProfileChanges = realChanges
+
+    local function Paste(layout)
+        payload = { addon = "FlareUI", name = "Friend", layout = layout, profile = {
+            layoutCode = { name = "x", code = "y" }, homeLayout = "Taken",
+            chat = { layouts = { Taken = { x = 5 }, Other = { x = 1 } } },
+        } }
+        D.FLAREUI_IMPORT_PROFILE.OnAccept(nil, "FlareUI1:encoded")
+        ui:flushTimers()
+        local last
+        for _, check in ipairs(picker.checks) do if check:IsShown() then last = check end end
+        return last
+    end
+    for _, bad in ipairs({ { name = "Bad|r", code = "good" }, { name = "Bad", code = "junk" }, { name = 5, code = "good" }, "text" }) do
+        assert(not Paste(bad).part.layout, "a bad name or an unreadable code is left out")
+    end
+
+    -- a new profile: the frames' spots follow the layout's new name, the code waits in the profile
+    local box = Paste({ name = "Taken", code = "good" })
+    assert(box.part.layout and box:GetChecked(), "the layout is one of the parts")
+    local keptDuring
+    local set = db.SetProfile
+    function db:SetProfile(name) keptDuring, char.offerLayout = ns.keepLayout, true; set(self, name) end
+    picker.import:Click()
+    local new = db.sv.profiles[db:GetCurrentProfile()]
+    assert(new.homeLayout == "Taken (2)" and new.layoutCode.name == "Taken (2)" and new.layoutCode.code == "good")
+    assert(new.chat.layouts["Taken (2)"].x == 5 and new.chat.layouts.Taken == nil and new.chat.layouts.Other.x == 1)
+    assert(not keptDuring and char.offerLayout)
+
+    -- unticked: the profile alone, no layout offered
+    Paste({ name = "Taken", code = "good" }):Click()
+    picker.name:SetText("Friend plain")
+    picker.import:Click()
+    new = db.sv.profiles["Friend plain"]
+    assert(new.layoutCode == nil and new.chat.layouts.Taken.x == 5 and keptDuring and not ns.keepLayout and not char.offerLayout)
+    db.SetProfile = set
+
+    -- into the profile in use: one reload for both
+    local asked = 0
+    ns.AskProfileReload = function() asked = asked + 1 end
+    Paste({ name = "Theirs", code = "good" })
+    picker.intoRadio:Click()
+    picker.import:Click()
+    assert(new.homeLayout == "Theirs" and new.layoutCode.code == "good" and char.offerLayout and asked == 1)
+
+    -- the layout alone: only its code
+    Paste({ name = "Theirs", code = "good" })
+    for _, check in ipairs(picker.checks) do if check:IsShown() and not check.part.layout then check:Click() end end
+    local before = db:GetCurrentProfile()
+    picker.import:Click()
+    assert(shown[1] == "Friend" and shown[2] == "Theirs" and shown[3] == "good" and db:GetCurrentProfile() == before)
+
+    -- the Profiles page: the line under the profile, and the button that fits
+    local rows, state = ns.Settings.rows, nil
+    ns.ProfileLayoutState = function() return state end
+    ns.OfferLayout = function() shown = "offer" end
+    assert(rows["adv.layout"]:IsHidden(), "hidden until Edit Mode is ready")
+    for _, case in ipairs({ { "match" }, { "none" }, { "switch", "adv.layoutSwitch" }, { "missing", "adv.layoutGet" }, { "add", "adv.layoutGet" } }) do
+        state = { kind = case[1], active = "Mine|r", home = "Theirs" }
+        assert(not rows["adv.layout"]:IsHidden() and rows["adv.layout"].textFn():find("Mine||r", 1, true))
+        for _, key in ipairs({ "adv.layoutSwitch", "adv.layoutGet" }) do
+            assert(rows[key]:IsHidden() == (key ~= case[2]), case[1] .. ": " .. key)
+        end
+    end
+    rows["adv.layoutSwitch"].apply()
+    assert(shown == "offer" and not rows["adv.layoutSwitch"]:IsDisabled())
+    rows["adv.layoutGet"].apply()
+    local order = {}
+    for i, row in ipairs(ns.Settings.SectionRows(ns.Settings.modules.adv.sectionByKey["adv.profile"])) do order[row.key] = i end
+    assert(order["adv.profiles"] < order["adv.layout"] and order["adv.layout"] < order["adv.layoutSwitch"]
+        and order["adv.layoutGet"] < order["adv.manage"], "right under the profile")
+end
+
+-- (12-23) New and Duplicate: a layout of their own, planned before the switch
+do
+    local planned, cant, during
+    ns.PlanOwnLayout = function(p, name) planned = { p, name }; return cant end
+    local set = db.SetProfile
+    function db:SetProfile(name)
+        during = { ns.keepLayout, ns.layoutsFull, self.sv.profiles[name] }
+        char.offerLayout = true
+        set(self, name)
+    end
+    D.FLAREUI_NEW_PROFILE.OnAccept(nil, "Fresh")
+    assert(planned[2] == "Fresh" and during[1] == nil and during[3] == planned[1] and next(planned[1]) == nil and char.offerLayout)
+    db.sv.profiles.Renamed.layoutPlan, db.sv.profiles.Renamed.layoutTried = { name = "x" }, "x"
+    D.FLAREUI_DUPLICATE_PROFILE.OnAccept({ from = "Renamed" }, "Copy")
+    assert(planned[1].chat and planned[1] ~= db.sv.profiles.Renamed and planned[1].layoutPlan == nil and planned[1].layoutTried == nil)
+    cant = "full"
+    D.FLAREUI_DUPLICATE_PROFILE.OnAccept({ from = "Renamed" }, "Copy 2")
+    assert(during[1] and during[2] and char.offerLayout == nil and not ns.keepLayout and not ns.layoutsFull)
+    db.SetProfile = set
+end
+
+-- safety copies: kept before a Delete and an import into the profile in use; one comes back beside the others
+do
+    local row, kept, copies = ns.Settings.rows["adv.copies"], {}, {}
+    assert(row:IsDisabled() and row.choices()[1][2] == "None" and #row.choices() == 1, "greyed while there are none")
+    ns.ProfileCopies = function() return copies end
+    ns.KeepProfileCopies = function(reason, names)
+        kept[#kept + 1] = reason .. ":" .. names[1] .. ":" .. tostring(db.sv.profiles[names[1]] ~= nil)
+    end
+    E.date = function(_, when) return "day " .. when end
+    db.sv.profiles.Gone = { chat = {} }
+    D.FLAREUI_DELETE_PROFILE.OnAccept({ name = "Gone" })
+    assert(kept[1] == "Delete:Gone:true" and not db.sv.profiles.Gone, "copied before it is deleted")
+    local current = db:GetCurrentProfile()
+    importIntoCurrent({ chat = { opacity = 0.3 } })
+    assert(kept[2] == "Import:" .. current .. ":true")
+    ns.ShowImportPicker({ addon = "FlareUI", name = "Fresh", profile = { chat = { opacity = 0.3 } } })
+    picker.import:Click()
+    assert(#kept == 2, "a new profile replaces nothing")
+
+    copies = { { name = "Gone", reason = "Delete", when = 7, profile = { chat = { opacity = 0.1 } } },
+        { name = "Other|r", reason = "Import", when = 5, profile = { chat = { opacity = 0.2 } } } }
+    local list = row.choices()
+    assert(not row:IsDisabled() and #list == 4 and list[2].divider and list[3][2]:find("Gone  .-Delete, day 7")
+        and list[4][2]:find("Other||r", 1, true))
+    local asked = #ui.dialogs
+    row.set(0)
+    assert(#ui.dialogs == asked, "the first line picks nothing")
+    row.set(1)
+    local question = ui.dialogs[#ui.dialogs]
+    assert(#ui.dialogs == asked + 1 and question.key == "FLAREUI_RESTORE_PROFILE" and row.get() == 0)
+    D.FLAREUI_RESTORE_PROFILE.OnAccept(copies[1])
+    local back = db.sv.profiles.Gone
+    assert(db:GetCurrentProfile() == "Gone" and back.chat.opacity == 0.1 and back ~= copies[1].profile, "back under its own name")
+    back.chat.opacity = 0.9
+    D.FLAREUI_RESTORE_PROFILE.OnAccept(copies[1])
+    assert(db:GetCurrentProfile() == "Gone (2)" and db.sv.profiles["Gone (2)"].chat.opacity == 0.1
+        and back.chat.opacity == 0.9, "a taken name: beside it, nothing replaced")
 end
 
 print("PASS: profile dialogs, selective import, defaults and validation")

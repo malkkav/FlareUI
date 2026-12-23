@@ -736,6 +736,21 @@ do
     db.supplies = nil
 end
 
+-- A priest's candles: Holy for Prayer of Fortitude rank 1, Sacred for rank 2 and the later prayers.
+do
+    for _, case in ipairs({ { { 21562 }, true, false }, { { 21562, 21564 }, false, true }, { { 27683 }, false, true },
+        { { 21562, 27681 }, true, true } }) do
+        class, known, db.supplies = "PRIEST", {}, true
+        for _, id in ipairs(case[1]) do known[id] = true end
+        br.Resolve()
+        br.Update()
+        local last = case[1][#case[1]]
+        assert((iconFor("supply17028") ~= nil) == case[2], "Holy Candle, " .. last)
+        assert((iconFor("supply17029") ~= nil) == case[3], "Sacred Candle, " .. last)
+    end
+    db.supplies, known = nil, {}
+end
+
 class = "ROGUE"
 gear[16], gear[17], bag[8928], bag[8985], known = 100, 200, 2, 3, { [2842] = true }
 br.Resolve()

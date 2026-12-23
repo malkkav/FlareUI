@@ -367,7 +367,8 @@ local function RepositionScrollToBottomButton(chatFrame)
     Chat.PlaceScrollButton(chatFrame)
     local level = chatFrame:GetFrameLevel() or 0
     btn:SetFrameLevel(level + 3)
-    btn:SetAlpha(0.8)
+    -- hidden under the Meter tab, as SetDockedTextShown leaves it
+    btn:SetAlpha(chatFrame.isDocked and Chat:MeterTabActive() and 0 or 0.8)
     if not btn.FlareUI_Styled then
         btn.FlareUI_Styled = true
         btn:SetNormalTexture("Interface\\Buttons\\UI-ScrollDown-Up")
@@ -966,7 +967,10 @@ function Lines.Rewrite(chatFrame, db, message, event, eventArgs, at)
         local args = type(eventArgs) == "table" and canaccesstable(eventArgs) and eventArgs or nil
         -- Keep Blizzard's timestamp ahead of the new Say prefix, even if it isn't replaced.
         local stamp, body = "", message
-        if db.betterTimestamps or sayTag then stamp, body = Lines.SplitStamp(message, at) end
+        -- (an NPC's line is matched from its start, so the timestamp comes off there too)
+        if db.betterTimestamps or sayTag or (db.formatNPC and NPC_EVENTS[chatType]) then
+            stamp, body = Lines.SplitStamp(message, at)
+        end
         -- a censored line keeps when it came, for the day it is revealed (Lines.Revealed)
         if args and not at and message:find("censoredmessage:", 1, true) then
             local lineID = Arg(args, 11, "number")
@@ -2876,7 +2880,9 @@ function TabHit.Sync()
     local boxed = wipe(TabHit.boxed)
     for scrollFrame in pairs(TabHit.bars) do
         local barShown = scrollFrame.FlareUI_Docked and scrollFrame:IsVisible() and not ns.IsGamepadUI()
-        local sl, sr = scrollFrame:GetLeft(), scrollFrame:GetRight()
+        local sl, sr, bottom = scrollFrame:GetLeft(), scrollFrame:GetRight(), scrollFrame:GetBottom()
+        -- a place the game hides from addons: no boxes, the FlareUI tabs take the clicks
+        if not canaccessallvalues(sl, sr, bottom) then barShown, sl, bottom = false, nil, nil end
         local ss = scrollFrame:GetEffectiveScale()
         local count = math_max(#scrollFrame.buttons, scrollFrame.FlareUI_Hits and #scrollFrame.FlareUI_Hits or 0)
         for i = 1, count do
@@ -2887,7 +2893,7 @@ function TabHit.Sync()
                 local placed = false
                 if wanted then
                     local bl, br, bb, bt = btn:GetLeft(), btn:GetRight(), btn:GetBottom(), btn:GetTop()
-                    if bl and br and bb and bt then
+                    if canaccessallvalues(bl, br, bb, bt) and bl and br and bb and bt then
                         local bs = btn:GetEffectiveScale()
                         local left, right = math_max(bl * bs, sl * ss), math_min(br * bs, sr * ss)
                         if right - left >= 4 then
@@ -2917,7 +2923,7 @@ function TabHit.Sync()
                 end
             end
         end
-        scrollFrame.FlareUI_HitLeft, scrollFrame.FlareUI_HitBottom = sl, scrollFrame:GetBottom()
+        scrollFrame.FlareUI_HitLeft, scrollFrame.FlareUI_HitBottom = sl, bottom
     end
     for scrollFrame in pairs(TabHit.bars) do
         for _, btn in ipairs(scrollFrame.buttons) do TabHit.LetThrough(btn) end
@@ -2970,9 +2976,13 @@ function TabHit.Watch(scrollFrame)
     C_Timer.NewTicker(0.5, function()
         if InCombatLockdown() then return end
         for bar in pairs(TabHit.bars) do
-            if bar:IsVisible() and (bar:GetLeft() ~= bar.FlareUI_HitLeft or bar:GetBottom() ~= bar.FlareUI_HitBottom) then
-                TabHit.Sync()
-                return
+            if bar:IsVisible() then
+                local left, bottom = bar:GetLeft(), bar:GetBottom()
+                if not canaccessallvalues(left, bottom) then left, bottom = nil, nil end
+                if left ~= bar.FlareUI_HitLeft or bottom ~= bar.FlareUI_HitBottom then
+                    TabHit.Sync()
+                    return
+                end
             end
         end
     end)
@@ -3174,8 +3184,10 @@ function Chat:UpdateCustomTabs(chatFrame, db)
     scrollChild:SetWidth(math_max(1, totalWidth))
     -- the docked bars share one scroll (see Chat:SetTabScroll)
     if not popped then
-        local max = math_max(0, totalWidth - (scrollFrame:GetWidth() or 0))
-        scrollFrame:SetHorizontalScroll(math_min(Chat.tabScroll or 0, max))
+        local width = scrollFrame:GetWidth()
+        if canaccessvalue(width) then
+            scrollFrame:SetHorizontalScroll(math_min(Chat.tabScroll or 0, math_max(0, totalWidth - (width or 0))))
+        end
     end
     Chat.UpdateTabArrows(scrollFrame)
 end
@@ -3846,6 +3858,127 @@ function Chat.VolumeTip()
     GameTooltip:AddLine(string_format("%d%%", math.floor(vol * 100 + 0.5)), r, g, 0)
 end
 
+-- THE VOLUME PANEL: right-click on the chat's Volume button or the Data Bar's. A slider for each of the game's five
+-- volumes, with the game's own names, order and settings (Blizzard_SettingsDefinitions_Shared/Audio.lua). Nothing
+-- secure: it works in a fight. The look of the game's menus, as the Data Bar's teleports.
+Chat.VOLUMES = {
+    { "Sound_MasterVolume", "Sound_EnableAllSound", "MASTER_VOLUME" },
+    { "Sound_MusicVolume", "Sound_EnableMusic", "MUSIC_VOLUME" },
+    { "Sound_SFXVolume", "Sound_EnableSFX", "FX_VOLUME" },
+    { "Sound_AmbienceVolume", "Sound_EnableAmbience", "AMBIENCE_VOLUME" },
+    { "Sound_DialogVolume", "Sound_EnableDialog", "DIALOG_VOLUME" },
+}
+Chat.VOLUME_BOX = { ROW = 24, SIDE = 12, TOP = 8, BOTTOM = 15, SLIDER = 170, VALUE = 40, GAP = 6, WHEEL = 5 }
+
+-- the sliders to the game's volumes; a sound switched off in the game's options says so
+function Chat.FillVolumes()
+    local panel = Chat.volumePanel
+    if not (panel and panel:IsShown()) then return end
+    panel.filling = true
+    for _, row in ipairs(panel.rows) do
+        local value = math.floor((tonumber(C_CVar.GetCVar(row.cvar)) or 0) * 100 + 0.5)
+        row.slider:SetValue(value)
+        row.holder:UpdateStepperStates()
+        local off = C_CVar.GetCVar(row.enable) == "0"
+        row.value:SetText(off and (_G.OFF or "Off") or string_format("%d%%", value))
+        row.value:SetTextColor(off and 0.5 or 1, off and 0.5 or 1, off and 0.5 or 1)
+    end
+    panel.filling = nil
+end
+
+-- moved by the player: that volume, and its sound on again when it was off
+function Chat.SetVolumeRow(row, value)
+    if Chat.volumePanel.filling then return end
+    value = math_max(0, math_min(100, math.floor(value + 0.5)))
+    if value > 0 and C_CVar.GetCVar(row.enable) == "0" then C_CVar.SetCVar(row.enable, "1") end
+    C_CVar.SetCVar(row.cvar, value / 100)
+    Chat.FillVolumes()
+end
+
+function Chat.BuildVolumePanel()
+    local box = Chat.VOLUME_BOX
+    local panel = CreateFrame("Frame", "FlareUI_VolumePanel", UIParent)
+    panel:SetFrameStrata("FULLSCREEN_DIALOG")
+    panel:SetClampedToScreen(true)
+    panel:EnableMouse(true)
+    panel:Hide()
+    panel.ground = panel:CreateTexture(nil, "BACKGROUND")
+    panel.ground:SetAtlas("common-dropdown-bg")
+    panel.ground:SetPoint("TOPLEFT", -10, 3)
+    panel.ground:SetPoint("BOTTOMRIGHT", 10, -3)
+    panel.ground:SetAlpha(0.925)
+    panel.rows = {}
+    local widest = 0
+    for i, volume in ipairs(Chat.VOLUMES) do
+        local row = CreateFrame("Frame", nil, panel)
+        panel.rows[i] = row
+        row.cvar, row.enable = volume[1], volume[2]
+        row:SetHeight(box.ROW)
+        row:SetPoint("TOPLEFT", box.SIDE, -box.TOP - (i - 1) * box.ROW)
+        row:SetPoint("RIGHT", -box.SIDE, 0)
+        row.label = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        row.label:SetPoint("LEFT")
+        row.label:SetText(_G[volume[3]] or volume[3])
+        widest = math_max(widest, row.label:GetUnboundedStringWidth() or 0)
+        row.value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.value:SetPoint("RIGHT")
+        row.value:SetWidth(box.VALUE)
+        row.value:SetJustifyH("RIGHT")
+        row.value:SetWordWrap(false)
+        row.holder = CreateFrame("Frame", nil, row, "MinimalSliderWithSteppersTemplate")
+        row.holder:SetSize(box.SLIDER, 20)
+        row.holder:SetPoint("RIGHT", -box.VALUE - box.GAP, 0)
+        row.slider = row.holder.Slider
+        row.slider:SetMinMaxValues(0, 100)
+        row.slider:SetValueStep(1)
+        row.slider:SetObeyStepOnDrag(true)
+        row.slider:SetScript("OnValueChanged", function(_, value) Chat.SetVolumeRow(row, value) end)
+        local function Wheel(_, delta) Chat.SetVolumeRow(row, row.slider:GetValue() + delta * box.WHEEL) end
+        row:EnableMouseWheel(true)
+        row:SetScript("OnMouseWheel", Wheel)
+        row.slider:EnableMouseWheel(true)
+        row.slider:SetScript("OnMouseWheel", Wheel)
+    end
+    panel:SetSize(math.ceil(widest) + box.GAP + box.SLIDER + box.GAP + box.VALUE + 2 * box.SIDE,
+        #panel.rows * box.ROW + box.TOP + box.BOTTOM)
+    -- a click anywhere else closes it; one on its button is that button's own (mute, or the right-click that closes it)
+    panel:SetScript("OnEvent", function(self, event)
+        if event == "CVAR_UPDATE" then Chat.FillVolumes() return end
+        if Chat.Over(self) or (self.owner and Chat.Over(self.owner)) then return end
+        self:Hide()
+    end)
+    panel:SetScript("OnShow", function(self)
+        self:RegisterEvent("GLOBAL_MOUSE_DOWN")
+        self:RegisterEvent("CVAR_UPDATE")
+    end)
+    panel:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
+    tinsert(UISpecialFrames, "FlareUI_VolumePanel")   -- Escape closes it
+    Chat.volumePanel = panel
+    return panel
+end
+
+-- Opens it by the button (above it, or below in the screen's top half); a second right-click closes it
+function Chat.VolumeMenu(owner)
+    if ns.IsGamepadUI() then return end
+    local panel = Chat.volumePanel or Chat.BuildVolumePanel()
+    if panel:IsShown() and panel.owner == owner then panel:Hide() return end
+    panel.owner = owner
+    if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+    -- (by numbers, in the screen's own scale: the chat's button has a scale of its own)
+    local scale = owner:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local left, bottom = owner:GetLeft(), owner:GetBottom()
+    if not canaccessallvalues(left, bottom) then left, bottom = nil, nil end
+    left, bottom = (left or 0) * scale, (bottom or 0) * scale
+    panel:ClearAllPoints()
+    if bottom < UIParent:GetHeight() / 2 then
+        panel:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom + owner:GetHeight() * scale + 2)
+    else
+        panel:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, bottom - 2)
+    end
+    panel:Show()
+    Chat.FillVolumes()
+end
+
 function Chat:SetupVolumeButton(chatFrame, db)
     if not chatFrame.FlareUI_Skin then return end
     if not HeaderButtonShown(db, "volume") or IsPopped(chatFrame) then
@@ -3866,7 +3999,7 @@ function Chat:SetupVolumeButton(chatFrame, db)
                 btn:HookScript("OnMouseUp", HeaderButtonUp)
             end
             ns.BronzeIcon.Apply(btn.FlareUI_Icon, tex, color)
-            if btn:IsMouseOver() then ns.BronzeIcon.Paint(btn.FlareUI_Icon, color, true) end
+            if Chat.Over(btn) then ns.BronzeIcon.Paint(btn.FlareUI_Icon, color, true) end
         end
     end
 
@@ -3874,7 +4007,7 @@ function Chat:SetupVolumeButton(chatFrame, db)
         btn = CreateFrame("Button", nil, chatFrame.FlareUI_Skin)
         chatFrame.FlareUI_VolumeBtn = btn
         btn:SetSize(28, 28)
-        btn:RegisterForClicks("LeftButtonUp")
+        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         btn:EnableMouseWheel(true)
 
         btn:SetScript("OnEnter", function(self)
@@ -3904,10 +4037,12 @@ function Chat:SetupVolumeButton(chatFrame, db)
             if SELECTED_CHAT_FRAME then Chat:ShowChatFrame(SELECTED_CHAT_FRAME, GetDb()) end
         end)
 
-        btn:SetScript("OnClick", function(self)
+        btn:SetScript("OnClick", function(self, button)
+            if button == "RightButton" then Chat.VolumeMenu(self) return end
             local current = tonumber(C_CVar.GetCVar("Sound_MasterVolume")) or 0
-            if current > 0 then self.prevVolume = current; C_CVar.SetCVar("Sound_MasterVolume", 0)
-            else local restore = self.prevVolume or 1; C_CVar.SetCVar("Sound_MasterVolume", restore) end
+            -- (one memory for every window's button: muted on one, another brings the same volume back)
+            if current > 0 then Chat.volumeWas = current; C_CVar.SetCVar("Sound_MasterVolume", 0)
+            else C_CVar.SetCVar("Sound_MasterVolume", Chat.volumeWas or 1) end
             if GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end
         end)
     end
@@ -4569,7 +4704,8 @@ end
 -- typing, the gamepad, the settings page, a fade group) still show every window.
 Chat.windowHolds = {}   -- [window or "dock"] = GetTime() until which it stays up
 
-local function HoldKey(chatFrame) return IsPopped(chatFrame) and chatFrame or "dock" end
+-- (nil: the dock)
+local function HoldKey(chatFrame) return chatFrame and IsPopped(chatFrame) and chatFrame or "dock" end
 
 -- How long a reason to show holds the chat: Fade Delay, and never less than HOLD_MIN. (At Fade Delay 0
 -- a hold would end the moment it began, so the pointer and every ticked condition would never show the
@@ -4606,7 +4742,7 @@ function Chat.HoldMouseWindows(now)
         end
     end
     if not any and Chat.MouseOverHeader() then
-        Chat.windowHolds.dock = math_max(Chat.windowHolds.dock or 0, now + Chat.HoldTime())
+        HoldWindow(nil, now)
         any = true
     end
     return any
@@ -4625,12 +4761,15 @@ function Chat.FadeHold(ruled, mouseOK)
     if not GetDb() then return true end
     local now = GetTime()
     if ruled or Chat.ChatWanted() then
+        -- newly held: a window that faded alone comes back, though the fader's own alpha stays the same
+        if Chat.holdUntil <= now then Chat.windowsChanged = true end
         Chat.holdUntil = math_max(Chat.holdUntil, now + Chat.HoldTime())
     end
     if mouseOK then Chat.HoldMouseWindows(now) end
     local held = now < Chat.holdUntil
     for key, untilTime in pairs(Chat.windowHolds) do
-        if now < untilTime then held = true else Chat.windowHolds[key] = nil end
+        -- (gone from the list, the ticker can't see it ran out: it is told)
+        if now < untilTime then held = true else Chat.windowHolds[key], Chat.windowsChanged = nil, true end
     end
     Chat.lastHeld = held
     if held then Chat.StartWindowTicker() end
@@ -4704,7 +4843,10 @@ function Chat.ApplyWindowFades(elapsed)
             Chat:SetChatFrameAlpha(cf, value)
         end
     end
-    if moving and not elapsed then Chat.StartWindowTicker() end
+    if moving and not elapsed then
+        Chat.StartWindowTicker()
+        Chat.windowTicker.moving = true   -- (one already running at rest would skip its passes)
+    end
     return moving
 end
 
@@ -4724,6 +4866,7 @@ function Chat.StartWindowTicker()
             local now = GetTime()
             local anyOwn, ran = false, false
             local last = self.lastPass or 0
+            if Chat.holdUntil > last and Chat.holdUntil <= now then ran = true end
             for _, untilTime in pairs(Chat.windowHolds) do
                 if now < untilTime then anyOwn = true end
                 if untilTime > last and untilTime <= now then ran = true end
@@ -5970,7 +6113,7 @@ function Chat.SampleLine(db, spec, size)
         return blizzardStamp .. body
     end
     local stamp, rest = "", blizzardStamp .. body
-    if db.betterTimestamps or sayTag then stamp, rest = blizzardStamp, body end
+    if db.betterTimestamps or sayTag or (db.formatNPC and NPC_EVENTS[chatType]) then stamp, rest = blizzardStamp, body end
     local icons = ""
     if senderIcons and sender then
         icons = Lines.IconMarkup(sender[1], sender[2], sender[3], size, db.raceIcons, db.classIcons)

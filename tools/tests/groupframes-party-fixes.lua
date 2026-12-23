@@ -92,6 +92,18 @@ do
     local _, rel = holder.enchants[1]:GetPoint(1)
     assert(rel ~= lead.container, "never anchored to the aura container")
     assert(rel == me or rel == me.Health, "anchored where the buffs row starts")
+    -- a cast bar on the buffs' side: the enchants move past it with the buffs, and back
+    me.enchantLead.pos = "BELOW"
+    pf.PlaceEnchants(me)
+    local function height() return select(5, holder.enchants[1]:GetPoint(1)) end
+    local rest = height()
+    party.classic.castbar, party.classic.castbarPosition = true, "BOTTOM"
+    me.Cast:Show()
+    me.Cast.onShownChanged(me.Cast)
+    assert(height() < rest, "the enchants move past the cast bar with the buffs")
+    me.Cast:Hide()
+    me.Cast.onShownChanged(me.Cast)
+    assert(height() == rest, "and back when the cast ends")
     enchants[1] = nil
     pf.UpdateEnchants()
     assert(shownCount == 0 and holder.leadCount == 0, "gone with the enchant")

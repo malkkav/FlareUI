@@ -51,7 +51,6 @@ local MOVE_EXCLUDED = {
 -- and their buttons hang off those edges: one saved point would take their size away and put the buttons
 -- off the screen. Panels with area "full" are skipped too, so a new one never gets moved.
 local FULL_SCREEN = { BarberShopFrame = true, CinematicFrame = true, PerksProgramFrame = true }
-Tweaks.MOVE_FULL_SCREEN = FULL_SCREEN
 local function IsFullScreenPanel(name)
     if FULL_SCREEN[name] then return true end
     local windows = _G.UIPanelWindows
@@ -2595,7 +2594,8 @@ function Tweaks.GreetingLevels()
     local pool = _G.QuestFrameGreetingPanel and _G.QuestFrameGreetingPanel.titleButtonPool
     if not (pool and pool.EnumerateActive) then return end
     for button in pool:EnumerateActive() do
-        local i, id, title = button:GetID(), nil, nil
+        local i = button:GetID()
+        local id, title
         if button.isActive == 1 then
             id = GetActiveQuestID and GetActiveQuestID(i)
             title = GetActiveTitle and GetActiveTitle(i)

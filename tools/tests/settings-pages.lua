@@ -248,6 +248,50 @@ assert(setting("tweaks.mapReveal") == true and setting("tweaks.zoneLevels") == t
 assert(row("qol.worldMap"):Get() == "zoneLevels,reveal" and calls.reveal == 1)
 set("qol.worldMap", "none")
 assert(setting("tweaks.mapReveal") == false and setting("tweaks.zoneLevels") == false and calls.reveal == 2)
+-- the pins: a saved switch each, at once. Dungeon Maps has no option: always on with the module
+ns.MapPins = { Refresh = record("pins") }
+set("qol.worldMap", "dungeons,flights,boats")
+assert(setting("tweaks.mapDungeons") and setting("tweaks.mapFlights") and setting("tweaks.mapBoats"))
+assert(row("qol.worldMap"):Get() == "dungeons,flights,boats" and calls.pins == 1)
+set("qol.worldMap", "none")
+assert(setting("tweaks.mapDungeons") == false)
+ns.MapPins = nil
+-- Restock at Vendors: the ticked kinds in one saved value; each kind's stacks grey until it is ticked
+ns.Restock = { Refresh = record("restock") }
+assert(row("qol.restock"):Get() == "none" and row("qol.restockAmmo"):IsDisabled())
+set("qol.restock", "reagents,ammo")
+assert(setting("tweaks.restock") == "reagents,ammo" and calls.restock == 1)
+assert(not row("qol.restockAmmo"):IsDisabled() and not row("qol.restockReagents"):IsDisabled() and row("qol.restockWater"):IsDisabled())
+set("qol.restock", "none")
+assert(setting("tweaks.restock") == "none" and row("qol.restock").resetValue() == "none")
+ns.Restock = nil
+-- Best Item Macros: a tick asks for the macro on the cursor
+do
+    local ticked
+    ns.SmartMacros = { Apply = function(now) ticked = now end }
+    set("qol.smartMacros", "food,bandage")
+    assert(setting("tweaks.smartMacros") == "food,bandage" and ticked == true)
+    set("qol.smartMacros", "none")
+    assert(setting("tweaks.smartMacros") == "none" and row("qol.smartMacros").resetValue() == "none")
+    ns.SmartMacros = nil
+end
+-- Space and Number Keys in NPC Dialogs, off at first, each on its own; Upkeep's two newest choices
+ns.QuestRewards = { Apply = record("dialogKeys") }
+assert(not row("qt.dialogSpace"):Get() and not row("qt.dialogNumbers"):Get())
+set("qt.dialogSpace", true)
+assert(setting("objectivetracker.dialogSpace") == true and not setting("objectivetracker.dialogNumbers") and calls.dialogKeys == 1)
+set("qt.dialogSpace", false)
+set("qt.dialogNumbers", true)
+assert(setting("objectivetracker.dialogNumbers") == true and calls.dialogKeys == 3)
+set("qt.dialogNumbers", false)
+ns.QuestRewards = nil
+do
+    local was = row("br.upkeepPick"):Get()
+    set("br.upkeepPick", "training,talents")
+    assert(setting("auras.reminder.training") and setting("auras.reminder.talents") and row("br.upkeepPick"):Get() == "training,talents")
+    set("br.upkeepPick", was)
+    assert(not setting("auras.reminder.training"))
+end
 -- (12-18) the fade choice is Stop Fading While Moving: its own saved switch, not the old tweaks.mapFade
 set("qol.worldMap", "fade")
 assert(setting("tweaks.mapNoFade") == true and setting("tweaks.mapFade") == nil and row("qol.worldMap"):Get() == "fade")
@@ -669,7 +713,7 @@ end
 -- (the helpers from Quality of Life, same saved values): greyed in the Gamepad UI
 do
     local got = PageOrder("qt", "behaviour", "^qt%.", "qt.quests")
-    assert(got == "qt.sort qt.completeSound qt.completedLast| qt.focusedFirst| qt.untracked| qt.hideFinished| qt.collapseCompleted| qt.keepFocus| qt.autoAcceptQuests| qt.autoTurnInQuests| qt.questLevelWindow| qt.questLevelNpc|", got)
+    assert(got == "qt.sort qt.completeSound qt.completedLast| qt.focusedFirst| qt.untracked| qt.hideFinished| qt.collapseCompleted| qt.keepFocus| qt.autoAcceptQuests| qt.autoTurnInQuests| qt.questLevelWindow| qt.questLevelNpc| qt.dialogSpace| qt.dialogNumbers|", got)
     -- Quest Complete Sound: the chat's alert list (Off first); a pick and the speaker play it (default: core-profile-lifecycle)
     do
         local sound, played = row("qt.completeSound"), {}
@@ -767,6 +811,10 @@ do
     local got = {}
     for _, section in ipairs(S.modules.qol:Sections("gameplay")) do got[#got + 1] = section.key end
     assert(table.concat(got, " ") == "qol.other qol.mapMail qol.combat", table.concat(got, " "))
+    -- Bags & Looting > Bank & Vendor: the bank window, Vendor, Restock
+    got = {}
+    for _, section in ipairs(S.modules.bl:Sections("bank")) do got[#got + 1] = section.key end
+    assert(table.concat(got, " ") == "bl.bankWindow qol.vendor qol.restocking", table.concat(got, " "))
 end
 -- Quality of Life > Gameplay > Combat: Scrolling Combat Text, off at first, asking for a reload; its font
 -- greys while it is off, and has no size (each box has its own, in Edit Mode)

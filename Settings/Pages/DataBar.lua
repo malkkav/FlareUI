@@ -10,7 +10,7 @@ local function Refresh()
 end
 
 S:Module{
-    key = "db", group = "interface", order = 17, enabled = "databar.enabled",
+    key = "db", group = "interface", order = 25, enabled = "databar.enabled",
     tabs = { { key = "settings" }, { key = "fonts" } },
     editMode = function() return _G.FlareUI_DataBar end,
 }

@@ -338,6 +338,11 @@ local function AuraFit(st, pos, f, raw)
         local gridMax, gridPerRow = AuraGrid(st)
         local rows = math.ceil((gridMax or 5) / math_max(1, gridPerRow or 5))
         local width = (f and f.Health and f.Health:GetWidth()) or ((st.width or 200) - 2 * K.INSET)
+        -- (heal spots in the corners take their room from the row)
+        if f and pos ~= "INSIDE_CENTER" then
+            local first = PF.Spots.ROOM[pos]
+            width = width - PF.Spots.Taken(f, st, first) - PF.Spots.Taken(f, st, first + 1)
+        end
         local perRow = PerRow(width - 4)
         return PF.InsideAmount(st, pos) or rows * perRow, perRow
     end
@@ -1646,7 +1651,250 @@ local function AuraAnchor(f, pos)
     end
     -- Name Above Frames (BarText.lua): the places above the frame go over the name
     if pos == "ABOVE" or pos == "ABOVE_RIGHT" or pos == "ABOVE_WIDE" then y = y + (f.nameAboveLift or 0) end
+    -- (a heal spot in this corner: the row starts beside it)
+    local room = PF.SpotRoom(f, pos)
+    if room > 0 then x = x + (growH == H.Left and -room or room) end
     return point, rel, relPoint, x, y, growH, growV
+end
+
+-- HEAL SPOTS (off): one icon per corner of the health bar, each kept for one of your spells (Renew always top left),
+-- so who has it and who doesn't shows at a glance. Blizzard's aura slots find the spell by its IDs and show, hide and
+-- time the icon, in a fight too: no aura is read here. One slot (one button) a corner, all in one container a tile.
+-- A buff or debuff row in the same corner starts beside the spot (PF.SpotRoom), and a spell on a spot leaves the buffs
+-- row (PF.SpotRules). Forever Style's slim bar holds two, at its left and right end, no taller than the bar: the
+-- first two picks.
+PF.Spots = {
+    CORNERS = { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" },
+    ENDS = { "LEFT", "RIGHT" },   -- on the plate
+    SIZE = 14,
+    -- key: the saved choice; every rank, first the one that names it. anyone: also when somebody else cast it.
+    -- soul: Weakened Soul, a debuff: the game takes no spell IDs for those on friends, so it is "your own debuff,
+    -- 20 seconds at most" (Recently Bandaged lasts a minute)
+    SPELLS = {
+        PRIEST = {
+            { key = "renew", 139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315,
+              425268, 425269, 425270, 425271, 425272, 425273, 425274, 425275, 425276, 425277 },
+            { key = "shield", 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901 },
+            { key = "mending", 401859, 1240826, 1240827, 401877, 1240848, 1240849 },
+            { key = "soul", soul = true, 6788 },
+            { key = "fearward", 6346 },
+            { key = "fortitude", anyone = true, 1243, 1244, 1245, 2791, 10937, 10938, 21562, 21564 },
+        },
+        DRUID = {
+            { key = "rejuvenation", 774, 1058, 1430, 2090, 2091, 3627, 8910, 9839, 9840, 9841, 25299 },
+            { key = "regrowth", 8936, 8938, 8939, 8940, 8941, 9750, 9856, 9857, 9858 },
+            { key = "wildgrowth", 408120, 1238214, 1238215 },
+            { key = "innervate", 29166 },
+            { key = "abolishpoison", 2893 },
+            { key = "wild", anyone = true, 1126, 5232, 6756, 5234, 8907, 9884, 9885, 21849, 21850 },
+        },
+        PALADIN = {
+            { key = "protection", 1022, 5599, 10278 },
+            { key = "sacrifice", 6940, 20729 },
+            { key = "oath", 1328548 },
+            { key = "freedom", 1044 },
+        },
+        SHAMAN = { { key = "riptide", 408521, 1239242, 1239243 } },
+        MAGE = { { key = "intellect", anyone = true, 1459, 1460, 1461, 10156, 10157, 23028 } },
+    },
+    -- each corner's spell until another is picked, in CORNERS' order
+    DEFAULTS = {
+        PRIEST = { "renew", "shield", "mending", "soul" }, DRUID = { "rejuvenation", "regrowth", "wildgrowth" },
+        PALADIN = { "protection", "sacrifice", "oath" }, SHAMAN = { "riptide" }, MAGE = { "intellect" },
+    },
+    -- the corners a row at this place starts from
+    ROOM = { INSIDE_TOPLEFT = 1, INSIDE_TOP = 1, INSIDE_TOPRIGHT = 2, INSIDE_BOTTOMLEFT = 3, INSIDE_BOTTOM = 3, INSIDE_BOTTOMRIGHT = 4 },
+}
+-- the saved pick of corner i: per class, as characters can share a profile
+function PF.Spots.Field(i) return "healSpot" .. (select(2, UnitClass("player")) or "") .. i end
+function PF.Spots.Default(i)
+    local list = PF.Spots.DEFAULTS[select(2, UnitClass("player"))]
+    return list and list[i] or "OFF"
+end
+function PF.Spots.List() return PF.Spots.SPELLS[select(2, UnitClass("player"))] end
+function PF.Spots.Name(spell)
+    return C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spell[1]) or tostring(spell[1])
+end
+-- the biggest icon: on the plate the bar's height, clear of its rims
+function PF.Spots.Most(f)
+    local bar = OnPlate(f) and f.Health and f.Health:GetHeight() or 0
+    return bar > 0 and math_max(6, math_min(30, math_floor(bar) - 2)) or 30
+end
+function PF.Spots.Size(st, f)
+    return math_max(6, math_min(PF.Spots.Most(f), math_floor((tonumber(st and st.healSpotSize) or PF.Spots.SIZE) + 0.5)))
+end
+-- the spell on corner i of a tile, or nil
+function PF.Spots.Pick(f, st, i)
+    if not (st and st.healSpots) or (f and f.ctx and f.ctx.hostile) or (OnPlate(f) and not PF.Spots.ENDS[i]) then return nil end
+    local want = st[PF.Spots.Field(i)] or PF.Spots.Default(i)
+    for _, spell in ipairs(PF.Spots.List() or {}) do
+        if spell.key == want then return spell end
+    end
+end
+-- the room corner i's spot takes from a row there
+function PF.Spots.Taken(f, st, i)
+    return PF.Spots.Pick(f, st, i) and PF.Spots.Size(st, f) + AURA_SPACING or 0
+end
+function PF.SpotRoom(f, pos)
+    local i = PF.Spots.ROOM[pos]
+    return i and PF.Spots.Taken(f, TS(f), i) or 0
+end
+-- what the rows leave out: the spells on the spots (with everyone's buffs in the row, only those a spot shows from
+-- everyone), and whether Weakened Soul has a spot. nil: nothing.
+function PF.SpotRules(f, st)
+    local ids, soul
+    for i = 1, #PF.Spots.CORNERS do
+        local spell = PF.Spots.Pick(f, st, i)
+        if spell and spell.soul then
+            soul = true
+        elseif spell and (spell.anyone or st.onlyMyBuffs ~= false) then
+            ids = ids or {}
+            for _, id in ipairs(spell) do ids[id] = true end
+        end
+    end
+    return (ids or soul) and { ids = ids, soul = soul } or nil
+end
+function PF.SpotSig(f, st)
+    local parts = {}
+    for i = 1, #PF.Spots.CORNERS do
+        local spell = PF.Spots.Pick(f, st, i)
+        parts[i] = spell and spell.key or "-"
+    end
+    return table.concat(parts, ",") .. ":" .. PF.Spots.Size(st, f) .. (OnPlate(f) and ":ends" or "")
+end
+-- where corner i's icon sits, on a slot's button or a sample
+function PF.Spots.Place(f, region, i)
+    local corner = PF.Spots.CORNERS[i]
+    region:ClearAllPoints()
+    if OnPlate(f) then
+        local at = PF.Spots.ENDS[i]
+        region:SetPoint(at, f.Health, at, at == "LEFT" and 1 or -1, 0)
+        return
+    end
+    region:SetPoint(corner, f.Health, corner, corner:find("LEFT") and 2 or -2, corner:find("TOP") and -2 or 2)
+end
+function PF.ConfigureSpots(f)
+    -- (a tile with no unit yet, and the previews drawn by hand, build none)
+    if f.noAuras or not HasAuraSupport() then return end
+    local st = TS(f)
+    if not st then return end
+    local spots = f.HealSpots
+    local picks, any = {}, false
+    for i = 1, #PF.Spots.CORNERS do
+        picks[i] = PF.Spots.Pick(f, st, i)
+        any = any or picks[i] ~= nil
+    end
+    if not any and not spots then return end
+    if not spots then
+        local ok, container = pcall(CreateFrame, "AuraContainer", nil, f, AURA_CONTAINER_TEMPLATE)
+        if not (ok and container) then return end
+        container:SetSize(1, 1)
+        container:SetPoint("CENTER", f, "CENTER")
+        ns.AuraPolicy.ApplyPolicy(container, "none")
+        spots = { container = container, slots = {}, count = 0 }
+        f.HealSpots = spots
+    end
+    local container, size = spots.container, PF.Spots.Size(st, f)
+    local font = K.Font(PF.FontKey(f), "auras")
+    local showTimer = UFAura("auraTimer", "none") ~= "none"
+    local editing = IsEditing()   -- (slots get no samples in Edit Mode: ApplyPreviewExtras draws them)
+    -- (the frames are laid out again on every refresh, up to 40 raid tiles: only a change goes further)
+    local sig = ns.AuraGroups.Sig(PF.SpotSig(f, st), font, showTimer, editing, f:GetFrameLevel(), f.auraLift or 6,
+        LaneLook(size, false, true, f), LaneLook(size, true, true, f))
+    if spots.signature == sig then return end
+    spots.signature = sig
+    container:SetFrameLevel(f:GetFrameLevel() + (f.auraLift or 6) + 1)
+    for i = 1, #PF.Spots.CORNERS do
+        local spell = picks[i]
+        -- a slot can't be removed and its button is styled once: one slot per look, used again when that look comes back
+        spots.slots[i] = spots.slots[i] or {}
+        local wanted
+        if spell and not editing then
+            local isDebuff = spell.soul and true or false
+            local look = LaneLook(size, isDebuff, true, f)
+            local style = ns.AuraGroups.Sig(size, isDebuff, font, showTimer, look, OnPlate(f))
+            local filter = isDebuff and "HARMFUL|PLAYER" or spell.anyone and "HELPFUL" or "HELPFUL|PLAYER"
+            local candidates = { maxDuration = 20 }
+            if not isDebuff then
+                candidates = { includeSpellIDs = {} }
+                for _, id in ipairs(spell) do candidates.includeSpellIDs[id] = true end
+            end
+            wanted = spots.slots[i][style]
+            if wanted then
+                pcall(container.SetAuraSlotFilterString, container, wanted, filter)
+                pcall(container.SetAuraSlotCandidateFilters, container, wanted, candidates)
+                pcall(container.SetAuraSlotEnabled, container, wanted, true)
+            else
+                spots.count = spots.count + 1
+                local key = "spot" .. spots.count
+                local ok, err = pcall(container.AddAuraSlot, container, key, filter, {
+                    candidateFilters = candidates,
+                    initializeFrame = function(button)
+                        button.FlareUI_AuraOwner = f
+                        K.InitAuraButton(button, size, isDebuff, f.fuiUnit, font, showTimer, look)
+                        PF.Spots.Place(f, button, i)
+                        PassClicks(button)
+                        NoAuraTooltip(f, button)
+                    end,
+                })
+                if ok then
+                    spots.slots[i][style] = key
+                    wanted = key
+                else
+                    geterrorhandler()(err)
+                end
+            end
+        end
+        for _, key in pairs(spots.slots[i]) do
+            if key ~= wanted then pcall(container.SetAuraSlotEnabled, container, key, false) end
+        end
+    end
+    pcall(container.SetEditModePreviewEnabled, container, false)
+    pcall(container.SetUnit, container, f.fuiUnit or "none")
+    container:SetShown(any and not editing)
+    ns.AuraPolicy.SpotReach(f, f.fuiUnit)
+    if any and not editing then
+        ns.AuraPolicy.Watch(container)
+        pcall(container.UpdateAllAuras, container)
+    end
+end
+-- the Edit Mode section, the same on the party and raid frames. getS(key), setS(key): the frame's plain get and set;
+-- onPlate(): Forever Style's plate, with a left and a right spot; tile(): a frame to measure there
+function PF.SpotSettings(getS, setS, onPlate, tile)
+    local function plate() return onPlate and onPlate() and true or false end
+    local function off() return not getS("healSpots")() or not PF.Spots.List() end
+    local function corners() return off() or plate() end
+    local function ends() return off() or not plate() end
+    local spots = { { L["Top Left Spot"], 1, corners }, { L["Top Right Spot"], 2, corners },
+        { L["Bottom Left Spot"], 3, corners }, { L["Bottom Right Spot"], 4, corners } }
+    if onPlate then
+        spots[#spots + 1] = { L["Left Spot"], 1, ends }
+        spots[#spots + 1] = { L["Right Spot"], 2, ends }
+    end
+    local items = {
+        { name = L["Heal Spots"], kind = LEM.SettingType.Checkbox, default = false,
+          get = function() return getS("healSpots")() and true or false end,
+          set = function(layoutName, value) setS("healSpots")(layoutName, value and true or false) end,
+          desc = L["Keeps each of your heals and shields in its own place on the health bar, so you see at a glance who has it. For priests, druids, paladins, shamans and mages."] },
+    }
+    for _, spot in ipairs(spots) do
+        local i = spot[2]
+        items[#items + 1] = { name = spot[1], kind = LEM.SettingType.Dropdown, default = PF.Spots.Default(i), hidden = spot[3],
+            values = function()
+                local values = { { text = L["Off"], value = "OFF", isRadio = true } }
+                for _, spell in ipairs(PF.Spots.List() or {}) do
+                    values[#values + 1] = { text = PF.Spots.Name(spell), value = spell.key, isRadio = true }
+                end
+                return values
+            end,
+            get = function() return getS(PF.Spots.Field(i))() or PF.Spots.Default(i) end, set = setS(PF.Spots.Field(i)),
+            desc = L["The spell this spot shows. Each class keeps its own picks."] }
+    end
+    items[#items + 1] = ns.WithLiveMax({ name = L["Spot Size"], kind = LEM.SettingType.Slider, default = PF.Spots.SIZE, minValue = 6, maxValue = 30, valueStep = 1,
+        liveMax = function() return PF.Spots.Most(tile and tile()) end,
+        get = function() return PF.Spots.Size({ healSpotSize = getS("healSpotSize")() }, tile and tile()) end, set = setS("healSpotSize"), hidden = off,
+        desc = L["The size of these icons."] })
+    return items
 end
 
 -- Anchors a container at its place and sets its flow
@@ -2006,18 +2254,20 @@ local function ConfigureAuras(f)
     f.auraBuilt = true
     local st = TS(f)
     if not st then return end
+    PF.ConfigureSpots(f)
     -- what each lane shows, and on which rules, comes from ns.AuraPolicy (debuffs first, nearest the
     -- frame); the places and sizes are this module's
     local hostile = f.ctx and f.ctx.hostile or false
     -- Hide Auras' place: no ctx = party; the boss frames' ctx is hostile; else raid (main tanks too)
     local place = not f.ctx and "party" or (hostile and "boss" or "raid")
-    local lanes = ns.AuraPolicy.TileLanes(st, { hostile = hostile, dispelPlace = DispelPlace(f, st), editing = IsEditing(), place = place })
+    local lanes = ns.AuraPolicy.TileLanes(st, { hostile = hostile, dispelPlace = DispelPlace(f, st), editing = IsEditing(), place = place,
+        spots = PF.SpotRules(f, st) })
     -- rebuilt only when what shapes the groups changes: the places and sizes, plus the lanes and a
     -- look as computed, so a new aura rule or look setting can't be missed here
     local sig = Signature(st.debuffs, st.buffs, st.dispels, st.auraSize, st.buffSize, st.debuffSize, st.width, st.height, st.powerHeight, st.portrait, st.ringSize, (DispelGrid(f)), f.ringKind, AuraGrid(st),
         ns.AuraGroups.Sig(K.Font(PF.FontKey(f), "auras")), st.castbar, st.castHeight, OnPlate(f), IsEditing(), st.auraSort, st.auraReverse, st.auraMineFirst,
         st.buffAmount, st.debuffAmount, PF.TileAmountDefault(), st.auraOuter, f:GetWidth(), st.buffPerRow, st.debuffPerRow,
-        ns.AuraGroups.Sig(lanes), ns.AuraGroups.Sig(LaneLook(10, false, false, f)), f.fuiUnit == "player")
+        ns.AuraGroups.Sig(lanes), ns.AuraGroups.Sig(LaneLook(10, false, false, f)), f.fuiUnit == "player", PF.SpotSig(f, st))
     if f.auraSignature == sig then return end
     f.auraSignature = sig
     local perPos = {}
@@ -2738,6 +2988,8 @@ function PF.LayoutSlotTexts(f)
         for _, slot in ipairs(BT.SLOTS) do
             local fs, at = texts[slot], side[slot]
             local y = bar == "health" and numberY or nil
+            -- (a heal spot at this end of the plate's bar: the text starts beside it)
+            local room = plate and bar == "health" and at ~= "CENTER" and PF.Spots.Taken(f, st, at == "LEFT" and 1 or 2) or 0
             fs:ClearAllPoints()
             fs:SetJustifyH(at)
             if raid and bar == "power" and (st.powerHeight or 0) < 10 then
@@ -2746,7 +2998,7 @@ function PF.LayoutSlotTexts(f)
                 fs:SetPoint(foot, f.Health, foot, Inset(at), 2)
             else
                 -- (Raid Style: the health texts a little under the middle, clear of the name on top)
-                fs:SetPoint(at, barFrame, at, Inset(at), y or (raid and bar == "health" and -4) or 0)
+                fs:SetPoint(at, barFrame, at, Inset(at) + (at == "RIGHT" and -room or room), y or (raid and bar == "health" and -4) or 0)
             end
             if bar == "power" then fs:SetShown(f.powerShown and true or false) else fs:Show() end
         end
@@ -3042,6 +3294,7 @@ local function LayoutMember(f)
                 end
             end
             PF.PlaceStackedAuras(f)
+            PF.PlaceEnchants(f)   -- (the weapon enchants lead the buffs row: they move with it)
             PF.SlideRow(f)
         end
     end
@@ -3093,7 +3346,7 @@ function PF.SlideRow(owner)
     if p and p.castRoom then PF.SlideBody(p) end
     if t and t.castRoom then PF.SlideBody(t) end
 end
--- Right of the Frame or Left of the Frame (the left side: anzisar's ask; no auras go there)
+-- Right of the Frame or Left of the Frame (no auras go on the left)
 function SIDE.Beside(place) return place == "RIGHT" or place == "LEFT" end
 -- how far past the frame's edge on that side: past its auras there, and a ring style's portrait there
 function SIDE.X(st, side, owner)
@@ -3590,7 +3843,7 @@ end
 
 HidePreviewExtras = function(f)
     if f.previewBits then for _, b in ipairs(f.previewBits) do b:Hide() end end
-    if f.previewAuras then for _, b in ipairs(f.previewAuras) do b:Hide() end end
+    if f.previewAuras then for _, b in pairs(f.previewAuras) do b:Hide() end end
     if f.HighlightSample then f.HighlightSample:Hide() end
     if f.FlareUI_DispelBar then f.FlareUI_DispelBar:Hide() end
 end
@@ -3623,6 +3876,15 @@ local function ApplyPreviewExtras(f, data)
         -- (Max Buffs / Max Debuffs set on the raid or main tanks: every sample shows that many)
         Row(st.buffs, PF.InsideAmount(st, st.buffs) or data.buffs, SAMPLE_BUFF_ICONS, false)
         Row(st.debuffs, PF.InsideAmount(st, st.debuffs) or data.debuffs, SAMPLE_DEBUFF_ICONS, true)
+    end
+    -- the heal spots: every corner in use, on every sample
+    for i = 1, #PF.Spots.CORNERS do
+        local spell = PF.Spots.Pick(f, st, i)
+        if spell then
+            local texture = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spell[1])
+            local b = PreviewAura(f, "spot" .. i, PF.Spots.Size(st, f), spell.soul and true or false, texture or SAMPLE_BUFF_ICONS[1])
+            PF.Spots.Place(f, b, i)
+        end
     end
     -- sample dispel icons at their place (below the debuff rows when shared); the party's on the
     -- portrait of the sample with a dispellable debuff
@@ -4175,6 +4437,7 @@ local function SetTileUnit(f, unit)
         end
     end
     if f.AuraHighlight then pcall(f.AuraHighlight.container.SetUnit, f.AuraHighlight.container, token) end
+    if f.HealSpots and f.HealSpots.container:IsShown() then pcall(f.HealSpots.container.SetUnit, f.HealSpots.container, token) end
     -- a raid header hands out most of 40 units in one script: its tiles are drawn a few a frame (ctx.QueueDraw)
     if unit and f:IsVisible() then
         local queue = f.ctx and f.ctx.QueueDraw
@@ -4684,6 +4947,8 @@ local function BuildSettings()
           get = getS("dispels"), set = setS("dispels"),
           desc = L["An icon for each debuff type you can dispel. On the Portrait puts them two to a row in its middle (without a portrait, or in Raid Style, in the middle of the health bar). Anywhere else they line up."] },
     }, getS, setS))
+
+    Section("Heal Spots", PF.SpotSettings(getS, setS, onPlate, function() return members[1] end))
 
     -- one switch per icon; where they sit is fixed
     local iconItems = {}

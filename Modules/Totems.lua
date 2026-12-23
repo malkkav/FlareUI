@@ -262,6 +262,7 @@ local function StyleTotem(button, cd, text, ring, frame, art, mask)
         end
         -- (its layer, not the text: Blizzard colours the text every frame, which shows it again)
         layer:SetAlpha(timer == "none" and 0 or 1)
+        button.FlareUI_TimerOff = timer == "none" or nil   -- (UnitTimer: no text to write on a hidden layer)
         -- the Unit Frames' Aura Timers font: its face, outline and shadow; Auto keeps Blizzard's size
         -- (the player frame's: totems are the player's)
         local font = ns.UnitFrames and ns.UnitFrames.Font and ns.UnitFrames.Font("player", "auras")
@@ -315,6 +316,7 @@ end
 -- Blizzard writes its buff frame style ("30 s") on every frame (TotemButtonMixin:OnUpdate); this runs right
 -- after it. Out of a fight the time is read here; in one it is secret, and the client formats it.
 function TOT.UnitTimer(button)
+    if button.FlareUI_TimerOff then return end
     local text, slot = button.Duration, button.slot
     if not (text and slot and GetTotemTimeLeft and text:IsShown()) then return end
     local left = GetTotemTimeLeft(slot)

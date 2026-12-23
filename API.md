@@ -85,6 +85,8 @@ end
   each frame lays out after you register, it runs once with the current portrait; ask `GetPortrait`
   yourself at the start too, as a frame may not lay out again soon.
 - `api:UnregisterCallback(owner)`: stops it.
+- While a callback is registered, the ring styles draw the level disc, PvP crest and small icons 21 or more
+  frame levels above the portrait. Keep your icon under that and it won't cover them.
 - The portrait moves with the frame's style and size, so re-read it in your callback. In the ring styles
   the ring's rim and FlareUI's combat text are drawn over the portrait; keep your icon's frame level
   close to the portrait's if you want them to stay on top.

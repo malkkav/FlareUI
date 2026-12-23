@@ -345,7 +345,7 @@ end
 -- Every roll the game still waits on you for has a card: one whose start was missed, or whose card went too
 -- early, comes back without a /reload (run on each loot event, and a moment after a roll starts or ends). The
 -- game's list wins, as in Blizzard's own roll frames: a roll marked ended that it still lists after
--- LR.ENDED_TRUST is open again (Awot 12-21: a 4th roll had no card while the game waited on it)
+-- LR.ENDED_TRUST is open again
 LR.ENDED_TRUST = 5
 local function Recover()
     local now = GetTime()

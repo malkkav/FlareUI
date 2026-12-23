@@ -427,14 +427,16 @@ end
 
 -- What a render shows of the log, as one string (after ReadLog). QUEST_LOG_UPDATE fires on every map or
 -- log open and in bursts with nothing new: a burst of only that event whose string matches the last
--- render's skips the redraw. Any other event, a
--- setting or a click redraws as before.
+-- render's skips the redraw. Any other event, a setting or a click always redraws.
 OT.keyBuf = {}
 function OT.LogKey()
     local buf = OT.keyBuf
     wipe(buf)
     local n = 0
     local function add(v) n = n + 1; buf[n] = tostring(v) end
+    local focused = C_SuperTrack.GetSuperTrackedQuestID()
+    local db = GetDb()
+    local loose = db and db.showUntracked   -- (an untracked quest can be listed too)
     for _, info in ipairs(logBuf) do
         add(info.questID); add(info.title); add(info.level); add(info.isCollapsed); add(info.isHidden)
         add(info.ftWatched); add(info.isOnMap); add(info.difficultyLevel); add(info.suggestedGroup)
@@ -444,14 +446,21 @@ function OT.LogKey()
             add(complete)
             for _, obj in ipairs(C_QuestLog.GetQuestObjectives(id) or {}) do
                 add(obj.text); add(obj.finished); add(obj.numFulfilled)
+                if obj.type == "progressbar" and not obj.finished and GetQuestProgressBarPercent then
+                    local pct = GetQuestProgressBarPercent(id)
+                    add(canaccessvalue(pct) and pct or nil)
+                end
             end
             if complete then
                 add(GetQuestLogCompletionText(info.ftLogIndex)); add(C_QuestLog.GetNextWaypointText(id))
+            elseif info.ftWatched or loose then
+                add(C_QuestLog.IsFailed(id))
+                if id == focused then add(C_QuestLog.GetNextWaypointText(id)) end   -- (its next step is a line)
             end
             if info.ftWatched then add((GetQuestLogSpecialItemInfo(info.ftLogIndex))) end
         end
     end
-    -- (a timed quest's time left: while one runs, each update redraws, as before)
+    -- (a timed quest's time left: while one runs, each update redraws)
     for _, t in ipairs(C_QuestLog.GetQuestTimers() or {}) do add(t.questID); add(t.questTimer) end
     add(GetNumAutoQuestPopUps and GetNumAutoQuestPopUps() or 0)
     return table.concat(buf, "\31", 1, n)
@@ -881,9 +890,13 @@ function OT.ToggleWatched(questID)
     end
 end
 
+-- the quest focused, or in a fight the one that will be once it ends: a second click undoes the first
+function OT.IsFocused(questID)
+    return (OT.focusAfterCombat or C_SuperTrack.GetSuperTrackedQuestID()) == questID
+end
+
 local function ToggleFocus(questID)
-    local focused = C_SuperTrack.GetSuperTrackedQuestID() == questID
-    if OT.focusAfterCombat == questID then focused = true end   -- a second click in the fight undoes the first
+    local focused = OT.IsFocused(questID)
     if OT.KeepFocusManual then OT.KeepFocusManual() end   -- the player's own choice: Keep Quest Focus leaves it
     OT.SetFocus(focused and 0 or questID)
     if not focused and OT.QuestieFlash then OT.QuestieFlash(questID) end
@@ -1007,8 +1020,7 @@ local function ShowQuestMenu(owner, questID)
             root:SetTag("MENU_QUEST_OBJECTIVE_TRACKER")
         end
         ns.MenuTitle(root, C_QuestLog.GetTitleForQuestID(questID) or "?")
-        local focused = C_SuperTrack.GetSuperTrackedQuestID() == questID
-        root:CreateButton(focused and TEXT.unfocus or TEXT.focus, function() ToggleFocus(questID) end)
+        root:CreateButton(OT.IsFocused(questID) and TEXT.unfocus or TEXT.focus, function() ToggleFocus(questID) end)
         -- (no Open Quest Log or Show on Map: from a menu they would taint the map's pins;
         -- a left click on the quest opens both through Blizzard's own tracker)
         root:CreateButton(TEXT.linkChat, function() LinkToChat(questID) end)
@@ -1409,7 +1421,7 @@ function OT.QuestPicker()
     if picker then return picker end
     picker = CreateFrame("Button", "FlareUIQuestPick", UIParent, "SecureActionButtonTemplate")
     picker:SetAttribute("type", "click")
-    -- (Erik) the macro's /click is a release: with the game's Cast on Key Down (on by default) the
+    -- the macro's /click is a release: with the game's Cast on Key Down (on by default) the
     -- template waited for a press, so the log opened and the quest didn't
     picker:SetAttribute("useOnKeyDown", false)
     picker:SetAttribute("pressAndHoldAction", false)
@@ -1806,7 +1818,7 @@ function OT.QuestIconButton(line)
     b:SetScript("OnMouseUp", function(self) Build.PaintQuestIcon(self, self.ftDone, self.ftFocus, false) end)
     b:SetScript("OnClick", function(self)
         if not self.questID or state.editMode then return end
-        local focused = C_SuperTrack.GetSuperTrackedQuestID() == self.questID
+        local focused = OT.IsFocused(self.questID)
         if SOUNDKIT then PlaySound(focused and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON) end
         ToggleFocus(self.questID)
     end)
@@ -1851,9 +1863,9 @@ function Build.FoldIcon(line, show, folded, cfg)
 end
 
 -- Voice lines from the Spoken addon's quest part, when it is installed, switched on and has this quest;
--- or from Wayfarer, the Russian voice-over (global WayfarerRU), through the calls its
--- player described: Core:QuestVoice, QuestLog:Play, Queue.items / Queue:RemoveWhere, UI:Refresh. Every
--- one guarded: Wayfarer isn't installed here, so a change on its side only hides the button.
+-- or from Wayfarer, the Russian voice-over (global WayfarerRU), through Core:QuestVoice, QuestLog:Play,
+-- Queue.items / Queue:RemoveWhere and UI:Refresh. Every call is guarded: a change on its side only hides
+-- the button.
 local function SpokenReady()
     local spoken, voice = _G.Spoken, _G.VoiceOver
     return spoken and voice and voice.DataModules and voice.QuestOverlayUI and voice.Player
@@ -2316,8 +2328,6 @@ function Build.DifficultyColor(level, questID)
     return c
 end
 
--- Colour Names by Difficulty: the name in its level's colour, unless complete or focused (one
--- table per colour, so a line keeps its colour between renders)
 -- The "(Complete)" tag: a green "(Complete)" after a finished quest's name, always on (a readability
 -- fix, no option); the name and its turn-in line keep their usual colours
 function Build.CompleteTag() return true end
@@ -2339,7 +2349,9 @@ function Build.OnFocusClick(self)
     if self.questID and not state.editMode then ToggleFocus(self.questID) end
 end
 
--- the focused quest is blue only while no Quest Icon or Focus Button shows which one it is
+-- The focused quest is blue only while no Quest Icon or Focus Button shows which one it is. Colour Names
+-- by Difficulty: the name in its level's colour (one table per colour, so a line keeps its colour between
+-- renders)
 function Build.TitleColor(db, level, questID, focus, done)
     if focus and not (db.questIcons or db.focusButtons) then return C.TITLE_FOCUS end
     if not (db.colorNames and level) then return C.TITLE end
@@ -2354,8 +2366,7 @@ function Build.TitleColor(db, level, questID, focus, done)
     return color
 end
 
--- done: a finished quest gets a green "(Complete)" after its name (shown when folded too), unless
--- Show Complete Tag is off
+-- done: a finished quest gets a green "(Complete)" after its name (shown when folded too)
 function Build.TitleText(db, level, tags, title, collapsed, questID, done)
     local prefix = ""
     if level then
@@ -2563,6 +2574,9 @@ function OT:Render()
     -- still plays; SetNever(false) and Edit Mode draw it again
     if state.never and not state.editMode and not state.preview and not holder:IsShown()
         and not (miniButton and miniButton:IsShown()) then
+        -- (its once-a-second quest timer stops too; the next drawing starts it again)
+        wipe(timerLines)
+        if state.timerTicker then state.timerTicker:Cancel(); state.timerTicker = nil end
         return
     end
     local count, max = QuestCount()
@@ -2924,8 +2938,8 @@ function OT:Render()
                                 local have = C_Item.GetItemCount(reagent.itemID)
                                 local itemName = C_Item.GetItemNameByID(reagent.itemID)
                                 if not itemName then state.missingItems[reagent.itemID] = true; itemName = "..." end
-                                local text = string_format("%d/%d %s", have, slot.quantityRequired, itemName)
-                                local r = AddLine(text, "objective", have >= slot.quantityRequired and C.OBJECTIVE_DONE or C.OBJECTIVE, C.INDENT)
+                                local count = string_format("%d/%d %s", have, slot.quantityRequired, itemName)
+                                local r = AddLine(count, "objective", have >= slot.quantityRequired and C.OBJECTIVE_DONE or C.OBJECTIVE, C.INDENT)
                                 r.recipeID, r.recipeName = recipeID, name
                             end
                         end
@@ -4111,6 +4125,8 @@ function OT:Init()
     events:RegisterUnitEvent("UNIT_QUEST_LOG_CHANGED", "player")
     OT.KeepFocusChanged()   -- Keep Quest Focus: note the focus we start with
     events:SetScript("OnEvent", function(_, event, arg1)
+        -- (also with a recipe tracked, whose redraw can't touch the buttons in a fight)
+        if event == "BAG_UPDATE_DELAYED" and state.itemsShown > 0 then OT:UpdateItemCounts() end
         if event == "PLAYER_ENTERING_WORLD" then
             state.enteredAt = GetTime()   -- (Quest Complete Sound: the log may still be filling in)
             ParkBlizzardTracker()
@@ -4145,7 +4161,6 @@ function OT:Init()
             UpdateRangeTicker()
             return
         elseif (event == "BAG_UPDATE_DELAYED" or event == "GET_ITEM_INFO_RECEIVED") and state.recipes == 0 then
-            if event == "BAG_UPDATE_DELAYED" and state.itemsShown > 0 then OT:UpdateItemCounts() end
             return
         elseif event == "GET_ITEM_INFO_RECEIVED" and not (state.missingItems and state.missingItems[arg1]) then
             -- item info comes in hundreds at a vendor or the Auction House: only a

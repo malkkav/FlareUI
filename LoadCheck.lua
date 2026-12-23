@@ -5,6 +5,7 @@ local _, ns = ...
 -- First in the TOC and needs nothing else, so it still runs when other files didn't load.
 -- Without the libraries most files stop on their first lines and the errors stay hidden.
 --------------------------------------------------
+
 --------------------------------------------------
 -- EVERY FLAREUI ERROR INTO THE LOG (/fui errors, Core.lua ns.LogError)
 -- An error in any event handler, hook or file load goes to the game's error handler alone. FlareUI reads

@@ -2408,7 +2408,7 @@ function Panel:Refresh()
     ReleaseAll()
     HideCustom()
     -- only a wide custom tab, shown (not search results or a module that is off), widens the window
-    local wide = false
+    local wide
     do
         local module = searchText == "" and S.modules[current]
         local tab = module and not (module.enabled and not module:IsOn()) and self:ActiveTab(module)

@@ -244,6 +244,13 @@ do
     ui.noTarget = true
     tooltips.targetWatch:RunScript("OnUpdate", 0.25)
     assert(Line(index):GetText() == "", "no target: the line empties")
+    -- still no target: the tooltip is not laid out again every 0.2 s
+    local shows, show = 0, tip.Show
+    tip.Show = function(...) shows = shows + 1 return show(...) end
+    tooltips.targetWatch:RunScript("OnUpdate", 0.25)
+    tooltips.targetWatch:RunScript("OnUpdate", 0.25)
+    tip.Show = nil
+    assert(shows == 0 and tooltips.targetWatch:IsShown(), "an empty line is left alone, and still watched")
     ui.noTarget = nil
     tooltips.targetWatch:RunScript("OnUpdate", 0.25)
     assert(Line(index):GetText():find("Grunt", 1, true), "and fills again")

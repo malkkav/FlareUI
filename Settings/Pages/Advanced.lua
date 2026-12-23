@@ -20,6 +20,21 @@ local function FreeName(text)
     return text
 end
 
+-- Creates the profile p with an Edit Mode layout of its own, added by the reload that loads it
+-- (ProfileLayout.lua). Where that can't be, it keeps the layout on screen, and so does the reload question.
+local function CreateProfile(name, p)
+    local db = ns.db
+    local cant = not ns.PlanOwnLayout or ns.PlanOwnLayout(p, name)
+    db.sv.profiles = db.sv.profiles or {}
+    db.sv.profiles[name] = p
+    ns.keepLayout, ns.layoutsFull = cant and true or nil, cant == "full" or nil
+    db:SetProfile(name)
+    ns.keepLayout, ns.layoutsFull = nil, nil
+    -- nor does it offer to switch after the reload (a Switch there moved the Cooldown Manager and hid
+    -- Action Bar 5, the other layout's)
+    if cant and ns.PlayerGUID and ns.PlayerGUID() and ns.CharDB then ns.CharDB().offerLayout = nil end
+end
+
 -- New asks first: a copy of the profile in use (the Duplicate dialog) or FlareUI's defaults. Escape
 -- doesn't answer it (it would pick defaults): either choice leads to a name dialog that can cancel.
 ns.Dialogs["FLAREUI_NEW_PROFILE_FROM"] = {
@@ -40,7 +55,7 @@ ns.Dialogs["FLAREUI_NEW_PROFILE"] = {
     maxLetters = 32,
     OnAccept = function(_, text)
         text = FreeName(text)
-        if text then ns.db:SetProfile(text) end
+        if text then CreateProfile(text, {}) end
     end,
     hideOnEscape = true,
 }
@@ -59,16 +74,10 @@ ns.Dialogs["FLAREUI_DUPLICATE_PROFILE"] = {
         -- refreshing on defaults in between (and asked to reload twice)
         local db = ns.db
         local source = db.sv and db.sv.profiles and db.sv.profiles[data.from]
-        if source then
-            db.sv.profiles[text] = CopyTable(source)
-            db:SetProfile(text)
-        else
-            db:SetProfile(text)
-            db:CopyProfile(data.from)
-        end
-        -- the same setup under a new name: no offer to switch Edit Mode layout after the reload (a Switch there
-        -- moved the Cooldown Manager and hid Action Bar 5, the other layout's)
-        if ns.PlayerGUID and ns.PlayerGUID() and ns.CharDB then ns.CharDB().offerLayout = nil end
+        if not source then return end
+        local copy = CopyTable(source)
+        copy.layoutPlan, copy.layoutTried = nil, nil
+        CreateProfile(text, copy)
     end,
     hideOnEscape = true,
 }
@@ -109,7 +118,10 @@ ns.Dialogs["FLAREUI_DELETE_PROFILE"] = {
     button1 = L["Delete"],
     button2 = L["Cancel"],
     OnAccept = function(data)
-        if data and data.name and ns.db then pcall(ns.db.DeleteProfile, ns.db, data.name, true) end
+        if data and data.name and ns.db then
+            if ns.KeepProfileCopies then ns.KeepProfileCopies(L["Delete"], { data.name }) end
+            pcall(ns.db.DeleteProfile, ns.db, data.name, true)
+        end
         if ns.SettingsPanel then ns.SettingsPanel:Refresh() end
     end,
     hideOnEscape = true,
@@ -130,6 +142,9 @@ local SHARE_TAG = "FlareUI1:"
 -- don't name (saved layouts, styles) stay, with the same checks on what they hold.
 local MAX_NUMBER, MAX_STRING, MAX_DEPTH, MAX_NODES = 1e8, 512, 12, 50000
 local COUNT_LIMITS = { max = 100, perRow = 100, rows = 100, columns = 100 }
+-- keys saved as a second type beside their default's: a choice with an off that is false, or an older
+-- string's switch, which the module turns into the choice it is now
+local OTHER_TYPE = { bubbles = "number", threatPercent = "string", nameOnlyFull = "string", clickThrough = "boolean" }
 
 local function Sanitize(profile, defaults, depth, budget)
     for key, value in pairs(profile) do
@@ -138,7 +153,7 @@ local function Sanitize(profile, defaults, depth, budget)
         if type(defaults) == "table" then default = defaults[key] end
         local kind = type(value)
         local keep = budget.nodes <= MAX_NODES and (type(key) == "string" or type(key) == "number")
-        if keep and default ~= nil and kind ~= type(default) then keep = false end
+        if keep and default ~= nil and kind ~= type(default) then keep = kind == OTHER_TYPE[key] end
         if keep then
             if kind == "number" then
                 local limit = COUNT_LIMITS[key] or MAX_NUMBER
@@ -164,9 +179,15 @@ local function ExportString()
     local name = ns.db and ns.db:GetCurrentProfile()
     local saved = name and ns.db.sv and ns.db.sv.profiles and ns.db.sv.profiles[name]
     if not saved then return "" end
-    local payload = { addon = "FlareUI", name = name,
-        -- only the changes; AceDB's "*" and "**" sections aren't compared, so they travel whole
-        profile = ns.ProfileChanges(saved, ns.defaults and ns.defaults.profile or {}),
+    -- only the changes; AceDB's "*" and "**" sections aren't compared, so they travel whole
+    local changes = ns.ProfileChanges(saved, ns.defaults and ns.defaults.profile or {})
+    -- (its layout travels as the string's own, below)
+    changes.layoutCode, changes.layoutPlan, changes.layoutTried = nil, nil, nil
+    -- the Edit Mode layout, as Blizzard's share code
+    local layoutName, layoutCode
+    if ns.ProfileLayoutCode then layoutName, layoutCode = ns.ProfileLayoutCode() end
+    local payload = { addon = "FlareUI", name = name, profile = changes,
+        layout = layoutCode and { name = layoutName, code = layoutCode } or nil,
         version = C_AddOns.GetAddOnMetadata("FlareUI", "Version"), uiScale = UIParent:GetScale() }
     local ok, text = pcall(function()
         local cbor = C_EncodingUtil.SerializeCBOR(payload)
@@ -189,6 +210,13 @@ local function ReadString(text)
     if not (ok and type(payload) == "table" and payload.addon == "FlareUI" and type(payload.profile) == "table") then
         return nil
     end
+    -- its Edit Mode layout: only a plain name and a code this game can read
+    local layout = payload.layout
+    if not (type(layout) == "table" and type(layout.name) == "string" and layout.name ~= "" and #layout.name <= 120
+            and not layout.name:find("[%c|]") and ns.ReadLayoutCode and ns.ReadLayoutCode(layout.code)) then
+        payload.layout = nil
+    end
+    payload.profile.layoutCode, payload.profile.layoutPlan, payload.profile.layoutTried = nil, nil, nil
     return payload
 end
 
@@ -388,6 +416,26 @@ local function ChosenRoots(f)
     return roots
 end
 
+local function LayoutChosen(f)
+    for _, check in ipairs(f.checks) do
+        if check:IsShown() and check:GetChecked() and check.part.layout then return check.part.layout end
+    end
+end
+
+-- The layout was given another name here (this character has one by its own): the frames' spots, saved per
+-- layout name, follow
+local function RenameLayoutStores(profile, old, new)
+    ns.EachLayoutStores(profile, function(stores)
+        if type(stores[old]) == "table" then stores[new], stores[old] = stores[old], nil end
+    end)
+end
+
+-- The shared layout becomes the profile's, its code kept so any character can add it
+local function TakeLayout(profile, name, code)
+    ns.SetHomeLayout(profile, name)
+    profile.layoutCode, profile.layoutPlan, profile.layoutTried = { name = name, code = code }, nil, nil
+end
+
 local function UpdateMissing(f)
     local missing = MissingMedia(f.payload.profile, ChosenRoots(f))
     if #missing > 0 then
@@ -432,7 +480,11 @@ function ns.ShowImportPicker(payload)
         check.label:Hide()
     end
     local y = -54
-    for i, part in ipairs(ImportParts(profile)) do
+    local parts = ImportParts(profile)
+    if payload.layout then
+        parts[#parts + 1] = { title = L["Edit Mode Layout (%s)"]:format(payload.layout.name), roots = {}, layout = payload.layout }
+    end
+    for i, part in ipairs(parts) do
         local check = f.checks[i]
         if not check then
             check = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
@@ -469,11 +521,24 @@ function ns.ShowImportPicker(payload)
     f:SetHeight(-y + 30 + math.max(14, f.missing:GetStringHeight()) + 20)
 
     f.import:SetScript("OnClick", function()
-        local roots = ChosenRoots(f)
-        if #roots == 0 then return end
+        local roots, layout = ChosenRoots(f), LayoutChosen(f)
+        local layoutName = layout and ns.LayoutImportName(layout.name, layout.code)
+        if #roots == 0 then
+            -- the layout alone: no profile changes
+            if layout then
+                f:Hide()
+                ns.TakeSharedLayout(type(payload.name) == "string" and payload.name or L["Imported"], layoutName, layout.code)
+            end
+            return
+        end
         local chosen = {}
         for _, root in ipairs(roots) do chosen[root] = profile[root] end
         DropWrongTypes(chosen, ns.defaults and ns.defaults.profile or {})
+        if layout and layoutName ~= layout.name then
+            chosen = CopyTable(chosen)   -- (the string's own table stays as it came)
+            RenameLayoutStores(chosen, layout.name, layoutName)
+            if chosen.homeLayout == layout.name then chosen.homeLayout = layoutName end
+        end
         if f.into then
             -- the ticked parts replace this profile's; the rest stays as it is
             local current = ns.db:GetCurrentProfile()
@@ -481,21 +546,33 @@ function ns.ShowImportPicker(payload)
             if not saved then return end
             local defaults = ns.defaults and ns.defaults.profile or {}
             local platesChanged = false
+            if ns.KeepProfileCopies then ns.KeepProfileCopies(L["Import"], { current }) end
             for _, root in ipairs(roots) do
                 saved[root] = WithDefaults(chosen[root], defaults[root])
                 if root == "nameplates" or root == "tweaks" then platesChanged = true end
             end
+            if layout then
+                TakeLayout(saved, layoutName, layout.code)
+                ns.CharDB().offerLayout = true   -- after the reload (ProfileLayout.lua)
+            end
             -- Importing into the active profile bypasses AceDB's profile callbacks.
             if platesChanged and ns.Nameplates then ns.Nameplates:ProfileChanged() end
             f:Hide()
-            ns.ShowDialog("FLAREUI_RELOAD_IMPORT")
+            -- (with the layout: one reload for both)
+            if layout then ns.AskProfileReload() else ns.ShowDialog("FLAREUI_RELOAD_IMPORT") end
         else
             local name = FreeName(f.name:GetText())
             if not name then return end
             ns.db.sv.profiles = ns.db.sv.profiles or {}
             ns.db.sv.profiles[name] = chosen
+            if layout then TakeLayout(chosen, layoutName, layout.code) end
             f:Hide()
+            -- its layout left out on purpose: not offered either
+            local keep = payload.layout and not layout
+            ns.keepLayout = keep or nil
             ns.db:SetProfile(name)
+            ns.keepLayout = nil
+            if keep then ns.CharDB().offerLayout = nil end
         end
     end)
     f:Show()
@@ -575,6 +652,45 @@ S:Row{
     set = function(name) if ns.db and name ~= ns.db:GetCurrentProfile() then ns.db:SetProfile(name) end end,
 }
 
+-- The Edit Mode layout that goes with the profile (ProfileLayout.lua), and the way to it when another one is on
+-- screen. rank: right under the profile.
+local function LayoutKind()
+    local state = ns.ProfileLayoutState and ns.ProfileLayoutState()
+    return state and state.kind, state
+end
+S:Row{
+    key = "adv.layout", kind = "text", rank = 1.1,
+    hidden = function() return LayoutKind() == nil end,
+    textFn = function()
+        local kind, state = LayoutKind()
+        local function Name(name) return "|cffffffff" .. tostring(name):gsub("|", "||") .. "|r" end
+        if kind == "match" then return L["%s: the layout this profile was set up on."]:format(Name(state.active)) end
+        if kind == "none" then return L["%s: this profile takes the layout you first move a FlareUI frame in."]:format(Name(state.active)) end
+        if kind == "switch" then return L["You're on %s. This profile was set up on %s."]:format(Name(state.active), Name(state.home)) end
+        if kind == "add" then
+            return L["You're on %s. This profile's layout, %s, isn't in Edit Mode yet."]:format(Name(state.active), Name(state.home))
+        end
+        if kind == "missing" then
+            return L["You're on %s. This profile was set up on %s, which this character doesn't have."]:format(Name(state.active), Name(state.home))
+        end
+    end,
+}
+S:Row{
+    key = "adv.layoutSwitch", kind = "button", center = true, rank = 1.2,
+    hidden = function() return LayoutKind() ~= "switch" end,
+    disabled = function() return InCombatLockdown() end,
+    apply = function() ns.OfferLayout() end,
+}
+S:Row{
+    key = "adv.layoutGet", kind = "button", center = true, rank = 1.2,
+    hidden = function()
+        local kind = LayoutKind()
+        return kind ~= "missing" and kind ~= "add"
+    end,
+    disabled = function() return InCombatLockdown() end,
+    apply = function() ns.OfferLayout() end,
+}
+
 S:Row{
     key = "adv.manage", kind = "buttons", labelFn = function() return "" end,
     fitButtonsWidth = PROFILE_W,
@@ -613,6 +729,44 @@ S:Row{
           end },
         { text = L["Import"], width = SHARE_W, onClick = function() ns.ShowDialog("FLAREUI_IMPORT_PROFILE") end },
     },
+}
+
+-- SAFETY COPIES (ProfileLayout.lua): one comes back as a profile of its own, so nothing is replaced
+local function Copies()
+    local kept = ns.ProfileCopies and ns.ProfileCopies() or {}
+    local list = { { 0, #kept > 0 and L["Pick a Copy"] or L["None"] } }
+    for i, copy in ipairs(kept) do
+        if i == 1 then list[#list + 1] = { divider = true } end
+        list[#list + 1] = { i, ("%s  |cffffd100%s, %s|r"):format((copy.name:gsub("|", "||")), copy.reason, date("%Y-%m-%d %H:%M", copy.when)) }
+    end
+    return list
+end
+S:Row{
+    key = "adv.copies", kind = "dropdown", section = "adv.safety", choices = Copies,
+    disabled = function() return #Copies() == 1 end,
+    get = function() return 0 end,
+    set = function(i)
+        local copy = i > 0 and ns.ProfileCopies()[i]
+        if copy then ns.ShowDialog("FLAREUI_RESTORE_PROFILE", (copy.name:gsub("|", "||")), copy) end
+    end,
+}
+ns.Dialogs["FLAREUI_RESTORE_PROFILE"] = {
+    text = L["Bring back |cffffff00%s|r from this copy?\n\nIt becomes a separate profile and you switch to it. Your other profiles stay as they are."],
+    button1 = L["Restore"],
+    button2 = L["Cancel"],
+    OnAccept = function(copy)
+        if not (copy and ns.db) then return end
+        local db = ns.db
+        db.sv.profiles = db.sv.profiles or {}
+        -- (its own name when free)
+        local name = copy.name
+        for _, taken in ipairs(db:GetProfiles() or {}) do
+            if taken == name then name = ImportName(name) break end
+        end
+        db.sv.profiles[name] = CopyTable(copy.profile)
+        db:SetProfile(name)
+    end,
+    hideOnEscape = true,
 }
 
 -- (its own section, so players see it matters). Reset Profile first: the safe choice (Reset FlareUI

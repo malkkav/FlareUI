@@ -4,8 +4,8 @@ local _, ns = ...
 -- FLAREUI EDIT MODE LAYOUT
 -- The layout code exported from Edit Mode (Layout menu > Share > Copy to Clipboard). Players import
 -- it themselves in Blizzard's own dialog: an addon that imports or switches layouts taints the
--- bars, and C_EditMode.SaveLayouts from addon code crashes the client. Offered on the About page
--- and in the setup tour.
+-- bars until a reload (ProfileLayout.lua ADDING A LAYOUT has the only safe way). Offered on the About
+-- page and in the setup tour.
 --------------------------------------------------
 local Layout = {
     -- Exported on 4K (2133 x 1200 UI units, Use UI Scale off), then re-anchored so each frame hangs

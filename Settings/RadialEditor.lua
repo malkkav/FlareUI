@@ -677,6 +677,12 @@ local function Changed()
     RM():RadialChanged(editingID)
 end
 
+-- the list itself (order, groups): Undo Changes takes these back too
+local function ListChanged()
+    dirty = true
+    Refresh()
+end
+
 local function InsertEntry(entry, atIndex)
     local radial = CurrentRadial()
     if not (radial and entry) then return end
@@ -1221,7 +1227,7 @@ function RadialDrag.Stop(list)
             elseif item.id ~= payload then
                 moved = RM():MoveRadial(payload, item.id)
             end
-            if moved then ns.ButtonSound() Refresh() end
+            if moved then ns.ButtonSound() ListChanged() end
             return
         end
     end
@@ -1265,7 +1271,7 @@ ns.Dialogs["FLAREUI_RADIAL_GROUP"] = {
         elseif data.id then
             RM():CreateGroupWith(data.id, text)
         end
-        Refresh()
+        ListChanged()
     end,
     hideOnEscape = true,
 }
@@ -1286,10 +1292,10 @@ function RadialRowMenu(owner, id)
     end
     table.sort(others, function(a, b) return a.name:lower() < b.name:lower() end)
     for _, o in ipairs(others) do
-        entries[#entries + 1] = { text = L["Move to %s"]:format(o.name), func = function() rm:SetRadialGroup(id, o.gid) Refresh() end }
+        entries[#entries + 1] = { text = L["Move to %s"]:format(o.name), func = function() rm:SetRadialGroup(id, o.gid) ListChanged() end }
     end
     if data.group then
-        entries[#entries + 1] = { text = L["Remove from Group"], func = function() rm:SetRadialGroup(id, nil) Refresh() end }
+        entries[#entries + 1] = { text = L["Remove from Group"], func = function() rm:SetRadialGroup(id, nil) ListChanged() end }
     end
     ShowRowMenu(owner, data.name, entries)
 end
@@ -1301,7 +1307,7 @@ function GroupMenu(owner, gid)
         { text = L["Rename..."], func = function()
             ns.ShowDialog("FLAREUI_RADIAL_GROUP", L["Name the group"], { gid = gid })
         end },
-        { text = L["Ungroup"], func = function() RM():Ungroup(gid) Refresh() end },
+        { text = L["Ungroup"], func = function() RM():Ungroup(gid) ListChanged() end },
     })
 end
 

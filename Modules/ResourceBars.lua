@@ -782,21 +782,19 @@ function RB.SwingEnd(holder)
         holder.swingTimer:Cancel()
         holder.swingTimer = nil
     end
-    do
-        holder.swingEnd, holder.swingDuration, holder.swingTenth = nil, nil, nil
-        holder:SetScript("OnUpdate", nil)
-        SwingIdle(holder)
-        local cfg = Cfg(holder.key)
-        if cfg and RB.InUse(holder.key) then
-            holder.swingHold = C_Timer.NewTimer(SWING_IN_USE_HOLD, function()
-                holder.swingHold = nil
-                local now = Cfg(holder.key)
-                if now and RB.InUse(holder.key) and not holder.swingEnd and not IsEditing()
-                    and not (now.waiting and AutoAttacking(holder.key)) then
-                    holder:Hide()
-                end
-            end)
-        end
+    holder.swingEnd, holder.swingDuration, holder.swingTenth = nil, nil, nil
+    holder:SetScript("OnUpdate", nil)
+    SwingIdle(holder)
+    local cfg = Cfg(holder.key)
+    if cfg and RB.InUse(holder.key) then
+        holder.swingHold = C_Timer.NewTimer(SWING_IN_USE_HOLD, function()
+            holder.swingHold = nil
+            local now = Cfg(holder.key)
+            if now and RB.InUse(holder.key) and not holder.swingEnd and not IsEditing()
+                and not (now.waiting and AutoAttacking(holder.key)) then
+                holder:Hide()
+            end
+        end)
     end
 end
 
@@ -1812,7 +1810,6 @@ local AUTO_SHOT = 75
 -- ACTIONBAR_UPDATE_STATE and when a main-hand swing starts, never per frame; asked by name, so
 -- every rank counts.
 RB.QUEUED_SPELLS = ns.QUEUED_ATTACKS   -- (Core.lua, shared with Action Bars' Active Highlight)
-RB.QUEUE_EVENTS = { CURRENT_SPELL_CAST_CHANGED = true, ACTIONBAR_UPDATE_STATE = true }
 -- whether your class has such an attack (the others' events aren't asked for)
 function RB.HasQueued()
     local class = ClassFile()
@@ -2084,7 +2081,7 @@ end
 -- air without the record a reload leaves). A flight started in a conversation, with no flight map (the
 -- druids' Moonglade to Rut'theran), is known by the answer picked; its name is the place it landed at
 -- the first time (global.flightPlaces). Hovering a destination on the flight map adds its time. A route not
--- flown yet whose way back is known uses that time as a guess, shown with a "~", until it lands (magg7925 12-21).
+-- flown yet whose way back is known uses that time as a guess, shown with a "~", until it lands.
 --------------------------------------------------
 local Flight = {}
 RB.Flight = Flight

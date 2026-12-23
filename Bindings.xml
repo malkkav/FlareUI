@@ -5,4 +5,7 @@
 	<Binding name="FLAREUI_TRACKER" category="BINDING_HEADER_FLAREUI">
 		FlareUI_ToggleObjectiveTracker()
 	</Binding>
+	<!-- Buff Reminders: a click on its own secure button (BuffReminders.lua, NextButton) -->
+	<Binding name="CLICK FlareUI_NextBuff:LeftButton" category="BINDING_HEADER_FLAREUI">
+	</Binding>
 </Bindings>

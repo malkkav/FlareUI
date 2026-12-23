@@ -167,6 +167,15 @@ group:Click()
 assert(not RM:IsGroupOpen(1) and #host.radialList.data == 4)
 group:Click()
 assert(RM:IsGroupOpen(1) and #host.radialList.data == 5)
+-- a group renamed is a change Undo Changes takes back
+do
+    local was = store.groups[1].name
+    function RM:RenameGroup(gid, name) store.groups[gid].name = name end
+    ns.Dialogs["FLAREUI_RADIAL_GROUP"].OnAccept({ gid = 1 }, "Renamed")
+    assert(store.groups[1].name == "Renamed" and host.undoButton:IsEnabled())
+    host.undoButton:Click()
+    assert(store.groups[1].name == was and not host.undoButton:IsEnabled())
+end
 
 local list = host.browseList
 assert(list:CellFor(1).Text:GetText() == "Bags" and list:CellFor(2).Text:GetText() == "Character")

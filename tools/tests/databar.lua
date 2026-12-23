@@ -1,4 +1,4 @@
--- The Data Bar (: the whole module, its settings page's saving and its click areas, with a fake Edit Mode).
+-- The Data Bar: the whole module, its settings page's saving and its click areas, with a fake Edit Mode).
 local ui = dofile("tools/tests/fixtures/settings-ui.lua").new()
 local env = ui.env
 local function noop() end
@@ -107,7 +107,7 @@ local ns = {
     Visibility = { Refresh = noop, GetShow = function() return show end },
     XPBar = { SnapTarget = function() return 700, 14 end, Reputation = function() return calls.rep end,
         TipLines = function(rep) env.GameTooltip:AddLine(rep.name) return true end },
-    Chat = { VolumeIcon = function() return "speaker" end,
+    Chat = { VolumeMenu = function(owner) calls.volume = owner end, VolumeIcon = function() return "speaker" end,
         VolumeTip = function() env.GameTooltip:AddLine(env.C_CVar.GetCVar("Sound_MasterVolume")) end },
     ObjectiveTracker = { C = { ART_TITLE = "t", ART_KNOB_IN = 2, ART_TITLE_LEFT = 1, ART_TITLE_RIGHT = 8, ART_FOOT_BAND = {}, ART_FOOT_Y = 2.5 },
         Build = { ArtReach = function() return 4 end, PlaceStrip = function() strips = true end, HideStrip = function() strips = false end } },
@@ -427,6 +427,7 @@ edit.move(bar, "Modern", "TOP", 40.4, -3.6)
 assert(bar:GetPoint() == "TOP" and select(4, bar:GetPoint()) == 0 and select(5, bar:GetPoint()) == -4)
 edit.rows[4].set(nil, false)
 assert(bar:GetWidth() == 1000 and select(4, bar:GetPoint()) == 40 and not edit.rows[2].hidden() and edit.refreshed)
+assert(edit.rows[2].name == "Width" and edit.rows[2].valueStep == 1, "Width moves by 1, as on every frame")
 assert(select(1, edit.snap(bar)) == 700)
 edit.rows[2].set(nil, 640)
 edit.rows[3].set(nil, 36)
@@ -585,6 +586,41 @@ do
     calls.rep.capped = true
     ui:emit("UPDATE_FACTION")
     assert(cell.text:GetText() == "Argent Dawn" and not cell.track:IsShown())
+    -- right-click: your factions by group; a closed group is read and closed again, inactive ones left out
+    local open, watched, menu = false, 72, {}
+    local function list()
+        local rows = { { name = "Alliance", isHeader = true, factionID = 469 }, { name = "Stormwind", factionID = 72, reaction = 5 },
+            { name = "Other", isHeader = true, isCollapsed = not open, factionID = 0 } }
+        if open then
+            rows[4] = { name = "Argent Dawn", factionID = 529, reaction = 4 }
+            rows[5] = { name = "Old Friends", factionID = 9, reaction = 4, inactive = true }
+        end
+        return rows
+    end
+    env.C_Reputation = {
+        GetNumFactions = function() return #list() end,
+        GetFactionDataByIndex = function(i) return list()[i] end,
+        IsFactionActive = function(i) return not list()[i].inactive end,
+        ExpandFactionHeader = function(i) assert(i == 3) open = true end,
+        CollapseFactionHeader = function(i) assert(i == 3) open = false end,
+        GetWatchedFactionData = function() return watched ~= 0 and { factionID = watched } or nil end,
+        SetWatchedFactionByID = function(id) watched = id end,
+    }
+    local text, sex, util = env.GetText, env.UnitSex, env.MenuUtil
+    env.GetText, env.UnitSex = function(key) return key end, function() return 2 end
+    env.MenuUtil = { CreateContextMenu = function(_, build)
+        build(nil, { SetScrollMode = function() end, CreateTitle = function() end,
+            CreateRadio = function(_, name, on, pick, id) menu[#menu + 1] = { name = name, on = on, pick = pick, id = id } end })
+    end }
+    cell:RunScript("OnMouseUp", "RightButton")
+    assert(#menu == 3 and not open, "three rows, and the closed group closed again")
+    assert(menu[1].id == 0 and menu[2].id == 72 and menu[3].id == 529 and menu[3].name:find("Argent Dawn", 1, true))
+    assert(menu[2].on(72) and not menu[1].on(0))
+    menu[3].pick(529)
+    assert(watched == 529)
+    menu[1].pick(0)
+    assert(menu[1].on(0), "None tracks nothing")
+    env.GetText, env.UnitSex, env.MenuUtil = text, sex, util
 end
 -- Volume: a click mutes and brings back, the wheel goes 5% at a time and stops at the ends
 do
@@ -604,6 +640,8 @@ do
     volume = "0.98"
     cell:RunScript("OnMouseWheel", 1)
     assert(volume == "1")
+    cell:RunScript("OnMouseUp", "RightButton")
+    assert(calls.volume == cell and volume == "1", "right-click: the volume panel, no mute")
     cell:RunScript("OnLeave")
 end
 
@@ -707,6 +745,38 @@ assert(texts("left") == "H 32 / W 40", texts("left"))
 bar.sides.left[1]:RunScript("OnEnter")
 assert(table.concat(env.GameTooltip.lines, ";") == "Latency (Home)=32 ms;Latency (World)=40 ms")
 bar.sides.left[1]:RunScript("OnLeave")
+
+-- a font file that comes in after the bar was laid out: its text is another width, so everything is placed again
+do
+    ns.FontRedraw = { AFTER_LOAD = { 2, 10 } }
+    db.left, db.center = "fps,latency", "zone,clock"
+    D:Refresh()
+    ui:flushTimers()
+    local build, builds = D.Build, 0
+    D.Build = function() builds = builds + 1 return build() end
+    ui:emit("PLAYER_ENTERING_WORLD")
+    ui:flushTimers()
+    assert(builds == 0, "same widths: nothing to do")
+    local width, zone = W.GetUnboundedStringWidth, bar.sides.center[1]
+    local fps, was = bar.sides.left[1], zone:GetWidth()
+    local function wide(self) return width(self) * 2 end
+    ui:emit("PLAYER_ENTERING_WORLD")
+    W.GetUnboundedStringWidth = wide
+    ui:flushTimers()
+    assert(zone:GetWidth() > was and fps:GetWidth() >= 2 * 6 * #"888 fps" and fps.text:GetText() == "60 fps", "measured again")
+    assert(builds == 1, "once, not at both looks: " .. builds)
+    -- read again before the look: the text is right by then, its sample is not
+    W.GetUnboundedStringWidth, builds, db.center = width, 0, "none"
+    D:Refresh()
+    ui:flushTimers()
+    builds, W.GetUnboundedStringWidth = 0, wide
+    ui:emit("PLAYER_ENTERING_WORLD")
+    ui:flushTimers()
+    assert(builds == 1 and fps:GetWidth() >= 2 * 6 * #"888 fps", "the sample is measured again")
+    W.GetUnboundedStringWidth, D.Build, ns.FontRedraw = width, build, nil
+    db.left, db.center = "latency", "clock"
+    D:Refresh()
+end
 
 -- the Gamepad UI: values only, no click areas
 ui.gamepad = true

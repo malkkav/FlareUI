@@ -344,10 +344,9 @@ local function SkinBorder(button, on)
     end
     if on then
         if not button.FlareUI_Border then
-            local b = CreateFrame("Frame", nil, button, "BackdropTemplate")
-            button.FlareUI_Border = b
+            button.FlareUI_Border = CreateFrame("Frame", nil, button, "BackdropTemplate")
         end
-        local b = button.FlareUI_Border
+        b = button.FlareUI_Border
         b:ClearAllPoints()
         local iw, ih
         if icon.GetSize then iw, ih = icon:GetSize() end
@@ -2698,13 +2697,23 @@ end
 -- a druid's forms change (one learnt, the stance bar filled in after login): the form clauses again
 ActionBars.formWatch = CreateFrame("Frame")
 ActionBars.formWatch:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
-ActionBars.formWatch:SetScript("OnEvent", function()
+ActionBars.formWatch:RegisterEvent("SPELLS_CHANGED")
+ActionBars.formWatch:SetScript("OnEvent", function(_, event)
     local _, class = UnitClass("player")
     local own = ns.OwnBars and ns.OwnBars.swapped
-    if class ~= "DRUID" or not (classPager or own) then return end
-    local db = GetBarConfig()
-    local paging = CLASS_PAGING.DRUID
-    local want = db and ActionBars.WithDruidForms("default", paging.formKey and db[paging.formKey]) or "default"
+    -- (a priest's Shadowform isn't on the stance bar: learning it only changes the spells)
+    if event == "SPELLS_CHANGED" then
+        if class ~= "PRIEST" or not own then return end
+    elseif class ~= "DRUID" or not (classPager or own) then
+        return
+    end
+    local want
+    if own then
+        want = ns.OwnBars.FormsKey()   -- (they page Moonkin, Travel and Aquatic Form too)
+    else
+        local db = GetBarConfig()
+        want = db and ActionBars.WithDruidForms("default", db[CLASS_PAGING.DRUID.formKey]) or "default"
+    end
     -- (only when the clauses differ: this event comes often)
     if ActionBars.formClausesSeen ~= want then
         ActionBars.formClausesSeen = want

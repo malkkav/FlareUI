@@ -402,7 +402,58 @@ function DB.SplitLead(text)
     return tonumber(icon) or icon, rest
 end
 
--- reputation: the faction tracked on the game's Reputation tab, read as the XP bar reads it
+-- the factions you know, by the Reputation tab's groups: { { name =, { data }, ... }, ... }. A closed group hides its
+-- factions from the game's list, so it is opened for the reading and closed again. Inactive ones are left out
+function DB.Factions()
+    local closed, groups, group = {}, {}, nil
+    local i = 1
+    while i <= C_Reputation.GetNumFactions() do
+        local data = C_Reputation.GetFactionDataByIndex(i)
+        if data and data.isHeader then
+            if data.isCollapsed then
+                C_Reputation.ExpandFactionHeader(i)
+                closed[#closed + 1] = i
+            end
+            if not data.isChild or not group then
+                group = { name = data.name }
+                groups[#groups + 1] = group
+            end
+        end
+        if data and group and (not data.isHeader or data.isHeaderWithRep) and (data.factionID or 0) > 0
+            and C_Reputation.IsFactionActive(i) then
+            group[#group + 1] = data
+        end
+        i = i + 1
+    end
+    for n = #closed, 1, -1 do C_Reputation.CollapseFactionHeader(closed[n]) end
+    return groups
+end
+-- right-click: pick the faction to track, as the Reputation tab's own tick does
+function DB.ReputationMenu(owner)
+    local groups = DB.Factions()
+    GameTooltip_Hide()
+    local function Tracked(id)
+        local data = C_Reputation.GetWatchedFactionData()
+        return (data and data.factionID or 0) == id
+    end
+    local function Track(id) C_Reputation.SetWatchedFactionByID(id) end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        if root.SetScrollMode then root:SetScrollMode(400) end
+        root:CreateRadio(L["None"], Tracked, Track, 0)
+        for _, group in ipairs(groups) do
+            if #group > 0 then
+                ns.MenuTitle(root, group.name)
+                for _, data in ipairs(group) do
+                    local standing = GetText("FACTION_STANDING_LABEL" .. data.reaction, UnitSex("player"))
+                    root:CreateRadio(standing and ("%s |cff999999%s|r"):format(data.name, standing) or data.name,
+                        Tracked, Track, data.factionID)
+                end
+            end
+        end
+    end)
+end
+
+-- reputation: the faction you track, read as the XP bar reads it; right-click to pick another
 UNITS.reputation = { {
     text = function()
         local rep = ns.XPBar.Reputation()
@@ -419,12 +470,14 @@ UNITS.reputation = { {
         local rep = ns.XPBar.Reputation()
         if rep then ns.XPBar.TipLines(rep) return end
         GameTooltip:AddLine(_G.REPUTATION or "Reputation")
-        GameTooltip:AddLine(L["No faction tracked. Pick one on the Reputation tab of your character window."], 1, 1, 1, true)
+        GameTooltip:AddLine(L["No faction tracked. Right-click to pick one."], 1, 1, 1, true)
     end,
     clicks = function() return { type1 = "click", clickbutton1 = _G.CharacterMicroButton } end,
+    menu = function(cell) DB.ReputationMenu(cell) end,
 } }
 
--- the master volume, as the chat's button: the speaker alone, the volume on its tooltip; click to mute, the wheel to change it
+-- the master volume, as the chat's button: the speaker alone, the volume on its tooltip; click to mute, the wheel to change it,
+-- right-click for the game's five volumes (Chat.lua VolumeMenu)
 function DB.Volume() return tonumber(C_CVar.GetCVar("Sound_MasterVolume")) or 0 end
 function DB.SetVolume(cell, value)
     C_CVar.SetCVar("Sound_MasterVolume", math_max(0, math_min(1, value)))
@@ -447,9 +500,11 @@ UNITS.volume = { {
     tip = function() ns.Chat.VolumeTip() end,
     press = function(cell)
         local now = DB.Volume()
-        if now > 0 then DB.volumeWas = now end
-        DB.SetVolume(cell, now > 0 and 0 or DB.volumeWas or 1)
+        -- (the chat button's memory: muted on one, the other brings the same volume back)
+        if now > 0 then ns.Chat.volumeWas = now end
+        DB.SetVolume(cell, now > 0 and 0 or ns.Chat.volumeWas or 1)
     end,
+    menu = function(cell) ns.Chat.VolumeMenu(cell) end,
     wheel = function(cell, delta) DB.SetVolume(cell, DB.Volume() + delta * 0.05) end,
 } }
 
@@ -678,10 +733,11 @@ function Cell:Read()
     if unit.skill then self.skill = GetDb().progress ~= false and unit.skill() or nil end
     local icon = self:Paint(self.over)
     self.used = icon or (text ~= nil and text ~= "")
+    self.measured = self.used and text and self.text:GetUnboundedStringWidth() or 0
     local width = 0
     if self.used then
         local iconWidth = icon and self.iconWidth or 0
-        local textWidth = text and math_max(self.text:GetUnboundedStringWidth() or 0, self.sampleWidth or 0) or 0
+        local textWidth = text and math_max(self.measured, self.sampleWidth or 0) or 0
         width = math_ceil(iconWidth + textWidth + (icon and text and C.ICON_GAP or 0)) + 2 * (unit.tight and 0 or C.CELL_PAD)
     end
     local track = self.skill ~= nil and self.used
@@ -823,6 +879,7 @@ function DB.StyleCell(cell)
     if type(sample) == "function" then sample = sample() end
     cell.sampleWidth = 0
     if unit.lead then sample = select(2, DB.SplitLead(sample)) end
+    cell.sample = sample
     if sample then
         cell.text:SetText(sample)
         cell.sampleWidth = cell.text:GetUnboundedStringWidth() or 0
@@ -969,8 +1026,35 @@ function DB.Woke()
     DB.Timer()
 end
 
+-- A font file that comes in late (Core.lua ns.FontRedraw) redraws its text at another width: the bar is
+-- built again then, once, or the items would overlap. Looked at a moment after each of those redraws.
+local measuring = 0
+local function WidthChanged(cell)
+    local text, was, shown = cell.text, cell.measured, nil
+    -- (a text read since then has its new width already: the sample tells)
+    if cell.sample then
+        was, shown = cell.sampleWidth, text:GetText()
+        text:SetText(cell.sample)
+    end
+    local now = text:GetUnboundedStringWidth() or 0
+    if cell.sample then text:SetText(shown or "") end
+    return cell.used and math.abs(now - (was or 0)) > 0.5
+end
+local function CheckWidths()
+    for _, cell in ipairs(cells) do
+        if WidthChanged(cell) then DB.Build() return end
+    end
+end
+function DB.MeasureLater()
+    measuring = measuring + 1
+    local mine = measuring
+    for _, delay in ipairs(ns.FontRedraw and ns.FontRedraw.AFTER_LOAD or {}) do
+        C_Timer.After(delay + 0.2, function() if mine == measuring then CheckWidths() end end)
+    end
+end
+
 local function OnEvent(_, event, arg)
-    if event == "PLAYER_ENTERING_WORLD" then DB.Update() return end
+    if event == "PLAYER_ENTERING_WORLD" then DB.Update() DB.MeasureLater() return end
     DB.Update(event, arg)
 end
 
@@ -1501,6 +1585,7 @@ local function Relayout()
     DB.Skin()
     DB.Position()
     DB.Build()
+    DB.MeasureLater()
     if ns.Minimap and ns.Minimap.ApplyTopBar then ns.Minimap.ApplyTopBar() end
 end
 
@@ -1558,7 +1643,7 @@ local function EditRows()
     local kinds = LEM.SettingType
     return ns.EditSection("Frame", {
         DB.ContentRow(),
-        { name = L["Width"], kind = kinds.Slider, default = C.WIDTH, minValue = 300, maxValue = 2560, valueStep = 10,
+        { name = L["Width"], kind = kinds.Slider, default = C.WIDTH, minValue = 300, maxValue = 2560, valueStep = 1,
           hidden = function() return GetDb().fullWidth ~= false end,
           get = function() return GetDb().width or C.WIDTH end,
           set = function(_, value) GetDb().width = value; Relayout() end },

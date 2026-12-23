@@ -656,9 +656,7 @@ local function ApplyGuildLine(tip, unit)
         if canaccessvalue(text) and type(text) == "string" and text:find(guild, 1, true) then
             if db.showGuild == false then
                 line:SetText(nil)
-            elseif text:find("|c", 1, true) then
-                -- (already ours: the tooltip asked again)
-            else
+            elseif not text:find("|c", 1, true) then   -- (coloured: already ours, the tooltip asked again)
                 local showRank = db.showGuildRank and canaccessvalue(rank) and type(rank) == "string" and rank ~= ""
                 line:SetText(TIP.GuildText(text, showRank and rank or nil))
             end
@@ -753,9 +751,9 @@ function TIP.RefreshTargetLine()
         return TIP.StopTargetLine()
     end
     local text, readable, color = TIP.TargetText(unit)
-    if readable and text == current then return end
     -- (no target any more: the line empties; it fills again with the next one)
     if not text then text, readable = "", true end
+    if readable and text == current then return end
     line:SetText(text)
     if readable then
         TIP.targetText = text

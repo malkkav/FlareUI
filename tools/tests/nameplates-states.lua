@@ -1144,6 +1144,25 @@ do
     send("PLAYER_SOFT_ENEMY_CHANGED")
     nextFrame()
     assert(not live.softShown and live.root:GetAlpha() == 0.55, "gone with it")
+    -- the NPC the Interact Key would use gets the game's zoom with no target: taken out, with no border change
+    aliases.target, aliases.softinteract = nil, gamePlate
+    local border = live.paintedR
+    send("PLAYER_SOFT_INTERACT_CHANGED")
+    nextFrame()
+    live.scaleNow = nil   -- (set at once here, not a few plates a frame)
+    plates.ApplyScale(live)
+    assert(live.interactShown and not live.softShown and live.paintedR == border)
+    assert(math.abs(live.root:GetScale() * zoom - (live.tdb.noTargetScale or 1)) < 1e-6, "Interact: the size of the others")
+    aliases.softinteract = nil
+    send("PLAYER_SOFT_INTERACT_CHANGED")
+    nextFrame()
+    assert(not live.interactShown, "gone when you walk on")
+    live.scaleNow = nil
+    plates.ApplyScale(live)
+    assert(math.abs(live.root:GetScale() - (live.tdb.noTargetScale or 1)) < 1e-6)
+    aliases.target = target
+    send("PLAYER_TARGET_CHANGED")
+    nextFrame()
 end
 aliases.mouseover = gamePlate
 send("UPDATE_MOUSEOVER_UNIT")

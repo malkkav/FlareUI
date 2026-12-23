@@ -240,7 +240,6 @@ end
 -- known: Blizzard's bars then stand as that layout has them); a new player's come from OB.NEW_LAYOUT. A bar the
 -- profile already has in another layout (the store reads it from there, ns.LayoutHome) is left to that: a new
 -- or switched layout keeps the profile's own bars, and Blizzard's Hidden bar 5 never turns into Never
--- (Wolvegrimm 12-21: a copied profile hid Action Bar 5)
 function OB.Seed(layoutName)
     layoutName = layoutName or LEM:GetActiveLayoutName()
     if not layoutName then return end
@@ -544,7 +543,6 @@ function OB.MakeButtons(def)
         local button = LAB:CreateButton(i, "FlareUI_ActionBar" .. def.n .. "Button" .. i, grid, ButtonConfig(def, i))
         button:SetPoint("CENTER", slot, "CENTER")
         button.flareBar = def.key
-        button.flareIndex = i
         button.bar = holder          -- (UpdateButtonArt reads bar.hideBarArt)
         button.UpdateButtonArt = OB.UpdateButtonArt
         OB.FixedArt(button)
@@ -631,6 +629,9 @@ function OB.FillBar(def)
     if glowing then for _, button in ipairs(buttons) do pcall(glowing.RegisterButton, button, def.n) end end
     if _G.SpellCoda then for _, button in ipairs(buttons) do OB.SyncSpellCoda(button) end end
     OB.Layout(def)   -- (defined further down: through OB)
+    -- the driver ran while there were no buttons: started again, or they show the bar's own page while a stance or
+    -- held key has the keys on another
+    OB.holders[def.key].grid.flarePageDriver = nil
     OB.ApplyBarPaging(def)
     if ns.ActionBars and ns.ActionBars.Refresh then ns.ActionBars:Refresh() end
     if ns.Visibility and ns.Visibility.Refresh then ns.Visibility:Refresh() end

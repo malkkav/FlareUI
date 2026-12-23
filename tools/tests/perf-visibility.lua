@@ -161,4 +161,19 @@ do
     ns.OwnBars = nil
     db.elements.bar2 = { show = "ingroup" }
 end
+-- with nothing watching the pointer, each safety wake reads the conditions no event reports: at least every
+-- SAFETY seconds, as those (a target dying) have no other way in
+do
+    db.elements.bar4 = { show = "always" }
+    vis:Refresh()
+    settle()
+    fader:SetScript("OnUpdate", nil)
+    fader.updateEnabled, fader.fullTimer, reads = false, 0, 0
+    for i = 1, 3 do
+        fader.SafetyTick()
+        fader:RunScript("OnUpdate", 0.01)
+        assert(reads == i, "safety wake " .. i .. " reads the conditions, got " .. reads)
+        assert(not fader.updateEnabled, "asleep again after its check")
+    end
+end
 print("PASS: visibility shares true/false rule results per pass, preserves uncached callers and invalidates dirty passes")

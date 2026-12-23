@@ -913,6 +913,79 @@ do
     env.Professions, env.C_TradeSkillUI.IsRecipeProfessionLearned = nil, nil
 end
 
+-- what a redraw shows is in the log's key: a quest that failed, a new next step, a bar that moved
+do
+    local renders, real = 0, ot.Render
+    ot.Render = function(self, ...) renders = renders + 1 return real(self, ...) end
+    local quest, percent, waypoint = env.C_QuestLog, env.GetQuestProgressBarPercent, env.C_QuestLog.GetNextWaypointText
+    event("QUEST_WATCH_LIST_CHANGED")
+    renders = 0
+    failed[21] = true
+    event("QUEST_LOG_UPDATE")
+    assert(renders == 1, "a quest that failed redraws")
+    failed[21] = nil
+    event("QUEST_LOG_UPDATE")
+    renders = 0
+    quest.GetNextWaypointText = function(id) return id == 21 and "Take the boat" or "" end
+    event("QUEST_LOG_UPDATE")
+    assert(renders == 1, "the focused quest's next step redraws")
+    objectives[21][1].finished = nil
+    env.GetQuestProgressBarPercent = function() return 80 end
+    event("QUEST_LOG_UPDATE")
+    assert(renders == 2, "a progress bar that moved redraws")
+    event("QUEST_LOG_UPDATE")
+    assert(renders == 2, "nothing new: no redraw")
+    env.GetQuestProgressBarPercent, quest.GetNextWaypointText, ot.Render = percent, waypoint, real
+    event("QUEST_LOG_UPDATE")
+end
+
+-- in a fight a second click on a quest's focus undoes the first, whichever way the first went
+do
+    local before = #focusChanges
+    ot.SetFocus(21)
+    before = #focusChanges
+    ui.combat = true
+    ot.Pad.ToggleFocus(21)
+    ot.Pad.ToggleFocus(21)
+    ui.combat = false
+    event("PLAYER_REGEN_ENABLED")
+    assert(focused == 21, "unfocused and focused again: still focused, got " .. tostring(focused))
+    ui.combat = true
+    ot.Pad.ToggleFocus(11)
+    ot.Pad.ToggleFocus(21)
+    ui.combat = false
+    event("PLAYER_REGEN_ENABLED")
+    assert(focused == 21, "the last quest clicked has the focus, got " .. tostring(focused))
+end
+
+-- a tracked recipe doesn't keep a quest item's charges from following the bags in a fight
+do
+    recipeTracked, db.showRecipes = true, true
+    ot:Render()
+    assert(item:IsShown() and item.count:GetText() == "2")
+    local info = env.GetQuestLogSpecialItemInfo
+    env.GetQuestLogSpecialItemInfo = function(logIndex) if logIndex == 2 then return "|Hitem:99|h[Beacon]|h", 2000, 4, false end end
+    ui.combat = true
+    event("BAG_UPDATE_DELAYED")
+    assert(item.count:GetText() == "4", "the charges follow, got " .. tostring(item.count:GetText()))
+    ui.combat = false
+    env.GetQuestLogSpecialItemInfo = info
+    event("PLAYER_REGEN_ENABLED")
+end
+
+-- hidden by Visibility Never with a timed quest: the once-a-second timer stops with the drawing
+do
+    questTimes[1] = { questID = 11, questTimer = 40 }
+    ot:Render()
+    local st = ot.Pad.Parts().state
+    assert(st.timerTicker, "a timer drawn runs the ticker")
+    ot:SetNever(true)
+    ot:Render()
+    assert(not st.timerTicker, "hidden: no ticker")
+    ot:SetNever(false)
+    assert(st.timerTicker, "shown again: the timer runs")
+end
+
 pad, db.padBlizzard = true, true
 assert(not ot:ShouldLoad())
 db.padBlizzard = false

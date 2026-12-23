@@ -23,7 +23,7 @@ S:Module{
 
 
 -- GAMEPLAY ---------------------------------------
--- three sections, in pairs: Convenience, Map & Mail, Combat; a section shows where its first row registers, so keep this order
+-- three sections: Convenience, Map & Mail, Combat; a section shows where its first row registers, so keep this order
 -- (Auto Accept and Auto Turn-In Quests are on the Quest Tracker page)
 -- Convenience, in pairs: casting and alert sounds, fishing, the movers, NPCs, then accepting for you. Nameplate
 -- Combo Points stays last: it shows alone, only with the Nameplates module off
@@ -55,6 +55,19 @@ S:Row{ key = "qol.charEnchants", kind = "dropdown", tab = "gameplay", section = 
     end,
     resetValue = function() return S:DefaultPath("tweaks.charEnchants") or "off" end,
     apply = function() if ns.CharacterEnchants then ns.CharacterEnchants.Update() end end }
+-- macros that name the best food, water, potion or bandage carried (SmartMacros.lua). A toggle dropdown, saved as
+-- "none" or the ticked tokens. Apply(true): a macro just ticked goes on the cursor
+local SMART_MACROS_SPEC = { exclusive = { "none" }, tokens = { "food", "water", "health", "mana", "bandage" }, empty = "none" }
+S:Row{ key = "qol.smartMacros", kind = "dropdown", tab = "gameplay", section = "qol.other", toggles = SMART_MACROS_SPEC,
+    choices = { "none", { divider = true }, "food", "water", "health", "mana", "bandage" },
+    get = function() return S:GetPath("tweaks.smartMacros") or "none" end,
+    set = function(value)
+        local on, picked = ns.Conditions.Set(value, SMART_MACROS_SPEC), {}
+        for _, token in ipairs(SMART_MACROS_SPEC.tokens) do if on[token] then picked[#picked + 1] = token end end
+        S:SetPath("tweaks.smartMacros", #picked > 0 and table.concat(picked, ",") or "none")
+    end,
+    resetValue = function() return S:DefaultPath("tweaks.smartMacros") or "none" end,
+    apply = function() if ns.SmartMacros then ns.SmartMacros.Apply(true) end end }
 -- the one exception to "nameplates only on the Nameplates page": combo points under Blizzard's plates,
 -- for those who keep the module off. Gone while it's on: it has its own (np.comboPoints).
 S:Row{ key = "qol.plateCombo", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.plateCombo",
@@ -72,18 +85,20 @@ S:Row{ key = "qol.plateLevel", half = true, tab = "gameplay", section = "qol.oth
     hidden = function() return S:GetPath("nameplates.enabled") and true or false end,
     disabled = function() return ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon() and true or false end }
 -- Map & Mail
--- World Map: Stop Fading While Moving, Zone Levels and Unexplored Areas as toggles, each its own saved switch
+-- World Map: Stop Fading While Moving, Zone Levels, Unexplored Areas and the pins (MapPins.lua) as toggles, each its own saved switch
 -- (were three switches: qol.mapFade, qol.zoneLevels, qol.mapReveal). "fade" saves tweaks.mapNoFade: the old
 -- tweaks.mapFade turned on a fade the game already has (Tweaks.ApplyMapFade)
-local WORLD_MAP = { { "fade", "tweaks.mapNoFade" }, { "zoneLevels", "tweaks.zoneLevels" }, { "reveal", "tweaks.mapReveal" } }
-local WORLD_MAP_SPEC = { exclusive = { "none" }, tokens = { "fade", "zoneLevels", "reveal" }, empty = "none" }
+local WORLD_MAP = { { "fade", "tweaks.mapNoFade" }, { "zoneLevels", "tweaks.zoneLevels" }, { "reveal", "tweaks.mapReveal" },
+    { "dungeons", "tweaks.mapDungeons" }, { "flights", "tweaks.mapFlights" }, { "boats", "tweaks.mapBoats" } }
+local WORLD_MAP_SPEC = { exclusive = { "none" }, empty = "none",
+    tokens = { "fade", "zoneLevels", "reveal", "dungeons", "flights", "boats" } }
 local function WorldMapValue(read)
     local on = {}
     for _, t in ipairs(WORLD_MAP) do if read(t[2]) then on[#on + 1] = t[1] end end
     return #on > 0 and table.concat(on, ",") or "none"
 end
 S:Row{ key = "qol.worldMap", kind = "dropdown", tab = "gameplay", section = "qol.mapMail", toggles = WORLD_MAP_SPEC,
-    choices = { "none", { divider = true }, "fade", "zoneLevels", "reveal" },
+    choices = { "none", { divider = true }, "fade", "zoneLevels", "reveal", "dungeons", "flights", "boats" },
     get = function() return WorldMapValue(function(p) return S:GetPath(p) end) end,
     set = function(value)
         local on = ns.Conditions.Set(value, WORLD_MAP_SPEC)
@@ -93,6 +108,7 @@ S:Row{ key = "qol.worldMap", kind = "dropdown", tab = "gameplay", section = "qol
     apply = function()
         Refresh()
         if ns.MapReveal then ns.MapReveal:Refresh() end
+        if ns.MapPins then ns.MapPins:Refresh() end
     end }
 S:Row{ key = "qol.way", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.way", reload = true, disabled = WayTaken }
 S:Row{ key = "qol.mailBook", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.mailBook", apply = Refresh }

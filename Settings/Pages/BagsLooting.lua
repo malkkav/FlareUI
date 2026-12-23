@@ -6,7 +6,7 @@ local S = ns.Settings
 -- BAGS & LOOTING (out of Quality of Life)
 -- Bags tab: the bag window (Modules/Bags.lua's layout), what is drawn on the item slots, and
 -- tweaks. Looting tab: Faster Auto Loot, Skip Loot Confirmations (Tweaks.lua), the Loot Roll Window
--- (LootRolls.lua), the Loot Window (LootWindow.lua) and the Loot Feed (LootFeed.lua). Bank & Vendor tab: the bank window and the vendor options. Fonts tab: the bags' texts, Loot Rolls and Loot Feed. The saved values stay in tweaks.*; the module's
+-- (LootRolls.lua), the Loot Window (LootWindow.lua) and the Loot Feed (LootFeed.lua). Bank & Vendor tab: the bank window, the vendor options and Restock at Vendors (Restock.lua). Fonts tab: the bags' texts, Loot Rolls and Loot Feed. The saved values stay in tweaks.*; the module's
 -- own switch is tweaks.bagModule (ns.BagModuleOn: on for anyone who had Quality of Life on).
 --------------------------------------------------
 local function Refresh() if ns.Tweaks then ns.Tweaks:Refresh() end end
@@ -284,6 +284,30 @@ S:Row{ key = "qol.sellJunk", half = true, module = "bl", tab = "bank", section =
 S:Row{ key = "qol.merchantKnown", half = true, module = "bl", tab = "bank", section = "qol.vendor", path = "tweaks.merchantKnown", apply = Refresh }
 S:Row{ key = "qol.bulkBuy", half = true, module = "bl", tab = "bank", section = "qol.vendor", path = "tweaks.bulkBuy", apply = Refresh }
 S:Row{ key = "qol.merchantWide", half = true, module = "bl", tab = "bank", section = "qol.vendor", path = "tweaks.merchantWide", reload = true }
+
+-- Restock at Vendors (Restock.lua): the kinds as toggles, saved as "none" or the ticked tokens
+-- ("reagents,water"), then how many stacks of each to keep
+local RESTOCK_SPEC = { exclusive = { "none" }, tokens = { "reagents", "ammo", "water" }, empty = "none" }
+local function RestockRefresh() if ns.Restock then ns.Restock:Refresh() end end
+S:Row{ key = "qol.restock", kind = "dropdown", module = "bl", tab = "bank", section = "qol.restocking",
+    toggles = RESTOCK_SPEC, choices = { "none", { divider = true }, "reagents", "ammo", "water" },
+    get = function() return S:GetPath("tweaks.restock") or "none" end,
+    set = function(value)
+        local on, picked = ns.Conditions.Set(value, RESTOCK_SPEC), {}
+        for _, token in ipairs(RESTOCK_SPEC.tokens) do if on[token] then picked[#picked + 1] = token end end
+        S:SetPath("tweaks.restock", #picked > 0 and table.concat(picked, ",") or "none")
+    end,
+    resetValue = function() return S:DefaultPath("tweaks.restock") or "none" end,
+    apply = RestockRefresh }
+local function RestockStacks(key, path, kind, most)
+    local choices = {}
+    for n = 1, most do choices[n] = { n, tostring(n) } end
+    S:Row{ key = key, kind = "range", module = "bl", tab = "bank", section = "qol.restocking", path = path, choices = choices,
+        disabled = function() return not ns.Conditions.Set(S:GetPath("tweaks.restock") or "none", RESTOCK_SPEC)[kind] end }
+end
+RestockStacks("qol.restockReagents", "tweaks.restockReagents", "reagents", 10)
+RestockStacks("qol.restockAmmo", "tweaks.restockAmmo", "ammo", 20)
+RestockStacks("qol.restockWater", "tweaks.restockWater", "water", 10)
 
 -- FONTS: the bag icons' text and the loot feed's lines (live)
 S:FontRows{ module = "bl", tab = "fonts", section = "bl.fonts", fonts = {

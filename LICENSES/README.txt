@@ -31,6 +31,8 @@ Code
   Range checks kept on for FlareUI's own action bars in Modules/ActionBarsOwn.lua
       VoidBars by Vede, MIT License
       https://www.curseforge.com/wow/addons/voidbars ........... VoidBars.txt
+  The dungeon finder IDs of Dire Maul and Blackrock Spire in Modules/DungeonMapsData.lua
+      OpenMap, MIT License .................................... OpenMap.txt
   The buff proc spell IDs and the Cooldown Manager reading idea in Modules/ProcGlow.lua
       ProcDoc by wsmaxcy, free to use, modify or share (its README)
       https://github.com/wsmaxcy/ProcDoc

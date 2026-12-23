@@ -129,8 +129,7 @@ local ELEMENTS = {
     { key = "chat", system = "ChatFrame", module = "chat", chat = true, messages = true, delay = 5, page = "ch" },
     -- external: the meter fades itself (DamageMeter.lua section 22: Blizzard shows and hides it, and it
     -- can't be shown in a fight); the fader only says when it is wanted (ElementShown). Never: only in
-    -- Edit Mode or at its Faded Opacity; In an Instance ("instance"): the meter's and the threat
-    -- window's own condition
+    -- Edit Mode. In an Instance ("instance"): the meter's and the threat window's own condition
     { key = "meter", system = "DamageMeter", module = "damagemeter", external = true, never = true, instance = true,
       delay = 0, page = "dm" },
     -- the separate threat window: Same as Meter ("meter") by default, as a child of the meter it fades with
@@ -604,7 +603,6 @@ function Visibility:GetGroup(key)
     return cfg and cfg.group or 0
 end
 
--- an element in a group takes the group's Show choice
 -- Same as Action Bar 1 (the gryphons' old default) is gone: once per profile, a gryphon on it joins bar
 -- 1's fade group, or takes bar 1's own choices when bar 1 has none, so it keeps fading as it did
 function Visibility.MigrateCapsBar1(db)
@@ -653,6 +651,7 @@ function Visibility.WatchNeverTooltips()
     end
 end
 
+-- an element in a group takes the group's Show choice
 function Visibility:GetShow(key)
     local db, cfg = GetDb(), ElementConfig(key)
     local e = ELEMENT_BY_KEY[key]
@@ -1134,6 +1133,7 @@ Fader.SAFETY = 0.2
 function Fader.SafetyTick()
     if Fader.updateEnabled or not next(Fader.groups) then return end
     Fader.updateTimer = CHECK_INTERVAL   -- (a check on the next frame; the loop stops again when idle)
+    Fader.fullTimer = Fader.SAFETY       -- (of every group: the loop was asleep, so nothing else has counted this up)
     Fader.repairTimer = Fader.repairTimer + Fader.SAFETY   -- (alphas changed behind our back: about once a second)
     Fader:SetScript("OnUpdate", Fader.UpdateScript)
     Fader.updateEnabled = true
@@ -1316,11 +1316,9 @@ local HIDE_SPEED_VALUES = { SPEED_VALUES[1], SPEED_VALUES[2], SPEED_VALUES[3],
 
 local function BuildElementSettings(key)
     -- nothing fades while it's always shown (or a swing bar shows and hides itself)
-    -- (the meter's Never still fades it to its Faded Opacity)
-    local external = ELEMENT_BY_KEY[key] and ELEMENT_BY_KEY[key].external
     local function AlwaysShown()
         local show = Visibility:GetShow(key)
-        return show == "always" or show == "inuse" or show == "bar1" or show == "meter" or (show == "never" and not external)
+        return show == "always" or show == "inuse" or show == "bar1" or show == "meter" or show == "never"
     end
     -- Opacity works on Always too; hidden only where nothing shows at its own strength: Never, Only When
     -- in Use, Same as Meter, frames without it (noOpacity), and Blizzard's viewers on Always (keepAlpha:
@@ -1393,7 +1391,6 @@ local function BuildElementSettings(key)
                 and L["Missing Health and Missing Mana can't be ticked together: the game hides both from addons, so they can't be combined."])
                 or (ELEMENT_BY_KEY[key] and ELEMENT_BY_KEY[key].chat
                 and L["Typing always shows the chat.\nNew Messages: a new line, or closing a quest or vendor window, brings it back.\nOnly Chat Messages: only lines people write. Loot, skill-ups and XP stay quiet."])
-                or (external and L["Never: it shows only in Edit Mode, or at its Faded Opacity."])
                 or (ELEMENT_BY_KEY[key] and ELEMENT_BY_KEY[key].threat
                 and L["Same as Meter: it shows and fades with the Damage Meter."])
                 or Label("ab.bar.show", nil, "desc"),
@@ -1431,7 +1428,7 @@ local function BuildElementSettings(key)
             desc = L["How see-through it is when it shows. Never lower than its Faded Opacity."],
         },
     }
-    -- Fade Delay (the chat and the meter): how long it stays before it fades
+    -- Fade Delay (elements with a delay): how long it stays before it fades
     local e = ELEMENT_BY_KEY[key]
     if e and e.delay then
         rows[#rows + 1] = {
@@ -1480,9 +1477,6 @@ local function BuildElementSettings(key)
     return rows
 end
 
--- for the unit frames' Fading section (UnitFrames.lua BuildSettings): no title, Faded Opacity on the
--- player and pet only. A fade group on the player and pet only; every unit frame has its own
--- Show Speed and Hide Speed, the group's while in one.
 -- Link Pet Frame (the player frame's Fading): the pet frame fades with the
 -- player frame, on the player's settings; pointing at either shows both. The pet's own Fading hides.
 function Visibility:PetLinked()
@@ -1490,6 +1484,9 @@ function Visibility:PetLinked()
     return db and db.petFollowsPlayer == true or false
 end
 
+-- for the unit frames' Fading section (UnitFrames.lua BuildSettings): no title, Faded Opacity on the
+-- player and pet only. A fade group on the player and pet only; every unit frame has its own
+-- Show Speed and Hide Speed, the group's while in one.
 function Visibility:UnitFrameSettings(unit)
     local key = "uf_" .. unit
     local rows = BuildElementSettings(key)

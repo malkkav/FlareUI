@@ -1,7 +1,7 @@
 local _, ns = ...
 local P, S, L = ns.SettingsPreview, ns.Settings, ns.L
 local R = P.renderers
-local aliases = { ['ch.channelNames'] = 'chat.channelNames', ['tt.anchor'] = 'tooltips.anchor', ['tt.posWorld'] = 'tooltips.anchor', ['tt.ids'] = 'tooltips.showItemID', ['tt.showWorld'] = 'tooltips.visibility.worldUnits' }
+local aliases = { ['ch.channelNames'] = 'chat.channelNames', ['tt.ids'] = 'tooltips.showItemID', ['tt.showWorld'] = 'tooltips.visibility.worldUnits' }
 local function Get(path, default)
     local spec = P.activeSpec
     if spec and spec.value ~= nil then

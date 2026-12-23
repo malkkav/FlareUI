@@ -408,7 +408,7 @@ local function BuildSettings()
           formatter = function(value) return value end,   -- plain: "100%" clips the value box
           get = function() local v = get("levelSize")(); return math.floor((tonumber(v) or 1) * 100 + 0.5) end,
           set = function(layoutName, value) set("levelSize")(layoutName, value ~= 100 and value / 100 or nil) end,
-          hidden = function() return not (ns.UFRing and ns.UFRing.Style() ~= "addon") or not (get("showLevel")() ~= false) end },
+          hidden = function() return not (ns.UFRing and ns.UFRing.Style() ~= "addon") or get("showLevel")() == false end },
         -- Flip Portrait, as on target and focus: on, the portrait on the right (default);
         -- off, on the left (db.portraitRight); the ring styles only, as there
         { name = L["Flip Portrait"], kind = LEM.SettingType.Checkbox, default = true,

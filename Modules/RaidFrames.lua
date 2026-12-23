@@ -1431,6 +1431,8 @@ local function BuildSettings()
     Section("Behaviour", behaviourItems)
 
     Section("Auras", ns.AuraOrder.With(AuraItems(get, set, d, raidView), get, set))
+    -- (the main tanks follow them)
+    Section("Heal Spots", PF.SpotSettings(get, set))
 
     local iconItems = {}
     local sample = { ctx = raidCtx }   -- the icon switches read the raid settings through it
