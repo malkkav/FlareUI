@@ -28,7 +28,73 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v4
 
+      # CurseForge cuts a request off after about 30 seconds, and our list takes it nearly that long: a slow moment
+      # there fails the upload. So up to three tries; only the last one can fail the run.
       - name: Upload phrases
+        id: try1
+        continue-on-error: true
+        uses: p3lim/curseforge-localizations@v2
+        with:
+          handle_missing: DeleteIfNoTranslations
+          exclude: |
+            Libs/**
+            Modules/**
+            Settings/**
+            *.lua
+            Locales/Locale.lua
+            Locales/deDE.lua
+            Locales/esES.lua
+            Locales/esMX.lua
+            Locales/frFR.lua
+            Locales/huHU.lua
+            Locales/itIT.lua
+            Locales/koKR.lua
+            Locales/nlNL.lua
+            Locales/ptBR.lua
+            Locales/ruRU.lua
+            Locales/zhCN.lua
+            Locales/zhTW.lua
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+
+      - name: Wait before try 2
+        if: steps.try1.outcome == 'failure'
+        run: sleep 60
+
+      - name: Upload phrases (try 2)
+        id: try2
+        if: steps.try1.outcome == 'failure'
+        continue-on-error: true
+        uses: p3lim/curseforge-localizations@v2
+        with:
+          handle_missing: DeleteIfNoTranslations
+          exclude: |
+            Libs/**
+            Modules/**
+            Settings/**
+            *.lua
+            Locales/Locale.lua
+            Locales/deDE.lua
+            Locales/esES.lua
+            Locales/esMX.lua
+            Locales/frFR.lua
+            Locales/huHU.lua
+            Locales/itIT.lua
+            Locales/koKR.lua
+            Locales/nlNL.lua
+            Locales/ptBR.lua
+            Locales/ruRU.lua
+            Locales/zhCN.lua
+            Locales/zhTW.lua
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+
+      - name: Wait before try 3
+        if: steps.try2.outcome == 'failure'
+        run: sleep 60
+
+      - name: Upload phrases (try 3)
+        if: steps.try2.outcome == 'failure'
         uses: p3lim/curseforge-localizations@v2
         with:
           handle_missing: DeleteIfNoTranslations

@@ -700,7 +700,7 @@ local defaults = {
             progress = true,            -- Show Progress Bars: the thin line under Professions and Experience
             hideMinimapBar = false,     -- Hide Minimap Top Bar (Minimap.lua MM.ApplyTopBar)
             -- each section's items, in the order they were ticked
-            left = "micro", center = "zone,clock,professions,secondary", right = "durability,bags,gold,hearthstone",
+            left = "micro", center = "zone,clock,professions", right = "durability,bags,gold,hearthstone",
             font = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
             clockFont = { face = "__global", size = 16, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
         },
