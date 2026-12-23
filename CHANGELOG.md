@@ -1,3 +1,33 @@
+# FlareUI 7.4.1
+
+The Data Bar is one day old and already learning new tricks: your cooking skill, your weapon skills and every teleport you know. Your cooldown icons can finally grow up, too. If anything looks or acts differently, let us know on Discord.
+
+## Highlights
+- **Data Bar:** right-click the Hearthstone for your class teleports and portals.
+- **Nameplates:** **Click-Through** now lets you pick plate types. You can click through friendly names and still click your enemies.
+
+## New
+- **Data Bar:** right-click the Hearthstone to open a list of the teleports you've learned. It only opens outside combat.
+  - Shaman: Astral Recall
+  - Druid: Teleport: Moonglade
+  - Mage: a Teleports and a Portals sub-menu
+- **Data Bar:** two new items:
+  - **Secondary Professions** (off): Cooking, Fishing and First Aid.
+  - **Weapon Skills** (off): the skill of each weapon you have equipped. Point at one to see them all.
+- **Cooldowns:** **Growth** for Essential and Utility Cooldowns can now be **Up** or **Down** when the icons are vertical, and **Left** or **Right** when they're horizontal.
+
+## Changed
+- **Nameplates:** **Click-Through** (None) is now a list of plate types. If you had it on, every type is ticked.
+- **Data Bar and Minimap:** the Friends and Guild tooltips show each player's level. Friends also get their class colour.
+- **Data Bar:** the centre moves aside when it would overlap the left or right side.
+- **Buff Reminders:** warlocks with Demonic Sacrifice but no Demonic Pact see the Demonic Sacrifice icon when they have no demon and no buff. Clicking it summons a demon.
+
+## Fixed
+- **Action Bars:** the Stance Bar, Pet Bar, Possess Bar and Totem Bar checkboxes in Edit Mode did nothing. An unticked bar now only shows in Edit Mode if it would show in play.
+- **Action Bars:** buttons on those bars had a double border in Edit Mode.
+- **Buff Reminders:** Elixir of the Owl was missing from the elixirs.
+- **Nameplates:** quest marks that come from Questie stayed on after the quest was complete.
+
 # FlareUI 7.4
 
 Meet the Data Bar: your micro menu, clock, professions, gold and hearthstone on one thin strip. Healers can now see how much of a heal goes to waste. If anything looks or acts differently, let us know on Discord.
@@ -178,40 +208,3 @@ This update fixes the nameplate problems that 7.3.13 brought in, and goes throug
 - **Minimap:** buttons an addon hides itself stay out of the drawer.
 - **Move Any Window:** stays fully off in Gamepad Mode.
 - **Translations:** French updated for 7.3.13. By Brainc3ll.
-
-# FlareUI 7.3.13
-
-This update fixes the party frame error that 7.3.12 brought in, and goes through the action bars and nameplates once more against the leanest addons out there. Big pulls and crowds should feel smoother. It also adds a right-click menu on the health bar, quest levels in NPC dialogs, and sizes saved per Edit Mode layout. If anything looks or acts differently, let us know on Discord.
-
-## Heads up
-- **Quests:** the quest level on the quest offer page is now a switch, **Quest Levels in Quest Window**, and it starts off. Turn it on in Quest Tracker > Quests to get it back.
-- **Nameplates:** pulsing glows (important casts, Flash When Targeted, threat) no longer pulse in step with each other.
-
-## Highlights
-- **Smoother fights:** action bars and nameplates do much less work, above all when a big pull comes into view.
-- **Edit Mode:** Width and Height are saved per Edit Mode layout, as Blizzard does for its own frames.
-
-## New
-- **Resource Bars:** right-click the health bar to open your menu, as on the player frame. Left-click targets you.
-- **Quests:** **Quest Levels in NPC Dialogs** (Off) shows each quest's level before its name in an NPC's quest list.
-- **Quests:** **Quest Levels in Quest Window** (Off) shows the quest's level on the quest offer page.
-
-## Changed
-- **Edit Mode:** Width, Height and Cast Bar Height are saved per Edit Mode layout for unit frames, cast bars, Resource Bars, party, raid, main tank, boss and flag carrier frames. Raid frames keep them per Raid Size too. Your sizes stay as they are until you resize a frame in a layout.
-- **Action Bars:** bars you can't see no longer update, and a bar set to **Never** in Visibility is really hidden. It catches up as soon as it shows again.
-- **Action Bars:** cooldowns update at most ten times a second. Casting a spell still starts the cooldown swipe at once.
-- **Action Bars:** after a fight, only what changed during it is updated, so there's no hitch as the fight ends.
-- **Action Bars:** cooldowns, charges and loss of control are only checked on buttons that can have them, and not at all while nothing is cooling down.
-- **Action Bars:** mounting, loading screens, pet bar range and the totem bar take much less work.
-- **Nameplates:** plates build their aura icons before a fight starts, so a big pull no longer stutters.
-- **Nameplates:** plates take less work to draw and to keep apart in a crowd.
-- **Nameplates:** switching between Name Only and the whole plate, as at the start of a group fight, updates the plate in place.
-- **Nameplates:** threat colours, aura rows, range and mouseover checks do less work in big pulls.
-- **Auras:** aura timers update ten times a second.
-
-## Fixed
-- **Party Frames:** your weapon enchants on your own party tile no longer cause an "Anchoring disallowed" error.
-- **Party Frames:** someone joining your group during a fight no longer causes a "blocked action" error. By GregDuhamel.
-- **Buff Reminders:** a warlock's Firestone or Spellstone no longer counts as a weapon oil, so the oil reminder stays until you apply one.
-- **Settings:** the Chat Sounds lists scroll when sound pack addons make them long.
-- **Translations:** French updated for 7.3.12. By Brainc3ll.

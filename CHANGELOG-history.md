@@ -1,6 +1,43 @@
 # FlareUI changelog history
 
-Versions 7.3.12 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.13 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.13
+
+This update fixes the party frame error that 7.3.12 brought in, and goes through the action bars and nameplates once more against the leanest addons out there. Big pulls and crowds should feel smoother. It also adds a right-click menu on the health bar, quest levels in NPC dialogs, and sizes saved per Edit Mode layout. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Quests:** the quest level on the quest offer page is now a switch, **Quest Levels in Quest Window**, and it starts off. Turn it on in Quest Tracker > Quests to get it back.
+- **Nameplates:** pulsing glows (important casts, Flash When Targeted, threat) no longer pulse in step with each other.
+
+## Highlights
+- **Smoother fights:** action bars and nameplates do much less work, above all when a big pull comes into view.
+- **Edit Mode:** Width and Height are saved per Edit Mode layout, as Blizzard does for its own frames.
+
+## New
+- **Resource Bars:** right-click the health bar to open your menu, as on the player frame. Left-click targets you.
+- **Quests:** **Quest Levels in NPC Dialogs** (Off) shows each quest's level before its name in an NPC's quest list.
+- **Quests:** **Quest Levels in Quest Window** (Off) shows the quest's level on the quest offer page.
+
+## Changed
+- **Edit Mode:** Width, Height and Cast Bar Height are saved per Edit Mode layout for unit frames, cast bars, Resource Bars, party, raid, main tank, boss and flag carrier frames. Raid frames keep them per Raid Size too. Your sizes stay as they are until you resize a frame in a layout.
+- **Action Bars:** bars you can't see no longer update, and a bar set to **Never** in Visibility is really hidden. It catches up as soon as it shows again.
+- **Action Bars:** cooldowns update at most ten times a second. Casting a spell still starts the cooldown swipe at once.
+- **Action Bars:** after a fight, only what changed during it is updated, so there's no hitch as the fight ends.
+- **Action Bars:** cooldowns, charges and loss of control are only checked on buttons that can have them, and not at all while nothing is cooling down.
+- **Action Bars:** mounting, loading screens, pet bar range and the totem bar take much less work.
+- **Nameplates:** plates build their aura icons before a fight starts, so a big pull no longer stutters.
+- **Nameplates:** plates take less work to draw and to keep apart in a crowd.
+- **Nameplates:** switching between Name Only and the whole plate, as at the start of a group fight, updates the plate in place.
+- **Nameplates:** threat colours, aura rows, range and mouseover checks do less work in big pulls.
+- **Auras:** aura timers update ten times a second.
+
+## Fixed
+- **Party Frames:** your weapon enchants on your own party tile no longer cause an "Anchoring disallowed" error.
+- **Party Frames:** someone joining your group during a fight no longer causes a "blocked action" error. By GregDuhamel.
+- **Buff Reminders:** a warlock's Firestone or Spellstone no longer counts as a weapon oil, so the oil reminder stays until you apply one.
+- **Settings:** the Chat Sounds lists scroll when sound pack addons make them long.
+- **Translations:** French updated for 7.3.12. By Brainc3ll.
 
 # FlareUI 7.3.12
 
