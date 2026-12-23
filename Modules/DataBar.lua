@@ -285,8 +285,8 @@ for slot = 1, 2 do
     }
 end
 
--- the hearthstone (Forever has the one item): your inn, and the time left while it is on cooldown (the item's: a spell's can be secret)
--- counted in the bags: C_Container.PlayerHasHearthstone answers nothing on Forever even with one there
+-- the hearthstone (Forever has the one item): your inn, and the time left while it is on cooldown (the item's
+-- cooldown: a spell's can be secret). Counted in the bags: C_Container.PlayerHasHearthstone answers nothing on Forever even with one there
 function DB.HasHearthstone() return (C_Item.GetItemCount(C.HEARTHSTONE) or 0) > 0 end
 function DB.HearthLeft()
     local start, duration = C_Container.GetItemCooldown(C.HEARTHSTONE)
@@ -684,8 +684,8 @@ local function CellOf(unit)
     end
     cell.text = cell:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     cell.text:SetWordWrap(false)
-    -- a profession's skill, the level's experience (Show Progress Bars): a thin line under its name, the part still to go faint (black on this dark bar can't be
-    -- seen, and a low skill then looks like a stray dot)
+    -- Show Progress Bars: a thin line under a profession's skill, the level's experience or a faction's standing. The
+    -- part still to go is faint, not black: black can't be seen on this dark bar, and a low skill looked like a stray dot
     cell.track = cell:CreateTexture(nil, "ARTWORK")
     cell.track:SetColorTexture(bronze[1], bronze[2], bronze[3], C.TRACK)
     cell.track:SetHeight(2)
@@ -709,7 +709,7 @@ local function CellOf(unit)
     return cell
 end
 
--- Pointing at a cell while the bar can be seen; clicks only for the ones with a menu
+-- Pointing at a cell while the bar can be seen; clicks only for the ones with a menu or a press of their own
 function DB.CellMouse(cell)
     local on = (bar:GetAlpha() or 1) > C.SHOWN
     cell:EnableMouse(on)
@@ -1013,7 +1013,7 @@ function DB.PlaceClicks()
             for _, name in ipairs(ATTRIBUTES) do
                 if button:GetAttribute(name) ~= wanted[name] then button:SetAttribute(name, wanted[name]) end
             end
-            -- Friends and Guild: a right-click goes through to the cell, for its menu
+            -- Friends, Guild and Gold: a right-click goes through to the cell, for its menu
             local through = cell.unit.menu ~= nil
             if button.through ~= through and button.SetPassThroughButtons then
                 button.through = through

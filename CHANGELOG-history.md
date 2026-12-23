@@ -1,6 +1,39 @@
 # FlareUI changelog history
 
-Versions 7.3.11 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.12 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.12
+
+This update fixes two problems that 7.3.11 brought in: raid frames could fail to load in big raids, and the action bars caused an error in vehicles. It also brings a few small additions: your weapon enchants on your own party tile, sounds from sound pack addons, and quest levels on the quest offer page.
+
+## Highlights
+- **Raid Frames:** in big raids such as Alterac Valley, FlareUI's raid frames load properly again.
+- **Nameplates:** much better FPS in crowds with **Stacking Nameplates**.
+
+## New
+- **Party Frames:** your own weapon enchants (shaman imbues, poisons, oils, stones) show at the start of the buffs row on your own party tile.
+- **Sounds:** sounds from sound pack addons (LibSharedMedia) show under a line in every sound list: Chat Sounds, Pull Warning Sound, Quest Complete Sound and the Buff Reminders sound.
+- **Quests:** the quest offer page shows the quest's level before its title, like "[11] Wanted: Hogger".
+- **Buff Reminders:** **Low Supplies Below** (Automatic) in Consumables & Upkeep sets one count for every reagent. Automatic keeps each reagent's usual amount, like 3 Soul Shards or 10 Arcane Powder.
+- **Nameplates:** **Quest Marks** has Left and Right, to choose the side the quest mark shows on.
+
+## Changed
+- **Tooltips:** the guild line shows as `<Guild>` in guild chat green. With **Show Guild Ranks** on, the rank follows in grey.
+- **Buff Reminders:** the mage armor reminder casts the armor you used last: Mage, Ice or Frost Armor.
+- **Minimap:** less work when addons load, when you press Shift or Ctrl, and for the clock and Info Bar.
+- **Quest Tracker:** less work when you change zone, when the quest log updates with nothing new, and while the tracker is hidden. Distance sorting pauses during fights.
+- **Quest Tracker:** clicking a recipe from a profession you haven't learned opens its preview.
+
+## Fixed
+- **Raid Frames:** in big raids, tiles no longer cause "Font not set" errors. Blizzard's raid frames no longer stay up instead of FlareUI's.
+- **Action Bars:** with FlareUI's own bars on, the "blocked action" error in vehicles is gone.
+- **Action Bars:** when the bar changes page while you hold a key, releasing the key now goes to the same button you pressed.
+- **Buff Reminders:** a warlock's Firestone or Spellstone reminder no longer mistakes an oil or sharpening stone for the stone. Its menu lists stones only.
+- **Loot Rolls:** ConsolePort's cursor can reach FlareUI's loot roll window.
+- **Minimap:** the day/night icon no longer fights another addon that moves the map.
+- **Quest Tracker:** after the list redraws, clicking the quest under your mouse works as normal again.
+- **Quest Tracker:** in a fight, a quest's title stays next to its item button when the list moves.
+- **Translations:** French updated for 7.3.11. By Brainc3ll.
 
 # FlareUI 7.3.11
 

@@ -2720,7 +2720,6 @@ function OT:Render()
             b:ClearAllPoints()
             b:SetPoint("TOPRIGHT", line, "TOPLEFT", x, 0)
             b:Show()
-            x = x - C.BUTTON_ROOM
         end
         if rightRoom then
             local b = OT.VoiceButton(line)
@@ -4364,7 +4363,6 @@ do
             b:ClearAllPoints()
             b:SetPoint("TOPRIGHT", line, "TOPLEFT", x, 0)
             b:Show()
-            x = x - C.BUTTON_ROOM
         end
         if db.playButtons then
             local b = line.playButton or Build.VoiceButton(line)

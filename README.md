@@ -3,15 +3,15 @@
 **Your friendly UI overhowl** for World of Warcraft: Forever.
 
 FlareUI improves and extends Blizzard's own interface without replacing its look. Everything is split into modules you switch on one by one, so you only load what you actually use:
-Action Bars, Unit Frames, Resource Bars, Buffs & Debuffs, Minimap, Chat, Damage Meter, Quest Tracker, Tooltips, Radial Menu and Quality of Life.
+Action Bars, Unit Frames, Nameplates, Resource Bars, Cooldown Manager, Buffs & Debuffs, Buff Reminders, Minimap, Data Bar, Chat, Damage Meter, Quest Tracker, Tooltips, Bags & Looting, Radial Menu and Quality of Life.
 
 ## Install
 
 Download FlareUI from [CurseForge](https://www.curseforge.com/wow/addons/flareui), or copy this folder into
-`World of Warcraft\_classic_beta_\Interface\AddOns\FlareUI`.
+`World of Warcraft\_forever_\Interface\AddOns\FlareUI`.
 In game, type `/fui` to open the settings.
 
-FlareUI speaks English, Spanish (Spain and Latin America), French, Italian, Dutch, Brazilian Portuguese, Russian, Simplified Chinese and Traditional Chinese.
+FlareUI speaks English, German, Spanish (Spain and Latin America), French, Italian, Dutch, Hungarian, Brazilian Portuguese, Russian, Korean, Simplified Chinese and Traditional Chinese.
 It follows your game client's language, or pick one in Settings › Language. Untranslated phrases fall back to English.
 
 ## Bugs and ideas
