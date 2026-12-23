@@ -45,6 +45,9 @@ local GROUPS = { "top", "combat", "map", "interface", "bottom" }
 -- FlareUI's version starts with it, until the player has opened the row's page once (db.global.newSeen).
 -- Filled by tools/newtags.js on each release.
 Settings.NEW = {
+    ["adv.copies"] = "7.4",
+    ["adv.layoutGet"] = "7.4",
+    ["adv.layoutSwitch"] = "7.4",
     ["db.border"] = "7.4",
     ["db.center"] = "7.4",
     ["db.em.content"] = "7.4",
@@ -58,6 +61,13 @@ Settings.NEW = {
     ["db.progress"] = "7.4",
     ["db.reorder"] = "7.4",
     ["db.right"] = "7.4",
+    ["qol.restock"] = "7.4",
+    ["qol.restockAmmo"] = "7.4",
+    ["qol.restockReagents"] = "7.4",
+    ["qol.restockWater"] = "7.4",
+    ["qol.smartMacros"] = "7.4",
+    ["qt.dialogNumbers"] = "7.4",
+    ["qt.dialogSpace"] = "7.4",
 }
 
 --------------------------------------------------

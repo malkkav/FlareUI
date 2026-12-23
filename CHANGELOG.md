@@ -1,3 +1,89 @@
+# FlareUI 7.4.2
+
+Healers get a fixed place for their most important spells, vendors refill your bags, and dungeons finally have maps. Profiles now bring their Edit Mode layout along, and a wrong click on Reset no longer costs you your setup. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Restart the game fully after updating.** There are new files.
+- **Profiles:** switching profiles can now switch your Edit Mode layout too, in the same reload. Choose **Keep My Layout** to stay on yours.
+- **Meters:** with **Visibility** on **Never**, the meter is now fully hidden, even if **Faded Opacity** is above 0.
+
+## Highlights
+- **Party and Raid Frames:** **Heal Spots** (off) keep your own spells in fixed corners of each health bar.
+- **Dungeon Maps:** open the world map inside a dungeon or raid to see its map.
+- **Profiles:** FlareUI keeps a safety copy before you delete, reset or import into a profile.
+
+## New
+- **Party and Raid Frames:** **Heal Spots** (off) are in Edit Mode, in their own section.
+  - Pick a spell for each corner, and set the **Spot Size** (14).
+  - For priests, druids, paladins, shamans and mages.
+  - They work in combat. A spell on a spot leaves the buffs row.
+  - Party frames in Forever Style have two: **Left Spot** and **Right Spot**.
+- **Dungeon Maps:** part of Quality of Life, with no option to set.
+  - Use the menu or the mouse wheel to change floors.
+  - Right-click to go back to the world map.
+  - Your position isn't shown: the game doesn't share it inside dungeons.
+  - Zul'Gurub and the dungeons new in Forever have no map yet: the game has no drawing that fits them.
+- **World Map:** three new choices, all off:
+  - **Dungeon Entrances**
+  - **Flight Masters**
+  - **Boats and Zeppelins**
+- **Restock at Vendors** (None): buys back your **Reagents**, **Ammo** and **Water** when you open a vendor.
+  - It's in Bags & Looting, under Bank & Vendor.
+  - Set how many stacks to keep: Reagents (1), Ammo (5), Water (2).
+  - It never spends more than half of your gold in one visit.
+  - Hold Shift as you open the vendor to skip it.
+- **Best Item Macros** (None): macros that always use the best item in your bags. Pick from **Food**, **Water**, **Health**, **Mana** and **Bandage** in Quality of Life.
+- **Quest Tracker:** a coin marks the quest reward that sells for the most.
+- **Quest Tracker:** two new ways to answer NPCs from the keyboard, outside combat:
+  - **Space in NPC Dialogs** (off) accepts, continues or hands in a quest.
+  - **Number Keys in NPC Dialogs** (off) pick a reply, quest or reward.
+- **Buff Reminders:** a key for **Cast Next Missing Buff**. Set it in Options > Keybindings > FlareUI.
+- **Buff Reminders:** two new **Upkeep** choices, both off:
+  - **New Trainer Spells**
+  - **Unspent Talent Points**
+- **Volume:** right-click the volume button on the chat or the Data Bar for Master, Music, Effects, Ambience and Dialogue sliders.
+- **Data Bar:** right-click Reputation to pick the faction you track.
+- **Profiles:** **Safety Copies** on the Profiles page.
+  - A copy is kept before a delete, a reset or an import into the profile in use.
+  - **Restore a Profile** brings one back as a separate profile.
+  - The newest 5 copies are kept.
+- **Profiles:** the Profiles page shows which Edit Mode layout goes with your profile, and helps you switch to it.
+
+## Changed
+- **Profiles:** a new or copied profile gets its own Edit Mode layout, a copy of the one you're on. When Edit Mode is full, it shares yours.
+- **Profiles:** a shared profile brings its Edit Mode layout. Older profile strings still work.
+- **Data Bar:** the **Width** slider moves in steps of 1.
+- **Data Bar:** with **Hide Minimap Top Bar** on, the tracking button takes the calendar's corner. The addon drawer's button sits below it.
+- **Settings:** Data Bar now sits below Tooltips in the menu.
+
+## Fixed
+- **Nameplates:**
+  - Name Only plates could vanish in a fight with Smooth Animated Bars on.
+  - An NPC you could interact with grew when you had no target.
+  - Targeting yourself, or someone too far away to have a plate, didn't count as having a target for the size and opacity of other plates.
+  - A dead mob's plate could come back.
+  - Buffs or debuffs could be missing on some plates.
+- **Unit Frames:**
+  - **Range Check** did nothing until a reload after you turned it on.
+  - Portrait icons from other addons covered the level and PvP icons.
+- **Party Frames:** weapon enchant icons didn't move with your buffs when your cast bar showed.
+- **Action Bars:**
+  - A bar turned on while another page was active could show the wrong spells.
+  - A form learned while playing didn't change the bar's page until a loading screen.
+  - The empty Pet Bar's border was out of place in Edit Mode.
+- **Buff Reminders:** Low Supplies watched the wrong candles for some priests.
+- **Chat:**
+  - The chat could stay faded, or stay lit, with a popped-out window open.
+  - **Better NPC Names** did nothing with Blizzard's timestamps on.
+  - Unmuting could jump to full volume.
+- **Quest Tracker:**
+  - Failed quests, progress bars and the focused quest's next step could show old text.
+  - Clicking a focused quest again in a fight didn't clear the focus.
+- **Visibility:** some conditions, like your target dying, reacted late.
+- **Profiles:**
+  - Importing dropped the XP Bar's separators and older **Click-Through** settings.
+  - Renaming an Edit Mode layout lost the frame sizes and Scales saved for it.
+
 # FlareUI 7.4.1
 
 The Data Bar is one day old and already learning new tricks: your cooking skill, your weapon skills and every teleport you know. Your cooldown icons can finally grow up, too. If anything looks or acts differently, let us know on Discord.
@@ -148,63 +234,3 @@ This update audits radial menus, Buff Reminders, chat and meters against the bes
 - **Map Reveal:** fixed an error on maps with no artwork.
 - **Minimap:** the vehicle and durability icons on the round map stay in place while a gathering addon scans.
 - **Radial Menus:** turning controller support off in the Gamepad UI no longer leaves radials in controller mode until a reload.
-
-# FlareUI 7.3.14
-
-This update fixes the nameplate problems that 7.3.13 brought in, and goes through Tooltips, Quality of Life, Bags and Looting against the best addons for each. Buff tooltips finally take FlareUI's look and settings, quest automation is smarter, and the world map can show the areas you haven't explored yet. If anything looks or acts differently, let us know on Discord.
-
-## Heads up
-- **Restart the game fully after updating.** There are new files.
-- **World Map:** **Fade Map While Moving** did nothing, because the game already fades the map while you move. It's now **Stop Fading While Moving**, a choice in the new **World Map** list, and it starts off.
-- **Quests:** **Auto Turn-In** no longer hands in quests that take crafting materials, account-bound items or currency. Hand those in yourself.
-
-## Highlights
-- **Tooltips:** buff and debuff tooltips have FlareUI's look, and **Visibility** and **At the Cursor** now work on FlareUI's buff icons.
-- **World Map:** **Unexplored Areas** shows the parts of a zone you haven't explored, a little darker. By tylxr59.
-
-## New
-- **Quality of Life:** **World Map** (None) in Map & Mail holds **Stop Fading While Moving**, **Zone Levels** and **Unexplored Areas**. Zone Levels is the old Zone Levels on the World Map switch.
-- **Minimap:** **Drawer Opens** (Automatic) picks the side the addon button drawer opens to: Left, Right or Centre.
-- **XP Bar:** **Watch Gained Reputation** (Off) watches the faction you just gained reputation with.
-- **Scrolling Combat Text:** each box (Damage Taken, Healing Received, Other Messages) has its own Fading section in Edit Mode.
-
-## Changed
-- **Tooltips:** level colours follow the original game's bands.
-- **Tooltips:** the **Show Target** line updates while you hover a unit.
-- **Tooltips:** an open tooltip closes when a fight starts if its type is set to **Hide in Combat**.
-- **Tooltips:** **Tooltip Scale** also sizes the Settings, battle pet, queue status and keybind tooltips.
-- **Quests:** **Auto Turn-In** also hands in "speak to" quests, and quests that complete in the field.
-- **Quests:** **Auto Accept** waits for a quest's details to load before it decides.
-- **Quests:** quest automation leaves NPCs alone when they have a coloured or <...> option, so you don't skip a story choice.
-- **Quality of Life:** **Open Flight Map at Once** works once per talk and never in a fight.
-- **Quality of Life:** **Repair with Guild Funds** asks the guild first and pays the rest from your gold.
-- **Quality of Life:** **Accept Summons** picks up a summon that's still waiting after a /reload.
-- **Quality of Life:** **Auto-type Delete** leaves items you can still refund to you, with a line in chat saying why.
-- **Quality of Life:** **Hide Error Messages** shows why a vote to remove someone from a dungeon group failed.
-- **Quality of Life:** /way also finds a zone from part of its name, and leaves another addon's /way alone.
-- **Quality of Life:** **Zone Levels** shows Shen'dralas (35-45), works with the gamepad cursor and costs far less on the map.
-- **Fishing:** **Fishing Sounds** turns sound effects on while you fish, then puts your sound settings back.
-- **Fishing:** double-click fishing doesn't cast while you loot, ride, move, swim or cast, or right after you gather a herb or open a chest.
-- **Bags:** **Auto Open Containers** works next to other bag addons.
-- **Loot Feed:** **Minimum Quality** also works on items the game hasn't loaded yet.
-- **Compatibility:** FlareUI steps aside for DaylightUI's bags, for XLoot's and EnhanceQoL's loot window, and for the loot roll lists of XLoot, EnhanceQoL and EllesmereUI.
-- **Compatibility:** **Unexplored Areas** and **Stop Fading While Moving** step aside for Leatrix Maps.
-- **Performance:** options that are off no longer do any work, and Scrolling Combat Text, Character Enchants, Unexplored Areas and the bags do less.
-
-## Fixed
-- **Nameplates:** Blizzard's nameplates no longer show instead of FlareUI's on some units.
-- **Nameplates:** other addons' marks on nameplates, like kill counters, show again.
-- **Tooltips:** **Name Colour = Class** works in instances.
-- **Tooltips:** a world tooltip no longer disappears while an enemy is still under your mouse.
-- **Tooltips:** the health bar keeps its colour in instances.
-- **Tooltips:** comparison tooltips keep FlareUI's colours.
-- **Tooltips:** objects no longer show two health bars.
-- **Tooltips:** level lines are coloured in every language.
-- **Hide Clutter:** **Contextual Tips** also hides help tips that open after you log in.
-- **Hide Clutter:** **Error Messages** stays on after `/uierrorson`.
-- **Resource Bars:** an "attempt to compare local 'alpha'" error no longer fills your log after 7.3.13.
-- **Buff Reminders:** a warlock's Firestone or Spellstone is found by its icon too.
-- **Buff Reminders:** **In Instances** includes battlegrounds and arenas.
-- **Minimap:** buttons an addon hides itself stay out of the drawer.
-- **Move Any Window:** stays fully off in Gamepad Mode.
-- **Translations:** French updated for 7.3.13. By Brainc3ll.
