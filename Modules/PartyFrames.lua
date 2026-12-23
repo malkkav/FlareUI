@@ -681,6 +681,67 @@ local function UpdatePowerValue(f)
     elseif f.powerTextMode then K.SetPowerText(f.PowerText, unit, powerType, f.powerTextMode) end
 end
 
+-- SHOW OVERHEAL (party, raid and main tanks; off): the part of the incoming heals with no room left, drawn back
+-- from the health's end over the health, as the shields with no room are (UnitFrames.lua UF.CreateOverAbsorb:
+-- no secret value compared). In the lower half of the bar, so a shield there still shows above it.
+PF.OVERHEAL_COLOR = { 1, 0.6, 0.1, 0.95 }
+PF.OVERHEAL_TEXTURE = "FlareUI Striped"
+function PF.LayoutOverheal(f, st, health, width, mirror)
+    local over = f.Overheal
+    if not (st and st.showOverheal) then
+        if over then over:Hide() end
+        return
+    end
+    if not over then   -- (made once it is wanted: off is the default)
+        over = K.CreateOverAbsorb(health, f.HealClip)
+        f.Overheal = over
+        -- a dark line over it: apart from a health bar of nearly the same colour
+        over.Line = over.Bar:CreateTexture(nil, "OVERLAY")
+        over.Line:SetColorTexture(0, 0, 0, 0.8)
+        over.Line:SetHeight(1)
+    end
+    local bar, c = over.Bar, PF.OVERHEAL_COLOR
+    K.PlaceOverAbsorb(over, health, width, mirror, K.GetBarTexture(st.overhealTexture or PF.OVERHEAL_TEXTURE))
+    bar:SetStatusBarColor(c[1], c[2], c[3], c[4])
+    -- from the bar's middle down
+    local near, fill = mirror and "RIGHT" or "LEFT", health:GetStatusBarTexture()
+    bar:ClearAllPoints()
+    bar:SetPoint("TOP" .. near, fill, near, 0, 0)
+    bar:SetPoint("BOTTOM" .. near, fill, "BOTTOM" .. near, 0, 0)
+    -- over the shield there
+    bar:SetFrameLevel(f.OverAbsorb.Bar:GetFrameLevel() + 1)
+    local healed = bar:GetStatusBarTexture()
+    over.Line:ClearAllPoints()
+    over.Line:SetPoint("BOTTOMLEFT", healed, "TOPLEFT", 0, -1)
+    over.Line:SetPoint("BOTTOMRIGHT", healed, "TOPRIGHT", 0, -1)
+    over:Show()
+end
+-- value: an Edit Mode sample on a 0..1 health
+function PF.UpdateOverheal(f, max, value)
+    local over = f.Overheal
+    if not (over and over:IsShown()) then return end
+    local bar = over.Bar
+    if value then
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(value)
+        return
+    end
+    pcall(bar.SetMinMaxValues, bar, 0, max)
+    -- (all of it: the calculator's own number stops at the health missing)
+    local ok, heals = pcall(UnitGetIncomingHeals, f.fuiUnit)
+    if not (ok and pcall(bar.SetValue, bar, heals)) then bar:SetValue(0) end
+end
+-- the two rows, for the party's and the raid's Look (get / set: their makers by key)
+function PF.OverhealSettings(get, set)
+    return { name = L["Show Overheal"], kind = LEM.SettingType.Checkbox, default = false,
+             desc = L["Shows the part of incoming heals that goes to waste, over the health at the end of the bar."],
+             get = function() return get("showOverheal")() == true end, set = set("showOverheal") },
+           { name = L["Overheal Texture"], kind = LEM.SettingType.Dropdown, default = PF.OVERHEAL_TEXTURE, values = K.BuildAbsorbValues(),
+             desc = L["The texture of the overheal on the health bar."],
+             hidden = function() return get("showOverheal")() ~= true end,
+             get = function() return get("overhealTexture")() or PF.OVERHEAL_TEXTURE end, set = set("overhealTexture") }
+end
+
 -- Incoming heals and absorbs, clipped to the empty part of the health bar (as UnitFrames.lua)
 local function UpdateHealPrediction(f)
     local heal, absorb = f.HealBar, f.AbsorbBar
@@ -691,6 +752,7 @@ local function UpdateHealPrediction(f)
     heal:SetMinMaxValues(0, max)
     absorb:SetMinMaxValues(0, max)
     K.SetOverAbsorb(f.OverAbsorb, unit, max)
+    PF.UpdateOverheal(f, max)
     local calc = f.HealCalc
     if calc and UnitGetDetailedHealPrediction then
         if pcall(UnitGetDetailedHealPrediction, unit, "player", calc) then
@@ -2463,6 +2525,7 @@ local function LayoutHealClip(f)
     heal:SetStatusBarColor(K.HEAL_COLOR[1], K.HEAL_COLOR[2], K.HEAL_COLOR[3], K.HEAL_COLOR[4])   -- (the Colour Palette may have changed it)
     -- the shield with no room after the health, over it (UnitFrames.lua UF.CreateOverAbsorb)
     K.PlaceOverAbsorb(f.OverAbsorb, health, width, mirror, K.GetBarTexture(absorbTex))
+    PF.LayoutOverheal(f, st, health, width, mirror)
 end
 
 local function CastStyle(st, f)
@@ -3744,7 +3807,11 @@ ApplyPreview = function(f)
         local on = not data.dead
         f.HealBar:SetMinMaxValues(0, 1)
         f.AbsorbBar:SetMinMaxValues(0, 1)
-        f.HealBar:SetValue(on and 0.12 or 0)
+        -- Show Overheal: on the healthier samples the heal is a fifth of the health too big
+        local health = data.health or 1
+        local wasted = on and st.showOverheal and health >= 0.6
+        f.HealBar:SetValue(wasted and 1 - health or on and 0.12 or 0)
+        PF.UpdateOverheal(f, 1, wasted and 1.2 - health or 0)
         f.AbsorbBar:SetValue(on and 0.15 or 0)
         K.HideShieldGlow(f.ShieldGlow)
         K.SetOverAbsorb(f.OverAbsorb, nil, 1, on and 0.15 or 0)
@@ -4503,6 +4570,7 @@ local function BuildSettings()
             end
         end
     end
+    local overheal, overhealTexture = PF.OverhealSettings(getS, setS)
     Section("Look", {
         { name = L["Bar Texture"], kind = LEM.SettingType.Dropdown, default = D.texture, values = K.BuildTextureValues(),
           get = getS("texture"), set = setS("texture") },
@@ -4530,6 +4598,7 @@ local function BuildSettings()
         -- (per style, off)
         K.BarEdgeGlowSetting(getS("barEdgeGlow"), setS("barEdgeGlow")),
         K.DamageTrailSetting(getS("damageTrail"), setS("damageTrail")),
+        overheal, overhealTexture,
         -- Threat Glow: in Look, right after Class Colours (Core.lua order)
         { name = L["Threat Glow"], kind = LEM.SettingType.Checkbox, default = true,
           -- (raid style: steady, and the health bar warns by role, PF.ThreatWarns)

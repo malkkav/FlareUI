@@ -1403,6 +1403,7 @@ local function BuildSettings()
     Section("Size", sizeItems)
     Section("Text", textItems)
 
+    local overheal, overhealTexture = PF.OverhealSettings(get, set)
     Section("Look", {
         { name = L["Bar Texture"], kind = LEM.SettingType.Dropdown, default = d.texture, values = K.BuildTextureValues(),
           get = get("texture", d.texture), set = set("texture") },
@@ -1420,6 +1421,8 @@ local function BuildSettings()
         -- (main tanks follow it)
         K.BarEdgeGlowSetting(get("barEdgeGlow", false), set("barEdgeGlow")),
         K.DamageTrailSetting(get("damageTrail"), set("damageTrail")),
+        -- (main tanks follow them)
+        overheal, overhealTexture,
         -- Threat Glow: in Look, right after Class Colours (Core.lua order); main tanks follow it
         { name = L["Threat Glow"], kind = LEM.SettingType.Checkbox, default = true,
           desc = L["The border lights up in the threat colour while this member has aggro, and the health bar flashes: tanks about to lose aggro, others about to pull it."],

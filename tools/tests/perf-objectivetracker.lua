@@ -204,4 +204,36 @@ do
     ui.combat = false
     assert(reads == 0, "a fight skips the distance check")
 end
+-- the edge fade is never taller than the part cut off: a list a few px too long keeps its last quest readable
+do
+    db.maxHeight = 5000
+    drawn({ 10, 20, 30, 40, 50, 60, 70, 80 })
+    local scroll = ui:find(function(w) return w:GetParent() == env.FlareUI_ObjectiveTracker and w:IsObjectType("ScrollFrame") end)
+    local content = scroll:GetScrollChild()
+    local full = content:GetHeight()
+    local function ends()   -- the first and the last line's opacity
+        local first, last
+        for _, w in ipairs(ui.widgets or ui.frames) do
+            if w.ftY and w:GetParent() == content and w:IsShown() then
+                if not first or w.ftY > first.ftY then first = w end
+                if not last or w.ftY < last.ftY then last = w end
+            end
+        end
+        return first:GetAlpha(), last:GetAlpha()
+    end
+    local function over(px) db.maxHeight = full - px; ot:Render(); return ends() end
+    local first, last = over(0)
+    assert(first == 1 and last == 1, "a list that fits doesn't fade")
+    for _, px in ipairs({ 1, 4 }) do
+        first, last = over(px)
+        assert(first == 1 and last >= 0.7, px .. " px too long: the last line stays readable, got " .. last)
+    end
+    ot.ScrollBy(-1)
+    first, last = ends()
+    assert(first >= 0.7 and last == 1, "scrolled those 4 px: the first line stays readable, got " .. first)
+    scroll:SetVerticalScroll(0)
+    first, last = over(60)
+    assert(first == 1 and last == ot.C.EDGE_MIN, "a long list still fades at its cut edge")
+    db.maxHeight = 400
+end
 print("PASS: quest rank cache matches 500 full-sort oracles, handles ties/infinite distance and reuses unchanged ranks")

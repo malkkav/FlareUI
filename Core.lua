@@ -3298,7 +3298,7 @@ do
         -- a Fade Group decides the rows after it (Fading: Fade Group, Visibility, Show Speed, Hide Speed)
         "Content", "Fade Group", "Visibility", "Hide", "Show Speed", "Hide Speed", "Portrait", "Health Text", "Power Text", "Druid Mana Text", "Name Above Frames", "Text",
         "Tint Health", "Combo Points",
-        "Bar Texture", "Border", "Absorb Texture",
+        "Bar Texture", "Border", "Absorb Texture", "Overheal Texture",
         -- the Cast Bar section's rows have no prefix: placed by their canon names
         "@Cast Bar Position", "@Cast Bar Texture", "@Cast Bar Border",
         "Buffs", "Debuffs", "@Aura Sort By", "Filter Buffs", "Filter Debuffs", "Dispel Icons", "Dispel Highlight", "Aura Swipe", "Aura Timer",
@@ -3324,7 +3324,7 @@ do
         "Combo Points@switch", "Flip Portrait", "Mirror Portrait", "Mirror Bars", "Portrait@switch", "Only Mana Power Bars",
         "Five-Second Rule", "GCD Spark", "Mana on Shapeshift", "Stand-Still Zone", "Queued Attack Colour", "Waiting State",
         "Show Icon", "Show Spell Timer", "Center Spell Name", "Edge Glow", "Show Latency", "Show Spell Pushback", "Show Channel Ticks", "Show Craft Batch",
-        "Class Colours", "Threat Glow", "Combat Glow", "Class Colour Name Box", "Bar Animations", "Bar Edge Glow", "Damage Trail",
+        "Class Colours", "Threat Glow", "Combat Glow", "Class Colour Name Box", "Bar Animations", "Bar Edge Glow", "Damage Trail", "Show Overheal",
         -- the aura filters together, then the sort switches
         "Only My Buffs", "Only My Debuffs", "Only Dispellable Debuffs", "Weapon Enchants",
         "Reverse Order", "Your Auras First",

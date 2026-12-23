@@ -3895,6 +3895,9 @@ function OT.FadeEdges()
     local offset = scroll:GetVerticalScroll() or 0
     local top, bottom = offset, offset + listHeight
     local fadeTop, fadeBottom = offset > 0.5, contentHeight - bottom > 0.5
+    -- never taller than the part cut off there: a list a few px too long dimmed its whole last quest, and the
+    -- wheel had only those px to scroll
+    local topFade, bottomFade = math_min(C.EDGE_FADE, offset), math_min(C.EDGE_FADE, contentHeight - bottom)
     for i = 1, #lines do
         local line = lines[i]
         if line:IsShown() and not line.leaving then
@@ -3903,8 +3906,8 @@ function OT.FadeEdges()
                 -- (its place in the list, as Render put it: lines slide there, so the screen can lag)
                 local y = (state.layoutDrop or 0) - (line.ftY or 0)
                 local mid = y + (line.ftHeight or line:GetHeight() or 0) / 2
-                if fadeBottom then alpha = math_min(alpha, (bottom - mid) / C.EDGE_FADE) end
-                if fadeTop then alpha = math_min(alpha, (mid - top) / C.EDGE_FADE) end
+                if fadeBottom then alpha = math_min(alpha, (bottom - mid) / bottomFade) end
+                if fadeTop then alpha = math_min(alpha, (mid - top) / topFade) end
                 alpha = math_max(C.EDGE_MIN, math_min(1, alpha))
             end
             if line.ftEdge ~= alpha then
