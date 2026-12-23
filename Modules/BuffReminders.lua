@@ -220,6 +220,7 @@ local ELIXIRS = {
     -- Forever's own elixirs
     { key = "spirit", items = { 250347, 250346, 250345, 250344 }, buffs = { 1250979, 1250978, 1250976, 1250974 } },
     { key = "cunning", items = { 250328 }, buff = 1250918 }, { key = "phalanx", items = { 250329 }, buff = 1250920 },
+    { key = "owl", items = { 250337 }, buff = 1250940 },
     { key = "sagesCrit", items = { 250338 }, buff = 1250941 }, { key = "whale", items = { 250348 }, buff = 1250981 },
     { key = "ferocity", items = { 250350 }, buff = 1250985 }, { key = "grizzly", items = { 250351 }, buff = 1250986 },
     { key = "roids", items = { 8410 }, buff = 10667 }, { key = "scorpok", items = { 8412 }, buff = 10669 },
@@ -1561,8 +1562,11 @@ local function PetFix(entry)
     if exists then return nil end
     -- a pet given up for Demonic Sacrifice: its buff stands in for it (unreadable: quiet); with
     -- Demonic Pact the buff stays with a new pet out, so a pet is still wanted
-    -- (by name, so a reworked buff still counts)
+    -- (by name, so a reworked buff still counts). Neither the buff nor a pet: the icon is Demonic Sacrifice's, as
+    -- that is what is missing; a click still summons, since the spell needs a demon first
+    local icon
     if not Known(DEMONIC_PACT) then
+        icon = Known(BR.DEMONIC_SACRIFICE) and SpellIcon(BR.DEMONIC_SACRIFICE) or nil
         local names = {}
         for _, id in ipairs(SACRIFICE_BUFFS) do
             local name = SpellName(id)
@@ -1572,12 +1576,12 @@ local function PetFix(entry)
     end
     -- the pet picked in the icon's menu, else the last one summoned
     local picked = BR.WarlockPick()
-    if picked then return picked, "player" end
+    if picked then return picked, "player", nil, icon end
     local me = ns.CharDB and ns.CharDB()
     local last = me and me.lastSummon
-    if last and Known(last) then return last, "player" end
+    if last and Known(last) then return last, "player", nil, icon end
     for _, id in ipairs(WARLOCK_SUMMONS) do
-        if Known(id) then return id, "player" end
+        if Known(id) then return id, "player", nil, icon end
     end
 end
 
@@ -1992,7 +1996,7 @@ local function Check(entry, before)
         local fix, unit, macro, icon = PetFix(entry)
         if macro then return 1, 1, unit, nil, icon, false, { macro = macro } end
         if not fix then return 0, 1 end
-        return 1, 1, unit, fix, SpellIcon(fix)
+        return 1, 1, unit, fix, icon or SpellIcon(fix)
     end
     if def.needPet and not UnitExists("pet") then return 0, 0 end
     if def.stance then

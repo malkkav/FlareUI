@@ -20,21 +20,22 @@ SB.SIZE = 30         -- a small action button's side (SmallActionButtonTemplate)
 SB.LEVEL = 180       -- over bars 1-8 (OB.BarLevel), as Blizzard's pet bar sits over its bars
 SB.RANGE_TIME = 0.2  -- the pet bar's range check (PetActionBarMixin:OnUpdate, TOOLTIP_UPDATE_TIME)
 
--- small = true: OB.Defaults gives these their own defaults. hide: Visibility's Hide Bars switch
+-- small = true: OB.Defaults gives these their own defaults. hide: Visibility's Hide Bars switch. tick: the bar's
+-- checkbox in Blizzard's Edit Mode window (Enum.EditModeAccountSetting)
 SB.BARS = {
-    { key = "stance", blizz = "StanceBar", name = "FlareUI_StanceBar", buttons = 10, small = true,
+    { key = "stance", blizz = "StanceBar", tick = "ShowStanceBar", name = "FlareUI_StanceBar", buttons = 10, small = true,
       label = "HUD_EDIT_MODE_STANCE_BAR_LABEL", fallback = "Stance Bar", hide = "hideStanceBar",
       driver = "[petbattle][vehicleui][overridebar][possessbar] hide; show", y = 100 },
-    { key = "pet", blizz = "PetActionBar", name = "FlareUI_PetBar", buttons = 10, small = true,
+    { key = "pet", blizz = "PetActionBar", tick = "ShowPetActionBar", name = "FlareUI_PetBar", buttons = 10, small = true,
       label = "HUD_EDIT_MODE_PET_ACTION_BAR_LABEL", fallback = "Pet Bar", hide = "hidePetBar",
       driver = "[petbattle][vehicleui][overridebar] hide; [@pet,exists] show; hide", y = 140 },
-    { key = "possess", blizz = "PossessActionBar", name = "FlareUI_PossessBar", buttons = 2, small = true,
+    { key = "possess", blizz = "PossessActionBar", tick = "ShowPossessActionBar", name = "FlareUI_PossessBar", buttons = 2, small = true,
       label = "HUD_EDIT_MODE_POSSESS_ACTION_BAR_LABEL", fallback = "Possess Bar", hide = "hidePossessBar",
       driver = "[possessbar] show; hide", y = 180 },
     -- the shaman's totem bar: Blizzard's whole bar (summon, slots, the three pages, recall, the flyout) moves in as
     -- it is, laid out by Blizzard's own code, and turned by Orientation and Growth (SB.TurnTotems); its Scale is the
     -- profile's (ActionBars.lua TotemSizeSetting)
-    { key = "totem", blizz = "MultiCastActionBarFrame", name = "FlareUI_TotemBar", totem = true, small = true,
+    { key = "totem", blizz = "MultiCastActionBarFrame", tick = "ShowTotemActionBar", name = "FlareUI_TotemBar", totem = true, small = true,
       label = "HUD_EDIT_MODE_TOTEM_ACTION_BAR_LABEL", fallback = "Totem Bar", hide = "hideTotemBar",
       driver = "[petbattle][vehicleui][overridebar] hide; show", y = 220 },
 }
@@ -170,13 +171,15 @@ function SB.MakePreview(grid, slot)
     slot.previewArt, slot.previewFrame = art, frame
 end
 
--- the previews show in Edit Mode only, one per button the bar lays out
+-- the previews show in Edit Mode only, one per button the bar lays out, and only where Blizzard's button is hidden:
+-- a shown one draws its own frame, a little off this one, and the two made a double border
 function SB.UpdatePreview(def)
     local holder = SB.holders[def.key]
     if not (holder and holder.slots) then return end
-    local count = SB.Count(def)
+    local count, buttons = SB.Count(def), SB.Buttons(def)
     for i, slot in ipairs(holder.slots) do
-        local show = OB.editing and i <= count or false
+        local button = buttons[i]
+        local show = OB.editing and i <= count and not (holder.took and button and button:IsShown()) or false
         if slot.previewArt then
             slot.previewArt:SetShown(show)
             slot.previewFrame:SetShown(show)
@@ -202,6 +205,10 @@ function SB.TakeButtons(def)
             button:SetParent(holder.grid)
             button:ClearAllPoints()
             button:SetPoint("CENTER", slot, "CENTER")
+            -- (a pet summoned or gone with Edit Mode open)
+            local function Again() if OB.editing then SB.UpdatePreview(def) end end
+            button:HookScript("OnShow", Again)
+            button:HookScript("OnHide", Again)
         end
     end
 end
@@ -445,9 +452,28 @@ function SB.Hidden(def)
     return V and V.BarHidden and V.BarHidden(def.hide) or false
 end
 
+-- the bar's checkbox in Blizzard's Edit Mode window; unticked, the bar shows there only when it would in play, as
+-- Blizzard's own does. Can't be told: ticked
+function SB.Ticked(def)
+    local manager, settings = _G.EditModeManagerFrame, Enum.EditModeAccountSetting
+    local setting = settings and settings[def.tick]
+    if not (setting and manager and manager.GetAccountSettingValueBool and manager.accountSettings) then return true end
+    local ok, on = pcall(manager.GetAccountSettingValueBool, manager, setting)
+    return not ok or on ~= false
+end
+-- a checkbox clicked: the bars follow at once
+function SB.WatchTicks()
+    local manager = _G.EditModeManagerFrame
+    if SB.ticksWatched or not (manager and manager.OnAccountSettingChanged) then return end
+    SB.ticksWatched = true
+    hooksecurefunc(manager, "OnAccountSettingChanged", function()
+        if OB.editing then SB.UpdateVisibilityAll() end
+    end)
+end
+
 function SB.Driver(def)
     if SB.Hidden(def) or not SB.Shown(def) then return "hide" end
-    if OB.editing then return "show" end
+    if OB.editing and SB.Ticked(def) then return "show" end
     if def.key == "stance" and (not GetNumShapeshiftForms or GetNumShapeshiftForms() == 0) then return "hide" end
     return def.driver
 end

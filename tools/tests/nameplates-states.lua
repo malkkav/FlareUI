@@ -1663,6 +1663,21 @@ do
         assert(text == "" and kind == "item" and asked[1] == "Creature-0-1-2-3-456-789", "Questie's mark: no count, a loot kind")
         icon = "Interface\\Addons\\Questie\\Icons\\slay.blp"
         assert(select(2, plates.QuestProgress(token)) == "monster")
+        -- (zbee 12-23) an extra objective Questie never marks done: no mark once its quest is complete
+        do
+            local complete, isComplete = {}, env.C_QuestLog.IsComplete
+            local list = { a = { questId = 905, objective = {} } }
+            env._G.QuestieLoader = { ImportModule = function() return { lookupByKey = { m_456 = list } } end }
+            env.C_QuestLog.IsComplete = function(id) return complete[id] or false end
+            assert(plates.QuestProgress(token) == "", "still open")
+            complete[905] = true
+            assert(plates.QuestProgress(token) == nil, "complete: no mark")
+            list.b = { questId = 906, objective = {} }
+            assert(plates.QuestProgress(token) == "", "another quest still needs it")
+            list.b.objective.Completed = true
+            assert(plates.QuestProgress(token) == nil, "that one's objective is done too")
+            env._G.QuestieLoader, env.C_QuestLog.IsComplete = nil, isComplete
+        end
         icon = nil
         assert(plates.QuestProgress(token) == nil, "nothing open for you in Questie either: no mark")
         icon = "x"

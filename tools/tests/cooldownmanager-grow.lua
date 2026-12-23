@@ -273,4 +273,60 @@ do
     viewer.iconLimit, viewer.GetPoint, viewer.GetWidth, viewer.GetHeight = nil, nil, nil, nil
 end
 
+-- (gerudoku 12-23) Essential and Utility: Up, Down, Left and Right too, each line packed from its own edge
+do
+    local CM = ns.CooldownManager
+    local function edge(args, point, x, y)
+        local gp, gx, gy = CM.EdgePoint(unpack(args))
+        assert(gp == point and math.abs(gx - x) < 0.001 and math.abs(gy - y) < 0.001, table.concat({ gp, gx, gy }, " "))
+    end
+    -- (grow, i, count, stride, step, lineStep, horizontal, reversed); five icons in lines of three
+    edge({ "END", 1, 5, 3, 44, 50, false, false }, "BOTTOMLEFT", 0, 0)
+    edge({ "END", 3, 5, 3, 44, 50, false, false }, "BOTTOMLEFT", 0, 88)
+    edge({ "END", 5, 5, 3, 44, 50, false, false }, "BOTTOMLEFT", 50, 44)
+    edge({ "START", 4, 5, 3, 44, 50, false, true }, "TOPLEFT", 50, 0)
+    edge({ "START", 5, 5, 3, 44, 50, true, false }, "TOPLEFT", 44, -50)
+    edge({ "END", 5, 5, 3, 44, 50, true, false }, "TOPRIGHT", 0, -50)
+    -- the fixed edge stays where it was placed: (grow, pinned point, size now, size placed, horizontal)
+    local function shift(args, x, y)
+        local gx, gy = CM.EdgeShift(unpack(args))
+        assert(math.abs(gx - x) < 0.001 and math.abs(gy - y) < 0.001, table.concat({ tostring(args[2]), gx, gy }, " "))
+    end
+    shift({ "END", "TOPLEFT", 216, 128, false }, 0, 88)      -- one more spell: up, not down
+    shift({ "END", "BOTTOM", 216, 128, false }, 0, 0)
+    shift({ "END", "CENTER", 216, 128, false }, 0, 44)
+    shift({ "START", "TOP", 216, 128, false }, 0, 0)
+    shift({ "START", "BOTTOM", 216, 128, false }, 0, -88)
+    shift({ "START", "RIGHT", 216, 128, true }, 88, 0)
+    shift({ "END", "LEFT", 216, 128, true }, -88, 0)
+    shift({ "END", nil, 216, 128, false }, 0, 0)
+    -- the choices, named by the way the icons stand
+    LibStub = function() return { SettingType = { Dropdown = 1, Slider = 2 } } end
+    local function names(key)
+        local list = {}
+        for _, v in ipairs(CM.GrowSetting(key).values()) do list[#list + 1] = v.text .. "=" .. v.value end
+        return table.concat(list, ",")
+    end
+    _G.EssentialCooldownViewer = { isHorizontal = false }
+    assert(names("essential") == "Blizzard=blizzard,Down=START,Up=END,From the Middle=CENTER,From the Middle, Columns Left=CENTER_UP", names("essential"))
+    _G.EssentialCooldownViewer.isHorizontal = true
+    assert(names("essential"):find("Right=START,Left=END", 1, true) and names("bars") == "Blizzard=blizzard,Down=START,Up=END")
+    assert(names("buffs"):find("From the Middle=CENTER$"))
+    -- a column of three pinned by its top, placed with two: the first icon stays, the third goes on top
+    local items = { Item(true), Item(true), Item(true) }
+    for i, item in ipairs(items) do item.layoutIndex = i; item.point = { "TOPLEFT", nil, "TOPLEFT", 0, 0 } end
+    local column = { isHorizontal = false, iconDirection = 1, childXPadding = 4, childYPadding = 4, iconLimit = 5, stride = 5 }
+    function column:GetPoint() return "TOP" end
+    function column:GetWidth() return 40 end
+    function column:GetHeight() return 128 end
+    column.itemFramePool = { EnumerateActive = function() local i = 0 return function() i = i + 1 return items[i] end end }
+    _G.EssentialCooldownViewer = column
+    ns.db.profile.cooldownmanager.placed.BuffIconCooldownViewer = nil
+    ns.db.profile.cooldownmanager.placed.EssentialCooldownViewer = { w = 40, h = 84 }
+    grow.essential = "END"
+    CM:Refresh()
+    assert(items[1].point[1] == "BOTTOMLEFT" and items[1].point[5] == 44 and items[3].point[5] == 132, tostring(items[1].point[5]))
+    grow.essential, _G.EssentialCooldownViewer = nil, nil
+end
+
 print("PASS: Cooldown Manager Grow From")

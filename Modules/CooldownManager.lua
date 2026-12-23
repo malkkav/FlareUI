@@ -318,7 +318,7 @@ end
 -- alone; back on Default, each frame gets the point Blizzard gave it.
 --------------------------------------------------
 -- The Essential and Utility icons stand in lines of Blizzard's own length (Columns / Rows): From the Middle centres
--- each line that isn't full.
+-- each line that isn't full, the other ways pack it from that edge.
 local GROW_KEYS = { BuffIconCooldownViewer = "buffs", BuffBarCooldownViewer = "bars",
                     EssentialCooldownViewer = "essential", UtilityCooldownViewer = "utility" }
 local GROW_LINES = { essential = true, utility = true }
@@ -410,6 +410,26 @@ function CM.LineShift(point, size, placed, horizontal)
         if point:find("BOTTOM", 1, true) then return 0, extra end
     end
     return 0, 0
+end
+
+-- The i-th of count shown frames in lines of stride, each packed from the edge it grows from (CM.GrowPoint); the
+-- lines in Blizzard's order: the next below, the next column to the right
+function CM.EdgePoint(grow, i, count, stride, step, lineStep, horizontal, reversed)
+    local line = math_floor((i - 1) / stride)
+    local inLine = math.min(stride, count - line * stride)
+    local point, x, y = CM.GrowPoint(grow, (i - 1) % stride + 1, inLine, step, horizontal, reversed)
+    if horizontal then return point, x, y - line * lineStep end
+    return point, x + line * lineStep, y
+end
+-- The same for a line that grows one way: its fixed edge stays where that edge of the box was, whatever point the
+-- viewer is pinned by. (A column pinned by its top grew down over what is under it, its own bottom edge with it.)
+function CM.EdgeShift(grow, point, size, placed, horizontal)
+    if type(point) ~= "string" or type(size) ~= "number" or type(placed) ~= "number" then return 0, 0 end
+    local extra = (placed - size) / 2
+    if math_abs(extra) <= 0.5 then return 0, 0 end
+    local dx, dy = CM.LineShift(point, size, placed, horizontal)
+    if horizontal then return dx + (grow == "END" and extra or -extra), 0 end
+    return 0, dy + (grow == "END" and -extra or extra)
 end
 
 -- Is the frame still where FlareUI put it (Blizzard's layout has not placed it since)?
@@ -520,19 +540,24 @@ local function Arrange(name)
     local dx, dy = 0, 0
     local limit = Number(viewer.iconLimit)
     local placed = CM.Placed(name, horizontal)
-    if not bars and (grow == "CENTER" or grow == "CENTER_UP") and placed and not CM.EditModeOpen() then
+    local centred, lines = grow == "CENTER" or grow == "CENTER_UP", GROW_LINES[GROW_KEYS[name]]
+    if not bars and (centred or lines) and placed and not CM.EditModeOpen() then
         local pinned = viewer:GetPoint(1)
         local size = Number(horizontal and viewer:GetWidth() or viewer:GetHeight())
-        dx, dy = CM.LineShift(Readable(pinned) and pinned or nil, size, placed, horizontal)
+        pinned = Readable(pinned) and pinned or nil
+        if centred then dx, dy = CM.LineShift(pinned, size, placed, horizontal)
+        else dx, dy = CM.EdgeShift(grow, pinned, size, placed, horizontal) end
         -- (the viewer's units to the icons': their offsets are in their own scale)
         local vs, is = Number(viewer.GetEffectiveScale and viewer:GetEffectiveScale()), Number(showing[1].GetEffectiveScale and showing[1]:GetEffectiveScale())
         if vs and is and vs > 0 and is > 0 then dx, dy = dx * vs / is, dy * vs / is end
     end
-    if GROW_LINES[GROW_KEYS[name]] then
+    if lines then
         local stride = Number(viewer.stride) or limit or count
         local lineStep = (horizontal and height or width) + (Number(horizontal and viewer.childYPadding or viewer.childXPadding) or 0)
         for i, item in ipairs(showing) do
-            local point, x, y = CM.LinePoint(i, count, math.max(1, stride), step, lineStep, horizontal, reversed, grow == "CENTER_UP")
+            local point, x, y
+            if centred then point, x, y = CM.LinePoint(i, count, math.max(1, stride), step, lineStep, horizontal, reversed, grow == "CENTER_UP")
+            else point, x, y = CM.EdgePoint(grow, i, count, math.max(1, stride), step, lineStep, horizontal, reversed) end
             Move(item, viewer, point, x + dx, y + dy)
         end
         return
@@ -577,15 +602,13 @@ function CM.GrowSetting(key)
             local viewer = _G[name]
             local horizontal = key ~= "bars" and not (viewer and viewer.isHorizontal == false)
             local values = { { text = L["Blizzard"], value = "blizzard", isRadio = true } }
+            values[2] = { text = horizontal and L["Right"] or L["Down"], value = "START", isRadio = true }
+            values[3] = { text = horizontal and L["Left"] or L["Up"], value = "END", isRadio = true }
+            if key ~= "bars" then values[4] = { text = L["From the Middle"], value = "CENTER", isRadio = true } end
             if GROW_LINES[key] then
-                values[2] = { text = L["From the Middle"], value = "CENTER", isRadio = true }
                 -- the next row above the first (columns: the next to the left)
-                values[3] = { text = horizontal and L["From the Middle, Rows Up"] or L["From the Middle, Columns Left"], value = "CENTER_UP", isRadio = true }
-                return values
+                values[5] = { text = horizontal and L["From the Middle, Rows Up"] or L["From the Middle, Columns Left"], value = "CENTER_UP", isRadio = true }
             end
-            values[#values + 1] = { text = horizontal and L["Right"] or L["Down"], value = "START", isRadio = true }
-            values[#values + 1] = { text = horizontal and L["Left"] or L["Up"], value = "END", isRadio = true }
-            if key == "buffs" then values[#values + 1] = { text = L["From the Middle"], value = "CENTER", isRadio = true } end
             return values
         end,
         desc = L["How the shown icons line up:\n* Blizzard: a fixed spot for each, with gaps\n* The others: packed together, growing that way"],

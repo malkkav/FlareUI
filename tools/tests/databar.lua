@@ -35,6 +35,9 @@ env.LibStub = function(name) return name == "FlareEditMode" and edit or media en
 
 local calls, cvars, minute = {}, {}, "9:41"
 local prof = { [1] = { "Mining", 11, 75, 150, 1, 10, 186 }, [2] = { "Smithing", 12, 150, 150, 1, 20, 164 }, [5] = { "Cooking", 13, 30, 75, 1, 30, 185 } }
+local held, skills = {}, {}
+env.GetInventoryItemID = function(_, slot) return held[slot] end
+env.C_SkillInfo = { GetSkillLineInfoByID = function(id) return skills[id] end }
 local hearth, cooldown = 6948, { 0, 0 }
 env.canaccessvalue = function(v) return v ~= "SECRET" end
 env.GetProfessions = function() return prof[1] and 1, prof[2] and 2, nil, nil, 5 end
@@ -57,7 +60,7 @@ env.Enum = { SpellBookSpellBank = { Player = 0 }, ForbiddenAspect = { ScriptedIn
 env.C_Texture = { GetAtlasInfo = function() return { width = 32, height = 41 } end }
 env.C_SpellBook = { GetSpellBookItemInfo = function(slot) return { spellID = slot * 100 } end }
 env.C_TradeSkillUI = { CanTradeSkillShowCraftingUI = function(id) return id == 2100 end }
-env.C_Item = { GetItemIconByID = function() return 5 end, GetItemCount = function() return hearth and 1 or 0 end }
+env.C_Item = { GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id < 100 and 2 or 4, id % 100 end, GetItemIconByID = function() return 5 end, GetItemCount = function() return hearth and 1 or 0 end }
 env.GetMinimapZoneText = function() return "Deathknell" end
 env.GetZoneText, env.GetSubZoneText = function() return "Tirisfal Glades" end, function() return "Deathknell" end
 env.C_PvP = { GetZonePVPInfo = function() return "friendly" end }
@@ -120,6 +123,7 @@ local ns = {
 }
 ns.db.global = { characters = { me = char } }
 ns.CharDB = function() return char end
+ns.IsPlayerSpell = function() return false end
 ns.XPBar.NoteXP = function() calls.noted = (calls.noted or 0) + 1 end
 ns.XPBar.Experience = function() return { name = "xp tip" } end
 ui:load("Modules/DataBar.lua", ns)
@@ -265,6 +269,106 @@ prof = kept
 ui:emit("SKILL_LINES_CHANGED")
 assert(smith.track:IsShown(), "150 of 150: a trainer can take it further")
 assert(texts("center"):find("Mining|Smithing", 1, true))
+
+-- the hearthstone's right-click: the teleports you know, made of secure buttons
+do
+    local known, cell = {}, bar.sides.right[4]
+    ns.IsPlayerSpell = function(id) return known[id] == true end
+    env.C_Spell = { GetSpellName = function(id) return "Spell " .. id end, GetSpellTexture = function(id) return id end }
+    W.SetSpellByID = function(self, id) self.spell = id end
+    assert(click("item1", "item:6948").passes == "RightButton" and cell.clicksOn, "the right button is the cell's")
+    local function open() cell:RunScript("OnMouseUp", "RightButton") end
+    open()
+    assert(not D.travel.main, "nothing learned: no menu")
+    cell:RunScript("OnEnter")
+    assert(#(env.GameTooltip.lines or {}) == 0)
+    known[556] = true
+    cell:RunScript("OnEnter")
+    assert(env.GameTooltip.lines[1] == "Right-click: Teleports")
+    open()
+    local main, sub = D.travel.main, D.travel.sub
+    assert(main:IsShown() and #main.rows == 1 and main.rows[1]:GetAttribute("type") == "spell" and main.rows[1]:GetAttribute("spell") == 556)
+    assert(select(2, main:GetPoint()) == env.UIParent, "never anchored to the bar")
+    main.rows[1]:RunScript("OnEnter")
+    assert(env.GameTooltip.spell == 556)
+    main.rows[1]:RunScript("PostClick")
+    assert(not main:IsShown(), "cast: closed")
+    -- a mage: two sub-menus, only with what is learned
+    known = { [3561] = true, [1297659] = true, [10059] = true }
+    open()
+    assert(#D.TravelList() == 2 and main.rows[1].text:GetText() == "Teleports" and main.rows[2].text:GetText() == "Portals")
+    assert(main.rows[1]:GetAttribute("type") == nil and main.rows[1]:GetAttribute("spell") == nil and main.rows[1].arrow:IsShown())
+    main.rows[1]:RunScript("OnEnter")
+    assert(sub:IsShown() and sub.rows[1]:GetAttribute("spell") == 3561 and sub.rows[2]:GetAttribute("spell") == 1297659)
+    main.rows[1]:RunScript("PostClick")
+    assert(main:IsShown(), "a sub-menu's row casts nothing")
+    main.rows[2]:RunScript("OnEnter")
+    assert(sub.rows[1]:GetAttribute("spell") == 10059 and not sub.rows[2]:IsShown())
+    -- a press on it keeps it, one elsewhere closes it, one on the hearthstone doesn't open it again
+    main.mouseOver = true
+    D.travel.watch:RunScript("OnEvent", "GLOBAL_MOUSE_DOWN", "LeftButton")
+    assert(main:IsShown())
+    main.mouseOver, cell.mouseOver = false, true
+    D.travel.watch:RunScript("OnEvent", "GLOBAL_MOUSE_DOWN", "RightButton")
+    assert(not main:IsShown() and not sub:IsShown())
+    open()
+    assert(not main:IsShown())
+    cell.mouseOver = false
+    open()
+    assert(main:IsShown())
+    -- a fight closes it, and it stays closed in one
+    D.travel.watch:RunScript("OnEvent", "PLAYER_REGEN_DISABLED")
+    assert(not main:IsShown())
+    ui.combat = true
+    open()
+    assert(not main:IsShown())
+    ui.combat = false
+    known = {}
+end
+
+-- Secondary Professions and Weapon Skills: their own items
+do
+    local was = { db.left, db.center, db.right }
+    prof[3], prof[4] = nil, { "Fishing", 14, 300, 300, 1, 40, 356 }
+    env.GetProfessions = function() return prof[1] and 1, prof[2] and 2, nil, 4, 5 end
+    db.left, db.center, db.right = "weapons", "zone,clock,professions,secondary", "none"
+    held = { [16] = 7, [17] = 7, [18] = 2 }
+    skills = { [43] = { name = "Swords", rank = 60, maxRank = 120 }, [45] = { name = "Bows", rank = 300, maxRank = 300 },
+        [162] = { name = "Unarmed", rank = 5, maxRank = 120 } }
+    D:Refresh()
+    assert(texts("center"):find("Mining|Smithing|Cooking|Fishing", 1, true), "right of the main ones, only the learned: " .. texts("center"))
+    local cooking = bar.sides.center[5]
+    assert(cooking.item == "secondary" and cooking.skill == 0.4 and cooking.track:IsShown() and not bar.sides.center[6].track:IsShown())
+    assert(texts("left") == "Swords 60|Bows 300", "two swords are one skill: " .. texts("left"))
+    local main, ranged = bar.sides.left[1], bar.sides.left[3]
+    assert(main.skill == 0.5 and main.track:IsShown() and not ranged.track:IsShown())
+    main:RunScript("OnEnter")
+    assert(table.concat(env.GameTooltip.lines, ";") == "Weapon Skills;Swords=60 / 120;Unarmed=5 / 120;Bows=300 / 300")
+    main:RunScript("OnLeave")
+    skills[43].rank = 61
+    ui:emit("SKILL_LINES_CHANGED")
+    assert(texts("left") == "Swords 61|Bows 300")
+    held = { [17] = 106 }   -- a shield is no weapon, an empty main hand is
+    ui:emit("PLAYER_EQUIPMENT_CHANGED")
+    assert(texts("left") == "Unarmed 5")
+    skills[162].rank = "SECRET"
+    ui:emit("SKILL_LINES_CHANGED")
+    assert(texts("left") == "", "can't be read: left out")
+    -- the centre gives way where it would run into the right side
+    db.right, db.fullWidth, db.width = "durability,bags,gold,hearthstone", false, 1000
+    D:Refresh()
+    local width, last, first = bar:GetWidth(), bar.sides.center[6], bar.sides.right[1]
+    assert(last:GetLeft() + last.width <= first:GetLeft() + 0.01, "no overlap")
+    db.width = 420
+    D:Refresh()
+    last, first = bar.sides.center[6], bar.sides.right[1]
+    assert(bar:GetWidth() < width and last:GetLeft() + last.width <= first:GetLeft() + 0.01 or bar.sides.center[1]:GetLeft() >= 10)
+    db.fullWidth, db.width = true, 1000
+    prof[4] = nil
+    env.GetProfessions = function() return prof[1] and 1, prof[2] and 2, nil, nil, 5 end
+    db.left, db.center, db.right = was[1], was[2], was[3]
+    D:Refresh()
+end
 
 -- the settings: ticking keeps the order, an item sits in one section only
 D.SetItems("center", "clock,fps,gold")

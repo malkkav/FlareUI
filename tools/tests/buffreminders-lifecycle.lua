@@ -655,6 +655,16 @@ pet, known[18788] = true, true
 br.Resolve()
 br.Update()
 assert(not iconFor("sacrifice"))
+-- (redon8324 12-23) no demon and no buff: the pet's icon is Demonic Sacrifice's, its click summons; the buff up: quiet
+pet = false
+br.Update()
+assert(iconFor("pet"):GetAttribute("spell") == "Summon Imp" and not iconFor("sacrifice"))
+assert(iconFor("pet").icon:GetTexture() == env.C_Spell.GetSpellTexture(18788), "Demonic Sacrifice's icon")
+auras.player = { [env.C_Spell.GetSpellName(18789)] = { expirationTime = 0, sourceUnit = "player" } }
+br.Update()
+assert(not iconFor("pet"), "its buff up: no demon wanted")
+auras.player = {}
+pet = true
 known[425464] = true
 br.Resolve()
 br.Update()
@@ -1012,6 +1022,7 @@ do
     local n = 0
     for _, key in ipairs(br.ElixirKeys()) do assert(keys[key], key) n = n + 1 end
     assert(#list == n + 3, "none and two dividers")
+    assert(keys.owl == "Item 250337", "Elixir of the Owl (redon8324 12-23)")
     assert(keys.spirit == "Spirit" and keys.whale and keys.grizzly, "Forever's elixirs are listed (12-21 audit B3)")
 end
 assert(br.ExtraChoices()[3][1] == br.ExtraKeys()[1])

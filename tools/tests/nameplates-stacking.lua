@@ -66,6 +66,29 @@ do
     assert(T.parts(plate).clickOwn and plate.UnitFrame.allPoints == plate, "Blizzard's frame keeps its place")
     T.release("nameplate6")
 end
+-- Click-Through: only the picked plate types pass clicks on; the old switch (on) means every type
+do
+    local plate = GamePlate("nameplate7")
+    local db = T.ns.db.profile.nameplates
+    local function hit(picked)
+        db.clickThrough = picked
+        plate.hitTo = "before"
+        T.claim("nameplate7")
+        local to, kind = plate.hitTo, T.parts(plate).kind
+        T.release("nameplate7")
+        return to, kind
+    end
+    local to, kind = hit("none")
+    assert(to == plate and kind, "clickable")
+    assert(hit(kind) == nil, "its type is picked")
+    assert(hit(kind == "friendlyNpc" and "enemyNpc" or "friendlyNpc") == plate, "another type is")
+    assert(hit(true) == nil)
+    NP.MigratePresets()
+    assert(db.clickThrough == table.concat(NP.C.KINDS, ","), "the old switch on: every type picked")
+    db.clickThrough = false
+    NP.MigratePresets()
+    assert(db.clickThrough == "none")
+end
 -- S2 (off since 12-18, NP.LOOSE_BLIZZARD): Blizzard's hidden frame keeps no anchors while our click area is
 -- on the plate; all back on give-back
 NP.LOOSE_BLIZZARD = true

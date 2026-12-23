@@ -37,6 +37,7 @@ local NP = { C = {
     ARROW_ORDER = { "arrow" }, ARROWS = { arrow = { "TestArrow", "left", "Arrow" } }, ARROW_ANGLE = { left = 1.5 },
 } }
 ns.Nameplates = NP
+function NP.ClickThroughTypes() return ns.db.profile.nameplates.clickThrough or "none" end
 -- (as the module's, which nameplates-pooled-unitframes.lua tests on live plates)
 function NP.QuestSide(db, _, auto)
     local pick = not auto and db and db.questSide
@@ -589,6 +590,11 @@ do
 end
 set("stacking", "enemy,friendly")
 assert(mask == 3 and row("stacking"):Get() == "enemy,friendly")
+-- Click-Through: picked plate types
+assert(row("clickThrough"):Get() == "none")
+set("clickThrough", "friendlyPlayer,friendlyNpc")
+assert(db.clickThrough == "friendlyPlayer,friendlyNpc" and row("clickThrough"):Get() == "friendlyPlayer,friendlyNpc")
+set("clickThrough", "none")
 set("npcNames", "interactive")
 assert(row("npcNames"):Get() == "interactive" and game.UnitNameNPC == "0" and game.ShowQuestUnitCircles == "1")
 set("playerNames", "own,enemy")

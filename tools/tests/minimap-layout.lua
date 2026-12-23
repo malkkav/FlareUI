@@ -457,10 +457,10 @@ do
     local saved = { db.infoBar.left, db.infoBar.center, db.infoBar.right }
     env.BNGetNumFriends = function() return 2, 1 end
     env.C_BattleNet = { GetFriendAccountInfo = function(i)
-        return { accountName = "Ann" .. i, gameAccountInfo = { isOnline = i == 1, characterName = "Fern", areaName = "Duskwood" } }
+        return { accountName = "Ann" .. i, gameAccountInfo = { isOnline = i == 1, characterName = "Fern", classFilename = "MAGE", characterLevel = 31, areaName = "Duskwood" } }
     end }
     env.C_FriendList = { GetNumOnlineFriends = function() return 1 end, GetNumFriends = function() return 2 end,
-        GetFriendInfoByIndex = function(i) return { connected = i == 2, name = "Bo" .. i, area = "Westfall" } end }
+        GetFriendInfoByIndex = function(i) return { connected = i == 2, name = "Bo" .. i, className = "Magierin", level = 12, area = "Westfall" } end }
     local inGuild = true
     env.IsInGuild = function() return inGuild end
     env.GetNumGuildMembers = function() return 3, 2 end
@@ -470,18 +470,21 @@ do
     minimap:Refresh()
     assert(square:barText("Friends 2") and square:barText("Guild 2"))
     assert(bar.Hovers[1]:IsShown() and bar.Hovers[2]:IsShown() and not bar.Hovers[3])
-    local lines, title = {}, nil
+    local lines, title, colours = {}, nil, {}
+    env.LOCALIZED_CLASS_NAMES_MALE, env.LOCALIZED_CLASS_NAMES_FEMALE = { MAGE = "Magier" }, { MAGE = "Magierin" }
     local tip = env.GameTooltip
     local old = { tip.AddLine, tip.AddDoubleLine }
     tip.AddLine = function(_, text) title = title or text end
-    tip.AddDoubleLine = function(_, left, right) lines[#lines + 1] = left .. "=" .. right end
+    tip.AddDoubleLine = function(_, left, right, r) lines[#lines + 1] = left:gsub("|cffffd100(%d+)|r", "%1") .. "=" .. right; colours[#colours + 1] = r end
     local own = square.ns.OwnGameTooltip
     square.ns.OwnGameTooltip = function() end
     bar.Hovers[1]:RunScript("OnEnter")
-    assert(title == "Friends" and table.concat(lines, ";") == "Ann1 (Fern)=Duskwood;Bo2=Westfall", table.concat(lines, ";"))
+    assert(title == "Friends" and table.concat(lines, ";") == "31 Ann1 (Fern)=Duskwood;12 Bo2=Westfall", table.concat(lines, ";"))
+    local mage = env.RAID_CLASS_COLORS.MAGE.r
+    assert(colours[1] == mage and colours[2] == mage, "friends in their class colour, from the file or the localized name")
     lines, title = {}, nil
     bar.Hovers[2]:RunScript("OnEnter")
-    assert(table.concat(lines, ";") == "Cy1=Loch Modan;Cy3=Loch Modan")
+    assert(table.concat(lines, ";") == "20 Cy1=Loch Modan;20 Cy3=Loch Modan")
     -- right-click on Friends or Guild: everyone online, each with Whisper and Invite; other buttons pass
     do
         assert(bar.Hovers[1].clicks and bar.Hovers[2].clicks, "Friends and Guild take the right button")

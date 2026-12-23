@@ -482,6 +482,7 @@ ui.combat = false
 
 -- 5. Edit Mode shows every bar to be placed; Hide Bars hides one for good, even there
 assert(not pet.slots[1].previewArt:IsShown(), "no preview outside Edit Mode")
+for _, bar in ipairs({ stanceBar, petBar, possessBar }) do for _, b in ipairs(bar.actionButtons) do b:Hide() end end
 LEM.cbs.enter()
 assert(stance.drivers.visibility == "show" and pet.drivers.visibility == "show" and possess.drivers.visibility == "show")
 -- Edit Mode previews every slot, petless or not: Blizzard's slot and a bronze frame, under the buttons
@@ -489,6 +490,30 @@ for i = 1, 10 do assert(pet.slots[i].previewArt:IsShown() and pet.slots[i].previ
 assert(pet.slots[3].previewArt:GetParent() == pet.grid and pet.slots[3].previewArt:GetAtlas() == "ui-hud-actionbar-iconframe-slot")
 assert(tinted[pet.slots[3].previewFrame] and stance.slots[4].previewArt:IsShown() and not stance.slots[5].previewArt:IsShown(), "as many as its forms")
 assert(possess.slots[2].previewFrame:IsShown() and totem.slots[1] == nil)
+-- a shown button draws its own frame: no preview under it (pro100tom 12-23, a double border)
+env.PetActionButton3:Show()
+SB.UpdatePreview(SB.BY_KEY.pet)
+assert(not pet.slots[3].previewArt:IsShown() and not pet.slots[3].previewFrame:IsShown() and pet.slots[4].previewFrame:IsShown())
+env.PetActionButton3:Hide()
+SB.UpdatePreview(SB.BY_KEY.pet)
+assert(pet.slots[3].previewFrame:IsShown(), "back with the button gone")
+-- Blizzard's checkboxes in the Edit Mode window: unticked, a bar shows only when it would in play
+do
+    local ticks = { [4] = true, [5] = false, [6] = true }
+    env.Enum.EditModeAccountSetting = { ShowStanceBar = 4, ShowPetActionBar = 5, ShowPossessActionBar = 6 }
+    env.EditModeManagerFrame = { accountSettings = {}, GetAccountSettingValueBool = function(_, key) return ticks[key] end,
+        OnAccountSettingChanged = function(_, key, on) ticks[key] = on end }
+    env._G.EditModeManagerFrame = env.EditModeManagerFrame
+    SB.WatchTicks()
+    SB.WatchTicks()
+    env.EditModeManagerFrame:OnAccountSettingChanged(6, false)
+    assert(pet.drivers.visibility == SB.BY_KEY.pet.driver and possess.drivers.visibility == SB.BY_KEY.possess.driver, "unticked")
+    assert(stance.drivers.visibility == "show", "ticked")
+    env.EditModeManagerFrame:OnAccountSettingChanged(5, true)
+    env.EditModeManagerFrame:OnAccountSettingChanged(6, true)
+    assert(pet.drivers.visibility == "show" and possess.drivers.visibility == "show", "ticked again")
+    env.EditModeManagerFrame, env._G.EditModeManagerFrame, env.Enum.EditModeAccountSetting = nil, nil, nil
+end
 visibility.hides.hidePetBar = true
 OB.UpdateVisibilityAll()
 assert(pet.drivers.visibility == "hide" and possess.drivers.visibility == "show")

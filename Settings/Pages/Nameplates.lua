@@ -1400,7 +1400,7 @@ end
 -- (Always Show Plates, Blizzard's nameplateShowAll, has no switch here: with it off, Always shows plates
 -- only in a fight, so Always in either Show row turns it on.)
 
--- BEHAVIOUR: Stacking, then the switches in pairs
+-- BEHAVIOUR: Stacking and Click-Through, then the switches
 local STACK = { enemy = 1, friendly = 2 }
 local function StackOn(index)
     local ok, on = pcall(C_CVar.GetCVarBitfield, "nameplateStackingTypes", index)
@@ -1423,6 +1423,16 @@ Row{ key = "np.stacking", kind = "dropdown", tab = "visibility", section = "np.p
         pcall(CVarCallbackRegistry.SetCVarBitfieldMask, CVarCallbackRegistry, "nameplateStackingTypes", mask)
     end,
     disabled = Locked, apply = function() end }
+-- Click-Through: the plate types that pass clicks on (Nameplates.lua NP.ClicksThrough)
+do
+    local kinds, choices = {}, { "none", { divider = true } }
+    for i, e in ipairs(KINDS) do kinds[i] = e[1]; choices[#choices + 1] = e[1] end
+    Row{ key = "np.clickThrough", kind = "dropdown", tab = "visibility", section = "np.platesBehaviour", choices = choices,
+        toggles = { exclusive = { "none" }, tokens = kinds, empty = "none" },
+        get = function() local np = NP() return np and np.ClickThroughTypes() or "none" end,
+        set = function(v) S:SetPath("nameplates.clickThrough", v) end,
+        resetValue = function() return "none" end }
+end
 -- Keep Target on Screen (on): your target's plate stays at the screen's edge when the unit is off it
 Row{ key = "np.clampTarget", path = "clampTarget", tab = "visibility", section = "np.platesBehaviour", half = true,
     disabled = function() local np = NP() return not (np and np.ClampCVar and np.ClampCVar()) end }
@@ -1430,9 +1440,8 @@ Row{ key = "np.showOffscreen", tab = "visibility", section = "np.platesBehaviour
     get = function() return GetCVarBool("nameplateShowOffscreen") end,
     set = function(on) SetGameCVar("nameplateShowOffscreen", on) end,
     disabled = Locked, apply = function() end }
-Row{ key = "np.clickThrough", path = "clickThrough", tab = "visibility", section = "np.platesBehaviour", half = true }
 -- (no Realm Names: Forever has no realms) Name Only While Unattackable, off (Nameplates.lua NP.Peaceful)
-Row{ key = "np.peacefulNames", path = "peacefulNames", tab = "visibility", section = "np.platesBehaviour", half = true }
+Row{ key = "np.peacefulNames", path = "peacefulNames", tab = "visibility", section = "np.platesBehaviour" }
 
 -- WORLD NAMES: the names over units' heads (Blizzard's own switches)
 local function SetNameCVar(cvar, on) if not InCombatLockdown() then SetCVar(cvar, on and "1" or "0") end end

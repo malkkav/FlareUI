@@ -875,7 +875,15 @@ function Bar.GuildCount()
     local _, online = GetNumGuildMembers()
     return canaccessvalue(online) and tonumber(online) or 0
 end
--- { name, where, class file } of everyone online
+-- { name, where, class file, level } of everyone online
+local function Level(v) return canaccessvalue(v) and type(v) == "number" and v > 0 and v or nil end
+-- a friend's class comes as its name in the game's language
+function Bar.ClassFile(name)
+    if not Plain(name) then return nil end
+    for _, names in ipairs({ LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {} }) do
+        for file, localized in pairs(names) do if localized == name then return file end end
+    end
+end
 function Bar.FriendList()
     local list = {}
     for i = 1, BNGetNumFriends and (BNGetNumFriends()) or 0 do
@@ -889,6 +897,7 @@ function Bar.FriendList()
                     and game.wowProjectID == WOW_PROJECT_ID and canaccessvalue(game.gameAccountID)
                 list[#list + 1] = { name = char and (name .. " (" .. char .. ")") or name,
                     where = Plain(game.areaName) or Plain(game.richPresence),
+                    class = Plain(game.classFilename), level = Level(game.characterLevel),
                     tell = name, bnet = true, inviteID = sameGame and game.gameAccountID or nil }
             end
         end
@@ -896,7 +905,7 @@ function Bar.FriendList()
     for i = 1, C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetNumFriends() or 0 do
         local info = C_FriendList.GetFriendInfoByIndex(i)
         if info and info.connected and Plain(info.name) then
-            list[#list + 1] = { name = info.name, where = Plain(info.area), tell = info.name, invite = info.name }
+            list[#list + 1] = { name = info.name, where = Plain(info.area), class = Bar.ClassFile(info.className), level = Level(info.level), tell = info.name, invite = info.name }
         end
     end
     return list
@@ -904,9 +913,9 @@ end
 function Bar.GuildList()
     local list = {}
     for i = 1, (GetNumGuildMembers()) or 0 do
-        local name, _, _, _, _, zone, _, _, online, _, class = GetGuildRosterInfo(i)
+        local name, _, _, level, _, zone, _, _, online, _, class = GetGuildRosterInfo(i)
         if online and Plain(name) then
-            list[#list + 1] = { name = Ambiguate and Ambiguate(name, "guild") or name, where = Plain(zone), class = Plain(class),
+            list[#list + 1] = { name = Ambiguate and Ambiguate(name, "guild") or name, where = Plain(zone), class = Plain(class), level = Level(level),
                 tell = name, invite = name }
         end
     end
@@ -925,7 +934,9 @@ function Bar.ListTip(owner, title, list)
         if color then r, g, b = color.r, color.g, color.b end
         local zr, zg, zb = 0.7, 0.7, 0.7
         if here and entry.where == here then zr, zg, zb = Bar.SAME_ZONE[1], Bar.SAME_ZONE[2], Bar.SAME_ZONE[3] end
-        GameTooltip:AddDoubleLine(entry.name, entry.where or "", r, g, b, zr, zg, zb)
+        -- the level in gold, the name in the class colour
+        local name = entry.level and ("|cffffd100%d|r %s"):format(entry.level, entry.name) or entry.name
+        GameTooltip:AddDoubleLine(name, entry.where or "", r, g, b, zr, zg, zb)
     end
     if #list > Bar.TIP_MAX then GameTooltip:AddLine(L["and %d more"]:format(#list - Bar.TIP_MAX), 0.7, 0.7, 0.7) end
     if #list == 0 then GameTooltip:AddLine(L["Nobody is online."], 0.7, 0.7, 0.7) end

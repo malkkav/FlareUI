@@ -1756,6 +1756,7 @@ function OB.AddEditMode()
     end)
     LEM:RegisterCallback("enter", function()
         OB.editing = true
+        if OB.Small then OB.Small.WatchTicks() end
         OB.LayoutAll()
         OB.UpdateVisibilityAll()
     end)

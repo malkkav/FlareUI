@@ -700,7 +700,7 @@ local defaults = {
             progress = true,            -- Show Progress Bars: the thin line under Professions and Experience
             hideMinimapBar = false,     -- Hide Minimap Top Bar (Minimap.lua MM.ApplyTopBar)
             -- each section's items, in the order they were ticked
-            left = "micro", center = "zone,clock,professions", right = "durability,bags,gold,hearthstone",
+            left = "micro", center = "zone,clock,professions,secondary", right = "durability,bags,gold,hearthstone",
             font = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
             clockFont = { face = "__global", size = 16, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
         },
@@ -1208,7 +1208,7 @@ local defaults = {
             rarityIcon = true,          -- Rarity Icon: the gold elite / silver rare dragon on the bar's end
             castTargetedFlash = false, threatGlow = false, aggroFlash = false,
             defensives = false,         -- Defensives row (big and external defensives), left of the plate
-            clickThrough = false,       -- Click-Through (all plates)
+            clickThrough = "none",      -- Click-Through: the plate types whose plates pass clicks on
             -- Plate types (Nameplates.lua C.TYPE_KEYS): types[kind] = { preset = full | compact | tiny |
             -- name | custom, custom = { the type's own values } }; presets are C.PRESETS over the values
             -- here (Enemy Player / NPC Full, Friendly Player / NPC Name Only, Minor Full: C.DEFAULT_PRESET)

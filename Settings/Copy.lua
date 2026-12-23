@@ -1408,7 +1408,7 @@ ns.Copy = {
             tip = L["The FlareUI borders come with a gold line along the bottom."],
         },
         ["db.center"] = {
-            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
+            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Secondary Professions"], L["Weapon Skills"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
             desc = L["What the middle of the bar shows."],
             label = L["Centre"],
             section = "db.content",
@@ -1446,11 +1446,11 @@ ns.Copy = {
             tip = L["Needs Zone and Clock ticked above. The addon drawer's small button takes the calendar's place; click the bar's clock for the calendar."],
         },
         ["db.left"] = {
-            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
-            desc = L["What the left side of the bar shows. Some choices:\n* Zone: where you are; click for the map\n* Clock: click for the calendar, right-click for the clock settings\n* Professions: your two main ones\n* Hearthstone: your inn, and a click to use it\n* Gold, Bags: click to open your bags\n* Latency: H is home, W is world\n* Coords: click for the quest log and map\n* Reputation: the faction you track\n* Friends, Guild: click for their window, right-click to whisper or invite\n* Volume: click to mute, mouse wheel to change it"],
+            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Secondary Professions"], L["Weapon Skills"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
+            desc = L["What the left side of the bar shows. Some choices:\n* Zone: where you are; click for the map\n* Clock: click for the calendar, right-click for the clock settings\n* Professions: your two main ones\n* Hearthstone: your inn; click to use it, right-click for class teleports\n* Gold, Bags: click to open your bags\n* Latency: H is home, W is world\n* Coords: click for the quest log and map\n* Reputation: the faction you track\n* Friends, Guild: click for their window, right-click to whisper or invite\n* Volume: click to mute, mouse wheel to change it"],
             label = L["Left"],
             section = "db.content",
-            tags = { "data panel info bar micro menu zone region location clock time professions hearthstone gold bags durability ammo soul shards coordinates experience reputation faction friends guild volume sound mute xiv titan panel" },
+            tags = { "data panel info bar micro menu zone region location clock time professions secondary cooking fishing first aid weapon skills hearthstone teleports portals moonglade astral recall gold bags durability ammo soul shards coordinates experience reputation faction friends guild volume sound mute xiv titan panel" },
             tip = L["Items sit in the order you tick them, shown by the number. To reorder them, use Reorder Items below."],
         },
         ["db.opacity"] = {
@@ -1460,7 +1460,7 @@ ns.Copy = {
             tags = { "transparency" },
         },
         ["db.progress"] = {
-            desc = L["Shows a thin bar under Professions, Experience and Reputation for how far along you are."],
+            desc = L["Shows a thin bar under professions, weapon skills, Experience and Reputation for how far along you are."],
             label = L["Show Progress Bars"],
             section = "db.content",
             tags = { "xp experience profession skill line" },
@@ -1474,7 +1474,7 @@ ns.Copy = {
             tip = L["Items stay on their own side. To move one to another side, tick it there."],
         },
         ["db.right"] = {
-            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
+            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Secondary Professions"], L["Weapon Skills"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
             desc = L["What the right side of the bar shows."],
             label = L["Right"],
             section = "db.content",
@@ -2019,10 +2019,11 @@ ns.Copy = {
             tip = L["On the same side as the level box or disc, the icon sits past it."],
         },
         ["np.clickThrough"] = {
-            desc = L["Plates of every type can't be clicked; clicks go to the world."],
+            choices = { L["None"], L["Friendly Player"], L["Enemy Player"], L["Friendly NPC"], L["Enemy NPC"], L["Friendly Minion"], L["Enemy Minion"], L["Minor Enemy"] },
+            desc = L["The plate types you can't click; clicks on them go to the world."],
             label = L["Click-Through"],
             section = "np.platesBehaviour",
-            tags = { "click through", "clickable" },
+            tags = { "click through", "clickable", "click friendly names", "npc names" },
         },
         ["np.colorFocus"] = {
             desc = L["Your focus gets its own colour."],

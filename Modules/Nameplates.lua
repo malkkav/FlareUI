@@ -497,6 +497,17 @@ local function Same(a, b)
     return true
 end
 NP.SameValue = Same
+-- Click-Through: the plate types picked ("none", or C.KINDS keys with commas), and whether a plate's type is one
+function NP.ClickThroughTypes()
+    local db = DB()
+    local picked = db and db.clickThrough
+    if picked == true then return table.concat(C.KINDS, ",") end
+    return type(picked) == "string" and picked or "none"
+end
+function NP.ClicksThrough(kind)
+    local picked = NP.ClickThroughTypes()
+    return picked ~= "none" and kind ~= nil and ("," .. picked .. ","):find("," .. kind .. ",", 1, true) ~= nil
+end
 function NP.MigratePresets()
     local db = DB()
     if not db then return end
@@ -512,6 +523,8 @@ function NP.MigratePresets()
             if type(own) == "table" and type(own.custom) == "table" then own.custom.clickThrough = nil end
         end
     end
+    -- a switch for every type before: on = every type picked
+    if type(db.clickThrough) == "boolean" then db.clickThrough = NP.ClickThroughTypes() end
     if db.presetsV1 then return end
     db.presetsV1 = true
     db.types = db.types or {}
@@ -3840,9 +3853,29 @@ function NP.QuestieMark(unit)
     local what = guid:match("^(%a+)%-")
     if what ~= "Creature" and what ~= "Vehicle" then return nil end
     local ok, icon = pcall(api.GetQuestObjectiveIconForUnit, guid)
-    if not (ok and icon) then return nil end
+    if not (ok and icon) or NP.QuestieDone(guid) then return nil end
     local path = type(icon) == "string" and icon:lower() or ""
     return "", (path:find("slay", 1, true) and "monster") or (path:find("loot", 1, true) and "item") or nil
+end
+-- Questie's extra objectives (an item a quest needs on the way, like The Angry Scytheclaws' feathers) are never marked
+-- done, so its icon stays on after the quest is complete (zbee 12-23). True when every open objective it lists for this
+-- NPC belongs to a complete quest; its list can't be read: false, its icon counts
+function NP.QuestieDone(guid)
+    local loader, npc = _G.QuestieLoader, guid:match("%-(%d+)%-%x+$")
+    if not (npc and type(loader) == "table" and loader.ImportModule and C_QuestLog.IsComplete) then return false end
+    local ok, tips = pcall(loader.ImportModule, loader, "QuestieTooltips")
+    local list = ok and type(tips) == "table" and type(tips.lookupByKey) == "table" and tips.lookupByKey["m_" .. npc]
+    if type(list) ~= "table" then return false end
+    local done = false
+    for _, tip in pairs(list) do
+        local objective = type(tip) == "table" and tip.objective
+        if type(objective) == "table" and not objective.Completed and type(tip.questId) == "number" then
+            local complete = C_QuestLog.IsComplete(tip.questId)
+            if not canaccessvalue(complete) or not complete then return false end
+            done = true
+        end
+    end
+    return done
 end
 -- Questie's quest updates (a kill or loot it counted) read the marks again, as the game's quest events do: one
 -- pass a second at most. Hooked once, when Questie is there
@@ -4861,7 +4894,7 @@ function NP.WatchClickArea(unitFrame)
         local plate = frame:GetParent()
         local p = plate and byPlate[plate]
         if not (p and p.unit) then return end
-        p.clickOwn = SetClickArea(plate, p.hiddenPlate or p.unitHidden or (p.tdb and p.tdb.clickThrough))
+        p.clickOwn = SetClickArea(plate, p.hiddenPlate or p.unitHidden or NP.ClicksThrough(p.kind))
         -- (refused: Blizzard's area stays, round its own bars, so its frame goes back in place: NP.LooseBlizzard)
         if p.blizz == frame then
             if p.clickOwn then NP.LooseBlizzard(p, frame) else NP.TightBlizzard(p, frame) end
@@ -5055,7 +5088,7 @@ function NP.Attach(p, plate, unit, unitFrame)
         end
     end
     p.holder:Show()
-    p.clickOwn = SetClickArea(plate, p.hiddenPlate or p.unitHidden or p.tdb.clickThrough)
+    p.clickOwn = SetClickArea(plate, p.hiddenPlate or p.unitHidden or NP.ClicksThrough(p.kind))
     NP.WatchClickArea(unitFrame)
     NP.StackOn(plate)
     -- the check: our frame must be usable on this plate
