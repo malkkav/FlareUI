@@ -1,6 +1,41 @@
 # FlareUI changelog history
 
-Versions 7.3.15 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.3.16 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.3.16
+
+This one is mostly your bug reports: missing minimap icons, a loot roll that never showed up and a Pyroblast glow that never glowed. You also get to choose how many buffs and debuffs your raid frames show. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Restart the game fully after updating.** There are new files.
+
+## Highlights
+- **Raid Frames:** **Max Buffs** and **Max Debuffs** set how many show on each raid frame, from 1 to 10. Your frames stay as they are until you change them.
+- **RestedXP Guides:** a FlareUI theme with a dark background and bronze borders. Pick it in RestedXP's own options: **Choose Theme** > **FlareUI by Malkkav**.
+
+## New
+- **Raid Frames:** **Max Buffs** and **Max Debuffs** are in Edit Mode, under Auras.
+  - Set them for all raid sizes or for each one.
+  - Main tanks follow the raid's numbers until you give them their own.
+- **Minimap:** right-click Friends or Guild on the Info Bar to whisper or invite someone who's online.
+- **Flight Timer:** a route you haven't flown yet uses the time of the flight back, if you've flown that one. It shows as a guess, like "~1:23".
+
+## Changed
+- **Buff Reminders:** in battlegrounds, dungeons and raids, reminders for group buffs, food, flasks and elixirs now show between fights. They only check you, and you can't click them there.
+- **Nameplates:** with Questie on and its nameplate icons off, **Quest Marks** also marks enemies that only Questie knows you need.
+- **Minimap:** a long zone name shrinks to fit its bar.
+- **Bags:** **Combine Empty Slots** hides the keyring's empty slots. The Crafting Bag's free slot now sits at the same end as the backpack's.
+- **Translations:** French for 7.3.15's new text. By Brainc3ll.
+
+## Fixed
+- **Minimap:** the player arrow and other icons disappeared when the minimap's **Opacity** was under 100.
+- **Loot Rolls:** when several items dropped at once, one roll could be missing its card. The card now comes back by itself.
+- **Faster Auto Loot:** full bags showed the same error several times. You now get one error, and money is still looted. By tylxr59.
+- **Proc Glow:** Pyroblast didn't light up with a full Hot Streak.
+- **Nameplates:** with no target, the action target's nameplate was bigger than the size you set.
+- **Action Bars:** copying a profile or switching Edit Mode layouts could move your bars and hide Action Bar 5.
+- **Chat:** a language picked in the chat menu, like Darnassian, now works in every chat window.
+- **/way:** French map names work with a straight apostrophe. By GregDuhamel.
 
 # FlareUI 7.3.15
 

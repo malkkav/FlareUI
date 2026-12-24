@@ -1,3 +1,48 @@
+# FlareUI 7.4.4
+
+Quest tracker clicks now do what you want them to, the chat has an off switch, and the Data Bar knows your spec. The fourth loot roll is also back on your screen, where you can lose it fair and square. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Show/Hide Chat:** if you can't find the new key in the game's Keybindings, restart the game fully.
+
+## Highlights
+- **Quest Tracker:** pick what each mouse click on a quest does.
+- **Chat:** a key to hide and show the whole chat.
+- **Data Bar:** a new item for your spec.
+
+## New
+- **Quest Tracker:** **Binds**, under Behaviour. The defaults are the same clicks as before:
+  - **Left-Click** (Open Quest)
+  - **Right-Click** (Quest Menu)
+  - **Middle-Click** (Collapse / Expand)
+  - **Shift-Click** (Track / Untrack)
+  - **Ctrl-Click** (Focus / Unfocus)
+  - Each one can also be **Link in Chat**, **Wowhead Link** or **None**.
+  - **Shift-Click** can't open a quest. While you're typing in chat, it always links the quest.
+- **Chat:** a **Show/Hide Chat** key (not bound), in the game's Keybindings under FlareUI.
+  - It hides every chat window, and new messages don't bring them back.
+  - The chat shows while you type, then hides again.
+- **Data Bar:** a new **Spec** item (off).
+  - It shows the talent tree with the most points and its icon.
+  - Point at it to see the points in each tree, for both specs if you have dual spec.
+  - Click it to open your talents.
+- **Data Bar:** **Secondary Professions** also shows Lockpicking and the mage's Comprehension, if you have them.
+- **Nameplates:** **Bar Text Only on Target** (off), under Text, shows the numbers and the name on the bar only on your target. Each plate type has its own.
+
+## Changed
+- **Data Bar:** it sits behind the rest of the UI, so you can place your buffs or the XP bar on top of it.
+- **Buff Reminders:** **Camping and Rest** also reminds you when your 3 Well-Rested stacks are about to run out. **Remind Before It Ends** sets how early.
+- **Minimap:** the mail icon moves up into the corner when **Hide Minimap Top Bar** is on.
+- **Bags:** **Equipment Set Name** has a dark strip behind it, so it's easier to read on bright icons.
+- **Health, Resource and Cast Bars:** the edge glow is fainter, on nameplates too.
+
+## Fixed
+- **Loot Rolls:** with Blizzard's roll windows, the fourth roll was above the top of the screen.
+- **Nameplates:** the bar could shake inside its border on plates far away.
+- **Tooltips:** with **Tooltip Scale** above 100%, the comparison with your worn gear could cover the item's tooltip near the right edge of the screen.
+- **Unit Frames:** incoming heals were too bright on the target, focus, boss and flag carrier frames.
+- **Edit Mode:** with the party frames on top of the raid frames, you could only select the raid frames.
+
 # FlareUI 7.4.3
 
 This one is for everyone who has sold their tank shield by accident. Equipment sets can now follow your talents, show up on the Data Bar and put up a fight at the vendor. If anything looks or acts differently, let us know on Discord.
@@ -195,38 +240,3 @@ Meet the Data Bar: your micro menu, clock, professions, gold and hearthstone on 
 ## Fixed
 - **Quest Tracker:** the last quest could be almost invisible when the list was slightly taller than **Max Height**.
 - **Chat:** the volume button's tooltip could be 1% too low.
-
-# FlareUI 7.3.16
-
-This one is mostly your bug reports: missing minimap icons, a loot roll that never showed up and a Pyroblast glow that never glowed. You also get to choose how many buffs and debuffs your raid frames show. If anything looks or acts differently, let us know on Discord.
-
-## Heads up
-- **Restart the game fully after updating.** There are new files.
-
-## Highlights
-- **Raid Frames:** **Max Buffs** and **Max Debuffs** set how many show on each raid frame, from 1 to 10. Your frames stay as they are until you change them.
-- **RestedXP Guides:** a FlareUI theme with a dark background and bronze borders. Pick it in RestedXP's own options: **Choose Theme** > **FlareUI by Malkkav**.
-
-## New
-- **Raid Frames:** **Max Buffs** and **Max Debuffs** are in Edit Mode, under Auras.
-  - Set them for all raid sizes or for each one.
-  - Main tanks follow the raid's numbers until you give them their own.
-- **Minimap:** right-click Friends or Guild on the Info Bar to whisper or invite someone who's online.
-- **Flight Timer:** a route you haven't flown yet uses the time of the flight back, if you've flown that one. It shows as a guess, like "~1:23".
-
-## Changed
-- **Buff Reminders:** in battlegrounds, dungeons and raids, reminders for group buffs, food, flasks and elixirs now show between fights. They only check you, and you can't click them there.
-- **Nameplates:** with Questie on and its nameplate icons off, **Quest Marks** also marks enemies that only Questie knows you need.
-- **Minimap:** a long zone name shrinks to fit its bar.
-- **Bags:** **Combine Empty Slots** hides the keyring's empty slots. The Crafting Bag's free slot now sits at the same end as the backpack's.
-- **Translations:** French for 7.3.15's new text. By Brainc3ll.
-
-## Fixed
-- **Minimap:** the player arrow and other icons disappeared when the minimap's **Opacity** was under 100.
-- **Loot Rolls:** when several items dropped at once, one roll could be missing its card. The card now comes back by itself.
-- **Faster Auto Loot:** full bags showed the same error several times. You now get one error, and money is still looted. By tylxr59.
-- **Proc Glow:** Pyroblast didn't light up with a full Hot Streak.
-- **Nameplates:** with no target, the action target's nameplate was bigger than the size you set.
-- **Action Bars:** copying a profile or switching Edit Mode layouts could move your bars and hide Action Bar 5.
-- **Chat:** a language picked in the chat menu, like Darnassian, now works in every chat window.
-- **/way:** French map names work with a straight apostrophe. By GregDuhamel.
