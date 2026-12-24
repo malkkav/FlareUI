@@ -3,7 +3,7 @@ local L = ns.L
 
 --------------------------------------------------
 -- SMART MACROS (Quality of Life > Convenience, tweaks.smartMacros, "none")
--- Character macros for food, water, health, mana and bandages that name the best item in the bags. What an
+-- Character macros for health, mana and bandages that name the best item in the bags. What an
 -- item restores comes from its use spell (SmartMacrosData.lua), so it works in every language and for new
 -- items with a known spell. A macro can't change in a fight: it is written before one, with what comes next
 -- when the first item is gone.
@@ -21,11 +21,12 @@ local FRIEND_OR_ME = "[@target,help,nodead][@player] "
 
 -- name: never translated, it is how the macro is found again. show: the item pictured with none carried.
 -- eat: outside a fight the macro eats or drinks for the same stat, with any carried.
+-- was: the macro of 7.4.2 that only ate or drank; Convert and TakeOver turn it into this one.
 SM.KINDS = {
-    { key = "food", name = "Best Food", use = "eat", stat = "h", show = 4540 },
-    { key = "water", name = "Best Water", use = "eat", stat = "m", show = 159, mana = true },
-    { key = "health", name = "Best Health", use = "potion", first = "stone", stat = "h", show = 118, eat = true },
-    { key = "mana", name = "Best Mana", use = "potion", first = "stone", stat = "m", show = 2455, mana = true, eat = true },
+    { key = "health", name = "Best Health", use = "potion", first = "stone", stat = "h", show = 118, eat = true,
+      was = { key = "food", name = "Best Food" } },
+    { key = "mana", name = "Best Mana", use = "potion", first = "stone", stat = "m", show = 2455, mana = true, eat = true,
+      was = { key = "water", name = "Best Water" } },
     { key = "bandage", name = "Best Bandage", use = "bandage", stat = "h", show = 1251, cond = FRIEND_OR_ME },
 }
 local NO_MANA = { WARRIOR = true, ROGUE = true }
@@ -33,6 +34,20 @@ local NO_MANA = { WARRIOR = true, ROGUE = true }
 -- a number the addon may read, or nil
 local function Number(value)
     if canaccessvalue(value) and type(value) == "number" then return value end
+end
+
+-- the option as 7.4.2 saved it: Food is Health now, Water is Mana
+function SM.Convert()
+    local tweaks = ns.db and ns.db.profile and ns.db.profile.tweaks
+    local value = tweaks and tweaks.smartMacros
+    if type(value) ~= "string" then return end
+    local on, list, old = ns.Conditions.Set(value), {}, false
+    for _, kind in ipairs(SM.KINDS) do
+        local was = kind.was and on[kind.was.key]
+        old = old or was
+        if on[kind.key] or was then list[#list + 1] = kind.key end
+    end
+    if old then tweaks.smartMacros = table.concat(list, ",") end
 end
 
 -- the kinds ticked, those the class has a use for; nil with none
@@ -153,13 +168,9 @@ function SM.Body(kind, counts)
         if meal then return ("#showtooltip item:%d\n/use item:%d"):format(meal.id, meal.id) end
         return "#showtooltip item:" .. kind.show
     end
-    if kind.use == "eat" then
-        ids[1] = list[1].id   -- never in a fight: the bags are looked at again after each one
-    else
-        for _, item in ipairs(list) do
-            for _ = 1, item.count do
-                if #ids < SEQUENCE then ids[#ids + 1] = item.id end
-            end
+    for _, item in ipairs(list) do
+        for _ = 1, item.count do
+            if #ids < SEQUENCE then ids[#ids + 1] = item.id end
         end
     end
     local cond, same = kind.cond or "", true
@@ -233,6 +244,18 @@ local function Create(kind, body, store)
     end
 end
 
+-- Best Food becomes Best Health where it is, on the bar too, and Best Water Best Mana. One the player edited
+-- stays as it is, as does one beside a macro of the new name. One they deleted isn't made again as the new one.
+function SM.TakeOver(kind, counts, store)
+    local was = kind.was
+    if not (was and store.made[was.key]) then return end
+    local index, body = Find(was.name)
+    if index and SM.IsOurs({}, body) and not Find(kind.name) then
+        EditMacro(index, kind.name, nil, SM.Body(kind, counts))
+    end
+    store.made[was.key], store.made[kind.key] = nil, true
+end
+
 function SM.Update()
     SM.pending = nil
     local wanted = SM.Wanted()
@@ -248,6 +271,7 @@ function SM.Update()
     end
     local counts, store = SM.Count(), Store()
     for _, kind in ipairs(wanted) do
+        if SM.macrosReady then SM.TakeOver(kind, counts, store) end
         local index, old = Find(kind.name)
         if index then
             store.made[kind.key] = true
@@ -312,12 +336,16 @@ end)
 
 -- the option's value now; ticked: changed in the settings, not read at login
 function SM.Apply(ticked)
+    SM.Convert()
     local wanted = SM.Wanted()
     -- an unticked macro stays as it is; ticked again, one the player deleted is made again
     local char = ns.CharDB()
     if char.smartMacros then
         local on = {}
-        for _, kind in ipairs(wanted or {}) do on[kind.key] = true end
+        for _, kind in ipairs(wanted or {}) do
+            on[kind.key] = true
+            if kind.was then on[kind.was.key] = true end   -- (until TakeOver has seen it)
+        end
         for key in pairs(char.smartMacros.made) do if not on[key] then char.smartMacros.made[key] = nil end end
         if ticked then char.smartMacros.full = nil end
     end

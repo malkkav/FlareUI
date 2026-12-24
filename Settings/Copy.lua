@@ -2758,8 +2758,8 @@ ns.Copy = {
             tip = L["Hold Shift as you talk to the NPC to see what they say. Not in instances."],
         },
         ["qol.smartMacros"] = {
-            choices = { L["None"], L["Food"], L["Water"], L["Health"], L["Mana"], L["Bandage"] },
-            desc = L["Makes macros that always use the best item in your bags:\n* Food, Water: conjured first when it is just as good\n* Health: food out of combat; in combat your healthstone, then healing potions\n* Mana: water out of combat; in combat your mana gem, then mana potions\n* Bandage: on a friendly target, or on you"],
+            choices = { L["None"], L["Health"], L["Mana"], L["Bandage"] },
+            desc = L["Makes macros that always use the best item in your bags:\n* Health: food out of combat; in combat your healthstone, then healing potions\n* Mana: water out of combat; in combat your mana gem, then mana potions\n* Bandage: on a friendly target, or on you"],
             label = L["Best Item Macros"],
             section = "qol.other",
             tags = { "macro", "food", "drink", "water", "potion", "healing potion", "mana potion", "healthstone", "mana gem", "bandage", "first aid", "consumables", "auto food" },

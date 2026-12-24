@@ -57,9 +57,9 @@ S:Row{ key = "qol.charEnchants", kind = "dropdown", tab = "gameplay", section = 
     apply = function() if ns.CharacterEnchants then ns.CharacterEnchants.Update() end end }
 -- macros that name the best food, water, potion or bandage carried (SmartMacros.lua). A toggle dropdown, saved as
 -- "none" or the ticked tokens. Apply(true): a macro just ticked goes on the cursor
-local SMART_MACROS_SPEC = { exclusive = { "none" }, tokens = { "food", "water", "health", "mana", "bandage" }, empty = "none" }
+local SMART_MACROS_SPEC = { exclusive = { "none" }, tokens = { "health", "mana", "bandage" }, empty = "none" }
 S:Row{ key = "qol.smartMacros", kind = "dropdown", tab = "gameplay", section = "qol.other", toggles = SMART_MACROS_SPEC,
-    choices = { "none", { divider = true }, "food", "water", "health", "mana", "bandage" },
+    choices = { "none", { divider = true }, "health", "mana", "bandage" },
     get = function() return S:GetPath("tweaks.smartMacros") or "none" end,
     set = function(value)
         local on, picked = ns.Conditions.Set(value, SMART_MACROS_SPEC), {}

@@ -288,8 +288,8 @@ ns.Restock = nil
 do
     local ticked
     ns.SmartMacros = { Apply = function(now) ticked = now end }
-    set("qol.smartMacros", "food,bandage")
-    assert(setting("tweaks.smartMacros") == "food,bandage" and ticked == true)
+    set("qol.smartMacros", "health,bandage")
+    assert(setting("tweaks.smartMacros") == "health,bandage" and ticked == true)
     set("qol.smartMacros", "none")
     assert(setting("tweaks.smartMacros") == "none" and row("qol.smartMacros").resetValue() == "none")
     ns.SmartMacros = nil

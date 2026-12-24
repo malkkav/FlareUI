@@ -59,8 +59,9 @@ local function World(option)
         PickupMacro = function(index) if not w.noPickup then w.cursor = w.macros[index - 120][1] end end,
         GetCursorInfo = function() if w.cursor then return "macro", w.cursor end end,
         EditMacro = function(index, name, icon, body)
-            assert(not w.combat and name == nil and icon == nil and #body <= 255)
+            assert(not w.combat and icon == nil and #body <= 255)
             w.edits = w.edits + 1
+            w.macros[index - 120][1] = name or w.macros[index - 120][1]
             w.macros[index - 120][2] = body .. "\n"   -- (the game may hand back a line end)
         end,
     }, { __index = _G })
@@ -110,33 +111,33 @@ end
 do   -- Quality of Life off
     local w = World("none")
     w.tweaks.enabled = false
-    w.Tick("food")
+    w.Tick("health")
     Is(#w.macros, 0) Is(w.Registered(), 0)
 end
 
 -- food: the strongest you can use, conjured on a tie, buff food only with nothing else
 do
     local w = World("none")
-    w.Tick("food")
-    Is(w.Body("Best Food"), "#showtooltip item:4540", "nothing carried: a picture, no use")
-    Is(#w.printed, 1) Is(w.printed[1], 'Macro "Best Food" created and on your cursor. Drop it on a bar.')
-    Is(w.cursor, "Best Food")
+    w.Tick("health")
+    Is(w.Body("Best Health"), "#showtooltip item:118", "nothing carried: a picture, no use")
+    Is(#w.printed, 1) Is(w.printed[1], 'Macro "Best Health" created and on your cursor. Drop it on a bar.')
+    Is(w.cursor, "Best Health")
     w.Bags({ 13935, 5 })
-    Is(w.Body("Best Food"), "#showtooltip item:13935\n/use item:13935", "only buff food")
+    Is(w.Body("Best Health"), "#showtooltip item:13935\n/use item:13935", "only buff food")
     w.Bags({ 13935, 5 }, { 4540, 1 })
-    Is(w.Body("Best Food"), "#showtooltip item:4540\n/use item:4540", "weak plain food before buff food")
+    Is(w.Body("Best Health"), "#showtooltip item:4540\n/use item:4540", "weak plain food before buff food")
     w.Bags({ 4540, 5 }, { 8950, 5 }, { 8076, 2 }, { 13935, 5 }, { 6948, 1 }, { 25, 1 })
-    Is(w.Body("Best Food"), "#showtooltip item:8076\n/use item:8076", "conjured on a tie")
+    Is(w.Body("Best Health"), "#showtooltip item:8076\n/use item:8076", "conjured on a tie")
     w.Bags({ 4540, 5 }, { 19994, 5 })
-    Is(w.Body("Best Food"), "#showtooltip item:19994\n/use item:19994", "a share of your health")
+    Is(w.Body("Best Health"), "#showtooltip item:19994\n/use item:19994", "a share of your health")
     w.health = "secret"
     w.Bags({ 4540, 5 }, { 19994, 5 })
-    Is(w.Body("Best Food"), "#showtooltip item:4540\n/use item:4540", "health not readable")
+    Is(w.Body("Best Health"), "#showtooltip item:4540\n/use item:4540", "health not readable")
     w.level = 44
     w.Bags({ 8076, 5 }, { 4601, 5 })
-    Is(w.Body("Best Food"), "#showtooltip item:4601\n/use item:4601", "too high for you")
+    Is(w.Body("Best Health"), "#showtooltip item:4601\n/use item:4601", "too high for you")
     w.Fire("PLAYER_LEVEL_UP", 45) w.Wait(1)   -- (UnitLevel still says 44)
-    Is(w.Body("Best Food"), "#showtooltip item:8076\n/use item:8076", "a level up")
+    Is(w.Body("Best Health"), "#showtooltip item:8076\n/use item:8076", "a level up")
     local edits = w.edits
     w.Bags({ 8076, 4 }, { 4601, 5 })
     Is(w.edits, edits, "the same text isn't written again")
@@ -146,15 +147,15 @@ end
 -- water, and a food that is both needs its reputation
 do
     local w = World("none")
-    w.Tick("water")
+    w.Tick("mana")
     w.Bags({ 159, 5 }, { 249876, 5 }, { 8078, 5 }, { 13724, 5 })
-    Is(w.Body("Best Water"), "#showtooltip item:13724\n/use item:13724")
+    Is(w.Body("Best Mana"), "#showtooltip item:13724\n/use item:13724")
     w.reaction = 4
     w.Bags({ 159, 5 }, { 249876, 5 }, { 8078, 5 }, { 13724, 5 })
-    Is(w.Body("Best Water"), "#showtooltip item:8078\n/use item:8078")
+    Is(w.Body("Best Mana"), "#showtooltip item:8078\n/use item:8078")
     w.class = "WARRIOR"
     w.macros, w.char.smartMacros = {}, nil
-    w.Tick("water,mana")
+    w.Tick("mana")
     Is(#w.macros, 0, "no mana, no macro")
 end
 
@@ -233,19 +234,19 @@ end
 -- combat: nothing changes; a change still waiting goes in as the fight starts, the rest after it
 do
     local w = World("none")
-    w.Tick("food")
+    w.Tick("health")
     w.bags = { { 4540, 1 } }
     w.Fire("BAG_UPDATE_DELAYED")
     w.Fire("PLAYER_REGEN_DISABLED")
-    Is(w.Body("Best Food"), "#showtooltip item:4540\n/use item:4540", "written before the fight")
+    Is(w.Body("Best Health"), "#showtooltip item:4540\n/use item:4540", "written before the fight")
     w.combat = true
     w.Bags({ 8950, 1 })
-    w.Tick("food,water")
+    w.Tick("health,mana")
     Is(#w.macros, 1)
     w.combat = false
     w.Fire("PLAYER_REGEN_ENABLED") w.Wait(1)
-    Is(w.Body("Best Food"), "#showtooltip item:8950\n/use item:8950")
-    assert(w.Body("Best Water"))
+    Is(w.Body("Best Health"), "#showtooltip item:8950\n/use item:8950")
+    assert(w.Body("Best Mana"))
     Is(#w.printed, 2)
     w.Fire("PLAYER_REGEN_DISABLED")   -- (nothing waiting)
 end
@@ -253,10 +254,10 @@ end
 -- the player's own: an edited macro, or their own of that name, is never written
 do
     local w = World("none")
-    w.macros[1] = { "Best Food", "/say lunch" }
-    w.Tick("food")
+    w.macros[1] = { "Best Health", "/say lunch" }
+    w.Tick("health")
     w.Bags({ 8950, 1 })
-    Is(w.Body("Best Food"), "/say lunch") Is(#w.macros, 1) Is(w.edits, 0)
+    Is(w.Body("Best Health"), "/say lunch") Is(#w.macros, 1) Is(w.edits, 0)
     local SM = w.SM
     for _, kind in ipairs(SM.KINDS) do
         assert(SM.IsOurs(kind, SM.Body(kind, {})))
@@ -269,52 +270,52 @@ end
 do
     local w = World("none")
     w.cursor = "a sword"
-    w.Tick("food")
-    Is(w.cursor, "a sword") assert(w.printed[1]:find("^New macro: Best Food"))
+    w.Tick("health")
+    Is(w.cursor, "a sword") assert(w.printed[1]:find("^New macro: Best Health"))
     w.cursor, w.noPickup = nil, true
-    w.Tick("food,water")
-    Is(w.cursor, nil) assert(w.printed[2]:find("^New macro: Best Water"))
+    w.Tick("health,mana")
+    Is(w.cursor, nil) assert(w.printed[2]:find("^New macro: Best Mana"))
 end
 
 -- deleted by the player: not made again until ticked again. Unticked: it stays, no longer written
 do
     local w = World("none")
-    w.Tick("food")
+    w.Tick("health")
     w.macros = {}
     w.Bags({ 8950, 1 })
     Is(#w.macros, 0)
     w.Tick("none")
     Is(w.Registered(), 0)
-    w.Tick("food")
-    Is(w.Body("Best Food"), "#showtooltip item:8950\n/use item:8950")
+    w.Tick("health")
+    Is(w.Body("Best Health"), "#showtooltip item:8950\n/use item:8950")
     w.Tick("none")
     w.Bags({ 4540, 1 })
-    Is(w.Body("Best Food"), "#showtooltip item:8950\n/use item:8950")
+    Is(w.Body("Best Health"), "#showtooltip item:8950\n/use item:8950")
 end
 
 -- full: said once, made when a slot is free
 do
     local w = World("none")
     for i = 1, 30 do w.macros[i] = { "Mine" .. i, "/dance" } end
-    w.Tick("food")
+    w.Tick("health")
     w.Bags() w.Bags()
     Is(#w.macros, 30) Is(#w.printed, 1)
     w.macros[30] = nil
     w.Bags()
-    Is(#w.macros, 30) assert(w.Body("Best Food"))
+    Is(#w.macros, 30) assert(w.Body("Best Health"))
 end
 
 -- login: quiet, and not before the game has sent the macros
 do
-    local w = World("food")
+    local w = World("health")
     w.Wait(2)
     Is(#w.macros, 0)
-    w.macros[1] = { "Best Food", "#showtooltip item:4540" }
+    w.macros[1] = { "Best Health", "#showtooltip item:4540" }
     w.bags = { { 8950, 1 } }
     w.Fire("UPDATE_MACROS")
     w.Wait(5)
-    Is(#w.macros, 1) Is(w.Body("Best Food"), "#showtooltip item:8950\n/use item:8950")
-    w = World("food")   -- a new character, the event missed
+    Is(#w.macros, 1) Is(w.Body("Best Health"), "#showtooltip item:8950\n/use item:8950")
+    w = World("health")   -- a new character, the event missed
     w.Wait(9) Is(#w.macros, 0)
     w.Wait(3) Is(#w.macros, 1) Is(#w.printed, 0) Is(w.cursor, nil)
     Is(w.SM.events.on.UPDATE_MACROS, nil)
@@ -324,14 +325,14 @@ end
 do
     local w = World("none")
     w.uncached[8950], w.uncached[4601] = true, true
-    w.Tick("food")
+    w.Tick("health")
     w.Bags({ 8950, 1 }, { 4601, 1 })
     w.Bags({ 8950, 1 }, { 4601, 1 })
     Is(#w.asked, 2)
     w.Fire("ITEM_DATA_LOAD_RESULT", 77, true)   -- (someone else's)
     w.uncached[8950] = nil
     w.Fire("ITEM_DATA_LOAD_RESULT", 8950, true) w.Wait(1)
-    Is(w.Body("Best Food"), "#showtooltip item:8950\n/use item:8950")
+    Is(w.Body("Best Health"), "#showtooltip item:8950\n/use item:8950")
     w.Fire("ITEM_DATA_LOAD_RESULT", 4601, false)
     Is(w.SM.items[4601], false)
 end
@@ -341,12 +342,12 @@ do
     local w = World("none")
     local shown, onHide, hooks = true, nil, 0
     w.env.MacroFrame = { IsShown = function() return shown end, HookScript = function(_, _, fn) onHide, hooks = fn, hooks + 1 end }
-    w.Tick("food")
+    w.Tick("health")
     w.Bags({ 8950, 1 })
     Is(#w.macros, 0) Is(hooks, 1)
     shown = false
     onHide() w.Wait(1)
-    Is(w.Body("Best Food"), "#showtooltip item:8950\n/use item:8950")
+    Is(w.Body("Best Health"), "#showtooltip item:8950\n/use item:8950")
 end
 
 -- two cooldowns run: looked at when the shorter one is over, not only after the longer
@@ -358,5 +359,40 @@ do
     w.Wait(11) Is(looks, 1)
     w.SM.QueueIn(89) w.SM.QueueIn(89)   -- (that look asks again for the one still running)
     w.Wait(100) Is(looks, 2)
+end
+-- 7.4.2's Food and Water: the option becomes Health and Mana, and so do the macros, in their place
+do
+    local function Old(option, made, ...)
+        local w = World("none")
+        w.macros, w.char.smartMacros, w.tweaks.smartMacros = { ... }, { made = made }, option
+        w.bags = { { 8950, 5 }, { 13446, 1 }, { 8078, 5 } }
+        w.Fire("PLAYER_LOGIN") w.Fire("UPDATE_MACROS") w.Wait(5)
+        return w
+    end
+    local FOOD, WATER = "#showtooltip item:4540\n/use item:4540", "#showtooltip item:159\n/use item:159"
+    local HEALTH = "#showtooltip\n/use [nocombat] item:8950\n/use [combat] item:13446"
+    local w = Old("food,water,bandage", { food = true, water = true, bandage = true }, { "Best Food", FOOD }, { "Best Water", WATER })
+    Is(w.tweaks.smartMacros, "health,mana,bandage")
+    Is(w.macros[1][1], "Best Health") Is(w.Body("Best Health"), HEALTH)
+    Is(w.macros[2][1], "Best Mana") Is(w.Body("Best Mana"), "#showtooltip item:8078\n/use item:8078")
+    Is(#w.macros, 2) Is(#w.printed, 0) Is(w.char.smartMacros.made.food, nil)
+    -- both were there: Best Health goes on, the old one is left as it is
+    w = Old("food,health", { food = true, health = true }, { "Best Food", FOOD }, { "Best Health", "#showtooltip item:118" })
+    Is(w.tweaks.smartMacros, "health") Is(w.Body("Best Food"), FOOD) Is(w.Body("Best Health"), HEALTH) Is(#w.macros, 2)
+    -- edited: left alone, and no second macro beside it. Deleted: stays gone
+    w = Old("food", { food = true }, { "Best Food", FOOD .. "\n/sit" })
+    Is(w.Body("Best Food"), FOOD .. "\n/sit") Is(#w.macros, 1) Is(w.edits, 0)
+    w = Old("food", { food = true })
+    Is(#w.macros, 0)
+    w.Tick("none") w.Tick("health")
+    Is(w.Body("Best Health"), HEALTH, "ticked again: made")
+    -- never one of ours: a macro the player named Best Food themselves
+    w = Old("health", { health = true }, { "Best Food", FOOD }, { "Best Health", HEALTH })
+    Is(w.Body("Best Food"), FOOD)
+    -- a second character of the profile, whose option another one has converted already
+    w = Old("health", { food = true }, { "Best Food", FOOD })
+    Is(w.Body("Best Health"), HEALTH) Is(#w.macros, 1)
+    -- nothing old: the option isn't touched
+    for _, option in ipairs({ "none", "health,bandage" }) do Is(Old(option, {}).tweaks.smartMacros, option) end
 end
 print("PASS: smart macros")
