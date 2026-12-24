@@ -1,3 +1,47 @@
+# FlareUI 7.4.3
+
+This one is for everyone who has sold their tank shield by accident. Equipment sets can now follow your talents, show up on the Data Bar and put up a fight at the vendor. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Restart the game fully after updating.** There are new files.
+- **Best Item Macros:** **Food** and **Water** are gone. **Health** and **Mana** now do their job too.
+  - Your setting changes by itself: Food becomes Health, and Water becomes Mana.
+  - Your Best Food and Best Water macros become Best Health and Best Mana.
+  - If you had both, or edited the old one, the old macro stays but no longer updates. You can delete it.
+
+## Highlights
+- **Equipment Sets:** switch gear with your talents, see the set you wear, and get a second chance when you sell a piece.
+- **Party and Raid Frames:** overheal now fills the full height of the health bar.
+
+## New
+- **Equipment Sets:** wear a set when you switch talents. In Quality of Life, under Combat:
+  - **Primary Gear Set** (None)
+  - **Secondary Gear Set** (None)
+  - Each character has its own.
+- **Equipment Sets:** two ways to protect set pieces at a vendor. In Bags & Looting, under Bank & Vendor:
+  - **Buy Back Set Gear** (off) asks if you want a piece back right after you sell it.
+  - **Confirm Set Gear Sales** (off) makes the first right-click a warning. Right-click again within 3 seconds to sell. It works with the mouse, out of combat. Dragging a piece to the vendor still sells it.
+- **Data Bar:** a new **Equipment Set** item (off).
+  - It shows the set you wear, or a count like "Tank 15/16" when a piece is different.
+  - Click to change set.
+  - Right-click to save the gear you're wearing to a set.
+- **Bags:** **Equipment Set Name** (off), a new choice in **Item Icons**, shows the set's name on its items.
+- **Volume:** right-click the volume button on the chat or the Data Bar to pick your sound output device.
+
+## Changed
+- **Party and Raid Frames:** overheal has the same colour as incoming heals, with your **Overheal Texture** on top. A shield starts where the overheal ends.
+- **Best Item Macros:** one key for eating and healing, one for drinking and mana.
+  - **Health** eats out of combat, and uses your healthstone or a healing potion in combat.
+  - **Mana** drinks out of combat, and uses your mana gem or a mana potion in combat.
+  - Out of combat, they only use stones, gems and potions when you have no food or water.
+- **Radial Menus:** with **Activation** on **Hold**, a left-click uses what you point at. Letting go of the key still works, and a right-click still cancels.
+- **Data Bar:** the Reputation right-click menu shows your progress with every faction.
+- **RestedXP:** the FlareUI theme has its own bronze arrow, which is easier to see.
+
+## Fixed
+- **Bags:** the **Category Rows + Sets** view used a game function that can crash the game with some equipment sets.
+- **Radial Menus:** spells that only work on you, such as Inner Fire, were offered for party members.
+
 # FlareUI 7.4.2
 
 Healers get a fixed place for their most important spells, vendors refill your bags, and dungeons finally have maps. Profiles now bring their Edit Mode layout along, and a wrong click on Reset no longer costs you your setup. If anything looks or acts differently, let us know on Discord.
@@ -186,51 +230,3 @@ This one is mostly your bug reports: missing minimap icons, a loot roll that nev
 - **Action Bars:** copying a profile or switching Edit Mode layouts could move your bars and hide Action Bar 5.
 - **Chat:** a language picked in the chat menu, like Darnassian, now works in every chat window.
 - **/way:** French map names work with a straight apostrophe. By GregDuhamel.
-
-# FlareUI 7.3.15
-
-This update audits radial menus, Buff Reminders, chat and meters against the best addons for each, and adds a few of your ideas. It also includes a cleanup of the whole addon: less work in the background, and a set of small bug fixes. If anything looks or acts differently, let us know on Discord.
-
-## Highlights
-- **Radial Menus:** opening a radial while you steer with the right mouse button now stops steering so you can aim. If you still hold the button when the radial closes, steering carries on.
-- **Buff Reminders:** Forever's flasks and elixirs now count, including Spirit, Cunning, Phalanx, Sages, Whale, Ferocity and Grizzly elixirs.
-
-## New
-- **XP Bar:** **XP Text** gains **Standing**, which shows the faction and your standing on the reputation bar, like "Stormwind (Friendly)".
-- **Buff Reminders:** **Class Buffs**, **Weapon Buffs** and **Pets** gain **In Combat**: their reminders show only once a fight starts.
-
-## Changed
-- **Nameplates:** plates move into their stack faster.
-- **Buff Reminders:** **Only Provider** counts only your own group for Battle Shout. Another warrior elsewhere in the raid no longer hides it.
-- **Buff Reminders:** Arcane Intellect isn't counted as missing on someone who has a stronger Intellect elixir.
-- **Buff Reminders:** a Firestone or Spellstone no longer counts as a weapon oil.
-- **Buff Reminders:** reminders for an item, like Headmaster's Charge, also work in fights and battlegrounds.
-- **Radial Menus:** a Hold radial closes only when you release its own key, so it can't swallow your next click.
-- **Radial Menus:** self-cast and focus-cast modifiers work on spell and item slices.
-- **Radial Menus:** toys you own are no longer greyed out.
-- **Quest Tracker:** a long list fades out at the edge where it's cut off.
-- **Chat:** every docked temporary window closes with a middle-click on its tab. The whisper menu's Close entry now tells you this.
-- **Chat:** the Edit Mode entry is gone from the chat tab menu.
-- **Meters:** the hidden-window message's Open Edit Mode button is gone; the message still tells you how to open it.
-- **Settings:** the Unit Frames Fonts tab keeps the same sections open when you switch frames.
-- **Settings:** the buttons that open Edit Mode from FlareUI are now safe to use, which should stop the "StanceButton blocked" error.
-- **Move Any Window:** Shift+right-click on a bag puts the bags back in their stack at once. Ctrl+right-click uses Blizzard's bag size.
-- **Bags:** **Combine Empty Slots** also combines the Crafting Bag's free slots.
-- **Compatibility:** FlareUI's chat steps aside for EllesmereUI Chat and DaylightUI Chat. The Meters page points to EllesmereUI Damage Meters when it's on.
-- **Compatibility:** the tooltip's gathering skill line steps aside for GatherLite and SkillUp Forever.
-- **Performance:** less work in the background everywhere, most of all in raids: chat, buff reminders, group frames, nameplates, radials, the minimap and the settings window. Blizzard frames that FlareUI hides or replaces no longer keep updating behind ours.
-- **Translations:** French for 7.3.14's new text. By Brainc3ll.
-
-## Fixed
-- **Meters:** threat numbers were 100 times too small.
-- **Profiles:** **Duplicate** asked to reload twice, briefly ran on default settings, and offered an Edit Mode layout switch after the reload.
-- **Auras:** the aura filter list showed only the first 60 auras. It now shows 200.
-- **Raid Frames:** no more "Invalid reference frame" error during a new character's opening cinematic.
-- **Chat:** the bottom line's g, y and p tails were cut off.
-- **Chat:** fixed an error with the chat box's border in some fights.
-- **Nameplates:** **Hide Friendly Players in Cities** now works when you hearth into a city.
-- **Proc Glow:** Pyroblast lights up only while it's instant (Hot Streak).
-- **Loot Rolls:** fixed an error with the roll timer.
-- **Map Reveal:** fixed an error on maps with no artwork.
-- **Minimap:** the vehicle and durability icons on the round map stay in place while a gathering addon scans.
-- **Radial Menus:** turning controller support off in the Gamepad UI no longer leaves radials in controller mode until a reload.
