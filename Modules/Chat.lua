@@ -3859,7 +3859,7 @@ function Chat.VolumeTip()
 end
 
 -- THE VOLUME PANEL: right-click on the chat's Volume button or the Data Bar's. A slider for each of the game's five
--- volumes, with the game's own names, order and settings (Blizzard_SettingsDefinitions_Shared/Audio.lua). Nothing
+-- volumes and the device the sound plays on, with the game's own names, order and settings (Blizzard_SettingsDefinitions_Shared/Audio.lua). Nothing
 -- secure: it works in a fight. The look of the game's menus, as the Data Bar's teleports.
 Chat.VOLUMES = {
     { "Sound_MasterVolume", "Sound_EnableAllSound", "MASTER_VOLUME" },
@@ -3868,7 +3868,7 @@ Chat.VOLUMES = {
     { "Sound_AmbienceVolume", "Sound_EnableAmbience", "AMBIENCE_VOLUME" },
     { "Sound_DialogVolume", "Sound_EnableDialog", "DIALOG_VOLUME" },
 }
-Chat.VOLUME_BOX = { ROW = 24, SIDE = 12, TOP = 8, BOTTOM = 15, SLIDER = 170, VALUE = 40, GAP = 6, WHEEL = 5 }
+Chat.VOLUME_BOX = { ROW = 24, OUTPUT = 32, SIDE = 12, TOP = 8, BOTTOM = 15, SLIDER = 170, VALUE = 40, GAP = 6, WHEEL = 5 }
 
 -- the sliders to the game's volumes; a sound switched off in the game's options says so
 function Chat.FillVolumes()
@@ -3893,6 +3893,25 @@ function Chat.SetVolumeRow(row, value)
     if value > 0 and C_CVar.GetCVar(row.enable) == "0" then C_CVar.SetCVar(row.enable, "1") end
     C_CVar.SetCVar(row.cvar, value / 100)
     Chat.FillVolumes()
+end
+
+-- the device the sound plays on, as in the game's Audio options: 0 is the system's default. The sound restarts,
+-- or it stays on the old device
+function Chat.SetSoundOutput(index)
+    if index == tonumber(C_CVar.GetCVar("Sound_OutputDriverIndex")) then return end
+    C_CVar.SetCVar("Sound_OutputDriverIndex", index)
+    Sound_GameSystem_RestartSoundSystem()
+end
+
+-- read again at each opening: a headset can come and go
+function Chat.FillSoundOutputs(menu)
+    menu:SetupMenu(function(_, root)
+        for index = 0, (Sound_GameSystem_GetNumOutputDrivers() or 0) - 1 do
+            root:CreateRadio(Sound_GameSystem_GetOutputDriverNameByIndex(index) or tostring(index),
+                function() return index == tonumber(C_CVar.GetCVar("Sound_OutputDriverIndex")) end,
+                function() Chat.SetSoundOutput(index) end)
+        end
+    end)
 end
 
 function Chat.BuildVolumePanel()
@@ -3939,12 +3958,28 @@ function Chat.BuildVolumePanel()
         row.slider:EnableMouseWheel(true)
         row.slider:SetScript("OnMouseWheel", Wheel)
     end
+    -- under them, the sound's device
+    local output = CreateFrame("Frame", nil, panel)
+    panel.output = output
+    output:SetHeight(box.OUTPUT)
+    output:SetPoint("TOPLEFT", box.SIDE, -box.TOP - #panel.rows * box.ROW)
+    output:SetPoint("RIGHT", -box.SIDE, 0)
+    output.label = output:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    output.label:SetPoint("LEFT")
+    output.label:SetText(_G.AUDIO_OUTPUT_DEVICE or "Output Device")
+    widest = math_max(widest, output.label:GetUnboundedStringWidth() or 0)
+    output.menu = CreateFrame("DropdownButton", nil, output, "WowStyle1DropdownTemplate")
+    output.menu:SetWidth(box.SLIDER + box.GAP + box.VALUE)
+    output.menu:SetPoint("RIGHT")
     panel:SetSize(math.ceil(widest) + box.GAP + box.SLIDER + box.GAP + box.VALUE + 2 * box.SIDE,
-        #panel.rows * box.ROW + box.TOP + box.BOTTOM)
+        #panel.rows * box.ROW + box.OUTPUT + box.TOP + box.BOTTOM)
     -- a click anywhere else closes it; one on its button is that button's own (mute, or the right-click that closes it)
     panel:SetScript("OnEvent", function(self, event)
         if event == "CVAR_UPDATE" then Chat.FillVolumes() return end
         if Chat.Over(self) or (self.owner and Chat.Over(self.owner)) then return end
+        -- (the list of devices reaches past the panel)
+        local list = output.menu.menu
+        if list and Chat.Over(list) then return end
         self:Hide()
     end)
     panel:SetScript("OnShow", function(self)
@@ -3975,6 +4010,7 @@ function Chat.VolumeMenu(owner)
     else
         panel:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, bottom - 2)
     end
+    Chat.FillSoundOutputs(panel.output.menu)
     panel:Show()
     Chat.FillVolumes()
 end

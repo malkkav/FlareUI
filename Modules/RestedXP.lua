@@ -4,8 +4,8 @@ local _, ns = ...
 -- RESTEDXP GUIDES: a FlareUI theme in its own theme list (its options > Choose Theme). Only offered: the
 -- player picks it there, so no option here. RestedXP reads the global RXPGuides_Themes once, when it
 -- starts; when another addon made it start before us, its RegisterTheme takes the theme instead.
--- Its button, arrow and class art stay its own (the dark set), and its new window (V2) makes its
--- colours from these same fields.
+-- Its button and class art stay its own (the dark set), and its new window (V2) makes its colours from
+-- these same fields. The arrow is ours: the dark set's is black, and a theme can't change it alone.
 --------------------------------------------------
 local RestedXP = {}
 ns.RestedXP = RestedXP
@@ -14,6 +14,8 @@ RestedXP.NAME = "FlareUI"   -- (saved by RestedXP as the picked theme: never ren
 local WHITE = "Interface/BUTTONS/WHITE8X8"
 -- FlareUI Thin in the frame bronze: RestedXP draws a border file as it is, with no tint
 local BORDER = "Interface/AddOns/FlareUI/Media/Borders/FlareUI-Thin-Bronze"
+
+RestedXP.ARROW = "Interface/AddOns/FlareUI/Media/Art/GuideArrow"   -- (tools/arrowart.js)
 
 local function Color(c, alpha) return { c[1], c[2], c[3], alpha or 1 } end
 
@@ -65,5 +67,38 @@ function RestedXP.Offer()
     themes[#themes + 1] = RestedXP.Theme()
 end
 
-local ok, err = pcall(RestedXP.Offer)
-if not ok and ns.LogError then ns.LogError("RestedXP theme", err) end
+-- RestedXP sets its own arrow each time it applies a theme; ours goes on after it, on our theme only
+function RestedXP.PaintArrow(arrow)
+    local rxp = _G.RXP
+    local theme = type(rxp) == "table" and rxp.activeTheme
+    if theme and theme.name == RestedXP.NAME and arrow.texture then arrow.texture:SetTexture(RestedXP.ARROW) end
+end
+
+-- true once there is nothing left to wait for
+function RestedXP.HookArrow()
+    local rxp = _G.RXP
+    local arrow = type(rxp) == "table" and rxp.arrowFrame
+    if not arrow then return false end
+    if type(arrow.UpdateSubTheme) == "function" then
+        hooksecurefunc(arrow, "UpdateSubTheme", RestedXP.PaintArrow)
+        RestedXP.PaintArrow(arrow)   -- (it may have applied its theme already)
+    end
+    return true
+end
+
+local function Try(func)
+    local ok, result = pcall(func)
+    if not ok and ns.LogError then ns.LogError("RestedXP theme", result) end
+    return ok and result
+end
+
+Try(RestedXP.Offer)
+if not Try(RestedXP.HookArrow) then
+    local wait = CreateFrame("Frame")
+    wait:RegisterEvent("ADDON_LOADED")
+    wait:SetScript("OnEvent", function(self, _, name)
+        if name ~= "RXPGuides" then return end
+        self:UnregisterEvent("ADDON_LOADED")
+        Try(RestedXP.HookArrow)
+    end)
+end

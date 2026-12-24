@@ -109,20 +109,21 @@ S:Row{ key = "bl.bagSkinSlots", kind = "dropdown", tab = "bags", toggles = SKIN_
     end,
     resetValue = function() return SkinValue(function(p) return S:DefaultPath(p) end) end }
 -- Item Icons: Junk Coin, Item Level, Uncollected Appearances, Pet Food Marker,
--- BoE Text and Equipment Set Icon as toggles, each its own saved switch. Not greyed beside a bag addon: Item Level
+-- BoE Text, Equipment Set Icon and Equipment Set Name as toggles, each its own saved switch. Not greyed beside a bag addon: Item Level
 -- (the character sheet) and Pet Food Marker (Tweaks.lua) work without FlareUI's bags.
 local ITEM_ICONS = {
     { "junk", "tweaks.bagJunkIcon" }, { "itemLevel", "tweaks.bagItemLevel" }, { "uncollected", "tweaks.bagUncollected" },
     { "petFood", "tweaks.petFood" }, { "boe", "tweaks.bagBoE" }, { "set", "tweaks.bagSetIcon" },
+    { "setName", "tweaks.bagSetName" },
 }
-local ITEM_ICONS_SPEC = { exclusive = { "none" }, tokens = { "junk", "itemLevel", "uncollected", "petFood", "boe", "set" }, empty = "none" }
+local ITEM_ICONS_SPEC = { exclusive = { "none" }, tokens = { "junk", "itemLevel", "uncollected", "petFood", "boe", "set", "setName" }, empty = "none" }
 local function ItemIconsValue(read)
     local on = {}
     for _, t in ipairs(ITEM_ICONS) do if read(t[2]) then on[#on + 1] = t[1] end end
     return #on > 0 and table.concat(on, ",") or "none"
 end
 S:Row{ key = "bl.bagItemIcons", kind = "dropdown", tab = "bags", toggles = ITEM_ICONS_SPEC,
-    choices = { "none", { divider = true }, "junk", "itemLevel", "uncollected", "petFood", "boe", "set" },
+    choices = { "none", { divider = true }, "junk", "itemLevel", "uncollected", "petFood", "boe", "set", "setName" },
     get = function() return ItemIconsValue(function(p) return S:GetPath(p) end) end,
     set = function(value)
         local on = ns.Conditions.Set(value, ITEM_ICONS_SPEC)
@@ -284,6 +285,10 @@ S:Row{ key = "qol.sellJunk", half = true, module = "bl", tab = "bank", section =
 S:Row{ key = "qol.merchantKnown", half = true, module = "bl", tab = "bank", section = "qol.vendor", path = "tweaks.merchantKnown", apply = Refresh }
 S:Row{ key = "qol.bulkBuy", half = true, module = "bl", tab = "bank", section = "qol.vendor", path = "tweaks.bulkBuy", apply = Refresh }
 S:Row{ key = "qol.merchantWide", half = true, module = "bl", tab = "bank", section = "qol.vendor", path = "tweaks.merchantWide", reload = true }
+-- set items (EquipmentSets.lua): the offer to buy one back, and the stop on the first right-click
+local function SetsRefresh() if ns.EquipmentSets then ns.EquipmentSets:Refresh() end end
+S:Row{ key = "qol.setBuyBack", half = true, module = "bl", tab = "bank", section = "qol.vendor", path = "tweaks.setBuyBack", apply = SetsRefresh }
+S:Row{ key = "qol.setSellGuard", half = true, module = "bl", tab = "bank", section = "qol.vendor", path = "tweaks.setSellGuard", apply = SetsRefresh }
 
 -- Restock at Vendors (Restock.lua): the kinds as toggles, saved as "none" or the ticked tokens
 -- ("reagents,water"), then how many stacks of each to keep

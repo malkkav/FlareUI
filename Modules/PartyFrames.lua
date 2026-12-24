@@ -688,8 +688,9 @@ end
 
 -- SHOW OVERHEAL (party, raid and main tanks; off): the part of the incoming heals with no room left, drawn back
 -- from the health's end over the health, as the shields with no room are (UnitFrames.lua UF.CreateOverAbsorb:
--- no secret value compared). In the lower half of the bar, so a shield there still shows above it.
-PF.OVERHEAL_COLOR = { 1, 0.6, 0.1, 0.95 }
+-- no secret value compared). As high as the bar and in the incoming heals' colour, see-through; a shield there
+-- starts where the overheal ends.
+PF.OVERHEAL_ALPHA = 0.75
 PF.OVERHEAL_TEXTURE = "FlareUI Striped"
 function PF.LayoutOverheal(f, st, health, width, mirror)
     local over = f.Overheal
@@ -700,25 +701,25 @@ function PF.LayoutOverheal(f, st, health, width, mirror)
     if not over then   -- (made once it is wanted: off is the default)
         over = K.CreateOverAbsorb(health, f.HealClip)
         f.Overheal = over
-        -- a dark line over it: apart from a health bar of nearly the same colour
+        -- a dark line at its end: apart from a health bar of nearly the same colour
         over.Line = over.Bar:CreateTexture(nil, "OVERLAY")
         over.Line:SetColorTexture(0, 0, 0, 0.8)
-        over.Line:SetHeight(1)
+        over.Line:SetWidth(1)
     end
-    local bar, c = over.Bar, PF.OVERHEAL_COLOR
+    local bar, c = over.Bar, K.HEAL_COLOR
     K.PlaceOverAbsorb(over, health, width, mirror, K.GetBarTexture(st.overhealTexture or PF.OVERHEAL_TEXTURE))
-    bar:SetStatusBarColor(c[1], c[2], c[3], c[4])
-    -- from the bar's middle down
-    local near, fill = mirror and "RIGHT" or "LEFT", health:GetStatusBarTexture()
-    bar:ClearAllPoints()
-    bar:SetPoint("TOP" .. near, fill, near, 0, 0)
-    bar:SetPoint("BOTTOM" .. near, fill, "BOTTOM" .. near, 0, 0)
-    -- over the shield there
-    bar:SetFrameLevel(f.OverAbsorb.Bar:GetFrameLevel() + 1)
+    bar:SetStatusBarColor(c[1], c[2], c[3], PF.OVERHEAL_ALPHA)
+    local near, far = mirror and "RIGHT" or "LEFT", mirror and "LEFT" or "RIGHT"
+    local shield = f.OverAbsorb.Bar
+    bar:SetFrameLevel(shield:GetFrameLevel() + 1)
     local healed = bar:GetStatusBarTexture()
     over.Line:ClearAllPoints()
-    over.Line:SetPoint("BOTTOMLEFT", healed, "TOPLEFT", 0, -1)
-    over.Line:SetPoint("BOTTOMRIGHT", healed, "TOPRIGHT", 0, -1)
+    over.Line:SetPoint("TOP" .. near, healed, "TOP" .. near, 0, 0)
+    over.Line:SetPoint("BOTTOM" .. near, healed, "BOTTOM" .. near, 0, 0)
+    -- the shield on from there (off: LayoutHealClip has just put it back at the health's end)
+    shield:ClearAllPoints()
+    shield:SetPoint("TOP" .. far, healed, "TOP" .. near, 0, 0)
+    shield:SetPoint("BOTTOM" .. far, healed, "BOTTOM" .. near, 0, 0)
     over:Show()
 end
 -- value: an Edit Mode sample on a 0..1 health

@@ -204,7 +204,9 @@ local function EntryDisplay(entry)
         local info = RM():ResolveEntry(entry)
         local name = (info and info.name) or (entry.id and C_Spell.GetSpellName(entry.id))
         if name then
-            return name .. RankText(entry, info) .. " |cff9d8462" .. CHEVRON .. L["party"] .. "|r", { texture = C_Spell.GetSpellTexture(entry.id) or FALLBACK_ICON }
+            -- (one that only works on yourself is a single button)
+            local party = info and not info.spread and "" or " |cff9d8462" .. CHEVRON .. L["party"] .. "|r"
+            return name .. RankText(entry, info) .. party, { texture = C_Spell.GetSpellTexture(entry.id) or FALLBACK_ICON }
         end
     end
     -- My Professions: its own name and mark, with how many professions it holds on this character
@@ -473,7 +475,7 @@ end, nil, L["No spells in your spellbook yet."])
 AddCategory("party", L["Party"], function()
     local out = {}
     ForEachBookSpell(function(spellID)
-        if C_Spell.IsSpellHelpful(spellID) then out[#out + 1] = { kind = "partycast", id = spellID } end
+        if C_Spell.IsSpellHelpful(spellID) and not RM().SelfOnly(spellID) then out[#out + 1] = { kind = "partycast", id = spellID } end
     end)
     return CollapseRanks(out)
 end, L["A button for you and each party member: aim at a person to cast on them."], L["No helpful spells to cast on others yet."])

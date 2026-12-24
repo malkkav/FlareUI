@@ -79,6 +79,7 @@ env.C_Spell = {
     GetSpellCooldown = function(id) return { isActive = id == 201 } end,
     GetSpellCooldownDuration = function(id) return "duration:" .. id end,
     IsSpellUsable = function() return true, false end,
+    SpellHasRange = function() return true end,
     IsSpellInRange = function(_, unit) return unit ~= "party1" end,
     GetSpellDisplayCount = function(id) return id == 201 and "17" or "" end,
 }
@@ -393,6 +394,14 @@ assert(#questItems.children == 2 and questItems.children[1].name == "Beacon" and
 local party = rm:ResolveEntry({ kind = "partycast", id = 201 })
 assert(#party.spread == 2 and party.spread[2].name == "Aria" and party.spread[2].attributes.unit == "party1")
 assert(party.spread[1].attributes.unit == "player", "in a group your own button is you")
+-- a spell that only works on yourself: one button however it was added
+do
+    local ranged = env.C_Spell.SpellHasRange
+    env.C_Spell.SpellHasRange = function() return false end
+    local own = rm:ResolveEntry({ kind = "partycast", id = 201 })
+    assert(not own.spread and own.name == "Blink" and own.attributes.spell == 201 and own.attributes.unit == nil)
+    env.C_Spell.SpellHasRange = ranged
+end
 -- the person's name is read from the unit as it is now; a party spell in a sub-radial is a step per person
 do
     assert(party.spread[2].person and party.spread[1].person)
@@ -507,6 +516,36 @@ do
         end
         fires("hold release", caster, { MODE = "hold", HOLD = "r", ACTIVE = "r" }, "LeftButton")
         fires("catcher click", env.FlareUI_RadialCatcher, { MODE = "click", ACTIVE = "r" }, "LeftButton")
+        -- Hold: left-click uses the aimed button and closes the radial; the key's release then fires nothing
+        do
+            local calls, hidden = {}, 0
+            local frame = { Hide = function() hidden = hidden + 1 end }
+            local aim = "p-"
+            local held = secureControl(function(key) return slot[key] end, function(name) if name == "flare-aimed" then return aim end end)
+            held.GetFrameRef = function() return frame end
+            held.ClearBindings = function() calls.cleared = true end
+            held.CallMethod = function(_, name) calls[name] = true end
+            local function click(button)
+                local globals = secureGlobals({ MODE = "hold", HOLD = "r", ACTIVE = "r" })
+                local wrote = {}
+                local chunk = assert(loadstring("local self, control, button, down = ... " .. env.FlareUI_RadialCatcher.secureScripts.OnClick[2]))
+                setfenv(chunk, globals)
+                local result, message = chunk({ SetAttribute = function(_, key, value) wrote[key] = value end, Hide = frame.Hide }, held, button, false)
+                return globals, wrote, result, message
+            end
+            local globals, wrote, result, message = click("LeftButton")
+            assert(message == "fired" and result ~= false and wrote.spell == 201 and wrote.unit == "target")
+            assert(globals.MODE == nil and calls.cleared and calls.OnSecureHoldCancel and hidden == 2, "closed")
+            local _, late = secureClick(caster, globals, held, "LeftButton", false)
+            assert(late ~= "fired", "the key's release fires nothing more")
+            globals, wrote, result, message = click("RightButton")
+            assert(result == false and not message and not next(wrote) and globals.MODE == nil, "right-click cancels")
+            globals, wrote, result = click("MiddleButton")
+            assert(result == false and globals.MODE == "hold", "another button does nothing")
+            aim = nil
+            globals, wrote, result, message = click("LeftButton")
+            assert(result == false and not message and not next(wrote) and globals.MODE == nil, "nothing aimed: it closes")
+        end
         fires("pad R3", env.FlareUI_RadialPad, { MODE = "pad", ACTIVE = "r", LAST = {} }, "MiddleButton")
         fires("pad repeat", env.FlareUI_RadialPad, { MODE = "pad", ACTIVE = "r", LAST = { r = "p-" } }, "r")
         fires("stick release", env.FlareUI_RadialAimUp, { MODE = "pad", ACTIVE = "r", HELD = {}, LAST = {}, pad = pad }, "AimUp", true)

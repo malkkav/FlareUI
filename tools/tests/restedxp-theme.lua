@@ -6,6 +6,19 @@ local function World(exists, rxp, themes)
         RXP = rxp, RXPGuides_Themes = themes,
     }, { __index = _G })
     env._G = env
+    env.frames = {}
+    env.CreateFrame = function()
+        local frame = { events = {}, scripts = {} }
+        function frame:RegisterEvent(e) self.events[e] = true end
+        function frame:UnregisterEvent(e) self.events[e] = nil end
+        function frame:SetScript(k, v) self.scripts[k] = v end
+        env.frames[#env.frames + 1] = frame
+        return frame
+    end
+    env.hooksecurefunc = function(t, k, post)
+        local orig = t[k]
+        t[k] = function(...) orig(...) post(...) end
+    end
     local errors = {}
     local ns = { PALETTE = { ground = { 0.05, 0.04, 0.03 }, bronze1 = { 0.32, 0.24, 0.13 }, bronze3 = { 0.65, 0.49, 0.27 },
                              bronze4 = { 0.80, 0.60, 0.34 }, bronze5 = { 0.85, 0.68, 0.47 } }, WINDOW_STYLE = { top = { 0.085, 0.075, 0.060, 1 } },
@@ -66,4 +79,46 @@ rxp.UpdateTheme = function() error("update") end
 env, ns, errors = World(true, rxp)
 assert(#errors == 1 and rxp.activeTheme.name == "RXP Blue", "its old theme stays when the update fails")
 
-print("PASS: FlareUI theme for RestedXP: offered, registered late, nothing without it")
+-- the arrow: ours on the FlareUI theme, its own on any other, each time a theme is applied
+local OURS, THEIRS = "Interface/AddOns/FlareUI/Media/Art/GuideArrow", "their arrow"
+assert(io.open("Media/Art/GuideArrow.tga", "rb"), "the bronze arrow is shipped")
+local function WithArrow(theme)
+    local rxp = { activeTheme = theme and { name = theme } }
+    rxp.arrowFrame = { texture = { SetTexture = function(self, file) self.file = file end } }
+    function rxp.arrowFrame:UpdateSubTheme() self.texture:SetTexture(THEIRS) end
+    return rxp, rxp.arrowFrame
+end
+local function Fire(e, name)
+    local frame = e.frames[1]
+    if frame.events.ADDON_LOADED then frame.scripts.OnEvent(frame, "ADDON_LOADED", name) end
+end
+env, ns, errors = World(true)
+Fire(env, "SomethingElse")
+assert(env.frames[1].events.ADDON_LOADED, "still waiting for RestedXP")
+local arrow
+rxp, arrow = WithArrow()
+env.RXP = rxp
+Fire(env, "RXPGuides")
+assert(not env.frames[1].events.ADDON_LOADED and arrow.texture.file == nil, "hooked, no theme yet")
+rxp.activeTheme = { name = "FlareUI" }
+arrow:UpdateSubTheme()
+assert(arrow.texture.file == OURS)
+rxp.activeTheme = { name = "RXP Blue" }
+arrow:UpdateSubTheme()
+assert(arrow.texture.file == THEIRS, "another theme keeps its own arrow")
+assert(#errors == 0)
+
+-- RestedXP started first: painted at once, nothing to wait for
+rxp, arrow = WithArrow("FlareUI")
+rxp.RegisterTheme, rxp.UpdateTheme = function() end, function() end
+env, ns, errors = World(true, rxp)
+assert(arrow.texture.file == OURS and #env.frames == 0 and #errors == 0)
+
+-- its arrow changed shape: left alone, no error
+rxp, arrow = WithArrow("FlareUI")
+arrow.UpdateSubTheme = nil
+rxp.RegisterTheme = function() end
+env, ns, errors = World(true, rxp)
+assert(arrow.texture.file == nil and #errors == 0)
+
+print("PASS: FlareUI theme for RestedXP: offered, registered late, its arrow, nothing without it")

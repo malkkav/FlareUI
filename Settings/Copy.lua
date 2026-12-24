@@ -737,8 +737,8 @@ ns.Copy = {
             section = "bl.bagWindow",
         },
         ["bl.bagItemIcons"] = {
-            choices = { L["None"], L["Junk Coin"], L["Item Level"], L["Uncollected Appearances"], L["Pet Food Marker"], L["BoE Text"], L["Equipment Set Icon"] },
-            desc = L["Marks on your bag items:\n* Junk Coin: junk worth money turns grey and shows a coin, not only at a vendor\n* Item Level: on gear, in its quality colour\n* Uncollected Appearances: an eye on gear you can still learn\n* Pet Food Marker: a paw on food your hunter pet eats\n* BoE Text: on items that bind when equipped\n* Equipment Set Icon: a padlock on items in an equipment set. It's only a marker: you can still sell them"],
+            choices = { L["None"], L["Junk Coin"], L["Item Level"], L["Uncollected Appearances"], L["Pet Food Marker"], L["BoE Text"], L["Equipment Set Icon"], L["Equipment Set Name"] },
+            desc = L["Marks on your bag items:\n* Junk Coin: junk worth money turns grey and shows a coin, not only at a vendor\n* Item Level: on gear, in its quality colour\n* Uncollected Appearances: an eye on gear you can still learn\n* Pet Food Marker: a paw on food your hunter pet eats\n* BoE Text: on items that bind when equipped\n* Equipment Set Icon: a padlock on items in an equipment set. It's only a marker: you can still sell them\n* Equipment Set Name: the set's name on its items"],
             label = L["Item Icons"],
             section = "bl.itemSlots",
             tags = { "junk coin", "ilvl", "item level", "gear score", "uncollected appearances", "transmog", "pet food", "bind on equip", "boe", "soulbound", "equipment set", "gear set", "equipment manager", "lock", "padlock" },
@@ -1433,7 +1433,7 @@ ns.Copy = {
             tip = L["The FlareUI borders come with a gold line along the bottom."],
         },
         ["db.center"] = {
-            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Secondary Professions"], L["Weapon Skills"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
+            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Secondary Professions"], L["Weapon Skills"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Equipment Set"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
             desc = L["What the middle of the bar shows."],
             label = L["Centre"],
             section = "db.content",
@@ -1471,11 +1471,11 @@ ns.Copy = {
             tip = L["Needs Zone and Clock ticked above. Tracking takes the calendar's place, with the addon drawer's small button below it. Click the bar's clock for the calendar."],
         },
         ["db.left"] = {
-            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Secondary Professions"], L["Weapon Skills"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
-            desc = L["What the left side of the bar shows. Some choices:\n* Zone: where you are; click for the map\n* Clock: click for the calendar, right-click for the clock settings\n* Professions: your two main ones\n* Hearthstone: your inn; click to use it, right-click for class teleports\n* Gold, Bags: click to open your bags\n* Latency: H is home, W is world\n* Coords: click for the quest log and map\n* Reputation: the faction you track, right-click to pick another\n* Friends, Guild: click for their window, right-click to whisper or invite\n* Volume: click to mute, mouse wheel to change it, right-click for all volumes"],
+            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Secondary Professions"], L["Weapon Skills"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Equipment Set"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
+            desc = L["What the left side of the bar shows. Some choices:\n* Zone: where you are; click for the map\n* Clock: click for the calendar, right-click for the clock settings\n* Professions: your two main ones\n* Hearthstone: your inn; click to use it, right-click for class teleports\n* Gold, Bags: click to open your bags\n* Equipment Set: the set you wear; click to change it, right-click to save your gear to one\n* Latency: H is home, W is world\n* Coords: click for the quest log and map\n* Reputation: the faction you track, right-click to pick another\n* Friends, Guild: click for their window, right-click to whisper or invite\n* Volume: click to mute, mouse wheel to change it, right-click for all volumes"],
             label = L["Left"],
             section = "db.content",
-            tags = { "data panel info bar micro menu zone region location clock time professions secondary cooking fishing first aid weapon skills hearthstone teleports portals moonglade astral recall gold bags durability ammo soul shards coordinates experience reputation faction friends guild volume sliders sound music effects ambience dialogue mute xiv titan panel" },
+            tags = { "data panel info bar micro menu zone region location clock time professions secondary cooking fishing first aid weapon skills hearthstone teleports portals moonglade astral recall gold bags durability equipment set gear set equipment manager ammo soul shards coordinates experience reputation faction friends guild volume sliders sound music effects ambience dialogue mute xiv titan panel" },
             tip = L["Items sit in the order you tick them, shown by the number. To reorder them, use Reorder Items below."],
         },
         ["db.opacity"] = {
@@ -1499,7 +1499,7 @@ ns.Copy = {
             tip = L["Items stay on their own side. To move one to another side, tick it there."],
         },
         ["db.right"] = {
-            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Secondary Professions"], L["Weapon Skills"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
+            choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Secondary Professions"], L["Weapon Skills"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Equipment Set"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
             desc = L["What the right side of the bar shows."],
             label = L["Right"],
             section = "db.content",
@@ -2723,6 +2723,34 @@ ns.Copy = {
             label = L["Auto Sell Junk"],
             section = "qol.vendor",
         },
+        ["qol.setBuyBack"] = {
+            desc = L["Asks if you want an item back right after you sell a piece of an equipment set."],
+            label = L["Buy Back Set Gear"],
+            section = "qol.vendor",
+            tags = { "equipment set", "sold by mistake", "accidental sale", "buyback", "vendor", "merchant", "protect gear" },
+            tip = L["Works for every way of selling. Closing the vendor closes the question."],
+        },
+        ["qol.setPrimary"] = {
+            desc = L["The equipment set to put on when you switch to your primary talents."],
+            label = L["Primary Gear Set"],
+            section = "qol.combat",
+            tags = { "equipment set", "gear set", "dual spec", "dual talents", "talent swap", "auto equip", "equipment manager", "specialization" },
+            tip = L["Each character has its own. Make sets in the Equipment Manager on your character sheet."],
+        },
+        ["qol.setSecondary"] = {
+            desc = L["The equipment set to put on when you switch to your secondary talents."],
+            label = L["Secondary Gear Set"],
+            section = "qol.combat",
+            tags = { "equipment set", "gear set", "dual spec", "dual talents", "talent swap", "auto equip", "equipment manager", "specialization" },
+            tip = L["Each character has its own. If a piece is missing, a chat line tells you."],
+        },
+        ["qol.setSellGuard"] = {
+            desc = L["At a vendor, the first right-click on a piece of an equipment set only warns you. Right-click again to sell it."],
+            label = L["Confirm Set Gear Sales"],
+            section = "qol.vendor",
+            tags = { "equipment set", "sell warning", "sell protection", "accidental sale", "lock items", "vendor", "merchant", "protect gear" },
+            tip = L["Works with the mouse, out of combat. Dragging an item to the vendor still sells it."],
+        },
         ["qol.skipGossip"] = {
             desc = L["Bankers, vendors, trainers, innkeepers and flight masters open their window right away when they have nothing else to say."],
             label = L["Skip Gossip"],
@@ -2731,7 +2759,7 @@ ns.Copy = {
         },
         ["qol.smartMacros"] = {
             choices = { L["None"], L["Food"], L["Water"], L["Health"], L["Mana"], L["Bandage"] },
-            desc = L["Makes macros that always use the best item in your bags:\n* Food, Water: conjured first when it is just as good\n* Health: your healthstone, then healing potions\n* Mana: your mana gem, then mana potions\n* Bandage: on a friendly target, or on you"],
+            desc = L["Makes macros that always use the best item in your bags:\n* Food, Water: conjured first when it is just as good\n* Health: food out of combat; in combat your healthstone, then healing potions\n* Mana: water out of combat; in combat your mana gem, then mana potions\n* Bandage: on a friendly target, or on you"],
             label = L["Best Item Macros"],
             section = "qol.other",
             tags = { "macro", "food", "drink", "water", "potion", "healing potion", "mana potion", "healthstone", "mana gem", "bandage", "first aid", "consumables", "auto food" },
@@ -3116,7 +3144,7 @@ ns.Copy = {
         },
         ["rm.activation"] = {
             choices = { L["Hold"], L["Toggle"] },
-            desc = L["How a keybind opens the radial:\n* Hold: hold the key, point, release to use\n* Toggle: press to open, left-click to use; press again or right-click to close (right-click goes back from a nested radial)"],
+            desc = L["How a keybind opens the radial:\n* Hold: hold the key, point, release or left-click to use\n* Toggle: press to open, left-click to use; press again or right-click to close (right-click goes back from a nested radial)"],
             label = L["Activation"],
             section = "rm.opening",
             tip = L["Toggle: middle-click a nested radial to open it in place. The mouse wheel still steps through it."],

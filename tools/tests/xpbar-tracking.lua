@@ -276,5 +276,8 @@ do
     faction = nil
     env.C_Reputation.GetWatchedFactionData = function() return nil end
     assert(bar.Reputation() == nil and bar.TipLines({ kind = "none" }) == false)
+    -- a faction handed in is read the same way, tracked or not (the Data Bar's menu)
+    local other = bar.Reputation({ name = "Booty Bay", factionID = 21, reaction = 5, currentReactionThreshold = 3000, nextReactionThreshold = 9000, currentStanding = 4500 })
+    assert(other.name == "Booty Bay" and other.value == 1500 and other.max == 6000 and not other.capped)
 end
 print("PASS: XP/reputation/honor tracking, XP overlays, and layout controls")

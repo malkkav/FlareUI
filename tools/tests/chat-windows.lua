@@ -681,6 +681,11 @@ do
     cv.Sound_EnableMusic = "0"
     assert(#env.GameTooltip.lines == 1, "the tooltip: the volume alone")
     local master = cv.Sound_MasterVolume
+    local devices, restarts = { "System Default", "Speakers" }, 0
+    cv.Sound_OutputDriverIndex = "0"
+    env.Sound_GameSystem_GetNumOutputDrivers = function() return #devices end
+    env.Sound_GameSystem_GetOutputDriverNameByIndex = function(index) return devices[index + 1] end
+    env.Sound_GameSystem_RestartSoundSystem = function() restarts = restarts + 1 end
     volume:RunScript("OnClick", "RightButton")
     local panel = assert(env.FlareUI_VolumePanel)
     assert(panel:IsShown() and #panel.rows == 5 and cv.Sound_MasterVolume == master, "opens, mutes nothing")
@@ -701,6 +706,27 @@ do
     env.C_CVar.SetCVar("Sound_MasterVolume", 0.25)
     assert(rows[1].slider:GetValue() == 25)
     env.C_CVar.SetCVar("Sound_MasterVolume", master)
+    -- the sound's device: the game's list as it is now, a pick restarts the sound, the same one again does nothing
+    local menu = panel.output.menu
+    local function Devices()
+        local radios = {}
+        menu.menuBuilder(menu, { CreateRadio = function(_, text, isOn, pick) radios[#radios + 1] = { text = text, isOn = isOn, pick = pick } end })
+        return radios
+    end
+    devices[3] = "Headset"
+    local radios = Devices()
+    assert(#radios == 3 and radios[1].text == "System Default" and radios[3].text == "Headset")
+    assert(radios[1].isOn() and not radios[3].isOn())
+    radios[3].pick()
+    assert(tonumber(cv.Sound_OutputDriverIndex) == 2 and restarts == 1 and radios[3].isOn())
+    radios[3].pick()
+    assert(restarts == 1, "already on it")
+    -- its open list reaches past the panel: a click there isn't one outside
+    menu.menu = env.CreateFrame("Frame")
+    menu.menu.mouseOver = true
+    panel:RunScript("OnEvent", "GLOBAL_MOUSE_DOWN", "LeftButton")
+    assert(panel:IsShown())
+    menu.menu = nil
     -- a click on it or on its button leaves it; anywhere else closes it
     panel.mouseOver = true
     panel:RunScript("OnEvent", "GLOBAL_MOUSE_DOWN", "LeftButton")

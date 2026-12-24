@@ -1118,9 +1118,12 @@ function RM.PersonName(unit)
     local label = (canaccessvalue(who) and who) or unit
     return color and color:WrapTextInColorCode(label) or label
 end
+-- a spell with no range (Inner Fire) can't be aimed at anyone: never spread, not offered under Party
+function RM.SelfOnly(spellID) return C_Spell.SpellHasRange(spellID) == false end
 ACTIONS.partycast = function(entry)
     local name, icon, attributes = ACTIONS.spell(entry)
     if not attributes then return nil end
+    if RM.SelfOnly(attributes.spell) then return name, icon, attributes end
     local spread = {}
     for _, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
         if UnitExists(unit) then
@@ -2592,7 +2595,7 @@ local CLICK_SNIPPET = [[
             control:SetBindingClick(true, "ESCAPE", "]] .. CATCHER_NAME .. [[", "RightButton")
             screen:Show()
             control:RunAttribute("flare-openpoint")
-            -- the catcher takes the mouse while the key is held: right-click cancels
+            -- the catcher takes the mouse while the key is held: left-click uses, right-click cancels
             control:GetFrameRef("catcher"):Show()
             if not target then return false end
         end
@@ -2628,19 +2631,21 @@ local CLICK_SNIPPET = [[
 
 -- self is the catcher, control the header
 local CATCHER_SNIPPET = [[
-    -- the key held (Hold): right-click, left-click or Escape cancels, and the key's release then
-    -- fires nothing (left-click too, so a hold whose key-up never came can't keep the mouse, even in
-    -- a fight); other buttons do nothing
+    -- the key held (Hold): left-click uses the aimed button, right-click or Escape cancels. Both close the
+    -- radial, and the key's release then fires nothing (left-click with nothing aimed too, so a hold whose
+    -- key-up never came can't keep the mouse, even in a fight); other buttons do nothing
     if MODE == "hold" then
-        if button == "RightButton" or button == "LeftButton" then
-            MODE = nil
-            OPENX, OPENY = nil, nil
-            self:Hide()
-            control:GetFrameRef("wheel"):Hide()
-            control:ClearBindings()
-            control:CallMethod("OnSecureHoldCancel")
-        end
-        return false
+        if button ~= "RightButton" and button ~= "LeftButton" then return false end
+        local prefix = button == "LeftButton" and control:RunAttribute("flare-aimed") or nil
+        MODE = nil
+        OPENX, OPENY = nil, nil
+        self:Hide()
+        control:GetFrameRef("wheel"):Hide()
+        control:ClearBindings()
+        control:CallMethod("OnSecureHoldCancel")
+        if not prefix then return false end
+]] .. RM.FIRE_SNIPPET .. [[
+        return nil, "fired"
     end
     -- Toggle on a mouse button: pressing that button again closes the radial, as the key does (the
     -- catcher takes every mouse press while the radial is open). The middle button keeps opening

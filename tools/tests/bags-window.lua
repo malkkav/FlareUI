@@ -523,4 +523,35 @@ do
     assert(not bags:ShouldLoad() and bags.otherAddon == nil, "Bagnon not ready: steps aside, asks again later")
     env.BagBrother, bags.otherAddon = nil, nil
 end
+-- Equipment Set Name: on the set's item alone, below the padlock when both are on
+do
+    ns.EquipmentSets = { SetNames = function(bag, slot) return bag == 0 and slot == 1 and "PvP, Tank" or nil end,
+        FirstName = function(names) return names and names:match("^[^,]+") end }
+    local button = env.CreateFrame("ItemButton", nil, env.UIParent)
+    button.GetBagID, button.GetID = function() return 0 end, function() return 1 end
+    local texts, create = {}, env.CreateFrame
+    env.CreateFrame = function(...)
+        local frame = create(...)
+        local make = frame.CreateFontString
+        frame.CreateFontString = function(self, ...) local fs = make(self, ...) texts[#texts + 1] = fs return fs end
+        return frame
+    end
+    local function Shown()
+        for _, fs in ipairs(texts) do if fs:IsShown() and fs:GetText() == "PvP" then return fs end end
+    end
+    local had, icon = db.bagSetName, db.bagSetIcon
+    db.bagSetName, db.bagSetIcon = false, false
+    ns.Bags.DecorateButton(button, db, contents[1], 0, 1)
+    assert(not Shown(), "off: no name")
+    db.bagSetName = true
+    ns.Bags.DecorateButton(button, db, contents[1], 0, 1)
+    assert(Shown().points[1][3] == -2 or Shown().points[1][5] == -2, "along the top")
+    db.bagSetIcon = true
+    ns.Bags.DecorateButton(button, db, contents[1], 0, 1)
+    assert(Shown().points[1][3] == -17 or Shown().points[1][5] == -17, "below the padlock")
+    ns.Bags.DecorateButton(button, db, contents[3], 0, 3)
+    assert(not Shown(), "an item in no set has none")
+    db.bagSetName, db.bagSetIcon = had, icon
+    env.CreateFrame = create
+end
 print("PASS: bag filters and overlays, bank layout, safe sorting and opening, item levels and previews")

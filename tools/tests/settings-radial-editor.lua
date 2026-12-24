@@ -35,7 +35,7 @@ E.C_Spell = {
     GetSpellName = function(id) return ({ [101] = "Frostbolt", [102] = "Heal", [103] = "Growl", [11611] = "Alchemy", [818] = "Basic Campfire" })[id] end,
     GetSpellTexture = function(id) return id + 1000 end,
     GetSpellSubtext = function() return "Rank 3" end,
-    IsSpellHelpful = function(id) return id == 102 end,
+    IsSpellHelpful = function(id) return id == 102 or id == 101 end,
 }
 E.Enum.SpellBookSpellBank = { Player = 0, Pet = 1 }
 E.Enum.SpellBookItemType = { FutureSpell = 1, PetAction = 2 }
@@ -103,6 +103,8 @@ function RM:ResolveKeys()
     end
     return {}, result
 end
+local selfOnly = { [101] = true }   -- helpful, but only on yourself: not offered under Party
+function RM.SelfOnly(id) return selfOnly[id] or false end
 function RM:ResolveEntry(entry)
     if entry.kind == "spell" then
         local name = E.C_Spell.GetSpellName(entry.id)
@@ -118,7 +120,7 @@ function RM:ResolveEntry(entry)
     elseif entry.kind == "item" or entry.kind == "mount" or entry.kind == "toy" then
         return { name = entry.kind, icon = { texture = entry.id } }
     elseif entry.kind == "partycast" then
-        return { name = E.C_Spell.GetSpellName(entry.id) }
+        return { name = E.C_Spell.GetSpellName(entry.id), spread = not selfOnly[entry.id] and {} or nil }
     elseif entry.marker then
         return { name = entry.kind .. " " .. entry.marker, icon = { texture = 43 } }
     end
@@ -257,6 +259,7 @@ end
 assert(catalogCount("spell") == 3 and list:CellFor(1).Text:GetText() == "Spells", "the spellbook excludes future spells but includes the pet's castable action")
 category("party")
 assert(catalogCount("partycast") == 1 and list:CellFor(1).Text:GetText():find("Heal", 1, true))
+assert(list:CellFor(1).Text:GetText():find("party", 1, true))
 category("professions")
 assert(catalogCount("spell") == 3 and list:CellFor(1).Text:GetText() == "Professions", "Alchemy, Basic Campfire and Tanning")
 -- My Professions comes first, the button that fills itself on each character

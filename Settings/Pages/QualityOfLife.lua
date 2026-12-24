@@ -117,7 +117,15 @@ S:Row{ key = "qol.flightDestinations", half = true, tab = "gameplay", section = 
     apply = function() if ns.FlightDestinations then ns.FlightDestinations:Refresh() end end }
 -- Open Flight Map at Once last, beside the flight list
 S:Row{ key = "qol.taxiMap", half = true, tab = "gameplay", section = "qol.mapMail", path = "tweaks.taxiMap" }
--- Combat: Scrolling Combat Text (ScrollingText.lua); where it goes and its sizes are in Edit Mode
+-- Combat: the equipment set for each talent group (EquipmentSets.lua), kept per character, not in the profile
+for group, key in ipairs({ "qol.setPrimary", "qol.setSecondary" }) do
+    S:Row{ key = key, kind = "choice", half = true, tab = "gameplay", section = "qol.combat",
+        choices = function() return ns.EquipmentSets and ns.EquipmentSets.TalentChoices() or { { "none", ns.L["None"] } } end,
+        get = function() return ns.EquipmentSets and ns.EquipmentSets.TalentSet(group) or "none" end,
+        set = function(value) if ns.EquipmentSets then ns.EquipmentSets.SetTalentSet(group, value) end end,
+        resetValue = function() return "none" end }
+end
+-- Scrolling Combat Text (ScrollingText.lua); where it goes and its sizes are in Edit Mode
 S:Row{ key = "qol.scrollingText", tab = "gameplay", section = "qol.combat", path = "tweaks.scrollingText", reload = true }
 -- EXTRAS (tab key "interface"): Hide Clutter, then Camera and Controller
 -- the raid manager, which works with Quality of Life off (ignoreModule).

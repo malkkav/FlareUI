@@ -20,11 +20,12 @@ local ICON = "INV_MISC_QUESTIONMARK"   -- the game then shows the #showtooltip i
 local FRIEND_OR_ME = "[@target,help,nodead][@player] "
 
 -- name: never translated, it is how the macro is found again. show: the item pictured with none carried.
+-- eat: outside a fight the macro eats or drinks for the same stat, with any carried.
 SM.KINDS = {
     { key = "food", name = "Best Food", use = "eat", stat = "h", show = 4540 },
     { key = "water", name = "Best Water", use = "eat", stat = "m", show = 159, mana = true },
-    { key = "health", name = "Best Health", use = "potion", first = "stone", stat = "h", show = 118 },
-    { key = "mana", name = "Best Mana", use = "potion", first = "stone", stat = "m", show = 2455, mana = true },
+    { key = "health", name = "Best Health", use = "potion", first = "stone", stat = "h", show = 118, eat = true },
+    { key = "mana", name = "Best Mana", use = "potion", first = "stone", stat = "m", show = 2455, mana = true, eat = true },
     { key = "bandage", name = "Best Bandage", use = "bandage", stat = "h", show = 1251, cond = FRIEND_OR_ME },
 }
 local NO_MANA = { WARRIOR = true, ROGUE = true }
@@ -147,7 +148,11 @@ function SM.Body(kind, counts)
             if wait == 0 then ids[1] = stones[1].id else SM.QueueIn(wait + 0.5) end
         end
     end
-    if #list == 0 and #ids == 0 then return "#showtooltip item:" .. kind.show end
+    local meal = kind.eat and SM.Best(counts, "eat", kind.stat)[1]
+    if #list == 0 and #ids == 0 then
+        if meal then return ("#showtooltip item:%d\n/use item:%d"):format(meal.id, meal.id) end
+        return "#showtooltip item:" .. kind.show
+    end
     if kind.use == "eat" then
         ids[1] = list[1].id   -- never in a fight: the bags are looked at again after each one
     else
@@ -159,10 +164,15 @@ function SM.Body(kind, counts)
     end
     local cond, same = kind.cond or "", true
     for _, id in ipairs(ids) do same = same and id == ids[1] end
+    local top = "#showtooltip"
+    if meal then
+        top, cond = top .. "\n/use [nocombat] item:" .. meal.id, "[combat] "
+        if same then return top .. "\n/use [combat] item:" .. ids[1] end
+    end
     if same then return ("#showtooltip item:%d\n/use %sitem:%d"):format(ids[1], cond, ids[1]) end
     local body
     repeat
-        body = "#showtooltip\n/castsequence " .. cond .. "reset=combat item:" .. table.concat(ids, ", item:")
+        body = top .. "\n/castsequence " .. cond .. "reset=combat item:" .. table.concat(ids, ", item:")
         ids[#ids] = nil
     until #body <= BODY_LIMIT
     return body
@@ -173,6 +183,10 @@ function SM.IsOurs(kind, body)
     if not canaccessvalue(body) or type(body) ~= "string" then return false end
     local form = strtrim(body):gsub("\r", ""):gsub("item:%d+", "item:#"):gsub(", item:#", "")
     local cond = kind.cond or ""
+    if kind.eat then
+        local top = "#showtooltip\n/use [nocombat] item:#\n"
+        if form == top .. "/use [combat] item:#" or form == top .. "/castsequence [combat] reset=combat item:#" then return true end
+    end
     return form == "#showtooltip item:#" or form == "#showtooltip item:#\n/use " .. cond .. "item:#"
         or form == "#showtooltip\n/castsequence " .. cond .. "reset=combat item:#"
 end

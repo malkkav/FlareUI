@@ -105,7 +105,7 @@ local ns = {
     IsGamepadUI = function() return ui.gamepad == true end,
     Conditions = { Has = function(value, token) return ("," .. value .. ","):find("," .. token .. ",", 1, true) ~= nil end },
     Visibility = { Refresh = noop, GetShow = function() return show end },
-    XPBar = { SnapTarget = function() return 700, 14 end, Reputation = function() return calls.rep end,
+    XPBar = { SnapTarget = function() return 700, 14 end, Reputation = function(data) if data then return data.rep end return calls.rep end,
         TipLines = function(rep) env.GameTooltip:AddLine(rep.name) return true end },
     Chat = { VolumeMenu = function(owner) calls.volume = owner end, VolumeIcon = function() return "speaker" end,
         VolumeTip = function() env.GameTooltip:AddLine(env.C_CVar.GetCVar("Sound_MasterVolume")) end },
@@ -589,11 +589,11 @@ do
     -- right-click: your factions by group; a closed group is read and closed again, inactive ones left out
     local open, watched, menu = false, 72, {}
     local function list()
-        local rows = { { name = "Alliance", isHeader = true, factionID = 469 }, { name = "Stormwind", factionID = 72, reaction = 5 },
+        local rows = { { name = "Alliance", isHeader = true, factionID = 469 }, { name = "Stormwind", factionID = 72, rep = { standing = "Friendly", value = 4500, max = 6000 } },
             { name = "Other", isHeader = true, isCollapsed = not open, factionID = 0 } }
         if open then
-            rows[4] = { name = "Argent Dawn", factionID = 529, reaction = 4 }
-            rows[5] = { name = "Old Friends", factionID = 9, reaction = 4, inactive = true }
+            rows[4] = { name = "Argent Dawn", factionID = 529, rep = { standing = "Exalted", value = 1, max = 1, capped = true } }
+            rows[5] = { name = "Old Friends", factionID = 9, inactive = true }
         end
         return rows
     end
@@ -606,21 +606,23 @@ do
         GetWatchedFactionData = function() return watched ~= 0 and { factionID = watched } or nil end,
         SetWatchedFactionByID = function(id) watched = id end,
     }
-    local text, sex, util = env.GetText, env.UnitSex, env.MenuUtil
-    env.GetText, env.UnitSex = function(key) return key end, function() return 2 end
+    local util, numbers = env.MenuUtil, env.BreakUpLargeNumbers
+    env.BreakUpLargeNumbers = tostring
     env.MenuUtil = { CreateContextMenu = function(_, build)
         build(nil, { SetScrollMode = function() end, CreateTitle = function() end,
             CreateRadio = function(_, name, on, pick, id) menu[#menu + 1] = { name = name, on = on, pick = pick, id = id } end })
     end }
     cell:RunScript("OnMouseUp", "RightButton")
     assert(#menu == 3 and not open, "three rows, and the closed group closed again")
-    assert(menu[1].id == 0 and menu[2].id == 72 and menu[3].id == 529 and menu[3].name:find("Argent Dawn", 1, true))
+    assert(menu[1].id == 0 and menu[2].id == 72 and menu[3].id == 529)
+    assert(menu[2].name == "Stormwind |cff999999Friendly 4500 / 6000|r", "each faction shows its numbers")
+    assert(menu[3].name == "Argent Dawn |cff999999Exalted|r", "the top standing has none")
     assert(menu[2].on(72) and not menu[1].on(0))
     menu[3].pick(529)
     assert(watched == 529)
     menu[1].pick(0)
     assert(menu[1].on(0), "None tracks nothing")
-    env.GetText, env.UnitSex, env.MenuUtil = text, sex, util
+    env.MenuUtil, env.BreakUpLargeNumbers = util, numbers
 end
 -- Volume: a click mutes and brings back, the wheel goes 5% at a time and stops at the ends
 do
@@ -806,5 +808,15 @@ do
     rows["db.right"].set("bags,xp")
     assert(db.right == "bags,xp")
     rows["db.border"].apply()
+end
+-- the equipment set: its texts and menus come from EquipmentSets.lua
+do
+    local asked = {}
+    ns.EquipmentSets = { BarText = function() return "Tank 15/16" end, BarIcon = function(icon) icon:SetTexture(7) return true end,
+        BarTip = function() asked.tip = true end, WearMenu = function(c) asked.wear = c end, SaveMenu = function(c) asked.save = c end }
+    local unit, cell = ns.DataBar.UNITS.equipment[1], { icon = env.UIParent:CreateTexture() }
+    assert(unit.text() == "Tank 15/16" and unit.icon(cell) == true)
+    unit.tip(cell) unit.press(cell) unit.menu(cell)
+    assert(asked.tip and asked.wear == cell and asked.save == cell, "click changes the set, right-click saves to one")
 end
 print("PASS: data bar items, clock, click areas, fading, Edit Mode, borders and settings")

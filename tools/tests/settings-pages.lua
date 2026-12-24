@@ -218,6 +218,8 @@ assert(row("bl.bagSkinSlots"):Get() == "thin,rarity,plain" and setting("tweaks.b
 set("bl.bagItemIcons", "itemLevel,set")
 assert(row("bl.bagItemIcons"):Get() == "itemLevel,set" and setting("tweaks.bagSetIcon") and setting("tweaks.bagItemLevel"))
 assert(setting("tweaks.bagJunkIcon") == false and setting("tweaks.petFood") == false and setting("tweaks.bagBoE") == false)
+set("bl.bagItemIcons", "setName")
+assert(row("bl.bagItemIcons"):Get() == "setName" and setting("tweaks.bagSetName") and not setting("tweaks.bagSetIcon"))
 set("bl.bagItemIcons", "none")
 assert(row("bl.bagItemIcons"):Get() == "none" and setting("tweaks.bagItemLevel") == false)
 -- Loot Feed Show: Money, Skill-Ups and Owned Count
@@ -242,6 +244,23 @@ assert(setting("tweaks.flightDestinations") == true and row("qol.flightDestinati
 -- an open map follows Unexplored Areas
 ns.MapReveal = { Refresh = record("reveal") }
 for _, key in ipairs({ "qol.mapFade", "qol.zoneLevels", "qol.mapReveal" }) do assert(S.rows[key] == nil, key .. " is in World Map now") end
+-- Equipment Sets: a set per talent group (this character's, not the profile's), and the vendor switches
+do
+    local sets, refreshed = { 3, "none" }, 0
+    ns.EquipmentSets = { TalentChoices = function() return { { "none", "None" }, { 3, "Tank" } } end,
+        TalentSet = function(group) return sets[group] end, SetTalentSet = function(group, value) sets[group] = value end,
+        Refresh = function() refreshed = refreshed + 1 end }
+    assert(row("qol.setPrimary"):Get() == 3 and row("qol.setSecondary"):Get() == "none", "each row its own group")
+    set("qol.setSecondary", 3)
+    assert(sets[2] == 3 and row("qol.setSecondary"):Choices()[2].text == "Tank" and row("qol.setPrimary").resetValue() == "none")
+    assert(not setting("tweaks.setBuyBack") and not setting("tweaks.setSellGuard"), "off for everyone")
+    set("qol.setBuyBack", true)
+    set("qol.setSellGuard", true)
+    assert(setting("tweaks.setBuyBack") and setting("tweaks.setSellGuard") and refreshed == 2)
+    set("qol.setBuyBack", false)
+    set("qol.setSellGuard", false)
+    ns.EquipmentSets = nil
+end
 assert(row("qol.worldMap"):Get() == "none" and row("qol.worldMap").resetValue() == "none")
 set("qol.worldMap", "zoneLevels,reveal")
 assert(setting("tweaks.mapReveal") == true and setting("tweaks.zoneLevels") == true and setting("tweaks.mapNoFade") == false)
@@ -815,12 +834,13 @@ do
     got = {}
     for _, section in ipairs(S.modules.bl:Sections("bank")) do got[#got + 1] = section.key end
     assert(table.concat(got, " ") == "bl.bankWindow qol.vendor qol.restocking", table.concat(got, " "))
+    assert(PageOrder("bl", "bank", "%.", "qol.vendor"):find("qol.setBuyBack| qol.setSellGuard", 1, true), "the set switches share a line")
 end
--- Quality of Life > Gameplay > Combat: Scrolling Combat Text, off at first, asking for a reload; its font
+-- Quality of Life > Gameplay > Combat: the set for each talent group, then Scrolling Combat Text, off at first, asking for a reload; its font
 -- greys while it is off, and has no size (each box has its own, in Edit Mode)
 do
     local got = PageOrder("qol", "gameplay", "%.", "qol.combat")
-    assert(got == "qol.scrollingText", got)
+    assert(got == "qol.setPrimary| qol.setSecondary| qol.scrollingText", got)
     local text = row("qol.scrollingText")
     assert(text.path == "tweaks.scrollingText" and text.reload and not text:Get())
     assert(row("qol.font.scrollingText.face"):IsDisabled() and S.rows["qol.font.scrollingText.size"] == nil)

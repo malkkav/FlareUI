@@ -329,8 +329,9 @@ local function WatchedReputation()
 end
 
 -- the tracked faction as a section shows it, or nil (the Data Bar's Reputation)
-function XPB.Reputation()
-    local data = WatchedReputation()
+-- (data: a faction from the game's list; nil = the one you track)
+function XPB.Reputation(data)
+    data = data or WatchedReputation()
     return data and Read.rep(data) or nil
 end
 

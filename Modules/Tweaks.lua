@@ -3465,6 +3465,7 @@ function Tweaks:Refresh()
     Tweaks.ApplyMapFade()
     Tweaks.ApplyKeyDown()
     if ns.Fishing then ns.Fishing:Apply() end
+    if ns.EquipmentSets then ns.EquipmentSets:Refresh() end
     ApplyPortraitNumbers()
     ApplyTips()
     if (GetDb() or {}).hideLootAlerts then Tweaks.ApplyLootAlerts() end

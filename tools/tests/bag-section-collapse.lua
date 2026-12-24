@@ -231,9 +231,10 @@ for _, name in ipairs({'Other', 'Materials', 'Consumables', keys, reagents}) do 
 assert(combined:GetHeight() == openHeight, 'expanding restores the original size')
 assert(slotsVisible(0) == 5 and slotsVisible(-1) == 2 and slotsVisible(5) == 2, 'all sections reopened')
 
+env.canaccessvalue = env.canaccessvalue or function() return true end
 env.C_EquipmentSet = {GetEquipmentSetIDs = function() return {7} end,
-    GetEquipmentSetInfo = function() return 'Fishing' end, GetItemLocations = function() return {19} end}
-env.EquipmentManager_GetLocationData = function() return {isBags = true, bag = 0, slot = 2} end
+    GetEquipmentSetInfo = function() return 'Fishing' end}
+env.C_Container.GetContainerItemEquipmentSetInfo = function(bag, slot) return bag == 0 and slot == 2, 'Fishing' end
 layout()
 click('Fishing')
 assert(not items[2]:IsShown(), 'equipment set is collapsible in rows + sets')

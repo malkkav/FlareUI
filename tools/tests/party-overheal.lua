@@ -25,7 +25,19 @@ assert(over and over:IsShown())
 assert(over.Bar:GetValue() == 45, "the whole heal: the clip leaves only the wasted part")
 assert(select(2, over.Bar:GetMinMaxValues()) == 100)
 assert(over.Bar.reverseFill == true, "drawn back from the bar's end")
-assert(over.Bar:GetFrameLevel() > f.OverAbsorb.Bar:GetFrameLevel(), "over a shield there")
+do -- as high as the bar, in the incoming heals' colour; the shield starts where it ends
+    local fill, healed, shield = f.Health:GetStatusBarTexture(), over.Bar:GetStatusBarTexture(), f.OverAbsorb.Bar
+    local function at(region, i, point, to, toPoint)
+        local a, b, c = region:GetPoint(i)
+        return a == point and b == to and c == toPoint
+    end
+    assert(at(over.Bar, 1, "TOPLEFT", fill, "TOPLEFT") and at(over.Bar, 2, "BOTTOMLEFT", fill, "BOTTOMLEFT"), "full height")
+    assert(at(shield, 1, "TOPRIGHT", healed, "TOPLEFT") and at(shield, 2, "BOTTOMRIGHT", healed, "BOTTOMLEFT"), "shield after it")
+    assert(at(over.Line, 1, "TOPLEFT", healed, "TOPLEFT"), "a line at its end")
+    local r, g, b, a = over.Bar:GetStatusBarColor()
+    local r2, g2, b2 = f.HealBar:GetStatusBarColor()
+    assert(r == r2 and g == g2 and b == b2 and a < 1, "the heal's colour, see-through")
+end
 assert(f.OverAbsorb.Bar:GetValue() == 30, "the shield keeps its own bar")
 
 do -- the texture's row shows with the switch on
@@ -52,6 +64,10 @@ texture.set("Modern", "FlareUI Flat")
 assert(texture.get() == "FlareUI Flat")
 show.set("Modern", false)
 assert(not over:IsShown(), "off hides it")
+do
+    local point, to = f.OverAbsorb.Bar:GetPoint(1)
+    assert(point == "TOPLEFT" and to == f.Health:GetStatusBarTexture(), "off: the shield is back at the health's end")
+end
 unit.party1.heal = 45
 
 -- the raid's and the main tanks' tiles follow the raid's switch

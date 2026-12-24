@@ -27,7 +27,7 @@ local LEM = LibStub("FlareEditMode")
 --------------------------------------------------
 DB.SIDES = { "left", "center", "right" }
 -- every item, in the dropdowns' order
-DB.ITEMS = { "micro", "zone", "clock", "professions", "secondary", "weapons", "hearthstone", "gold", "bags", "durability", "ammo", "shards",
+DB.ITEMS = { "micro", "zone", "clock", "professions", "secondary", "weapons", "hearthstone", "gold", "bags", "durability", "equipment", "ammo", "shards",
     "fps", "latency", "coords", "coordsSimple", "xp", "reputation", "friends", "guild", "volume" }
 DB.DEFAULT_BORDER = "FlareUI Thick"
 local C = {
@@ -428,7 +428,17 @@ function DB.Factions()
     for n = #closed, 1, -1 do C_Reputation.CollapseFactionHeader(closed[n]) end
     return groups
 end
--- right-click: pick the faction to track, as the Reputation tab's own tick does
+-- one row: the name, then the standing and how far into it you are (no numbers at the top standing)
+function DB.FactionRow(data)
+    local rep = ns.XPBar.Reputation(data)
+    local info = rep and rep.standing or nil
+    if rep and not rep.capped then
+        local progress = BreakUpLargeNumbers(rep.value) .. " / " .. BreakUpLargeNumbers(rep.max)
+        info = info and info .. " " .. progress or progress
+    end
+    return info and ("%s |cff999999%s|r"):format(data.name, info) or data.name
+end
+-- right-click: every faction with its standing; pick the one to track, as the Reputation tab's own tick does
 function DB.ReputationMenu(owner)
     local groups = DB.Factions()
     GameTooltip_Hide()
@@ -444,9 +454,7 @@ function DB.ReputationMenu(owner)
             if #group > 0 then
                 ns.MenuTitle(root, group.name)
                 for _, data in ipairs(group) do
-                    local standing = GetText("FACTION_STANDING_LABEL" .. data.reaction, UnitSex("player"))
-                    root:CreateRadio(standing and ("%s |cff999999%s|r"):format(data.name, standing) or data.name,
-                        Tracked, Track, data.factionID)
+                    root:CreateRadio(DB.FactionRow(data), Tracked, Track, data.factionID)
                 end
             end
         end
@@ -506,6 +514,17 @@ UNITS.volume = { {
     end,
     menu = function(cell) ns.Chat.VolumeMenu(cell) end,
     wheel = function(cell, delta) DB.SetVolume(cell, DB.Volume() + delta * 0.05) end,
+} }
+
+-- the equipment set you wear (EquipmentSets.lua): click to change it, right-click to save your gear to one
+UNITS.equipment = { {
+    text = function() return ns.EquipmentSets.BarText() end,
+    icon = function(cell) return ns.EquipmentSets.BarIcon(cell.icon) end,
+    events = { "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" },
+    live = true,
+    tip = function() ns.EquipmentSets.BarTip() end,
+    press = function(cell) ns.EquipmentSets.WearMenu(cell) end,
+    menu = function(cell) ns.EquipmentSets.SaveMenu(cell) end,
 } }
 
 -- how far into the level, for the line under Experience; none at the level cap

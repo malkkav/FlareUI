@@ -706,24 +706,35 @@ end
 -- list: { key, name } per set; where: bag -> slot -> its set's key (bags only, not the bank)
 Bags.SetCategories = {}
 
+-- The sets come from the game's own answer for each slot, by name. Never C_EquipmentSet.GetItemLocations:
+-- for some sets it can close the game.
 function Bags.SetCategories.Read()
     local list, where = {}, {}
     local api = C_EquipmentSet
-    if not (api and api.GetEquipmentSetIDs and api.GetEquipmentSetInfo and api.GetItemLocations
-        and EquipmentManager_GetLocationData) then return list, where end
+    local slotSets = C_Container and C_Container.GetContainerItemEquipmentSetInfo
+    if not (api and api.GetEquipmentSetIDs and api.GetEquipmentSetInfo and slotSets) then return list, where end
+    -- a list of names with bare commas around each, so a name that holds a comma is still found whole
+    local function Listed(text) return "," .. text:gsub("%s*,%s*", ",") .. "," end
+    local wanted = {}
     for _, setID in ipairs(api.GetEquipmentSetIDs() or {}) do
         local name = api.GetEquipmentSetInfo(setID)
-        local locations = name and api.GetItemLocations(setID)
-        if locations then
-            local key = "set:" .. setID
-            list[#list + 1] = { key = key, name = name }
-            -- (empty, ignored and missing slots are small numbers without the bags bit)
-            for _, location in pairs(locations) do
-                local data = type(location) == "number" and EquipmentManager_GetLocationData(location)
-                if data and data.isBags and not data.isBank and data.bag and data.slot then
-                    local bag = where[data.bag] or {}
-                    where[data.bag] = bag
-                    bag[data.slot] = bag[data.slot] or key
+        if name then
+            list[#list + 1] = { key = "set:" .. setID, name = name }
+            wanted[#list] = Listed(name)
+        end
+    end
+    if #list == 0 then return list, where end
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            local ok, inSet, names = pcall(slotSets, bag, slot)
+            if ok and canaccessvalue(inSet) and canaccessvalue(names) and inSet == true and type(names) == "string" then
+                names = Listed(names)
+                for i, set in ipairs(list) do
+                    if names:find(wanted[i], 1, true) then
+                        where[bag] = where[bag] or {}
+                        where[bag][slot] = set.key
+                        break
+                    end
                 end
             end
         end
@@ -1802,6 +1813,11 @@ local function GetOverlay(button)
     ov.set:SetSize(16, 16)
     ov.set:SetPoint("TOPLEFT", 1, -2)
     ov.set:Hide()
+    -- Equipment Set Name: across the top, below the padlock when both are on; cut off where it doesn't fit
+    ov.setName = ov:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline")
+    ov.setName:SetWordWrap(false)
+    ov.setName:SetJustifyH("LEFT")
+    ov.setName:Hide()
     -- on the button itself, just over the bag's picture (EmptyBagIcon, ARTWORK): on the overlay it would
     -- cover the button's mouseover highlight and the bag bar's BagIndicator (OVERLAY)
     ov.plain = button:CreateTexture(nil, "ARTWORK", nil, 7)
@@ -2147,6 +2163,19 @@ function Bags.GreyJunk(button, grey, info)
     if icon then icon:SetDesaturated(grey or dimmedIcons[button] or (info and info.isLocked) or false) end
 end
 
+function Bags.ShowSetName(button, ov, info, bagID, slotID)
+    local sets, name = ns.EquipmentSets, nil
+    if button.fuiSample then name = info.sampleInSet and L["Tank"] or nil
+    else name = sets and sets.FirstName(sets.SetNames(bagID, slotID)) end
+    if not name then return end
+    local y = ov.set:IsShown() and -17 or -2
+    ov.setName:ClearAllPoints()
+    ov.setName:SetPoint("TOPLEFT", 2, y)
+    ov.setName:SetPoint("TOPRIGHT", -1, y)
+    ov.setName:SetText(name)
+    ov.setName:Show()
+end
+
 -- info: the slot's item (C_Container's, or a settings preview's made-up one)
 function Bags.DecorateButton(button, db, info, bagID, slotID)
     Bags.StyleIconTexts(button, db)
@@ -2165,6 +2194,7 @@ function Bags.DecorateButton(button, db, info, bagID, slotID)
     ov.eye:Hide()
     ov.boe:Hide()
     ov.set:Hide()
+    ov.setName:Hide()
     -- (the padlock of an account without an authenticator stays)
     local locked = not info and button.IsExtended and button:IsExtended() and IsAccountSecured and not IsAccountSecured()
     ov.plain:SetShown(db.bagPlainEmpty and not info and not locked or false)
@@ -2191,6 +2221,7 @@ function Bags.DecorateButton(button, db, info, bagID, slotID)
     if db.bagSetIcon and (button.fuiSample and info.sampleInSet or not button.fuiSample and Bags.InEquipmentSet(bagID, slotID)) then
         ov.set:Show()
     end
+    if db.bagSetName then Bags.ShowSetName(button, ov, info, bagID, slotID) end
     if button.fuiSample then
         if db.bagItemLevel and info.sampleItemLevel then
             StyleIconText(ov.ilvl, db.bagItemLevelFont)
@@ -2965,8 +2996,8 @@ function Bags:Init()
             Bags.Search.ClearCache()
             local backpack = db and Bags.View(db) == "rowsSets" and Combined()
             if backpack and backpack:IsShown() then Relayout(backpack) end
-            -- (the Equipment Set Icon comes and goes with the set)
-            if db and db.bagSetIcon then
+            -- (the Equipment Set Icon and Name come and go with the set)
+            if db and (db.bagSetIcon or db.bagSetName) then
                 for _, frame in ipairs(BagFrames()) do
                     if frame:IsShown() then UpdateFrameItems(frame) end
                 end

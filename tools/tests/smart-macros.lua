@@ -190,6 +190,29 @@ do
     Is(w.Body("Best Mana"), "#showtooltip\n/castsequence reset=combat item:5514, item:13444, item:13443")
 end
 
+-- Best Health and Best Mana eat and drink outside a fight
+do
+    local w = World("none")
+    w.Tick("health,mana")
+    w.Bags({ 8950, 5 }, { 8078, 5 })
+    Is(w.Body("Best Health"), "#showtooltip item:8950\n/use item:8950", "food alone")
+    Is(w.Body("Best Mana"), "#showtooltip item:8078\n/use item:8078", "water alone")
+    w.Bags({ 8950, 5 }, { 13446, 8 }, { 8078, 5 }, { 13444, 1 })
+    Is(w.Body("Best Health"), "#showtooltip\n/use [nocombat] item:8950\n/use [combat] item:13446")
+    Is(w.Body("Best Mana"), "#showtooltip\n/use [nocombat] item:8078\n/use [combat] item:13444")
+    w.Bags({ 8950, 5 }, { 13446, 1 }, { 9421, 1 })
+    Is(w.Body("Best Health"), "#showtooltip\n/use [nocombat] item:8950\n/castsequence [combat] reset=combat item:9421, item:13446")
+    -- both forms are still FlareUI's: written again as the bags change, back to potions alone too
+    w.Bags({ 13446, 1 })
+    Is(w.Body("Best Health"), "#showtooltip item:13446\n/use item:13446")
+    local SM = w.SM
+    for _, kind in ipairs(SM.KINDS) do
+        local body = SM.Body(kind, { [8950] = 5, [13724] = 5, [13446] = 9, [118] = 9, [9421] = 1, [13444] = 9, [13443] = 9, [5514] = 1, [14530] = 9 })
+        assert(#body <= 255 and SM.IsOurs(kind, body) and not SM.IsOurs(kind, body .. "\n/sit"))
+        if not kind.eat then assert(not SM.IsOurs(kind, "#showtooltip\n/use [nocombat] item:1\n/use [combat] item:2")) end
+    end
+end
+
 -- bandages: the First Aid skill; a friendly target, else yourself
 do
     local w = World("none")
