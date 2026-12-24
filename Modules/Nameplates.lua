@@ -2286,6 +2286,35 @@ function NP.EnsureAuras(p)
     p.liftDirty = p.flat or nil   -- (NP.LiftPlate)
 end
 
+-- A moving plate's parts each snapped to whole pixels on their own, so far away, where a pixel is a big part of the
+-- plate, the fill shook inside the border. Without the snapping they move as one, as other plate addons do. After
+-- every layout: new art can bring the snapping back. Aura rows are left out (their buttons are Blizzard's).
+local function UnsnapRegions(...)
+    for i = 1, select("#", ...) do
+        local region = select(i, ...)
+        if region.SetSnapToPixelGrid and region:GetObjectType() ~= "FontString" then   -- (texts stay sharp)
+            region:SetSnapToPixelGrid(false)
+            region:SetTexelSnappingBias(0)
+        end
+    end
+end
+local function UnsnapTree(skip, ...)
+    for i = 1, select("#", ...) do
+        local f = select(i, ...)
+        if not skip[f] and not f:IsForbidden() then
+            UnsnapRegions(f:GetRegions())
+            UnsnapTree(skip, f:GetChildren())
+        end
+    end
+end
+function NP.Unsnap(p)
+    if p.sample then return end   -- (the preview stands still: snapped is sharper)
+    local skip = {}
+    for _, row in pairs(p.auras or {}) do skip[row.container] = true end
+    local ok, err = pcall(UnsnapTree, skip, p.holder)
+    if not ok and ns.LogError then ns.LogError("Nameplates Unsnap", err) end
+end
+
 function NP.WantsAuraRows(p, db)
     if not p.wantsAuras or p.auras then return false end
     if not (p.unit or p.claimUnit or p.sample or NP.testKind) then return false end
@@ -2499,6 +2528,7 @@ function NP.Layout(p)
     end
 
     NP.LayoutLook(p, db, w)
+    NP.Unsnap(p)
     p.layGen = state.lookGen   -- (NP.CanSwitch)
 end
 -- the bar's texts and the name in its slot (NP.Layout; NP.SwitchLook again after Name Only)

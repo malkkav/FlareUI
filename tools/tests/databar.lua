@@ -836,4 +836,40 @@ do
     unit.tip(cell) unit.press(cell) unit.menu(cell)
     assert(asked.tip and asked.wear == cell and asked.save == cell, "click changes the set, right-click saves to one")
 end
+-- behind the rest of the interface, its click areas with it
+assert(bar:GetFrameStrata() == "BACKGROUND" and D.clicks.holder:GetFrameStrata() == "BACKGROUND")
+-- the spec: the tree with the most points, both talent groups on the tooltip, a click for the talents
+do
+    local unit, cell = D.UNITS.spec[1], { icon = env.UIParent:CreateTexture() }
+    assert(unit.text() == "Spec" and unit.icon(cell) == false, "no talents to read: the item's own name")
+    local active, groups, gamepad = 1, 2, ns.IsGamepadUI
+    ns.IsGamepadUI = function() return false end
+    local points = { [101] = { 11, 0, 20 }, [102] = { 0, 0, 0 } }
+    env.GetNumSpecGroups = function() return groups end
+    env.C_SpecializationInfo = { GetActiveSpecGroup = function() return active end,
+        GetCombatConfigIDForSpecGroup = function(group) return 100 + group end }
+    env.C_Traits = { GetConfigInfo = function() return { treeIDs = { 5 } } end,
+        GetGroupDisplayInfoByTreeID = function()
+            return { { groupID = 3, orderIndex = 3, displayName = "Frost", icon = 33 }, { groupID = 1, orderIndex = 1, displayName = "Arcane", icon = 11 },
+                { groupID = 2, orderIndex = 2, displayName = "Fire", icon = 22 } }
+        end,
+        GetGroupCurrencyInfo = function(config, ids)
+            local list = {}
+            for i, id in ipairs(ids) do list[i] = { traitNodeGroupID = id, currencyInfos = { { spent = points[config][id] } } } end
+            return list
+        end }
+    assert(unit.text() == "Frost" and unit.icon(cell) == true and cell.icon:GetTexture() == 33)
+    env.GameTooltip:ClearLines()
+    unit.tip(cell)
+    assert(table.concat(env.GameTooltip.lines, ";") == "Spec;Frost=11 / 0 / 20;None=0 / 0 / 0;Click: Talents", table.concat(env.GameTooltip.lines, ";"))
+    groups = 1
+    env.GameTooltip:ClearLines()
+    unit.tip(cell)
+    assert(#env.GameTooltip.lines == 3, "no dual spec: one line")
+    active = 2
+    assert(unit.text() == "Spec" and unit.icon(cell) == false, "no points spent")
+    env.TalentMicroButton = env.TalentMicroButton or env.CreateFrame("Button")
+    assert(unit.clicks().clickbutton1 == env.TalentMicroButton)
+    ns.IsGamepadUI = gamepad
+end
 print("PASS: data bar items, clock, click areas, fading, Edit Mode, borders and settings")

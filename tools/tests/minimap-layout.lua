@@ -405,6 +405,10 @@ do
         return p == point and rel == to and relPoint == toPoint
     end
     assert(At(tracking, "TOPRIGHT", minimap.Frame, "TOPRIGHT"))
+    -- the mail icon goes up with it, level with tracking
+    local function Top(frame) return (select(5, frame:GetPoint())) end
+    local mailUp = Top(cluster.IndicatorFrame)
+    assert(mailUp == Top(tracking), "mail level with tracking")
     assert(calendar:GetAlpha() == 1 and At(calendar, "TOP", tracking, "BOTTOM"), "no drawer button: the calendar under tracking")
     local drawer = env.CreateFrame("Button", "FlareUI_DrawerButton", cluster)
     minimap.ApplyTopBar()
@@ -413,6 +417,7 @@ do
     assert(At(tracking, "TOPRIGHT", minimap.Frame, "TOPRIGHT") and At(drawer, "TOP", tracking, "BOTTOM"), "a new layout keeps it")
     hides = false
     minimap.ApplyTopBar()
+    assert(Top(cluster.IndicatorFrame) < mailUp, "mail back under the title band")
     assert(minimap.Header:IsShown() and zone:GetAlpha() == 1 and clock:IsMouseEnabled() and calendar:GetAlpha() == 1)
     assert(At(drawer, "TOP", calendar, "BOTTOM") and At(tracking, "TOPLEFT", minimap.Frame, "TOPLEFT")
         and At(calendar, "LEFT", minimap.Header, "RIGHT"))

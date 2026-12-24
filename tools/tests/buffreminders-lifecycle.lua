@@ -1424,4 +1424,28 @@ do
     br.Update()
 end
 
+-- Camping and Rest: three Well-Rested stacks remind again as they run out (Remind Before It Ends)
+do
+    local level, get, wasCamping, wasBefore = env.UnitLevel, env.C_UnitAuras.GetPlayerAuraBySpellID, db.camping, db.before
+    local rest
+    env.UnitLevel = function() return 30 end
+    env.C_UnitAuras.GetPlayerAuraBySpellID = function(id) if id == 429959 then return rest end return get(id) end
+    bag[211527], db.camping, db.before = 1, true, 10
+    local function Shows(stacks, left)
+        rest = stacks and { applications = stacks, duration = 7200, expirationTime = left and env.GetTime() + left or 0 }
+        br.Resolve()
+        br.Update()
+        return iconFor("sleepingBag") ~= nil
+    end
+    assert(Shows(nil) and Shows(2, 3600), "missing stacks remind")
+    assert(not Shows(3, 3600) and not Shows(3), "three stacks with time left, or no end: quiet")
+    assert(Shows(3, 300), "three stacks running out remind")
+    db.before = 0
+    assert(not Shows(3, 300), "Only When Missing")
+    env.UnitLevel, env.C_UnitAuras.GetPlayerAuraBySpellID = level, get
+    bag[211527], db.camping, db.before = nil, wasCamping, wasBefore
+    br.Resolve()
+    br.Update()
+end
+
 print("PASS: buff reminders for group ranks, melee weapons, pets, consumables, dialogs and Edit Mode")

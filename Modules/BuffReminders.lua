@@ -169,7 +169,7 @@ local PALADIN_AURAS = {
 }
 local HEALTHSTONES = { 5512, 5511, 5509, 5510, 9421, 19004, 19005, 19006, 19007, 19008, 19009, 19010, 19011, 19012, 19013 }
 -- Camping and Rest (Forever, off): Camp Benefits from a campfire, and while levelling with a Cozy
--- Sleeping Bag in the bags, three Well-Rested stacks (click to use the bag). Gathering Tracking (off):
+-- Sleeping Bag in the bags, three Well-Rested stacks that aren't running out (click to use the bag). Gathering Tracking (off):
 -- Find Herbs or Find Minerals off while you know one.
 local CAMP_BUFF, SLEEPING_BAG, WELL_RESTED = 1229741, 211527, 429959
 local EXTRAS = {
@@ -2064,8 +2064,15 @@ local function Check(entry, before)
         local stacks = 0
         local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, WELL_RESTED)
         if ok and Readable(aura) and aura and Readable(aura.applications) then stacks = aura.applications or 0 end
-        if stacks >= 3 then return 0, 1 end
-        return 1, 1, "player", nil, nil, false, { item = "item:" .. SLEEPING_BAG }
+        local action = { item = "item:" .. SLEEPING_BAG }
+        if stacks >= 3 then
+            -- (Remind Before It Ends)
+            local expires = aura.expirationTime
+            local left = Readable(expires) and type(expires) == "number" and expires > 0 and expires - GetTime()
+            if not left or left > BR.Before(aura, before) then return 0, 1 end
+            return 1, 1, "player", nil, nil, true, action, left
+        end
+        return 1, 1, "player", nil, nil, false, action
     end
     if def.gathering then
         -- the minimap's tracking list where the client has one, else the tracking buff

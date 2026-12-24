@@ -3009,3 +3009,5 @@ L["Works with the mouse, out of combat. Dragging an item to the vendor still sel
 L["You sold %s.\n\nIt's part of your %s set."] = "Je hebt %s verkocht.\n\nHet hoort bij je set %s."
 L["Your %s set couldn't be put on."] = "Je set %s kon niet worden aangetrokken."
 L["Your %s set isn't complete: %d of %d pieces are on."] = "Je set %s is niet compleet: je draagt %d van de %d delen."
+L["Spec"] = "Specialisatie"
+L["Click: Talents"] = "Klik: talenten"

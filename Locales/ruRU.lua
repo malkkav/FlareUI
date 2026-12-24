@@ -3018,3 +3018,5 @@ L["Works with the mouse, out of combat. Dragging an item to the vendor still sel
 L["You sold %s.\n\nIt's part of your %s set."] = "Вы продали %s.\n\nЭто часть комплекта «%s»."
 L["Your %s set couldn't be put on."] = "Не удалось надеть комплект «%s»."
 L["Your %s set isn't complete: %d of %d pieces are on."] = "Комплект «%s» неполный: надето %d из %d."
+L["Spec"] = "Специализация"
+L["Click: Talents"] = "Щелчок: таланты"

@@ -552,6 +552,7 @@ L["Click: Calendar"] = true
 L["Click: Change Set"] = true
 L["Click: next sort. Right-click: the one before."] = true
 L["Click: pick a colour. Right-click: the palette's own."] = true
+L["Click: Talents"] = true
 L["Click: World Map"] = true
 L["Clock"] = true
 L["close"] = true
@@ -2272,6 +2273,7 @@ L["Spare action bars as a cooldown tracker. Blizzard's Cooldown Manager only tra
 L["Spare Page %d"] = true
 L["Speak to the Marshal"] = true
 L["Speak with Gryan Stoutmantle"] = true
+L["Spec"] = true
 L["Special Colouring"] = true
 L["Spell"] = true
 L["Spell Healing / Spell Damage"] = true

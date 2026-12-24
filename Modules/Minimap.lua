@@ -727,6 +727,7 @@ function MM.ApplyTopBar()
         frame:EnableMouse(not off)
     end
     MM.PlaceHeaderRow(MM.Frame, Cluster.Tracking, MM.Header, calendar, gone)
+    MM.PlaceIndicators()
     MM.Header:SetShown(not gone)
     Set(Cluster.ZoneTextButton, gone)
     Set(_G.TimeManagerClockButton, gone)
@@ -743,14 +744,17 @@ local function PlaceHeader()
     MM.ApplyTopBar()
 end
 
--- Mail and similar indicators: top-left, just below the title band
+-- Mail and similar indicators: top-left, just below the title band; with Hide Minimap Top Bar, up in the corner
+-- tracking left, level with it
 local function PlaceIndicators()
     local indicators = Cluster.IndicatorFrame
     Raise(indicators)
     indicators:ClearAllPoints()
     local style = HeaderStyle()
-    indicators:SetPoint("TOPLEFT", MM.Frame, "TOPLEFT", style.side or HEADER_SIDE, -(style.band + MAIL_GAP))
+    indicators:SetPoint("TOPLEFT", MM.Frame, "TOPLEFT", style.side or HEADER_SIDE,
+        -(MM.topBarGone and style.headerTop or style.band + MAIL_GAP))
 end
+MM.PlaceIndicators = PlaceIndicators
 
 -- One size up and in Blizzard's gold, once per font string
 local function RestyleCoordText(text)

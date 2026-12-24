@@ -3009,3 +3009,5 @@ L["Works with the mouse, out of combat. Dragging an item to the vendor still sel
 L["You sold %s.\n\nIt's part of your %s set."] = "판매한 아이템: %s\n\n%s 세트에 포함된 아이템입니다."
 L["Your %s set couldn't be put on."] = "%s 세트를 착용할 수 없습니다."
 L["Your %s set isn't complete: %d of %d pieces are on."] = "%s 세트가 완전하지 않습니다: %d/%d개 착용 중."
+L["Spec"] = "전문화"
+L["Click: Talents"] = "클릭: 특성"

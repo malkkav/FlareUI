@@ -3008,3 +3008,5 @@ L["Works with the mouse, out of combat. Dragging an item to the vendor still sel
 L["You sold %s.\n\nIt's part of your %s set."] = "你出售了%s。\n\n它属于你的“%s”套装。"
 L["Your %s set couldn't be put on."] = "无法穿上“%s”套装。"
 L["Your %s set isn't complete: %d of %d pieces are on."] = "“%s”套装不完整：已穿戴%d/%d件。"
+L["Spec"] = "专精"
+L["Click: Talents"] = "点击：天赋"

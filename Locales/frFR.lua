@@ -3102,3 +3102,5 @@ L["Works with the mouse, out of combat. Dragging an item to the vendor still sel
 L["You sold %s.\n\nIt's part of your %s set."] = "Vous avez vendu %s.\n\nCet objet fait partie de votre ensemble %s."
 L["Your %s set couldn't be put on."] = "Votre ensemble %s n'a pas pu être mis."
 L["Your %s set isn't complete: %d of %d pieces are on."] = "Votre ensemble %s n'est pas complet : %d pièces portées sur %d."
+L["Spec"] = "Spécialisation"
+L["Click: Talents"] = "Clic : talents"

@@ -27,7 +27,7 @@ local LEM = LibStub("FlareEditMode")
 --------------------------------------------------
 DB.SIDES = { "left", "center", "right" }
 -- every item, in the dropdowns' order
-DB.ITEMS = { "micro", "zone", "clock", "professions", "secondary", "weapons", "hearthstone", "gold", "bags", "durability", "equipment", "ammo", "shards",
+DB.ITEMS = { "micro", "zone", "clock", "professions", "secondary", "weapons", "hearthstone", "gold", "bags", "durability", "equipment", "spec", "ammo", "shards",
     "fps", "latency", "coords", "coordsSimple", "xp", "reputation", "friends", "guild", "volume" }
 DB.DEFAULT_BORDER = "FlareUI Thick"
 local C = {
@@ -545,6 +545,68 @@ UNITS.equipment = { {
     tip = function() ns.EquipmentSets.BarTip() end,
     press = function(cell) ns.EquipmentSets.WearMenu(cell) end,
     menu = function(cell) ns.EquipmentSets.SaveMenu(cell) end,
+} }
+
+-- the talent tree with the most points, by its name and icon; the tooltip has every tree's points, for both talent
+-- groups with dual spec. Click for the talents.
+-- a talent group's trees in their order, { name, icon, spent }, and the one with the most points (the first on a tie,
+-- none without points); nil when the game doesn't say
+local function ReadSpec(group)
+    local config = C_SpecializationInfo.GetCombatConfigIDForSpecGroup(group)
+    local info = config and C_Traits.GetConfigInfo(config)
+    local tree = info and info.treeIDs and info.treeIDs[1]
+    if not tree then return nil end
+    local shown = C_Traits.GetGroupDisplayInfoByTreeID(tree)
+    table.sort(shown, function(a, b) return a.orderIndex < b.orderIndex end)
+    local ids, spent = {}, {}
+    for i, g in ipairs(shown) do ids[i] = g.groupID end
+    for _, g in ipairs(C_Traits.GetGroupCurrencyInfo(config, ids) or {}) do
+        local points = g.currencyInfos and g.currencyInfos[1]
+        if points then spent[g.traitNodeGroupID] = points.spent end
+    end
+    local trees, main = {}, nil
+    for i, g in ipairs(shown) do
+        trees[i] = { name = g.displayName, icon = g.icon, spent = spent[g.groupID] or 0 }
+        if trees[i].spent > (main and main.spent or 0) then main = trees[i] end
+    end
+    return trees, main
+end
+function DB.Spec(group)
+    local ok, trees, main = pcall(ReadSpec, group)
+    if ok then return trees, main end
+end
+function DB.SpecGroup()
+    return C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup and C_SpecializationInfo.GetActiveSpecGroup() or 1
+end
+UNITS.spec = { {
+    text = function()
+        local _, main = DB.Spec(DB.SpecGroup())
+        return main and main.name or L["Spec"]
+    end,
+    icon = function(cell)
+        local _, main = DB.Spec(DB.SpecGroup())
+        if not (main and main.icon and main.icon ~= 0) then return false end
+        cell.icon:SetTexture(main.icon)
+        return true
+    end,
+    events = { "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "CHARACTER_POINTS_CHANGED" },
+    live = true,
+    tip = function()
+        GameTooltip:AddLine(L["Spec"])
+        local active = DB.SpecGroup()
+        for group = 1, GetNumSpecGroups and GetNumSpecGroups() > 1 and 2 or 1 do
+            local trees, main = DB.Spec(group)
+            if trees then
+                local points = {}
+                for i, tree in ipairs(trees) do points[i] = tree.spent end
+                -- (the one in use in white, the other in grey)
+                local c = group == active and 1 or 0.5
+                GameTooltip:AddDoubleLine(main and main.name or L["None"], table.concat(points, " / "), c, c, c, c, c, c)
+            end
+        end
+        if not ns.IsGamepadUI() then GameTooltip:AddLine(L["Click: Talents"], 0.7, 0.7, 0.7) end
+    end,
+    clicks = function() return { type1 = "click", clickbutton1 = _G.TalentMicroButton } end,
 } }
 
 -- how far into the level, for the line under Experience; none at the level cap
@@ -1181,7 +1243,7 @@ function DB.PlaceClicks()
     if not clicks.holder then
         local holder = CreateFrame("Frame", "FlareUIDataBarClicks", UIParent, "SecureHandlerStateTemplate")
         holder:SetAllPoints(UIParent)
-        holder:SetFrameStrata("LOW")
+        holder:SetFrameStrata("BACKGROUND")   -- (the bar's own)
         clicks.holder = holder
     end
     local editing = LEM:IsInEditMode()
@@ -1733,8 +1795,8 @@ function DB:Init()
     if self.initialized or not GetDb() then return end
     self.initialized = true
     bar = CreateFrame("Frame", "FlareUI_DataBar", UIParent)
-    -- under the action bars, so a bar placed over it keeps its clicks
-    bar:SetFrameStrata("LOW")
+    -- behind the rest of the interface: a bar, the buffs or the XP bar placed over it stay in front and keep their clicks
+    bar:SetFrameStrata("BACKGROUND")
     bar:SetFrameLevel(C.LEVEL)
     bar:SetClampedToScreen(true)
     bar.ground = bar:CreateTexture(nil, "BACKGROUND")

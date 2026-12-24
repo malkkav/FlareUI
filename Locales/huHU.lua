@@ -3010,3 +3010,5 @@ L["Works with the mouse, out of combat. Dragging an item to the vendor still sel
 L["You sold %s.\n\nIt's part of your %s set."] = "Eladtad: %s.\n\nA(z) %s szetted része."
 L["Your %s set couldn't be put on."] = "A(z) %s szettet nem sikerült felvenni."
 L["Your %s set isn't complete: %d of %d pieces are on."] = "A(z) %s szett nem teljes: %d darab van rajtad a(z) %d-ból."
+L["Spec"] = "Specializáció"
+L["Click: Talents"] = "Kattintás: tehetségek"

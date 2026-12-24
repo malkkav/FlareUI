@@ -2802,4 +2802,24 @@ do
     env.TRP3_NAMEPLATES_ADDON, db.enabled = nil, was
 end
 
+-- a live plate's parts move as one: no snapping to whole pixels (aura rows left alone); the preview keeps it
+do
+    local function Part(f)
+        local t = f:CreateTexture()
+        function t:GetObjectType() return self.text and "FontString" or "Texture" end
+        function t:SetSnapToPixelGrid(on) self.snap = on end
+        function t:SetTexelSnappingBias(bias) self.bias = bias end
+        return t
+    end
+    local holder = env.CreateFrame("Frame", nil, env.UIParent)
+    local inner, row = env.CreateFrame("Frame", nil, holder), env.CreateFrame("Frame", nil, holder)
+    local a, b, c, text = Part(holder), Part(inner), Part(row), Part(holder)
+    text.text = true
+    local auras = { buffs = { container = row } }
+    plates.Unsnap({ holder = holder, auras = auras, sample = true })
+    assert(a.snap == nil, "preview")
+    plates.Unsnap({ holder = holder, auras = auras })
+    assert(a.snap == false and a.bias == 0 and b.snap == false and c.snap == nil and text.snap == nil)
+end
+
 print("PASS: nameplates migrate presets, draw preview states and claim, update and release live plates")
