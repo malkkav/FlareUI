@@ -1012,6 +1012,10 @@ local function ToggleCollapsed(questID)
     OT:RequestRender()
 end
 
+function OT.WowheadLink(questID)
+    ns.ShowDialog("FLAREUI_QUEST_LINK", nil, ("https://www.wowhead.com/forever/quest=%d/"):format(questID))
+end
+
 local function ShowQuestMenu(owner, questID)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         -- Blizzard's standard tracker menu tag out of combat so addons hooking Menu.ModifyMenu can add
@@ -1036,9 +1040,7 @@ local function ShowQuestMenu(owner, questID)
             OT:RequestRender()
         end)
         OT.AddQuestieIconsButton(root, questID)
-        root:CreateButton(L["Wowhead Link"], function()
-            ns.ShowDialog("FLAREUI_QUEST_LINK", nil, ("https://www.wowhead.com/forever/quest=%d/"):format(questID))
-        end)
+        root:CreateButton(L["Wowhead Link"], function() OT.WowheadLink(questID) end)
         if C_QuestLog.GetQuestWatchType(questID) == nil then
             -- an untracked quest (Show Untracked Quests): tracked only when the player picks this
             root:CreateButton(TEXT.track, function() OT.SetWatched(questID, true) end)
@@ -1145,6 +1147,23 @@ local function AddRewards(questID)
     return missing
 end
 
+-- BINDS (Behaviour > Binds): what each click on a quest does. Shift can't open a quest: Blizzard's own quest
+-- buttons track it while Shift is held, and the click has to go through those (OT.ShowSecureClick).
+OT.CLICKS = { clickLeft = "open", clickRight = "menu", clickMiddle = "collapse", clickShift = "track", clickCtrl = "focus" }
+OT.CLICK_ACTIONS = {}   -- (filled below: action -> function(questID, line))
+function OT.ClickAction(click)
+    local db = GetDb()
+    local action = db and db[click]
+    if action == "none" then return action end
+    if not OT.CLICK_ACTIONS[action] or (click == "clickShift" and action == "open") then return OT.CLICKS[click] end
+    return action
+end
+function OT.ClickOf(button)
+    if button == "MiddleButton" then return "clickMiddle" end
+    if button == "RightButton" then return "clickRight" end
+    return IsShiftKeyDown() and "clickShift" or IsControlKeyDown() and "clickCtrl" or "clickLeft"
+end
+
 local function QuestTooltip(line, retry)
     local questID = line.questID
     AnchorTooltip(line)
@@ -1179,7 +1198,8 @@ local function QuestTooltip(line, retry)
     -- Show Untracked Quests: how to track one from here
     if C_QuestLog.GetQuestWatchType(questID) == nil then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(L["Not tracked. Shift-click to track it."], 0.6, 0.6, 0.6)
+        GameTooltip:AddLine(OT.ClickAction("clickShift") == "track" and L["Not tracked. Shift-click to track it."]
+            or L["Not tracked."], 0.6, 0.6, 0.6)
     end
     GameTooltip:Show()
 end
@@ -1223,7 +1243,26 @@ local function TryInsertQuestLink(link)
     return canaccessvalue(after) and after ~= before
 end
 
-local function OnLineClick(self, button)
+OT.CLICK_ACTIONS.open = OpenQuest
+OT.CLICK_ACTIONS.track = OT.ToggleWatched
+OT.CLICK_ACTIONS.focus = ToggleFocus
+OT.CLICK_ACTIONS.collapse = ToggleCollapsed
+-- in the Gamepad UI a menu opened from addon code hangs the client (as on the chat tabs), and a text box
+-- opened from here breaks its controller focus
+function OT.CLICK_ACTIONS.menu(questID, line)
+    if ns.IsGamepadUI() then return end
+    GameTooltip:Hide()
+    ShowQuestMenu(line, questID)
+end
+function OT.CLICK_ACTIONS.link(questID)
+    if not ns.IsGamepadUI() then LinkToChat(questID) end
+end
+function OT.CLICK_ACTIONS.wowhead(questID)
+    if not ns.IsGamepadUI() then OT.WowheadLink(questID) end
+end
+
+-- (fixed: the controller's press, which keeps the default clicks)
+local function OnLineClick(self, button, fixed)
     if state.editMode then return end
     -- a quest offered from an item or an area, or one that completes on a click
     if self.popupQuestID then
@@ -1262,22 +1301,14 @@ local function OnLineClick(self, button)
     end
     local questID = self.questID
     if not questID then return end
-    if button == "MiddleButton" then
-        ToggleCollapsed(questID)
-    elseif button == "RightButton" then
-        -- in the Gamepad UI a menu opened from addon code hangs the client (as on the chat tabs)
-        if ns.IsGamepadUI() then return end
-        GameTooltip:Hide()
-        ShowQuestMenu(self, questID)
-    elseif IsShiftKeyDown() then
+    local click = OT.ClickOf(button)
+    -- (Shift-click with a text box open: always the quest's link)
+    if click == "clickShift" then
         local link = GetQuestLink(questID)
         if link and TryInsertQuestLink(link) then return end
-        OT.ToggleWatched(questID)
-    elseif IsControlKeyDown() then
-        ToggleFocus(questID)
-    else
-        OpenQuest(questID)
     end
+    local run = OT.CLICK_ACTIONS[fixed and OT.CLICKS[click] or OT.ClickAction(click)]
+    if run then run(questID, self) end
 end
 
 --------------------------------------------------
@@ -1367,7 +1398,8 @@ end
 -- C_Map.OpenWorldMap runs Blizzard's opener tainted on Forever (tested). So one secure button
 -- covers the quest line under the mouse and clicks that quest's header in Blizzard's parked tracker:
 -- Blizzard's own code opens the map and the details (or completes an auto-complete quest), untainted.
--- Only a plain left click goes there; every other click reaches the line's own handler (PostClick).
+-- Only the clicks set to Open Quest go there (Binds: a plain left click unless changed); every other click
+-- reaches the line's own handler (PostClick).
 -- Out of fights only (attributes can't change in one; the button hides as a fight starts, and the
 -- line's click then refuses to open panels). Placed by screen position, never anchored to
 -- the line: a line anchored to a secure button could not move in a fight.
@@ -1427,6 +1459,8 @@ function OT.QuestPicker()
     picker:SetAttribute("pressAndHoldAction", false)
     picker:SetScript("PreClick", function(self)
         if InCombatLockdown() then return end
+        -- (a right or middle click on a quest Blizzard's tracker has: see OT.SECURE_CLICKS)
+        if self.header then self:SetAttribute("clickbutton", self.header) return end
         local want, target = self.questID, nil
         local details = QuestMapFrame and QuestMapFrame.DetailsFrame
         local back = details and details.BackFrame and details.BackFrame.BackButton
@@ -1448,12 +1482,36 @@ function OT.QuestPicker()
     OT.questPicker = picker
     return picker
 end
+-- The clicks that can open a quest: the secure button's attribute prefix and number. direct: the click itself
+-- goes to Blizzard's header; a right or middle one would open its menu there, so those go through the picker,
+-- whose /click is a left one.
+OT.SECURE_CLICKS = {
+    clickLeft = { prefix = "", number = 1, direct = true },
+    clickCtrl = { prefix = "ctrl-", number = 1, direct = true },
+    clickRight = { prefix = "", number = 2 },
+    clickMiddle = { prefix = "", number = 3 },
+}
+-- this click's entry, when the secure button takes it: with no other key held than the entry's own
+function OT.SecureClickOf(button)
+    local click = OT.ClickOf(button)
+    local secure = OT.SECURE_CLICKS[click]
+    if not secure or OT.ClickAction(click) ~= "open" then return nil end
+    if click == "clickCtrl" then
+        if IsAltKeyDown() then return nil end
+    elseif IsModifierKeyDown() then
+        return nil
+    end
+    return secure
+end
 -- (in the Gamepad UI a mouse click goes here too; the controller's own press keeps
 -- OT.PickForQuestLog)
 function OT.ShowSecureClick(line)
     if InCombatLockdown() or state.editMode then return end
     local questID = line.questID
     if not questID or line.popupQuestID or line.zone or line.recipeID then OT.HideSecureClick() return end
+    local opens = false
+    for click in pairs(OT.SECURE_CLICKS) do opens = opens or OT.ClickAction(click) == "open" end
+    if not opens then OT.HideSecureClick() return end
     -- A quest log addon that opens quests itself (Kerzo's) takes the line's own click
     -- (OpenQuest > OT.OtherQuestLog): the overlay's macro opens Blizzard's log by clicking its titles,
     -- which such an addon never hears about. Not in the Gamepad UI, whose clicks need the overlay.
@@ -1476,15 +1534,16 @@ function OT.ShowSecureClick(line)
         o:SetAttribute("useOnKeyDown", false)
         -- the picker path: the macro, written as the click comes (the map open or not)
         o:SetScript("PreClick", function(self, button)
-            if InCombatLockdown() or self:GetAttribute("type1") ~= "macro" or button ~= "LeftButton" then return end
-            self:SetAttribute("macrotext1", (OT.LogOpen() and "" or "/click QuestLogMicroButton\n")
-                .. OT.PICK_CLICKS)
+            local secure = not InCombatLockdown() and OT.SecureClickOf(button)
+            if not secure or self:GetAttribute(secure.prefix .. "type" .. secure.number) ~= "macro" then return end
+            self:SetAttribute(secure.prefix .. "macrotext" .. secure.number, OT.questPicker.header and "/click FlareUIQuestPick"
+                or (OT.LogOpen() and "" or "/click QuestLogMicroButton\n") .. OT.PICK_CLICKS)
         end)
-        -- (only the plain left click: a modified one finds no "shift-type1" and takes the line's path)
+        -- (a click with no attribute of its own, as Shift's, takes the line's path)
         o:SetScript("PostClick", function(self, button)
             local l = self.line
             if not l then return end
-            if button == "LeftButton" and not IsModifierKeyDown() then return end   -- Blizzard's header took it
+            if OT.SecureClickOf(button) then return end   -- Blizzard's own button took it
             OnLineClick(l, button)
         end)
         o:SetScript("OnEnter", function(self)
@@ -1513,13 +1572,15 @@ function OT.ShowSecureClick(line)
     o:ClearAllPoints()
     o:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * s, top * s)
     o:SetSize((right - left) * s, (top - bottom) * s)
-    if headerButton then
-        o:SetAttribute("type1", "click")
-        o:SetAttribute("clickbutton1", headerButton)
-    else
-        OT.QuestPicker().questID = questID
-        o:SetAttribute("type1", "macro")
-        o:SetAttribute("clickbutton1", nil)
+    for click, secure in pairs(OT.SECURE_CLICKS) do
+        local open = OT.ClickAction(click) == "open"
+        local direct = open and secure.direct and headerButton or nil
+        if open and not direct then
+            local picker = OT.QuestPicker()
+            picker.questID, picker.header = questID, headerButton
+        end
+        o:SetAttribute(secure.prefix .. "type" .. secure.number, open and (direct and "click" or "macro") or nil)
+        o:SetAttribute(secure.prefix .. "clickbutton" .. secure.number, direct)
     end
     o.line = line
     o:Show()
@@ -4238,7 +4299,7 @@ end
 --------------------------------------------------
 OT.Pad = {
     TEXT = TEXT,
-    LineClick = OnLineClick,
+    LineClick = function(line, button) OnLineClick(line, button, true) end,
     Tooltip = QuestTooltip,
     ToggleFocus = ToggleFocus,
     IsCollapsed = IsCollapsed,
@@ -4273,7 +4334,8 @@ function OT.Pad.AimDetails(button, questID)
     local info = logIndex and C_QuestLog.GetInfo(logIndex)
     if not (QuestLogQuests_GetQuestButton and _G.QuestLogMicroButton) or not logIndex
         or (info and info.isAutoComplete and C_QuestLog.IsComplete(questID)) then return false end
-    OT.QuestPicker().questID = questID
+    local picker = OT.QuestPicker()
+    picker.questID, picker.header = questID, nil
     button:SetAttribute("type", "macro")
     button:SetAttribute("macrotext", (OT.LogOpen() and "" or "/click QuestLogMicroButton\n")
         .. OT.PICK_CLICKS)

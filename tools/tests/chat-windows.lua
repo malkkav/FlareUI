@@ -1293,4 +1293,40 @@ do
     env.EventRegistry:TriggerEvent("ChatFrame.OnEditBoxFocusGained", box3)
     assert(box3.languageID == 7 and box2.language == "Common", "a box gaining focus catches up")
 end
+-- Show/Hide Chat, the key: every window goes, whatever else wants it up, and comes back
+do
+    ui.gamepad, visibility = false, "on"
+    local Peek = chat.Typing
+    local typing = false
+    chat.Typing = function() return typing end
+    local watched = function(seconds) chat.keyWatcher:GetScript("OnUpdate")(chat.keyWatcher, seconds) end
+    assert(env.BINDING_NAME_FLAREUI_CHAT == "Show/Hide Chat")
+    chat.windowsChanged = true
+    chat:FadeApply(1)
+    local before = general:GetAlpha()
+    assert(before > 0)
+    db.keepMessages = true
+    env.FlareUI_ToggleChat()
+    assert(general:GetAlpha() == 0 and trade:GetAlpha() == 0 and popup:GetAlpha() == 0, "every window hidden")
+    assert(not general.FontStringContainer or not general.FontStringContainer.FlareUI_KeepMessages, "its kept lines too")
+    chat:ShowChatFrame(general, db)
+    chat.windowsChanged = true
+    chat:FadeApply(1)
+    general:SetAlpha(0.7)
+    assert(general:GetAlpha() == 0, "a new line, the fader or Blizzard don't bring it back")
+    typing = true
+    watched(0.1)
+    assert(general:GetAlpha() > 0, "typing shows it")
+    typing = false
+    watched(0.1)
+    assert(general:GetAlpha() == 0, "and it goes again after")
+    env.FlareUI_ToggleChat()
+    assert(general:GetAlpha() > 0 and trade:GetAlpha() > 0 and not chat.keyWatcher:IsShown(), "the key again: back")
+    db.keepMessages = false
+    db.enabled = false
+    env.FlareUI_ToggleChat()
+    assert(not chat.keyHidden, "nothing with the chat module off")
+    db.enabled = true
+    chat.Typing = Peek
+end
 print("PASS: chat window styling, dock tabs, edit box history, previews and independent fading")

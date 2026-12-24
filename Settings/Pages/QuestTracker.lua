@@ -152,6 +152,14 @@ for _, key in ipairs({ "dialogSpace", "dialogNumbers" }) do
     S:Row{ key = "qt." .. key, path = "objectivetracker." .. key, section = "qt.quests", half = true, tab = "behaviour",
         apply = function() if ns.QuestRewards then ns.QuestRewards:Apply() end end }
 end
+-- Binds: what each click on a quest does (ObjectiveTracker.lua OT.CLICKS). Shift-Click has no Open Quest:
+-- Blizzard's own quest buttons track the quest while Shift is held
+for _, click in ipairs({ "clickLeft", "clickRight", "clickMiddle", "clickShift", "clickCtrl" }) do
+    S:Row{ key = "qt." .. click, kind = "choice", path = "objectivetracker." .. click, tab = "behaviour", section = "qt.binds",
+        choices = click == "clickShift" and { "none", "menu", "track", "focus", "collapse", "link", "wowhead" }
+            or { "none", "open", "menu", "track", "focus", "collapse", "link", "wowhead" },
+        apply = Refresh }
+end
 -- Minimize: one switch sets every instance type
 local INSTANCES = { "dungeon", "raid", "pvp", "arena" }
 S:Row{

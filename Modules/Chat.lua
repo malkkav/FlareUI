@@ -1983,7 +1983,7 @@ function Chat:KillGeneralDockManager()
         -- the Gamepad UI's tab bar is Blizzard's own tabs, which sit in this dock (at alpha 0 they would
         -- be clickable but invisible): hidden outside the Gamepad UI only. In the Gamepad UI the tabs
         -- fade with the chat (Chat:FadeApply).
-        if ns.IsGamepadUI() and ns.FadeBlizzard then ns.FadeBlizzard(dock, Chat.fadeAlpha or 1) else dock:SetAlpha(0) end
+        if ns.IsGamepadUI() and ns.FadeBlizzard then ns.FadeBlizzard(dock, Chat.KeyHides() and 0 or Chat.fadeAlpha or 1) else dock:SetAlpha(0) end
         dock:EnableMouse(false)
         dock:SetScript("OnUpdate", nil); dock:SetScript("OnEnter", nil); dock:SetScript("OnLeave", nil)
 
@@ -4395,6 +4395,7 @@ function Chat:StyleChatFrame(chatFrame, db)
             if frameParam.FlareUI_IgnoreAlpha or ns.IsGamepadUI() then return end
             local chatDb = GetDb()
             local target = chatDb and not Chat.Fades(chatDb) and 1 or frameParam.FlareUI_TargetAlpha
+            if Chat.KeyHides() then target = 0 end
             if target and math_abs(alpha - target) > 0.001 then
                 frameParam.FlareUI_IgnoreAlpha = true
                 frameParam:SetAlpha(target)
@@ -4570,6 +4571,7 @@ end
 
 function Chat:SetChatFrameAlpha(chatFrame, alpha)
     if not chatFrame or chatFrame:IsForbidden() then return end
+    if Chat.KeyHides() then alpha = 0 end
     -- the Gamepad UI: the controller focuses the chat (LB+RB+Down), so its alpha is never written there;
     -- an animation fades it (GamepadMode.lua ns.FadeBlizzard). The idle box and the meter tab are off there.
     if ns.IsGamepadUI() and ns.FadeBlizzard then
@@ -4599,7 +4601,9 @@ function Chat:FadeApply(alpha)
     Chat.ApplyWindowFades()
     -- the Gamepad UI's tab bar is Blizzard's tabs in the dock: they fade with the chat
     local dock = _G.GeneralDockManager
-    if dock and ns.IsGamepadUI() and ns.FadeBlizzard and not dock:IsForbidden() then ns.FadeBlizzard(dock, alpha) end
+    if dock and ns.IsGamepadUI() and ns.FadeBlizzard and not dock:IsForbidden() then
+        ns.FadeBlizzard(dock, Chat.KeyHides() and 0 or alpha)
+    end
 end
 
 -- The pointer on a header button, or on the meter in the Meter tab
@@ -4641,13 +4645,17 @@ end
 
 -- Reasons that show the chat whatever its Visibility: an open edit box (typing), a window with the
 -- gamepad (the Gamepad UI's chat), Ignore Chat Fade on the Meter tab, Settings > Chat open
-function Chat.ChatWanted()
+function Chat.InUse()
     if Chat.settingsPreview or Chat.Typing() then return true end
     if ns.IsGamepadUI() then
         for _, cf in Windows() do
             if cf and not cf:IsForbidden() and cf.HasGamepadFocus and cf:IsVisible() and cf:HasGamepadFocus() then return true end
         end
     end
+    return false
+end
+function Chat.ChatWanted()
+    if Chat.InUse() then return true end
     if Chat:MeterTabActive() and ns.DamageMeter:ChatTabIgnoresFade() then return true end
     return false
 end
@@ -4666,7 +4674,7 @@ Chat.LINE_MIN_VISIBLE = 3    -- shortest time a line stays
 function Chat.KeepMessages(chatFrame, db)
     local text = chatFrame and chatFrame.FontStringContainer
     if not (text and text.SetIgnoreParentAlpha) then return end
-    local on = db and db.keepMessages and true or false
+    local on = db and db.keepMessages and not Chat.KeyHides() and true or false
     if text.FlareUI_KeepMessages ~= on then
         text.FlareUI_KeepMessages = on
         text:SetIgnoreParentAlpha(on)
@@ -4921,6 +4929,46 @@ function Chat.StartWindowTicker()
     end
     if not ticker:IsShown() then ticker.moving = nil; ticker.wait = 0; ticker:Show() end
 end
+
+-- SHOW/HIDE CHAT (Key Bindings > AddOns > FlareUI): the key hides every chat window, whatever the chat's
+-- Visibility, new lines, the pointer or Keep Messages Shown say, and pressed again gives them back. Alpha only,
+-- so it works in a fight. Typing, the settings page and Edit Mode show it meanwhile. Not saved: a reload shows it.
+BINDING_NAME_FLAREUI_CHAT = L["Show/Hide Chat"]
+function Chat.KeyHides() return Chat.keyHidden == true and not Chat.keyPeek end
+function Chat.KeyPeek()
+    local editMode = _G.EditModeManagerFrame
+    return editMode ~= nil and editMode:IsShown() or Chat.InUse()
+end
+function Chat.ApplyKeyHidden()
+    local db = GetDb()
+    for _, cf in Windows() do
+        if cf and cf.FlareUI_Skin and not cf:IsForbidden() then Chat.KeepMessages(cf, db) end
+    end
+    Chat.windowsChanged = true
+    Chat:FadeApply(Chat.fadeAlpha or 1)
+end
+function Chat:ToggleHidden()
+    local db, first = GetDb(), _G.ChatFrame1
+    -- (the chat module off, or another chat addon's windows)
+    if not (db and db.enabled and first and first.FlareUI_Skin) then return end
+    Chat.keyHidden = not Chat.keyHidden or nil
+    Chat.keyPeek = Chat.keyHidden and Chat.KeyPeek() or nil
+    if not Chat.keyWatcher then
+        Chat.keyWatcher = CreateFrame("Frame")
+        Chat.keyWatcher:SetScript("OnUpdate", function(self, elapsed)
+            self.wait = (self.wait or 0) + elapsed
+            if self.wait < 0.05 then return end
+            self.wait = 0
+            local peek = Chat.KeyPeek() or nil
+            if peek == Chat.keyPeek then return end
+            Chat.keyPeek = peek
+            Chat.ApplyKeyHidden()
+        end)
+    end
+    Chat.keyWatcher:SetShown(Chat.keyHidden == true)
+    Chat.ApplyKeyHidden()
+end
+function FlareUI_ToggleChat() Chat:ToggleHidden() end
 
 -- Shows the chat (fading in) and restarts its hold
 function Chat:ShowChatFrame(chatFrame, db)

@@ -238,8 +238,8 @@ UNITS.clock = { {
     end,
 } }
 
--- professions: your two main ones, and Secondary Professions (Cooking, Fishing, First Aid), each with a thin line
--- for the skill. Pointing at one lists them all.
+-- professions: your two main ones, and Secondary Professions (Cooking, Fishing, First Aid, a rogue's
+-- Lockpicking and a mage's Comprehension), each with a thin line for the skill. Pointing at one lists them all.
 local function Profession(index)
     if not index then return nil end
     local name, _, rank, max, spells, offset = GetProfessionInfo(index)
@@ -252,6 +252,10 @@ local function ProfessionTip()
     for i = 1, 7 do
         local p = Profession(list[i])
         if p then GameTooltip:AddDoubleLine(p.name, p.rank .. " / " .. p.max, 1, 1, 1, 1, 1, 1) end
+    end
+    for _, line in ipairs(DB.CLASS_LINES) do
+        local s = DB.WeaponSkill(line)
+        if s then GameTooltip:AddDoubleLine(s.name, s.rank .. " / " .. s.max, 1, 1, 1, 1, 1, 1) end
     end
 end
 -- a crafting profession opens its own window; a gathering one has none, so it opens the professions window
@@ -298,6 +302,8 @@ DB.WEAPON_SKILLS = { [0] = 44, [1] = 172, [2] = 45, [3] = 46, [4] = 54, [5] = 16
 DB.WEAPON_LINES = { 43, 55, 44, 172, 54, 160, 173, 162, 229, 136, 45, 226, 46, 176, 228, 3014 }
 DB.WEAPON_SLOTS = { 16, 17, 18 }
 DB.UNARMED = 162
+-- Lockpicking, Comprehension: no professions but class skills, read as the weapon skills are
+DB.CLASS_LINES = { 633, 3012 }
 -- name, rank and the most it can be now; nil when you don't have it or it can't be read
 function DB.WeaponSkill(line)
     local info = line and C_SkillInfo.GetSkillLineInfoByID(line)
@@ -306,6 +312,20 @@ function DB.WeaponSkill(line)
     if not (canaccessvalue(name) and canaccessvalue(rank) and canaccessvalue(max)) then return nil end
     if not name or (rank or 0) <= 0 then return nil end
     return { name = name, rank = rank, max = max or 0 }
+end
+for _, line in ipairs(DB.CLASS_LINES) do
+    table.insert(UNITS.secondary, {
+        text = function()
+            local s = DB.WeaponSkill(line)
+            return s and s.name or nil
+        end,
+        skill = function()
+            local s = DB.WeaponSkill(line)
+            return s and SkillShare(s.rank, s.max) or nil
+        end,
+        events = { "SKILL_LINES_CHANGED" }, live = true,
+        tip = ProfessionTip,
+    })
 end
 -- the skill line of the weapon in one of DB.WEAPON_SLOTS; an empty main hand fights unarmed
 function DB.WeaponLine(index)

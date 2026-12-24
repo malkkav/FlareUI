@@ -654,6 +654,79 @@ env.QuestMapFrame.DetailsFrame.questID = 21
 env.QuestMapFrame.DetailsFrame:Show()
 picker:RunScript("PreClick")
 assert(picker:GetAttribute("clickbutton") == back)
+-- BINDS: every click does what it is set to; the ones set to Open Quest go through Blizzard's own buttons
+do
+    local ran = {}
+    local was = {}
+    for action, fn in pairs(ot.CLICK_ACTIONS) do
+        was[action] = fn
+        ot.CLICK_ACTIONS[action] = function(questID) ran[#ran + 1] = action .. questID end
+    end
+    local patrol = assert(lineContains("Patrol Moonbrook"))
+    local function press(button, fixed)
+        ran = {}
+        if fixed then ot.Pad.LineClick(patrol, button) else patrol:GetScript("OnClick")(patrol, button) end
+        return table.concat(ran, " ")
+    end
+    -- the overlay's click: what its PreClick and PostClick leave to the line, and what it hands to Blizzard
+    local function over(button)
+        ran = {}
+        secure:RunScript("PreClick", button)
+        secure:RunScript("PostClick", button)
+        return table.concat(ran, " ")
+    end
+    -- nothing saved: the clicks the tracker always had
+    assert(press("LeftButton") == "open21" and press("RightButton") == "menu21" and press("MiddleButton") == "collapse21")
+    ui.shift = true
+    assert(press("LeftButton") == "track21")
+    ui.shift, ui.control = false, true
+    assert(press("LeftButton") == "focus21")
+    ui.control = false
+    ot.ShowSecureClick(patrol)
+    assert(secure:GetAttribute("clickbutton1") == nativeHeader and not secure:GetAttribute("type2")
+        and not secure:GetAttribute("type3") and not secure:GetAttribute("ctrl-type1"))
+    assert(over("LeftButton") == "" and over("RightButton") == "menu21")
+
+    db.clickLeft, db.clickRight, db.clickMiddle, db.clickCtrl, db.clickShift = "focus", "open", "open", "open", "wowhead"
+    ot.ShowSecureClick(patrol)
+    assert(not secure:GetAttribute("type1") and not secure:GetAttribute("clickbutton1"))
+    assert(secure:GetAttribute("ctrl-type1") == "click" and secure:GetAttribute("ctrl-clickbutton1") == nativeHeader)
+    assert(over("LeftButton") == "focus21")
+    -- a right or middle click on Blizzard's header would open its menu: the picker clicks it with the left button
+    assert(over("RightButton") == "" and secure:GetAttribute("type2") == "macro"
+        and secure:GetAttribute("macrotext2") == "/click FlareUIQuestPick")
+    assert(over("MiddleButton") == "" and secure:GetAttribute("macrotext3") == "/click FlareUIQuestPick")
+    picker:RunScript("PreClick")
+    assert(picker:GetAttribute("clickbutton") == nativeHeader)
+    ui.control = true
+    assert(over("LeftButton") == "", "Ctrl opens it")
+    ui.control, ui.shift = false, true
+    assert(over("LeftButton") == "wowhead21" and over("RightButton") == "open21", "no secure click with Shift held")
+    ui.shift = false
+    -- a quest Blizzard's tracker has no header for: the log's own list, from a right click too
+    ot.ShowSecureClick(guard)
+    secure:RunScript("PreClick", "RightButton")
+    assert(secure:GetAttribute("macrotext2"):find("FlareUIQuestPick\n/click FlareUIQuestPick", 1, true) and picker.header == nil)
+    -- the controller's press keeps the default clicks
+    assert(press("LeftButton") == "focus21" and press("LeftButton", true) == "open21")
+
+    -- no click opens quests: the overlay stays away; None does nothing; Shift can't be Open Quest
+    db.clickRight, db.clickMiddle, db.clickCtrl, db.clickShift = "none", "link", "none", "open"
+    ot.ShowSecureClick(patrol)
+    assert(not secure:IsShown() and press("RightButton") == "" and press("MiddleButton") == "link21")
+    assert(ot.ClickAction("clickShift") == "track")
+    db.clickLeft, db.clickRight, db.clickMiddle, db.clickCtrl, db.clickShift = nil, nil, nil, nil, nil
+    for action, fn in pairs(was) do ot.CLICK_ACTIONS[action] = fn end
+    -- the Gamepad UI: no menu, no text box
+    menu, dialog, pad = nil, nil, true
+    ot.CLICK_ACTIONS.menu(21, patrol)
+    ot.CLICK_ACTIONS.wowhead(21)
+    assert(not menu and not dialog)
+    pad = false
+    ot.CLICK_ACTIONS.wowhead(21)
+    assert(dialog[2]:find("quest=21", 1, true))
+    ot.ShowSecureClick(guard)
+end
 ui.combat = true
 ot.HideSecureClick()
 assert(secure:IsShown(), "a protected hover cannot hide in lockdown")

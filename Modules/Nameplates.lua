@@ -211,7 +211,7 @@ C.FRIENDLY = { friendlyPlayer = true, friendlyNpc = true, friendlyMinion = true 
 C.NO_QUEST = { enemyPlayer = true, friendlyPlayer = true, minion = true, friendlyMinion = true }
 C.NO_RARITY = { enemyPlayer = true, friendlyPlayer = true, minion = true, friendlyMinion = true, minor = true }
 C.TYPE_KEYS = {
-    plate = true, width = true, height = true, level = true, levelSide = true, barText = true, hideTextAtFull = true,
+    plate = true, width = true, height = true, level = true, levelSide = true, barText = true, hideTextAtFull = true, textOnTarget = true,
     healthColor = true, castbar = true, castHeight = true, debuffs = true, debuffSize = true, debuffMax = true,
     buffs = true, buffSize = true, buffMax = true, hideBuffs = true, hideDebuffs = true, cc = true, ccSize = true, defensives = true, ccSwap = true,
     ccStyle = true, ccSwipe = true, ccTimer = true,
@@ -3512,6 +3512,13 @@ function NP.UpdateTarget(p, targetPlate)
         return
     end
     p.targetShown, p.softShown, p.interactShown = isTarget, soft, interact
+    -- Bar Text Only on Target: the numbers and the name on the bar (shown as the layout left them, else hidden;
+    -- the numbers' alpha stays Hide Value at Full Health's)
+    if not p.nameOnly then
+        local text = isTarget or not db.textOnTarget
+        p.textHolder:SetShown(p.textOn and text)
+        p.name:SetShown(p.nameSlot ~= nil and text)
+    end
     ApplyVisual(p, "PaintBorder")
     p.outline:SetShown(isTarget and not p.edgeFile and not p.nameOnly and db.targetBorder ~= false)
     NP.UpdateTargetLook(p)

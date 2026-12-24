@@ -216,9 +216,20 @@ assert(select(4, tanks:GetPoint()) == 20 and select(5, tanks:GetPoint()) == -10)
 local partyFrame, stacks = E.CreateFrame("Frame", "FlareUI_Party", E.UIParent), 0
 local setStrata = partyFrame.SetFrameStrata
 function partyFrame:SetFrameStrata(value) stacks = stacks + 1; setStrata(self, value) end
+-- (the boxes that take the mouse: a new strata resets the party's in the game, so it is lifted again, over the raid's)
+local boxes = {}
+for _, frame in ipairs({ partyFrame, holder, tanks }) do
+    boxes[frame] = E.CreateFrame("Frame", nil, frame)
+    boxes[frame]:SetFrameLevel(1000)
+end
+local boxStrata = boxes[partyFrame].SetFrameStrata
+boxes[partyFrame].SetFrameStrata = function(self, value) boxStrata(self, value) self:SetFrameLevel(3) end
+edit.frameSelections = boxes
 ui.editing = true
 edit.callbacks.enter()
 assert(partyFrame:GetFrameStrata() == "MEDIUM" and stacks == 1)
+assert(boxes[partyFrame]:GetFrameStrata() == "MEDIUM" and boxes[partyFrame]:GetFrameLevel() == 1000, "the party's box is on top")
+assert(boxes[holder]:GetFrameStrata() == "LOW" and boxes[tanks]:GetFrameStrata() == "LOW", "the raid's boxes are under it")
 edit.callbacks.enter()
 assert(stacks == 1 and holder:GetFrameStrata() == "LOW")
 assert(not group1:IsShown() and holder.sampleLabels[1]:IsShown() and not holder.sampleLabels[6]:IsShown())

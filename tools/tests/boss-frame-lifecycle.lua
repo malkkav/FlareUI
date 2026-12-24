@@ -30,6 +30,10 @@ assert(not bf.initialized and E.FlareUI_Boss1 and not E.FlareUI_Boss2 and (bf.la
 ui:flushTimers()
 assert(bf.laidTiles == 1 and not E.FlareUI_Boss2, "laid out the frame after it is made")
 for _ = 1, 12 do ui:flushTimers() end
+do -- filling from the right: the heals in the plain texture, not the mirrored one
+    local heal = E.FlareUI_Boss1.HealBar
+    assert(heal.reverseFill == true and not heal:GetStatusBarTexture():GetTexture():find("Mirrored"), "boss heals: the plain texture")
+end
 local holder, a, b, c = E.FlareUI_Boss, E.FlareUI_Boss1, E.FlareUI_Boss2, E.FlareUI_Boss3
 local function option(label)
     for _, row in ipairs(holder.settings) do if row.name == label then return row end end

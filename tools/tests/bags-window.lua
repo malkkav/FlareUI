@@ -529,28 +529,41 @@ do
         FirstName = function(names) return names and names:match("^[^,]+") end }
     local button = env.CreateFrame("ItemButton", nil, env.UIParent)
     button.GetBagID, button.GetID = function() return 0 end, function() return 1 end
-    local texts, create = {}, env.CreateFrame
+    local texts, shades, create = {}, {}, env.CreateFrame
     env.CreateFrame = function(...)
         local frame = create(...)
         local make = frame.CreateFontString
         frame.CreateFontString = function(self, ...) local fs = make(self, ...) texts[#texts + 1] = fs return fs end
+        local draw = frame.CreateTexture
+        frame.CreateTexture = function(self, ...) local t = draw(self, ...) shades[#shades + 1] = t return t end
         return frame
     end
     local function Shown()
         for _, fs in ipairs(texts) do if fs:IsShown() and fs:GetText() == "PvP" then return fs end end
     end
+    -- the dark strip: the texture that hangs on the name
+    local function Strip()
+        for _, t in ipairs(shades) do
+            for _, p in ipairs(t.points or {}) do
+                for _, fs in ipairs(texts) do if p[2] == fs then return t end end
+            end
+        end
+    end
     local had, icon = db.bagSetName, db.bagSetIcon
     db.bagSetName, db.bagSetIcon = false, false
     ns.Bags.DecorateButton(button, db, contents[1], 0, 1)
     assert(not Shown(), "off: no name")
+    assert(Strip() and not Strip():IsShown(), "nor its dark strip")
     db.bagSetName = true
     ns.Bags.DecorateButton(button, db, contents[1], 0, 1)
     assert(Shown().points[1][3] == -2 or Shown().points[1][5] == -2, "along the top")
     db.bagSetIcon = true
     ns.Bags.DecorateButton(button, db, contents[1], 0, 1)
     assert(Shown().points[1][3] == -17 or Shown().points[1][5] == -17, "below the padlock")
+    assert(Strip():IsShown(), "a dark strip behind the name")
     ns.Bags.DecorateButton(button, db, contents[3], 0, 3)
     assert(not Shown(), "an item in no set has none")
+    assert(not Strip():IsShown(), "and no strip left behind")
     db.bagSetName, db.bagSetIcon = had, icon
     env.CreateFrame = create
 end

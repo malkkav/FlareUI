@@ -76,6 +76,11 @@ function gameMenu:MarkDirty() self.dirty = true end
 
 ui:load("Launcher.lua", ns)
 assert(E.BINDING_NAME_FLAREUI_SETTINGS == "Open Settings" and E.BINDING_HEADER_FLAREUI == "FlareUI")
+-- every key in Bindings.xml has its code
+do
+    local xml = io.open("Bindings.xml"):read("*a")
+    assert(xml:find('name="FLAREUI_CHAT" category="BINDING_HEADER_FLAREUI">%s*FlareUI_ToggleChat%(%)'))
+end
 ui:emit("PLAYER_LOGIN")
 assert(E.SLASH_FLAREUI1 == "/flareui" and E.SLASH_FLAREUI2 == "/fui" and E.SLASH_FLARERL1 == "/rl" and E.SLASH_FLAREKB1 == "/kb")
 assert(ui.category.frame == E.FlareUI_BlizzOptionsPanel and ui.category.name == "FlareUI")

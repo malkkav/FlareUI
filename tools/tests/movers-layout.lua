@@ -22,6 +22,14 @@ local function frame(name) return env.CreateFrame("Frame", name, env.UIParent) e
 local container = frame("GroupLootContainer")
 local loot = frame("GroupLootFrame1")
 loot.Border = loot:CreateTexture()
+-- as Blizzard's: the rolls stacked upward from the container's bottom, 100 apart
+container.rollFrames, container.reservedSize = {}, 100
+env.GroupLootContainer_Update = function(self)
+    for i, roll in pairs(self.rollFrames) do
+        roll:ClearAllPoints()
+        roll:SetPoint("CENTER", self, "BOTTOM", 0, self.reservedSize * (i - 1 + 0.5))
+    end
+end
 local base = frame("AlertFrame")
 base.UpdateAnchors = noop
 base.baseAnchorFrame = base
@@ -101,6 +109,29 @@ assert(anchors[1] == base and anchors[2] == toast)
 assert(toast:GetScale() == 1.1 and queued:GetScale() == 1.1)
 base.alertFrameSubSystems[3]:ShowAlert()
 assert(newToast:GetScale() == 1.1)
+
+-- four rolls stay on the screen: downward from a spot in its upper half (the default), upward from the lower half
+do
+    local height, y = env.UIParent:GetHeight(), nil
+    rollHolder.GetCenter = function() return 0, y end
+    for i = 1, 4 do container.rollFrames[i] = i == 1 and loot or frame("GroupLootFrame" .. i) end
+    local function offsets()
+        local list = {}
+        for i = 1, 4 do list[i] = select(5, container.rollFrames[i]:GetPoint()) end
+        return table.concat(list, ",")
+    end
+    y = height - 254   -- (the default spot's middle)
+    env.GroupLootContainer_Update(container)
+    assert(offsets() == "50,-50,-150,-250", "the first stays, the rest go under it: " .. offsets())
+    for i = 1, 4 do
+        local top = y - 50 + select(5, container.rollFrames[i]:GetPoint()) + 33.5
+        assert(top <= height, "roll " .. i .. " is on the screen")
+    end
+    y = height * 0.2
+    edit.callbacks.layout("Modern")
+    assert(offsets() == "50,150,250,350", "from low on the screen, upward as Blizzard's: " .. offsets())
+    container.rollFrames, rollHolder.GetCenter = {}, nil
+end
 
 local box = env.FlareUI_BattlegroundObjectivesBox
 assert(box:IsShown() and not box:IsMouseEnabled() and objectives:GetScale() == 0.8)

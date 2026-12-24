@@ -364,6 +364,23 @@ do
     last, first = bar.sides.center[6], bar.sides.right[1]
     assert(bar:GetWidth() < width and last:GetLeft() + last.width <= first:GetLeft() + 0.01 or bar.sides.center[1]:GetLeft() >= 10)
     db.fullWidth, db.width = true, 1000
+    -- a rogue's Lockpicking: after the secondary professions, with its line, and in the list
+    assert(not texts("center"):find("Lockpicking"), "not a rogue: nothing")
+    skills[633] = { name = "Lockpicking", rank = 75, maxRank = 150 }
+    ui:emit("SKILL_LINES_CHANGED")
+    assert(texts("center"):find("Cooking|Fishing|Lockpicking", 1, true), texts("center"))
+    local lock
+    for _, cell in ipairs(bar.sides.center) do if cell.item == "secondary" and cell.skill == 0.5 then lock = cell end end
+    assert(lock and lock.track:IsShown())
+    lock:RunScript("OnEnter")
+    assert(table.concat(env.GameTooltip.lines, ";"):find("Lockpicking=75 / 150", 1, true))
+    lock:RunScript("OnLeave")
+    skills[633] = nil
+    -- a mage's Comprehension, the same way
+    skills[3012] = { name = "Comprehension", rank = 30, maxRank = 75 }
+    ui:emit("SKILL_LINES_CHANGED")
+    assert(texts("center"):find("Cooking|Fishing|Comprehension", 1, true), texts("center"))
+    skills[3012] = nil
     prof[4] = nil
     env.GetProfessions = function() return prof[1] and 1, prof[2] and 2, nil, nil, 5 end
     db.left, db.center, db.right = was[1], was[2], was[3]

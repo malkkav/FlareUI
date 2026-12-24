@@ -1108,6 +1108,33 @@ aliases.target = env.CreateFrame("Frame", nil, env.UIParent)
 send("PLAYER_TARGET_CHANGED")
 nextFrame()
 assert(not live.targetTint:IsShown() and live.root:GetAlpha() == 0.55)
+-- Bar Text Only on Target: the numbers and the bar's name show on your target alone, and in no other state
+do
+    local was, slot, shownName = live.tdb, live.nameSlot, live.name:IsShown()
+    local mine = aliases.target
+    live.nameSlot = "left"
+    local function look(on, target)
+        live.tdb = setmetatable({ textOnTarget = on }, { __index = was })
+        aliases.target = target and gamePlate or mine
+        live.targetShown = nil
+        plates.UpdateTarget(live, aliases.target)
+        return live.textHolder:IsShown(), live.name:IsShown()
+    end
+    local numbers, name = look(false, false)
+    assert(live.textOn and numbers and name, "off: on every plate")
+    numbers, name = look(true, false)
+    assert(not numbers and not name, "on: gone from the other plates")
+    numbers, name = look(true, true)
+    assert(numbers and name, "on: back on your target")
+    live.nameOnly = true
+    live.name:Show()
+    numbers, name = look(true, false)
+    assert(name, "Name Only keeps its name")
+    live.nameOnly = false
+    look(false, false)
+    live.tdb, live.nameSlot, aliases.target = was, slot, mine
+    live.name:SetShown(shownName)
+end
 -- Action Target: the plate Blizzard's action targeting picked gets the target's border at half
 -- strength (always); its Scale and Opacity start Off (as the other plates) and apply once set
 do

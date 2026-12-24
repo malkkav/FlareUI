@@ -693,6 +693,7 @@ Row{ key = "np.nameColor", kind = "choice", choices = { "off", "reaction", "clas
     end,
     resetValue = function() return "off" end }
 Row{ key = "np.hideTextAtFull", path = "hideTextAtFull", tab = "style", section = "np.health" }
+Row{ key = "np.textOnTarget", path = "textOnTarget", tab = "style", section = "np.health" }
 -- NAMES ABOVE PLATE: as the unit frames' Name Above Frames, per type (Nameplates.lua
 -- NP.LayoutNameAbove); saved as "<slot>:<firstname|fullname|lastname>", nothing for Off
 Row{ key = "np.nameAbove", kind = "choice", tab = "style", section = "np.health",

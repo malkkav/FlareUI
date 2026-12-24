@@ -1424,4 +1424,23 @@ do
     targetDb.portrait, targetDb.mirror, targetDb.mirrorPortrait, env.UnitReaction = was, mirror, nil, reaction
     UF.Redraw(target)
 end
+-- Bar Edge Glow stays subtle: a faint line and glow at rest, a small bump on a health change
+do
+    local look = UF.CreateBarLook(env.CreateFrame("StatusBar"))
+    assert(look.line:GetAlpha() == UF.LOOK.LINE_ALPHA and look.glow:GetAlpha() == UF.LOOK.GLOW_ALPHA)
+    assert(UF.LOOK.GLOW_ALPHA < UF.LOOK.GLOW_PEAK and UF.LOOK.GLOW_PEAK <= 0.4 and UF.LOOK.LINE_ALPHA <= 0.25)
+end
+-- Incoming heals look the same on a bar that fills from the right: the plain texture, only the health's is mirrored
+do
+    local target = env.FlareUI_UnitFramesAPI:GetFrame("target")
+    local mirror, texture = targetDb.mirror, targetDb.texture
+    for _, name in ipairs({ "FlareUI Dark", "FlareUI Light" }) do
+        targetDb.mirror, targetDb.texture = true, name
+        UF.Redraw(target)
+        assert(target.HealBar.reverseFill and target.Health:GetStatusBarTexture():GetTexture():find("Mirrored"), "health: mirrored")
+        assert(target.HealBar:GetStatusBarTexture():GetTexture() == UF.Kit.GetBarTexture(name), "heals: the plain texture")
+    end
+    targetDb.mirror, targetDb.texture = mirror, texture
+    UF.Redraw(target)
+end
 print("PASS: unit frame startup, resource events, combat deferral and cast changes")

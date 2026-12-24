@@ -458,4 +458,51 @@ do
     db.visibility = nil
 end
 
+-- Comparison tooltips with Tooltip Scale: the side is picked in screen pixels
+do
+    local function Box(left, width, scale, kind)
+        local b = { left = left, width = width, scale = scale, points = {} }
+        function b:GetLeft() return self.left end
+        function b:GetRight() return self.left + self.width end
+        function b:GetWidth() return self.width end
+        function b:GetEffectiveScale() return self.scale end
+        function b:IsForbidden() return false end
+        function b:GetAnchorType() return kind end
+        function b:ClearAllPoints() self.points = {} end
+        function b:SetPoint(...) self.points[#self.points + 1] = { ... } end
+        return b
+    end
+    env.GetScreenWidth = function() return 1000 end
+    env.UIParent:SetScale(1)
+    local function Place(left, scale, kind, two)
+        local t = Box(left / scale, 200 / scale, scale, kind)
+        local base = t.left
+        t.slides = {}
+        function t:SetAnchorType(_, x) self.slides[#self.slides + 1] = x self.left = base + x end
+        t.shoppingTooltips = { Box(0, 250 / scale, scale), Box(0, 250 / scale, scale) }
+        tooltips.PlaceComparison({ tooltip = t, anchorFrame = t }, true, two or false)
+        return t, t.shoppingTooltips[1], t.shoppingTooltips[2]
+    end
+    -- the tooltip ends at 760 of 1000: 240 left for a 250 wide comparison
+    local t, first, second = Place(560, 1.2, "ANCHOR_RIGHT")
+    assert(first.points[2][1] == "RIGHT" and first.points[2][2] == t and first.points[2][3] == "LEFT", "no room on the right: left")
+    assert(#t.slides == 0, "the tooltip stays")
+    t, first = Place(300, 1.2, "ANCHOR_RIGHT")
+    assert(first.points[2][1] == "LEFT" and first.points[2][3] == "RIGHT", "room on the right: right")
+    t, first, second = Place(100, 1.2, "ANCHOR_RIGHT", true)
+    assert(second.points[2][1] == "LEFT" and first.points[1][1] == "TOPLEFT" and first.points[1][2] == second, "two, on the right")
+    -- no room for two on either side: the tooltip moves over by what is missing, in its own units
+    t, first, second = Place(400, 1.2, "ANCHOR_RIGHT", true)
+    assert(first.points[2][1] == "RIGHT" or #t.slides == 2)
+    local room = first.points[2] and t.left * 1.2 or 1000 - (t.left + t.width) * 1.2
+    assert(math.abs(room - 500) < 0.01, "just enough room")
+    t, first = Place(560, 1, "ANCHOR_RIGHT")
+    assert(#first.points == 0, "at the UI's scale Blizzard's placement stands")
+    local hidden = Box(100, 200, 1.2, "ANCHOR_RIGHT")
+    hidden.GetLeft = function() return secret end
+    hidden.shoppingTooltips = { Box(0, 250, 1.2), Box(0, 250, 1.2) }
+    tooltips.PlaceComparison({ tooltip = hidden, anchorFrame = hidden }, true, false)
+    assert(#hidden.shoppingTooltips[1].points == 0, "a place the game hides is left alone")
+end
+
 print("PASS: tooltips 12-18 audit fixes")

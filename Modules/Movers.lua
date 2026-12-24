@@ -131,6 +131,22 @@ local function PlaceLoot()
     if not ok then ns.LogError("Movers PlaceLoot", err) end
 end
 
+-- Blizzard stacks its rolls upward, 100 apart, from the container's bottom: from a spot in the screen's upper
+-- half (the default one) the fourth was above the screen's top. There they stack downward, the first one
+-- staying where it was; from a spot in the lower half upward, as Blizzard's.
+local ROLL_STEP = 100
+local function StackLoot()
+    local container, holder = _G.GroupLootContainer, holders.loot
+    if not (container and holder and type(container.rollFrames) == "table") then return end
+    local _, y = holder:GetCenter()
+    local down = y and y * holder:GetEffectiveScale() > UIParent:GetHeight() * UIParent:GetEffectiveScale() / 2
+    local step = container.reservedSize or ROLL_STEP
+    for i, frame in pairs(container.rollFrames) do
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", container, "BOTTOM", 0, down and step * (1.5 - i) or step * (i - 0.5))
+    end
+end
+
 local sizingLoot = false
 local function FlattenLoot(container, height)
     if sizingLoot or height == 1 then return end
@@ -453,6 +469,7 @@ function MOV:Init()
         LEM:AddFrameSettings(holder, ns.EditSection("Frame", { ScaleSetting("loot", ROLL_W, ROLL_H, ScaleLootFrames) }))
         hooksecurefunc(loot, "SetPoint", PlaceLoot)
         hooksecurefunc(loot, "SetHeight", FlattenLoot)
+        hooksecurefunc("GroupLootContainer_Update", StackLoot)
         PlaceLoot()
         BronzeLootFrames()
     end
@@ -487,6 +504,7 @@ function MOV:Init()
 
     LEM:RegisterCallback("layout", function(layoutName)
         for key in pairs(holders) do ApplyPosition(key, layoutName) end
+        StackLoot()
     end)
     -- each sample panel is drawn the first time Edit Mode opens (its art isn't loaded before)
     LEM:RegisterCallback("enter", function()
@@ -501,5 +519,6 @@ function MOV:Init()
     end)
     LEM:RegisterCallback("exit", function()
         for _, holder in pairs(holders) do holder.preview:Hide() end
+        StackLoot()   -- (moved past the screen's middle with rolls open)
     end)
 end

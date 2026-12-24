@@ -1142,6 +1142,8 @@ local defaults = {
             completedLast = false,
             focusedFirst = false,       -- Focused Quest First: the focused quest (and its zone) at the top
             keepFocus = false,          -- Keep Quest Focus: a newly accepted quest gives the focus back
+            -- Binds: what each click on a quest does (none, open, menu, track, focus, collapse, link, wowhead)
+            clickLeft = "open", clickRight = "menu", clickMiddle = "collapse", clickShift = "track", clickCtrl = "focus",
             completeSound = "off",      -- Quest Complete Sound: off | an ns.ALERT_SOUNDS key, once as a quest turns complete
             dialogSpace = false,        -- Space in NPC Dialogs: accepts, continues or hands in a quest (QuestRewards.lua)
             dialogNumbers = false,      -- Number Keys in NPC Dialogs: 1-9 pick a reply, quest or reward
@@ -1220,6 +1222,7 @@ local defaults = {
             level = "box",              -- Level: off | box | disc | name (Follow Name)
             levelSide = "left",         -- Level Side (box and discs): left | right
             hideTextAtFull = false,     -- Hide Health Text at Full
+            textOnTarget = false,       -- Bar Text Only on Target
             -- barText.health = { left = { firstname = 1 }, middle = {}, right = Blizzard's default } once picked (BarText.lua slots)
             castbar = true, castHeight = 10, castIcon = true, castTimer = true, castTarget = true, castImportant = true,
             debuffs = "mine",           -- Debuffs: off | all, or toggles "mine,dispel" (Only Mine, Only Dispellable)

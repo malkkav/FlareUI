@@ -1565,6 +1565,71 @@ local function ApplyCompare()
     end
 end
 
+-- COMPARISON TOOLTIPS AND TOOLTIP SCALE. Blizzard picks their side (TooltipComparisonManager:AnchorShoppingTooltips)
+-- from the tooltip's own measures against the screen's, which are in another unit once the tooltip is scaled: over
+-- 100% it saw room on the right where there was none, and the worn item landed on top of the tooltip. Placed again
+-- by Blizzard's own rules with everything in screen pixels. At the UI's scale Blizzard's answer stands.
+function TIP.PlaceComparison(manager, primaryShown, secondaryShown)
+    local tip, anchor = manager.tooltip, manager.anchorFrame
+    if not (tip and anchor and (primaryShown or secondaryShown)) or tip:IsForbidden() then return end
+    local first, second = tip.shoppingTooltips[1], tip.shoppingTooltips[2]
+    local uiScale, scale = UIParent:GetEffectiveScale(), tip:GetEffectiveScale()
+    if math.abs(scale - uiScale) < 0.001 and math.abs(first:GetEffectiveScale() - uiScale) < 0.001 then return end
+    local side = anchor
+    if anchor.IsEmbedded then side = anchor:GetParent():GetParent() end
+
+    -- the bounds of the tooltip and of what the comparison stands beside, or nil when the game hides them
+    local function Bounds()
+        local left, right
+        for _, frame in ipairs({ tip, side }) do
+            local l, r = frame:GetLeft(), frame:GetRight()
+            if not (canaccessvalue(l) and canaccessvalue(r)) then return nil end
+            if l and r then
+                local s = frame:GetEffectiveScale()
+                left, right = math.min(left or l * s, l * s), math.max(right or r * s, r * s)
+            end
+        end
+        return left, right
+    end
+    local left, right = Bounds()
+    if not left then return end
+    local width = 0
+    for _, shop in ipairs({ primaryShown and first or false, secondaryShown and second or false }) do
+        local w = shop and shop:GetWidth() or 0
+        if not canaccessvalue(w) then return end
+        if shop then width = width + w * shop:GetEffectiveScale() end
+    end
+    local screen = GetScreenWidth() * uiScale
+    local kind = side.GetAnchorType and side:GetAnchorType() or tip:GetAnchorType()
+    local onLeft
+    if width < left and (kind == "ANCHOR_LEFT" or kind == "ANCHOR_TOPLEFT" or kind == "ANCHOR_BOTTOMLEFT") then
+        onLeft = true
+    elseif width < screen - right and (kind == "ANCHOR_RIGHT" or kind == "ANCHOR_TOPRIGHT" or kind == "ANCHOR_BOTTOMRIGHT") then
+        onLeft = false
+    else
+        onLeft = screen - right < left
+    end
+
+    -- no room on the better side: the tooltip itself moves over, from its own spot (Blizzard may have moved it)
+    local slides = side.SetAnchorType and side or tip
+    if width > (onLeft and left or screen - right) and kind and kind ~= "ANCHOR_PRESERVE" and kind ~= "ANCHOR_NONE" then
+        slides:SetAnchorType(kind, 0, 0)
+        left, right = Bounds()
+        if not left then return end
+        local over = onLeft and math.max(0, width - left) or math.min(0, screen - right - width)
+        if over ~= 0 then slides:SetAnchorType(kind, over / slides:GetEffectiveScale(), 0) end
+    end
+
+    -- side by side, the worn item nearest on the left, the second one nearest on the right (as Blizzard has them)
+    first:ClearAllPoints()
+    second:ClearAllPoints()
+    local near, far = first, second
+    if secondaryShown and not onLeft then near, far = second, first end
+    near:SetPoint("TOP", anchor, 0, 0)
+    near:SetPoint(onLeft and "RIGHT" or "LEFT", side, onLeft and "LEFT" or "RIGHT")
+    if secondaryShown then far:SetPoint(onLeft and "TOPRIGHT" or "TOPLEFT", near, onLeft and "TOPLEFT" or "TOPRIGHT") end
+end
+
 -- The buff frame's aura tooltip (AuraButtonTooltip, Blizzard_AuraContainer) is closed to addons: forbidden and
 -- left out of _G. Its look goes through the one call Blizzard opens for it, AuraContainerInbound, in FlareUI's
 -- tooltip colours and Background Opacity. Out of combat, as Blizzard's own callers do.
@@ -1657,6 +1722,7 @@ function TIP:Init()
 
     hooksecurefunc("SharedTooltip_SetBackdropStyle", TIP.OnBackdropStyle)
     hooksecurefunc("GameTooltip_SetDefaultAnchor", ApplyAnchor)
+    if TooltipComparisonManager then hooksecurefunc(TooltipComparisonManager, "AnchorShoppingTooltips", TIP.PlaceComparison) end
     TIP.ApplyAuraButtons()
     -- At the Cursor > Only Out of Combat: the aura buttons' spot changes as a fight starts and ends. A fight's
     -- start also closes an open tooltip set to Hide in Combat; a loading screen sets the aura buttons again

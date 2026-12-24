@@ -4670,7 +4670,9 @@ local function LayoutIndicators(f)
         heal:SetReverseFill(mirror)
         -- incoming heals in the frame's own bar texture (on the plate, whose bars are Blizzard's art:
         -- FlareUI Dark, the same art)
-        heal:SetStatusBarTexture(GetBarTexture(inset and "FlareUI Dark" or (udb and udb.texture), mirror))
+        -- Never the mirrored file: a bar filling from the right shows its texture's left part too, so a short
+        -- heal took that file's bright end and was twice as bright as on the player.
+        heal:SetStatusBarTexture(GetBarTexture(inset and "FlareUI Dark" or (udb and udb.texture)))
         -- shields follow the health and the incoming heals, as Blizzard's frames draw them: what the
         -- bar has no room for is cut at its end, where the over-shield glow shows instead
         absorb:SetReverseFill(mirror)
@@ -4942,7 +4944,7 @@ end
 UF.LOOK = {
     LINE = "Interface\\AddOns\\FlareUI\\Media\\Bars\\FlareUI-EdgeLine",
     GLOW = "Interface\\AddOns\\FlareUI\\Media\\Bars\\FlareUI-EdgeGlow",
-    LINE_ALPHA = 0.35, GLOW_ALPHA = 0.22, GLOW_PEAK = 0.55,
+    LINE_ALPHA = 0.22, GLOW_ALPHA = 0.13, GLOW_PEAK = 0.34,
 }
 
 function UF.CreateBarLook(bar)

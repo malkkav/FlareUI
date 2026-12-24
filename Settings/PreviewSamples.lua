@@ -950,6 +950,10 @@ function R.bags(c)
             c:Texture('bagSet', P.MEDIA .. 'Icons\\SetLock.tga', x + 1, y + 2, size * 0.38, size * 0.38, true)
         end
         if i == 2 and Get('tweaks.bagSetName') then
+            -- (the dark strip behind the name, as in the bags)
+            local shade = c:Texture('bagSetShade', 'Interface\\Buttons\\WHITE8X8', x + 1, y + (Get('tweaks.bagSetIcon') and size * 0.45 or 2) - 1, size - 2, math.max(8, size * 0.3) + 3, true)
+            shade:SetDrawLayer('ARTWORK')
+            shade:SetVertexColor(0, 0, 0, 0.65)
             c:Text('bagSetName', L["Tank"], x + 2, y + (Get('tweaks.bagSetIcon') and size * 0.45 or 2), size - 3, { size = math.max(7, size * 0.3) })
         end
         if i == 1 and Get('tweaks.bagJunkIcon') then c:Texture('junk', P.MEDIA .. 'Previews\\Coin.tga', x, y, size * 0.5, size * 0.5, true) end

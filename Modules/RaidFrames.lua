@@ -1717,6 +1717,21 @@ local function SetLayer(strata, frame, ...)
     end
     return SetLayer(strata, ...)
 end
+-- The Edit Mode boxes that take the mouse, in the same order as the tiles: the party's over the raid's.
+-- They all start on MEDIUM at 1000, but a frame's new strata sends its box down with it, so the party's is
+-- lifted again. The raid's go on the raid's own strata: under the party's box and its pets' and targets'.
+local BOX_LEVEL = 1000
+function RF.StackBoxes()
+    local boxes = LEM.frameSelections
+    if type(boxes) ~= "table" then return end
+    for name, strata in pairs({ FlareUI_Party = "MEDIUM", FlareUI_Raid = "LOW", FlareUI_RaidTanks = "LOW" }) do
+        local box = _G[name] and boxes[_G[name]]
+        if box then
+            box:SetFrameStrata(strata)
+            box:SetFrameLevel(BOX_LEVEL)
+        end
+    end
+end
 local function StackGroupFrames()
     -- (in a fight, such as leaving Edit Mode in one: once it ends)
     if InCombatLockdown() then RF.stackPending = true return end
@@ -1730,6 +1745,7 @@ local function StackGroupFrames()
             SetLayer(wanted, frame)
         end
     end
+    RF.StackBoxes()
 end
 RF.StackGroupFrames = StackGroupFrames   -- (for the fight's end, handled above)
 
