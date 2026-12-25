@@ -40,6 +40,11 @@ return function(db)
         error("unexpected library " .. name)
     end
     env.CurveConstants = { ScaleTo100 = {} }
+    env.Enum = env.Enum or {}
+    env.Enum.LuaCurveType = env.Enum.LuaCurveType or { Linear = 0, Step = 1 }
+    env.C_CurveUtil = env.C_CurveUtil or { CreateCurve = function()
+        return { SetType = function() end, AddPoint = function() end }
+    end }
     env.C_ClassColor = { GetClassColor = function() return env.CreateColor(0.2, 0.4, 0.6, 1) end }
     env.C_Texture = { GetAtlasInfo = function(atlas)
         return { width = 194, height = 68, file = "Atlas/" .. atlas,

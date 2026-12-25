@@ -108,6 +108,7 @@ local ICON_HIGH   = "Interface\\AddOns\\FlareUI\\Media\\Icons\\Volume-Speaker-Hi
 local ICON_CHANNELS = "Interface\\AddOns\\FlareUI\\Media\\Icons\\ChatChannels.tga"
 local ICON_MENU     = "Interface\\AddOns\\FlareUI\\Media\\Icons\\ChatOptions.tga"
 local ICON_SOCIAL   = "Interface\\AddOns\\FlareUI\\Media\\Icons\\ChatSocial.tga"
+Chat.ICON_COPY      = "Interface\\AddOns\\FlareUI\\Media\\Icons\\ChatCopy.tga"
 
 --------------------------------------------------
 -- 4. HELPERS
@@ -430,6 +431,21 @@ local function TintToastBorder(frame)
     frame:SetBackdropBorderColor(c.r, c.g, c.b, 1)
 end
 
+-- How far above the chat's top edge the notices start: with Edit Box Position on Above, past the box
+function Chat.NoticeLift()
+    local db = GetDb()
+    local eb = _G.ChatFrame1EditBox
+    if not (db and eb and db.editBoxPosition == "above" and _G.ChatFrame1.FlareUI_Skin) then return 0 end
+    return math_max(0, Chat.EDIT_BOX_GAP + (eb:GetHeight() or 0) - 2 * Chat.EditBoxEdgeIn(db))
+end
+-- Edit Box Position changed: the notices again
+function Chat.PlaceNotices()
+    for _, name in ipairs({ "ShardTransferImminentFrame", "BNToastFrame" }) do
+        local frame = _G[name]
+        if frame and frame.FlareUI_Place then frame.FlareUI_Place() end
+    end
+end
+
 local function AnchorShardNotice()
     local frame = _G.ShardTransferImminentFrame
     if not frame or frame.FlareUI_Anchored then return end
@@ -446,10 +462,11 @@ local function AnchorShardNotice()
         local shift = button and (button:GetWidth() + 7) or 0
         placing = true
         frame:ClearAllPoints()
-        frame:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", shift, SHARD_GAP)
+        frame:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", shift, SHARD_GAP + Chat.NoticeLift())
         placing = false
     end
 
+    frame.FlareUI_Place = Place
     hooksecurefunc(frame, "SetPoint", Place)
     frame:HookScript("OnShow", Place)
     Place()
@@ -484,10 +501,11 @@ local function AnchorBNToast()
         if not anchor then return end
         placing = true
         frame:ClearAllPoints()
-        frame:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, BN_TOAST_GAP)
+        frame:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, BN_TOAST_GAP + Chat.NoticeLift())
         placing = false
     end
 
+    frame.FlareUI_Place = Place
     hooksecurefunc(frame, "SetPoint", Place)
     frame:HookScript("OnShow", Place)
     Place()
@@ -526,7 +544,7 @@ local function AnchorVoiceChat()
     local alerts = _G.ChatAlertFrame
     if alerts then
         alerts:ClearAllPoints()
-        alerts:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, VOICE_GAP)
+        alerts:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, VOICE_GAP + Chat.NoticeLift())
         if not alerts.FlareUI_AnchorsHooked then
             alerts.FlareUI_AnchorsHooked = true
             hooksecurefunc(alerts, "UpdateAnchors", StackAlerts)
@@ -537,7 +555,7 @@ local function AnchorVoiceChat()
     local deafen, mute = _G.ChatFrameToggleVoiceDeafenButton, _G.ChatFrameToggleVoiceMuteButton
     if deafen and mute then
         deafen:ClearAllPoints()
-        deafen:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, VOICE_GAP)
+        deafen:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, VOICE_GAP + Chat.NoticeLift())
         mute:ClearAllPoints()
         mute:SetPoint("RIGHT", deafen, "LEFT", -VOICE_BUTTON_GAP, 0)
     end
@@ -1243,12 +1261,13 @@ end
 
 -- Header buttons sit right to left, packed: a hidden one leaves no gap. The Gamepad UI hides them
 -- all (its footer prompts replace them).
-local HEADER_ORDER = { "volume", "social", "menu", "channel" }
+local HEADER_ORDER = { "volume", "social", "menu", "channel", "copy" }
 local HEADER_FIRST_X, HEADER_STEP = -25, -35
 
 local function HeaderButtonShown(db, name)
     if ns.IsGamepadUI() then return false end
     if name == "volume" then return db.showVolume and true or false end
+    if name == "copy" then return db.copyHeader and true or false end
     return not db[name .. "Hide"]
 end
 
@@ -1283,7 +1302,9 @@ end
 -- A header button is dragged onto another's place; a bronze bar marks the target. Blizzard's Chat
 -- Menu opens on mouse down, so the drag closes it again.
 --------------------------------------------------
-local HEADER_BLIZZARD = { social = "QuickJoinToastButton", menu = "ChatFrameMenuButton", channel = "ChatFrameChannelButton" }
+-- (one of each, moved to the window in view; Copy Chat's is FlareUI's own)
+local HEADER_BLIZZARD = { social = "QuickJoinToastButton", menu = "ChatFrameMenuButton", channel = "ChatFrameChannelButton",
+                          copy = "FlareUI_ChatCopyHeader" }
 local headerDrag = { key = nil, header = nil, button = nil, marker = nil, driver = CreateFrame("Frame") }
 
 -- The header's button for key (the volume button is each skin's own)
@@ -1508,6 +1529,17 @@ function Chat:StyleHeaderButtonsBody(chatFrame)
     SetupBtn(_G.QuickJoinToastButton,   ICON_SOCIAL,   "social")
     SetupBtn(_G.ChatFrameChannelButton, ICON_CHANNELS, "channel")
     SetupBtn(_G.ChatFrameMenuButton,    ICON_MENU,     "menu")
+    -- Copy Chat: made the first time it's ticked; it copies the window whose header it is on
+    local copy = _G.FlareUI_ChatCopyHeader
+    if not copy and HeaderButtonShown(db, "copy") then
+        copy = CreateFrame("Button", "FlareUI_ChatCopyHeader", header)
+        copy:SetScript("OnClick", function(self)
+            for _, cf in Windows() do
+                if cf and cf.FlareUI_Skin == self:GetParent() then Chat:ShowCopyChat(cf) return end
+            end
+        end)
+    end
+    SetupBtn(copy, Chat.ICON_COPY, "copy")
 end
 
 --------------------------------------------------
@@ -3371,6 +3403,7 @@ end
 --   lays its lines out from the bottom up, so only the first is moved.
 --------------------------------------------------
 local EDIT_BOX_GAP = 1   -- px between the chat window's border and an edit box below / above it
+Chat.EDIT_BOX_GAP = EDIT_BOX_GAP
 -- Modern: the backdrop's top and bottom this far inside Blizzard's 32 px box, so it hugs one line of
 -- text (2 px outside was too tall). Blizzard art: 2 px outside, as its art.
 Chat.EDIT_BG_IN = 1   -- (30 px tall)
@@ -3831,6 +3864,7 @@ function Chat:StyleEditBox(chatFrame, db)
     end
     -- Misspelled: Forever's marks follow the box's new place and font
     Chat.MisspelledFollow(eb)
+    if chatFrame == _G.ChatFrame1 then Chat.PlaceNotices() end
 end
 
 --------------------------------------------------
@@ -6138,7 +6172,8 @@ end
 function Chat.DrawSampleWindow(skin, db, width, height, tabs)
     skin:SetSize(width, height)
     Chat.WindowBackdrop(skin, db)
-    local icons = { social = ICON_SOCIAL, channel = ICON_CHANNELS, menu = ICON_MENU, volume = Chat.VolumeIcon() }
+    local icons = { social = ICON_SOCIAL, channel = ICON_CHANNELS, menu = ICON_MENU, volume = Chat.VolumeIcon(),
+                    copy = Chat.ICON_COPY }
     local shown = 0
     for key, btn in pairs(skin.Buttons) do
         if HeaderButtonShown(db, key) then

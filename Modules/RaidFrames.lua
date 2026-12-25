@@ -178,7 +178,8 @@ end
 -- EVERY SETTING PER RAID SIZE: a raid size keeps only what was changed while it was
 -- picked as Edit Mode's Raid Size (db.sizes[tier][key]); the rest is the shared value, so nobody's frames
 -- change. GetDb() is that view: reads take the size in use (in a raid: the group's; in Edit Mode: the one
--- picked), writes from Edit Mode go to the picked size. These stay one for all sizes: the positions, the
+-- picked), writes from Edit Mode go to the picked size. These stay one for all sizes: the positions (a spot per size sits in
+-- the layout's store: RF.SizeSpot), the
 -- main tank frames (their own Edit Mode box), the icons (a table of switches), the size store and flags.
 RF.SHARED = { enabled = true, layouts = true, tankLayouts = true, sizes = true, mainTanks = true, icons = true,
               barSpacing = true, hidePlayerInRaid = true,
@@ -1070,10 +1071,48 @@ local function LayoutStore(key, layoutName)
     return ns.LayoutHome(db[key], layoutName)
 end
 
+-- A SPOT PER RAID SIZE: moved with a Raid Size picked, the raid keeps a spot for that size, beside the shared
+-- one in the layout's store (store.small / medium / large). Without one it sits at the shared spot. The main
+-- tanks keep one spot for every size.
+RF.SPOT_TIERS = { "small", "medium", "large" }
+function RF.SizeSpot(store, tier)
+    if not store or tier == "all" then return nil end
+    local own = rawget(store, tier)
+    -- (the home layout's, but not for a layout with a shared spot of its own: that one was placed by hand)
+    if own == nil and rawget(store, "point") == nil then own = store[tier] end
+    return type(own) == "table" and own.point and own or nil
+end
+function RF.HasSizeSpots()
+    local store = LayoutStore("layouts")
+    for _, tier in ipairs(RF.SPOT_TIERS) do
+        if RF.SizeSpot(store, tier) then return true end
+    end
+    return false
+end
+function RF.SaveSpot(_, layoutName, point, x, y)
+    local store = LayoutStore("layouts", layoutName)
+    if not store then return end
+    x, y = math_floor(x + 0.5), math_floor(y + 0.5)
+    local tier = RF.EditingSize() and sampleRaid or "all"
+    if tier ~= "all" then
+        store[tier] = { point = point, x = x, y = y }
+        return
+    end
+    -- All Sizes: every size follows, as with its settings. Only on a real move: Revert Changes saves the spot
+    -- the raid already has, which must not cost the sizes theirs
+    local was = store.point and store or DEFAULT_POSITION
+    if was.point ~= point or math.abs((was.x or 0) - x) > 1 or math.abs((was.y or 0) - y) > 1 then
+        for _, size in ipairs(RF.SPOT_TIERS) do
+            if store[size] then store[size] = false end
+        end
+    end
+    store.point, store.x, store.y = point, x, y
+end
+
 local function ApplyPosition(layoutName)
     if InCombatLockdown() then pendingLayout = true return end
     local store = LayoutStore("layouts", layoutName)
-    local pos = (store and store.point) and store or DEFAULT_POSITION
+    local pos = RF.SizeSpot(store, RF.SizeTier()) or ((store and store.point) and store or DEFAULT_POSITION)
     holder:ClearAllPoints()
     holder:SetPoint(pos.point, UIParent, pos.point, pos.x or 0, pos.y or 0)
     if tankHolder then
@@ -1299,7 +1338,7 @@ local function BuildSettings()
           values = { { text = L["All Sizes"], value = "all", isRadio = true },
                      { text = L["Up to 10 Players"], value = "small", isRadio = true }, { text = L["Up to 25 Players"], value = "medium", isRadio = true },
                      { text = L["Up to 40 Players"], value = "large", isRadio = true } },
-          desc = L["Which raids your changes apply to:\n* All Sizes: every raid size\n* A size: only raids of that size, and its sample shows"],
+          desc = L["Which raids your changes apply to:\n* All Sizes: every raid size\n* A size: only raids of that size, and its sample shows. Drag the frames to give it its own position"],
           get = function() return sampleRaid end,
           set = function(_, value)
               sampleRaid = value
@@ -1631,7 +1670,7 @@ function RF:OnGlobalEvent(event)
             RF.ForgetSettings()   -- (the copies hold the last size's values)
             local db = GetDb()
             -- (the first size seen too: at login the group may not be known yet when the frames are laid out)
-            if db and db.sizes and next(db.sizes) then RF.sliceNext = true; Refresh() end
+            if db and (db.sizes and next(db.sizes) or RF.HasSizeSpots()) then RF.sliceNext = true; Refresh() end
         end
         -- a loading screen: every tile drawn in full in the pass
         if event == "PLAYER_ENTERING_WORLD" then RF.rosterFull = true end
@@ -1835,7 +1874,7 @@ function RF:Build()
     -- (reported, not raised: raising here left Blizzard's raid frames up and ours without their events)
     if not ok then geterrorhandler()(err) end
 
-    LEM:AddFrame(holder, Mover("layouts"), DEFAULT_POSITION, holder.editModeName)
+    LEM:AddFrame(holder, RF.SaveSpot, DEFAULT_POSITION, holder.editModeName)
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)
     LEM:AddFrame(tankHolder, Mover("tankLayouts"), TANK_DEFAULT_POSITION, tankHolder.editModeName)
     LEM:AddFrameSettings(tankHolder, function() return BuildTankSettings() end)

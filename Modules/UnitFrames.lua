@@ -819,6 +819,96 @@ local function CreateBar(parent, level)
     return bar
 end
 
+-- VALUES START AT THE RING (FlareUI Style only; every frame with the portrait ring, tiles too): the ring covers each
+-- bar's first part, so 10 rage read as 0. The bar itself stays where it is, cut round by the ring; its values
+-- start where the ring reaches deepest into its row: any value above 0 fills it up to there, the rest of the
+-- bar is the scale. Through a curve on the unit's percent, as health and power can be secret.
+-- bar.fuiStart: that line in pixels from the bar's end; fuiShare: the same as a share of the bar; fuiCurve: the
+-- curve. All nil in the other styles, whose bars take the plain value.
+UF.startCurves = {}
+function UF.SetBarStart(bar, start, width)
+    local curve, share
+    if start > 0 and width > start then
+        share = math.floor(start / width * 1000 + 0.5) / 1000
+        curve = UF.startCurves[share]
+        if not curve then
+            curve = C_CurveUtil.CreateCurve()
+            curve:SetType(Enum.LuaCurveType.Linear)
+            curve:AddPoint(0, 0)
+            curve:AddPoint(0.001, share)
+            curve:AddPoint(1, 1)
+            UF.startCurves[share] = curve
+        end
+    end
+    local changed = bar.fuiCurve ~= curve
+    bar.fuiCurve, bar.fuiShare, bar.fuiStart = curve, share, share and share * width or nil
+    return changed
+end
+
+-- A bar's value from its unit; glide: eased (Smooth Bar Animations)
+-- (whole branches, no "and / or": the value can be secret, and those may not be tested)
+function UF.HealthOnBar(bar, unit)
+    if bar.fuiCurve then return UnitHealthPercent(unit, true, bar.fuiCurve) end
+    return UnitHealth(unit)
+end
+function UF.HealthRange(bar, unit)
+    if bar.fuiCurve then return 1 end
+    return UnitHealthMax(unit)
+end
+function UF.FillHealth(bar, unit, glide)
+    bar:SetMinMaxValues(0, UF.HealthRange(bar, unit))
+    ns.SetBarValue(bar, UF.HealthOnBar(bar, unit), glide)
+end
+-- tick: only the value moved (the range is set)
+function UF.FillPower(bar, unit, powerType, glide, tick)
+    local curve = bar.fuiCurve
+    if curve then
+        if not tick then bar:SetMinMaxValues(0, 1) end
+        -- (a unit with no power at all has no percent: empty)
+        local max = UnitPowerMax(unit, powerType)
+        if canaccessvalue(max) and max == 0 then
+            bar:SetValue(0)
+        else
+            ns.SetBarValue(bar, UnitPowerPercent(unit, powerType, false, curve), glide)
+        end
+    else
+        if not tick then bar:SetMinMaxValues(0, UnitPowerMax(unit, powerType)) end
+        ns.SetBarValue(bar, UnitPower(unit, powerType), glide)
+    end
+end
+-- a sample's, 0 to 1. from: the bar whose start counts (the Damage Trail's health)
+function UF.FillSample(bar, value, from)
+    local share = (from or bar).fuiShare
+    if share and value > 0 then value = share + (1 - share) * value end
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(value)
+end
+
+-- Each bar's start, at the layout. side: the ring's side; fillSide: where the fill starts. Filled towards the ring
+-- (Mirror Bars switched on such a frame) the start is clear of it. width, height: the frame's.
+function UF.SetBarStarts(f, side, fillSide, width, height, powerHeight, powerShown, manaHeight)
+    local Ring = ns.UFRing
+    local h, p, m = 0, 0, 0
+    if Ring and side == fillSide and Ring.Applies(f) and Ring.Style() == "flareui" then
+        -- (rows from the frame's bottom up)
+        local manaTop = INSET + (manaHeight or 0)
+        if manaTop > INSET then m = Ring.BarStart(f, INSET, manaTop) end
+        if powerHeight > 0 then p = Ring.BarStart(f, manaTop, manaTop + powerHeight) end
+        h = Ring.BarStart(f, manaTop + (powerShown and powerHeight or 0), height - INSET)
+    end
+    width = width - 2 * INSET
+    local health, power, unit = f.Health, f.Power, f.fuiUnit
+    local healthNew, powerNew = UF.SetBarStart(health, h, width), UF.SetBarStart(power, p, width)
+    if f.ShiftMana then UF.SetBarStart(f.ShiftMana, m, width) end
+    -- a bar laid out again keeps its value until the next tick: put on the new scale now
+    if not (healthNew or powerNew) or f.fuiSample or ns.EditPreviewing() or not (unit and UnitExists(unit)) then return end
+    if healthNew then UF.FillHealth(health, unit) end
+    if powerNew then
+        local powerType = UnitPowerType(unit)
+        if canaccessvalue(powerType) then UF.FillPower(power, unit, powerType) end
+    end
+end
+
 -- "Background Opacity": the bars' empty part, in percent; 0 on the plate, whose slot shows there
 UF.BAR_BG_OPACITY = 90
 function UF.DefaultBgOpacity(unit)
@@ -1521,8 +1611,7 @@ local function UpdateHealth(f, glide)
     if f.fuiSample or ns.EditPreviewing() then
         f.colorClass = nil   -- the colour below is the sample's: the next tick sets it again
         local health = (UNITS[unit].sample or {}).health or 0.75
-        bar:SetMinMaxValues(0, 1)
-        bar:SetValue(health)
+        UF.FillSample(bar, health)
         UF.SampleDamageTrail(f.DamageTrail, health, not UNITS[unit].poll and UF.DamageTrailOn(udb and udb.damageTrail))
         UF.BarLookUpdate(bar, nil, false, false)
         -- (Health Colour: the sample's colour at the sample's health)
@@ -1544,9 +1633,8 @@ local function UpdateHealth(f, glide)
     end
 
     local poll = UNITS[unit].poll
-    bar:SetMinMaxValues(0, UnitHealthMax(unit))
     -- a corpse gets no more health ticks, so a glide could stop short of empty
-    ns.SetBarValue(bar, UnitHealth(unit), glide and udb and udb.smoothBars and not poll and not UnitIsDead(unit))
+    UF.FillHealth(bar, unit, glide and udb and udb.smoothBars and not poll and not UnitIsDead(unit))
     UF.SetDamageTrail(f.DamageTrail, unit, glide, not poll and UF.DamageTrailOn(udb and udb.damageTrail))
     -- (the polled frames update on a timer: no change to bump the edge glow for)
     UF.BarLookUpdate(bar, unit, glide and not poll)
@@ -1589,8 +1677,7 @@ local function UpdatePower(f, glide)
     local powerType, powerToken = UnitPowerType(unit)
     -- (what a power tick reuses: UF.UpdatePowerValue)
     f.powerTypeShown, f.powerUnit = canaccessvalue(powerType) and powerType or nil, unit
-    bar:SetMinMaxValues(0, UnitPowerMax(unit, powerType))
-    ns.SetBarValue(bar, UnitPower(unit, powerType), glide and udb and udb.smoothBars and not UNITS[unit].poll)
+    UF.FillPower(bar, unit, powerType, glide and udb and udb.smoothBars and not UNITS[unit].poll)
     -- the colour only follows the power type (readable) and the palette: a power tick keeps it. An
     -- update without glide (a new unit, a new form, a layout) always sets it.
     local token = glide and canaccessvalue(powerToken) and powerToken or nil
@@ -1617,7 +1704,7 @@ function UF.UpdatePowerValue(f)
     local unit, powerType = f.fuiUnit, f.powerTypeShown
     if not powerType or f.powerUnit ~= unit then UpdatePower(f, true) return end
     local udb = GetUnitDb(unit)
-    ns.SetBarValue(f.Power, UnitPower(unit, powerType), udb and udb.smoothBars and not UNITS[unit].poll)
+    UF.FillPower(f.Power, unit, powerType, udb and udb.smoothBars and not UNITS[unit].poll, true)
     if f.ManaCost then f.ManaCost:Refresh(powerType) end
     if f.ShiftMana then UF.UpdateShiftMana(f) end
     if f.powerTextLive then UF.FillSlots(f, "power", UF.PowerSource(unit, powerType, UF.TextSlots(f, "power"))) end
@@ -3024,8 +3111,7 @@ local function ApplySample(f)
         f.Level:SetText("")
     end
     UpdateHealth(f)
-    f.Power:SetMinMaxValues(0, 1)
-    f.Power:SetValue(power)
+    UF.FillSample(f.Power, power)
     local r, g, b = ns.PowerColor(s.powerToken or "MANA")
     f.Power:SetStatusBarColor(r or ns.MANA_BLUE[1], g or ns.MANA_BLUE[2], b or ns.MANA_BLUE[3])
     UF.FillSlots(f, "power", UF.SampleSource(power, 3000))
@@ -4155,7 +4241,8 @@ local function MoveFsrSpark(holder)
     end
     local bar = holder:GetParent()
     local width = bar:GetWidth()
-    local x = width * elapsed / FSR_SECONDS
+    local start = bar.fuiStart or 0   -- (FlareUI Style: from the ring on)
+    local x = start + (width - start) * elapsed / FSR_SECONDS
     if bar:GetReverseFill() then x = width - x end
     holder.Spark:SetPoint("CENTER", bar, "LEFT", x, 0)
 end
@@ -4223,13 +4310,14 @@ function UF.CreateManaCost(bar, getAmount, getColor)
                 self:SetPoint("BOTTOMRIGHT", clip, "BOTTOMRIGHT")
             end
         end
-        local w, tex = bar:GetWidth(), fill:GetTexture()
+        local w, tex = bar:GetWidth() - (bar.fuiStart or 0), fill:GetTexture()
         if self.fuiW ~= w then self.fuiW = w; self:SetWidth(w) end
         if self.fuiRev ~= reverse then self.fuiRev = reverse; self:SetReverseFill(not reverse) end
         if self.fuiTex ~= tex then self.fuiTex = tex; self:SetStatusBarTexture(tex) end
         local r, g, b = getColor()
         self:SetStatusBarColor(r * 0.6, g * 0.6, b * 0.6)
-        self:SetMinMaxValues(bar:GetMinMaxValues())
+        if bar.fuiCurve then self:SetMinMaxValues(0, UnitPowerMax("player", powerType))
+        else self:SetMinMaxValues(bar:GetMinMaxValues()) end
         self:SetValue(amount)
         clip:Show()
     end
@@ -4286,7 +4374,8 @@ function UF.Gcd.Create(f)
             part = elapsed / duration
         end
         local width = bar:GetWidth()
-        local x = width * part
+        local start = bar.fuiStart or 0   -- (FlareUI Style: from the ring on)
+        local x = start + (width - start) * part
         if bar:GetReverseFill() then x = width - x end
         self.Spark:SetPoint("CENTER", bar, "LEFT", x, 0)
     end)
@@ -4655,7 +4744,7 @@ local function LayoutIndicators(f)
     if f.HealClip then
         local health, clip, heal, absorb = f.Health, f.HealClip, f.HealBar, f.AbsorbBar
         local fill = health:GetStatusBarTexture()
-        local width = (udb and udb.width or 220) - 2 * INSET - PortraitSpace(f)
+        local width = (udb and udb.width or 220) - 2 * INSET - PortraitSpace(f) - (health.fuiStart or 0)
         -- Forever Style: the bar is bigger than its slot (its art has margins round the colour):
         -- the overlays keep to the colour, and scale with the bar's whole length as the health does
         local inset = health.FlareUI_PlateInset
@@ -4740,8 +4829,10 @@ function UF.PlaceOverAbsorb(over, health, width, mirror, texture, color)
     over:SetAllPoints(fill)
     local bar = over.Bar
     bar:ClearAllPoints()
-    bar:SetPoint("TOP" .. near, fill, "TOP" .. near, 0, 0)
-    bar:SetPoint("BOTTOM" .. near, fill, "BOTTOM" .. near, 0, 0)
+    -- (FlareUI Style: from where the health's values start, UF.SetBarStart; width is without that part too)
+    local start = (mirror and -1 or 1) * (health.fuiStart or 0)
+    bar:SetPoint("TOP" .. near, fill, "TOP" .. near, start, 0)
+    bar:SetPoint("BOTTOM" .. near, fill, "BOTTOM" .. near, start, 0)
     bar:SetWidth(width)
     bar:SetReverseFill(not mirror)
     bar:SetStatusBarTexture(texture)
@@ -4886,7 +4977,7 @@ function UF.MoveDamageTrails(self)
             trail.firstAt = nil
             local unit = trail.unit
             if unit and trail:IsShown() and UnitExists(unit) then
-                ns.SetBarValue(trail, UnitHealth(unit), true)
+                ns.SetBarValue(trail, UF.HealthOnBar(trail.health, unit), true)
             end
         else
             waiting = true
@@ -4908,10 +4999,11 @@ function UF.SetDamageTrail(trail, unit, glide, on, values)
     end
     trail:Show()
     trail.unit = unit
-    if not values then trail:SetMinMaxValues(0, UnitHealthMax(unit)) end
+    if not values then trail:SetMinMaxValues(0, UF.HealthRange(trail.health, unit)) end
     if not glide or not trail:IsVisible() then
         UF.trailPending[trail], trail.firstAt = nil, nil
-        if values then trail:SetValue(values.cur) else trail:SetValue(UnitHealth(unit)) end
+        if values then trail:SetValue(values.cur)
+        else trail:SetValue(UF.HealthOnBar(trail.health, unit)) end
         return
     end
     local now = GetTime()
@@ -4926,8 +5018,7 @@ function UF.SampleDamageTrail(trail, health, on)
     if not trail then return end
     UF.trailPending[trail], trail.firstAt = nil, nil
     if not on or ns.SAB.owned[trail.health] then trail:Hide() return end
-    trail:SetMinMaxValues(0, 1)
-    trail:SetValue(math.min(1, (health or 1) + 0.15))
+    UF.FillSample(trail, math.min(1, (health or 1) + 0.15), trail.health)
     trail:Show()
 end
 
@@ -5347,8 +5438,8 @@ function ns.SAB.TrailChanged(trail, owned)
     end
     local unit = trail.unit
     if unit and UnitExists(unit) then
-        pcall(trail.SetMinMaxValues, trail, 0, UnitHealthMax(unit))
-        pcall(trail.SetValue, trail, UnitHealth(unit))
+        pcall(trail.SetMinMaxValues, trail, 0, UF.HealthRange(trail.health, unit))
+        pcall(trail.SetValue, trail, UF.HealthOnBar(trail.health, unit))
     end
 end
 
@@ -5867,6 +5958,10 @@ local function LayoutBars(f)
     local space, mirror = PortraitSpace(f), UF.LayoutMirrored(f)
     local left, right = PADDING + (mirror and 0 or space), PADDING + (mirror and space or 0)
 
+    -- FlareUI Style: the values start at the ring
+    UF.SetBarStarts(f, mirror and "RIGHT" or "LEFT", udb.mirror and "RIGHT" or "LEFT", udb.width or 220, udb.height or 44,
+        powerHeight, powerHeight > 0, UF.ShiftManaShown(f) and UF.ShiftManaHeight(f) or 0)
+
     if f.Portrait and ns.UFRing and ns.UFRing.Plate(f) then
         -- Forever Style: the bars sit in the frame plate's slots, the ring beside it
         f.Separator:Hide()
@@ -6001,15 +6096,13 @@ function UF.UpdateShiftMana(f)
     local udb = GetUnitDb(f.fuiUnit)
     if f.shiftTestOnly then
         -- (the test on a class with no mana: a sample)
-        bar:SetMinMaxValues(0, 1)
-        bar:SetValue(0.7)
+        UF.FillSample(bar, 0.7)
         local c = ns.MANA_BLUE
         bar:SetStatusBarColor(c[1], c[2], c[3])
         UF.FillSlots(f, "mana", UF.SampleSource(0.7, 4800))
         return
     end
-    bar:SetMinMaxValues(0, UnitPowerMax("player", mana))
-    ns.SetBarValue(bar, UnitPower("player", mana), not appeared and udb and udb.smoothBars)
+    UF.FillPower(bar, "player", mana, not appeared and udb and udb.smoothBars)
     local r, g, b = ns.PowerColor("MANA", mana)
     bar:SetStatusBarColor(r or ns.MANA_BLUE[1], g or ns.MANA_BLUE[2], b or ns.MANA_BLUE[3])
     -- Bar Text: the strip's own Druid Mana slots
@@ -8012,6 +8105,7 @@ UF.Kit = {
     CLASS_SKULL = ICON_UI.CLASS_SKULL, CLASS_ICON_SIZE = ICON_SIZE.classification,
     InitAuraButton = InitAuraButton, HasAuraSupport = HasAuraSupport,
     ApplyRangeAlpha = UF.ApplyRangeAlpha,
+    SetBarStarts = UF.SetBarStarts, FillHealth = UF.FillHealth, FillPower = UF.FillPower, FillSample = UF.FillSample,
     CreateManaCost = UF.CreateManaCost, CostsMana = CostsMana,
     IsDead = UF.IsDead, CreateShieldGlow = UF.CreateShieldGlow, PlaceShieldGlow = UF.PlaceShieldGlow,
     CreateDamageTrail = UF.CreateDamageTrail, PlaceDamageTrail = UF.PlaceDamageTrail, SetDamageTrail = UF.SetDamageTrail, SampleDamageTrail = UF.SampleDamageTrail,

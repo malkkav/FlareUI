@@ -477,12 +477,13 @@ function R.chat(c, spec)
     c:Text('editText', L["Say:"] .. ' ...', 14, editY + 5, c.width - 28, Font('chat.editBoxFont'))
     c.objects.editText:SetWordWrap(false)
     local buttonX = 12
-    -- Header Buttons (one toggle dropdown: social, channels, menu, volume)
+    -- Header Buttons (one toggle dropdown: social, channels, menu, copy, volume)
     local buttons = Picks(spec, 'ch.headerButtons', function()
         return { social = not Get('chat.socialHide'), channels = not Get('chat.channelHide'),
-                 menu = not Get('chat.menuHide'), volume = Get('chat.showVolume') and true or false }
+                 menu = not Get('chat.menuHide'), volume = Get('chat.showVolume') and true or false,
+                 copy = Get('chat.copyHeader') and true or false }
     end)
-    for i, def in ipairs({ { 'social', 'ChatSocial' }, { 'channels', 'ChatChannels' }, { 'menu', 'ChatOptions' }, { 'volume', 'Volume-Speaker-High' } }) do
+    for i, def in ipairs({ { 'social', 'ChatSocial' }, { 'channels', 'ChatChannels' }, { 'menu', 'ChatOptions' }, { 'copy', 'ChatCopy' }, { 'volume', 'Volume-Speaker-High' } }) do
         if buttons[def[1]] then
             c:Texture('chatHeader' .. i, P.MEDIA .. 'Icons\\' .. def[2], buttonX, 13, 18, 18)
             buttonX = buttonX + 24
@@ -932,7 +933,9 @@ function R.bags(c)
             end
             if combine then c:Text('bagFree', '2', x + size * 0.5, y + size * 0.5, size * 0.45, { size = math.max(8, size * 0.4) }) end
         else
-        Icon(c, 'bagItem' .. i, ({ 'INV_Potion_54', 'INV_Misc_Bag_08', 'INV_Sword_04', 'INV_Misc_LeatherScrap_01' })[(i - 1) % 4 + 1], x, y, size)
+        local item = Icon(c, 'bagItem' .. i, ({ 'INV_Potion_54', 'INV_Misc_Bag_08', 'INV_Sword_04', 'INV_Misc_LeatherScrap_01' })[(i - 1) % 4 + 1], x, y, size)
+        -- Unusable Items in Red: the second row's sword (the first has the other marks)
+        if i == 7 and Get('tweaks.bagUnusable') then item:SetVertexColor(0.9, 0, 0) else item:SetVertexColor(1, 1, 1) end
         end
         local border = c:Box('bagBorder' .. i, x, y, size, size, Get('tweaks.bagThickBorders') and 'FlareUI Thick' or 'FlareUI Thin', 0)
         local thick = Get('tweaks.bagThickBorders')

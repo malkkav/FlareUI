@@ -29,7 +29,7 @@ draw("chat", "ch.combatLog")
 assert(text(o.chatLine1, "|cff00b2ff<12:30>|r |cff40ff40[2]") and text(o.chatLine1, "ClassIcon_Mage"),
     "chat shows the game's blue <12:30> timestamp, short channel and class icon")
 assert(shown(o.copyButton) and o.copyButton:GetTexture():find("PublicNote", 1, true), "Copy Chat Button: the note icon, as in the game")
-assert(shown(o.combatTab) and shown(o.chatHeader4))
+assert(shown(o.combatTab) and shown(o.chatHeader5) and not shown(o.chatHeader4))
 local original = o.chatLine1
 draw("chat", "ch.combatLog", true, "chat.hideCombatLog")
 assert(original == o.chatLine1 and not shown(o.combatTab) and profile.chat.hideCombatLog == nil,
@@ -45,7 +45,9 @@ assert(shown(o.chatStrip) and shown(o.chatFoot) and o.chatBox:GetBackdrop().edge
 draw("chat", "ch.frameStyle", "modern", "chat.frameStyle")
 assert(not shown(o.chatStrip))
 draw("chat", "ch.headerButtons", "volume")
-assert(shown(o.chatHeader4) and not shown(o.chatHeader1) and not shown(o.chatHeader2), "only the hovered pick")
+assert(shown(o.chatHeader5) and not shown(o.chatHeader1) and not shown(o.chatHeader2), "only the hovered pick")
+draw("chat", "ch.headerButtons", "copy")
+assert(shown(o.chatHeader4) and not shown(o.chatHeader5), "Copy Chat on the header")
 draw("chat", "ch.editBoxStyle", "flareui", "chat.editBoxStyle")
 assert(shown(o.editMid) and shown(o.editLeft))
 draw("chat", "ch.editBoxBorder", "thick")

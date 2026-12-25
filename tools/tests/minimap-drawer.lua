@@ -92,7 +92,7 @@ local ns = {
 ui:load("Modules/MinimapBag.lua", ns)
 local bag = ns.MinimapBag
 assert(bag.Style() == "blizzard" and bag:IsOn() and bag.ButtonSize() == 30)
-assert(bag.ButtonSize(12) == 24 and bag.ButtonSize(999) == 36)
+assert(bag.ButtonSize(12) == 12 and bag.ButtonSize(999) == 36)
 bag.ApplyStyle()
 local dial = env.MinimapCluster.DielFrame
 dial:SetAlpha(0.75)
@@ -165,6 +165,18 @@ ui:flushTimers()
 db.bagButtonSize = 150
 bag.SizeChanged()
 assert(button("Alpha"):GetWidth() == 36)
+-- smaller than the normal 24 px too, down to half, and the drawer shrinks with them
+do
+    local wide = drawer:GetWidth()
+    db.bagButtonSize = 50
+    bag.SizeChanged()
+    assert(button("Alpha"):GetWidth() == 12 and drawer:GetWidth() < wide)
+    db.bagButtonSize = 10
+    assert(bag.ButtonSize() == 12, "never under half")
+    db.bagButtonSize = 150
+    bag.SizeChanged()
+    assert(button("Alpha"):GetWidth() == 36 and drawer:GetWidth() == wide)
+end
 badge.left = 1700
 bag.Reanchor()
 assert(drawer:GetPoint():find("RIGHT", 1, true))

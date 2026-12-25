@@ -205,9 +205,9 @@ S:Row{ key = "mm.bagAddons", kind = "dropdown", reload = true, tab = "buttons", 
         if value == nil or value == "none" then value = "" end
         if ns.MinimapBag and ns.MinimapBag.SetInDrawer then ns.MinimapBag.SetInDrawer(value) end
     end }
--- the drawer's buttons bigger, 100% to 150%; the drawer grows to fit (live)
+-- the drawer's buttons, 50% to 150%; the drawer resizes to fit (live)
 local BAG_SIZES = {}
-for pct = 100, 150, 10 do BAG_SIZES[#BAG_SIZES + 1] = { pct, pct .. "%" } end
+for pct = 50, 150, 10 do BAG_SIZES[#BAG_SIZES + 1] = { pct, pct .. "%" } end
 S:Row{ key = "mm.bagButtonSize", kind = "range", path = "minimap.bagButtonSize", choices = BAG_SIZES, tab = "buttons",
     disabled = DrawerOff,
     apply = function() if ns.MinimapBag and ns.MinimapBag.SizeChanged then ns.MinimapBag.SizeChanged() end end }

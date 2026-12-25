@@ -3481,6 +3481,10 @@ local stageDriver = CreateFrame("Frame")
 stageDriver:Hide()
 function BR.ShowFaded(list, db)
     local had = BR.shownCount or 0
+    -- Edit Mode's samples go at once when it closes: fading out, they looked like reminders that gave up
+    local previewing = ns.EditPreviewing and ns.EditPreviewing() or false
+    local samplesGone = BR.samplesShown and not previewing
+    BR.samplesShown = previewing
     -- a fade-out still running and nothing new to show: let it finish (its timers end it)
     if #list == 0 and had == 0 and BR.fadingOut then return end
     local rising = #list > 0 and had == 0
@@ -3495,7 +3499,7 @@ function BR.ShowFaded(list, db)
     stageDriver:Hide()
     stageDriver.stageHold = nil
     BR.fadingOut = nil
-    if t <= 0 or (ns.EditPreviewing and ns.EditPreviewing()) then
+    if t <= 0 or previewing or samplesGone then
         BR.fading = nil
         Show(list)
         return

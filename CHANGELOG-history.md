@@ -1,6 +1,44 @@
 # FlareUI changelog history
 
-Versions 7.3.16 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.4 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.4
+
+Meet the Data Bar: your micro menu, clock, professions, gold and hearthstone on one thin strip. Healers can now see how much of a heal goes to waste. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Restart the game fully after updating.** There are new files.
+
+## Highlights
+- **Data Bar:** a new module, off by default. Turn it on in the settings, under **Data Bar**.
+- **Party and Raid Frames:** **Show Overheal** (off) shows the part of incoming heals that goes to waste.
+
+## New
+- **Data Bar:** a thin bar with a left, centre and right section. You pick what each one shows:
+  - Micro Menu, Zone, Clock, Professions and Hearthstone
+  - Gold, Bags, Durability, Ammo and Soul Shards
+  - Experience, Reputation, Friends and Guild
+  - FPS, Latency, Coords and Volume
+- **Data Bar:** most items can be clicked. Clock opens the calendar, Zone the map, and Hearthstone takes you home.
+- **Data Bar:** point at an item for more:
+  - Gold: this session, today and your characters on this realm
+  - Durability: each item and the repair cost
+  - Clock: your saved raids and dungeons
+- **Data Bar:** its options:
+  - **Reorder Items** lets you drag the items along the bar.
+  - **Show Progress Bars** (on) adds a thin line under Professions, Experience and Reputation.
+  - **Hide Minimap Top Bar** (off) takes the zone and clock off the square minimap. It needs both on the Data Bar.
+  - **Border**, **Background Opacity** and fonts are in the settings.
+  - **Full Width** (on), **Width**, **Height** and fading are in Edit Mode.
+- **Party and Raid Frames:** **Show Overheal** is in Edit Mode, under Look. Main tanks follow the raid's switch.
+  - **Overheal Texture** (FlareUI Striped) changes its look.
+
+## Changed
+- **Translations:** all text is translated again in every language.
+
+## Fixed
+- **Quest Tracker:** the last quest could be almost invisible when the list was slightly taller than **Max Height**.
+- **Chat:** the volume button's tooltip could be 1% too low.
 
 # FlareUI 7.3.16
 

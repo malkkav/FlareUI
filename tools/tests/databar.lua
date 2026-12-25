@@ -348,6 +348,20 @@ do
     skills[43].rank = 61
     ui:emit("SKILL_LINES_CHANGED")
     assert(texts("left") == "Swords 61|Bows 300")
+    -- Cat and bear forms: Feral Combat in place of the weapons; other forms keep them
+    skills[3014] = { name = "Feral Combat", rank = 260, maxRank = 265 }
+    local form = 1
+    env.GetShapeshiftFormID = function() return form end
+    ui:emit("UPDATE_SHAPESHIFT_FORM")
+    assert(texts("left") == "Feral Combat 260", "cat form: " .. texts("left"))
+    form = 3
+    ui:emit("UPDATE_SHAPESHIFT_FORM")
+    assert(texts("left") == "Swords 61|Bows 300", "travel form: " .. texts("left"))
+    form = 8
+    skills[3014] = nil
+    ui:emit("UPDATE_SHAPESHIFT_FORM")
+    assert(texts("left") == "Swords 61|Bows 300", "no such skill: the weapons")
+    env.GetShapeshiftFormID = nil
     held = { [17] = 106 }   -- a shield is no weapon, an empty main hand is
     ui:emit("PLAYER_EQUIPMENT_CHANGED")
     assert(texts("left") == "Unarmed 5")

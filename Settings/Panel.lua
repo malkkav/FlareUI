@@ -877,7 +877,19 @@ function Panel.AttachSoundPreview(option, row, value)
         return math.ceil((dot and dot:GetWidth() or 16) + 2 + text:GetUnboundedStringWidth() + 4 + 16 + 2) + 8, 20
     end)
 end
+-- a row whose list keeps extra ticks (spec.keep: Threat Text's Left / Right): while it is off, the box says only that
+-- ("Off", not "Off, Right"). nil: Blizzard's own text, every ticked choice
+function Panel.OffText(row)
+    local spec = row and row.toggles
+    if not (spec and spec.keep) then return nil end
+    local value, kept = ns.Conditions.SplitKeep(row:Get(), spec)
+    if value ~= spec.empty or #kept == 0 then return nil end
+    for _, c in ipairs(row:Choices()) do
+        if c.value == value then return c.text end
+    end
+end
 local function SetupChoiceMenu(dropdown, f)
+    if dropdown.SetSelectionText then dropdown:SetSelectionText(function() return Panel.OffText(f.row) end) end
     dropdown:RegisterCallback(DropdownButtonMixin.Event.OnMenuClose, OnToggleMenuClosed, dropdown)
     dropdown:RegisterCallback(DropdownButtonMixin.Event.OnMenuClose, function()
         if f.row then ShowRowPreview(f.row) end
@@ -1056,6 +1068,9 @@ local function BoxArrow(dd)
         dd.Text:ClearAllPoints()
         dd.Text:SetPoint("LEFT", 26, 0)
         dd.Text:SetPoint("RIGHT", -26, 0)
+        -- the box nudges its text on each press and back on release; a press that closes a list of ticks
+        -- redraws the page and its release never comes, so the nudges added up. The pressed art is enough.
+        dd.displacedRegions = nil
     end
     local function Paint(self)
         if not self:IsEnabled() then arrow:SetVertexColor(0.45, 0.42, 0.36)

@@ -505,4 +505,15 @@ do
     assert(#hidden.shoppingTooltips[1].points == 0, "a place the game hides is left alone")
 end
 
+-- the border's pieces on whole pixels, set once per tooltip
+do
+    local TIP, sets = tooltips, 0
+    local piece = { SetSnapToPixelGrid = function(self, on) self.snap = on; sets = sets + 1 end,
+        SetTexelSnappingBias = function(self, bias) self.bias = bias end }
+    local shown = { NineSlice = { GetRegions = function() return piece, {} end } }
+    TIP.SharpenBorder(shown)
+    TIP.SharpenBorder(shown)
+    assert(piece.snap == true and piece.bias == 1 and sets == 1)
+end
+
 print("PASS: tooltips 12-18 audit fixes")

@@ -80,7 +80,12 @@ env.EventRegistry = env.CreateFrame("Frame")
 env.EditModeManagerFrame = env.CreateFrame("Frame", nil, env.UIParent)
 env.EditModeManagerFrame:Hide()
 env.UnitAffectingCombat = function() return ui.combat == true end
-env.UnitName = function() return "Juniper" end
+env.UnitName = function() return "Juniper", "Vale" end
+-- (as Core.lua: the surname only when asked for)
+ns.UnitDisplayName = function(unit, _, full, gameName)
+    local name, surname = env.UnitName(unit)
+    return full == true and gameName == true and name .. " " .. surname or name
+end
 env.UnitClass = function() return "Mage", "MAGE" end
 env.UnitExists = function() return false end
 env.IsInGroup = function() return false end
@@ -252,6 +257,7 @@ meterUI.DrawSample(sample, "damage")
 assert(damageRow:GetValue():GetText() == "1920000")
 meterUI.DrawSample(sample, "threat")
 assert(sample.ThreatView.frame:IsShown() and not sample.DamageView.frame:IsShown())
+assert(sample.ThreatView.rows[2]:GetName():GetText() == "2. Juniper Vale", "full names, as the damage rows")
 assert(sample.ThreatView.rows[1]:GetValue():GetText():find("  104%", 1, true), "the tank's percent is its threat against second place")
 assert(sample.ThreatView.rows[1]:GetValue():GetText():find("^10000  "), "the threat as the game gives it, not /100 (12-21)")
 -- Pull Warning Sound: the pick goes to the shared player (Modules/Chat.lua), once as you near the pull
@@ -672,6 +678,33 @@ do
     solo:SetAlpha(0)
     assert(not redraw(), "faded out itself: only marked")
     solo:SetAlpha(1)
+    assert(redraw())
+    -- a live list: full names, as the damage rows
+    local was = {}
+    for name, fn in pairs({ UnitExists = function(unit) return unit == "player" or unit == "target" end,
+        UnitIsDeadOrGhost = function() return false end, UnitCanAttack = function() return true end,
+        UnitIsUnit = function(a, b) return a == b end,
+        UnitDetailedThreatSituation = function() return true, 3, 100, 100, 5000 end }) do
+        was[name] = env[name] or false
+        env[name] = fn
+    end
+    -- (the row template's own setters)
+    local create = env.CreateFrame
+    env.CreateFrame = function(kind, name, parent, template)
+        local frame = create(kind, name, parent, template)
+        if template == "DamageMeterEntryTemplate" then
+            local bar, texts = create("StatusBar", nil, frame), { name = frame:CreateFontString(), value = frame:CreateFontString() }
+            local icon = frame:CreateTexture()
+            for _, key in ipairs({ "SetBarHeight", "SetTextScale", "SetShowBarIcons", "SetStyle", "SetUseClassColor" }) do frame[key] = function() end end
+            frame.GetStatusBar, frame.GetIcon = function() return bar end, function() return icon end
+            frame.GetName, frame.GetValue = function() return texts.name end, function() return texts.value end
+        end
+        return frame
+    end
+    assert(redraw())
+    env.CreateFrame = create
+    assert(ui:find(function(w) return w.GetText and w:GetText() == "1. Juniper Vale" end), "the live rows too")
+    for name, fn in pairs(was) do env[name] = fn or nil end
     assert(redraw())
     meter:SetAlpha(alpha)
 end

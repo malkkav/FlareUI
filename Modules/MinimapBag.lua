@@ -85,11 +85,11 @@ function Bag:IsOn()
     return db and db.buttonBag ~= false and Bag.Style() ~= "disabled" or false
 end
 
--- Drawer Button Size: 100..150 percent of C.BUTTON; the panel grows to fit
+-- Drawer Button Scale: 50..150 percent of C.BUTTON; the panel grows to fit
 function Bag.ButtonSize(percent)
     local db = GetDb()
     local pct = tonumber(percent) or tonumber(db and db.bagButtonSize) or 100
-    pct = math.max(100, math.min(150, pct))
+    pct = math.max(50, math.min(150, pct))
     return math.floor(C.BUTTON * pct / 100 + 0.5)
 end
 

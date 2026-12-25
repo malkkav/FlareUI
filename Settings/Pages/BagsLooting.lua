@@ -109,21 +109,21 @@ S:Row{ key = "bl.bagSkinSlots", kind = "dropdown", tab = "bags", toggles = SKIN_
     end,
     resetValue = function() return SkinValue(function(p) return S:DefaultPath(p) end) end }
 -- Item Icons: Junk Coin, Item Level, Uncollected Appearances, Pet Food Marker,
--- BoE Text, Equipment Set Icon and Equipment Set Name as toggles, each its own saved switch. Not greyed beside a bag addon: Item Level
+-- BoE Text, Equipment Set Icon, Equipment Set Name and Unusable Items in Red as toggles, each its own saved switch. Not greyed beside a bag addon: Item Level
 -- (the character sheet) and Pet Food Marker (Tweaks.lua) work without FlareUI's bags.
 local ITEM_ICONS = {
     { "junk", "tweaks.bagJunkIcon" }, { "itemLevel", "tweaks.bagItemLevel" }, { "uncollected", "tweaks.bagUncollected" },
     { "petFood", "tweaks.petFood" }, { "boe", "tweaks.bagBoE" }, { "set", "tweaks.bagSetIcon" },
-    { "setName", "tweaks.bagSetName" },
+    { "setName", "tweaks.bagSetName" }, { "unusable", "tweaks.bagUnusable" },
 }
-local ITEM_ICONS_SPEC = { exclusive = { "none" }, tokens = { "junk", "itemLevel", "uncollected", "petFood", "boe", "set", "setName" }, empty = "none" }
+local ITEM_ICONS_SPEC = { exclusive = { "none" }, tokens = { "junk", "itemLevel", "uncollected", "petFood", "boe", "set", "setName", "unusable" }, empty = "none" }
 local function ItemIconsValue(read)
     local on = {}
     for _, t in ipairs(ITEM_ICONS) do if read(t[2]) then on[#on + 1] = t[1] end end
     return #on > 0 and table.concat(on, ",") or "none"
 end
 S:Row{ key = "bl.bagItemIcons", kind = "dropdown", tab = "bags", toggles = ITEM_ICONS_SPEC,
-    choices = { "none", { divider = true }, "junk", "itemLevel", "uncollected", "petFood", "boe", "set", "setName" },
+    choices = { "none", { divider = true }, "junk", "itemLevel", "uncollected", "petFood", "boe", "set", "setName", "unusable" },
     get = function() return ItemIconsValue(function(p) return S:GetPath(p) end) end,
     set = function(value)
         local on = ns.Conditions.Set(value, ITEM_ICONS_SPEC)

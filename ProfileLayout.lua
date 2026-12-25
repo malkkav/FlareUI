@@ -199,6 +199,39 @@ local function LayoutRenamed(old, new, index)
 end
 LEM:RegisterCallback("rename", LayoutRenamed)
 
+-- A layout copied in Edit Mode (Copy, or New Layout, which copies the one on screen) starts as its source:
+-- the spots, sizes and Scales go with it, in the same profiles as a rename. Sizes never follow the home
+-- layout, so without this every frame of the copy went back to the size it had before layouts kept their
+-- own. What an older layout of the new name left behind goes. An import has no source: nothing is copied.
+local function LayoutCreated(new, index, source)
+    local db = ns.db
+    if not (db and type(new) == "string" and type(source) == "string" and new ~= source) then return end
+    local info = C_EditMode and C_EditMode.GetLayouts and C_EditMode.GetLayouts()
+    local layouts = info and info.layouts or {}
+    for i, layout in ipairs(layouts) do
+        -- (an account and a character layout can share a name, and so their stores)
+        if i ~= index and layout.layoutName == new then return end
+    end
+    local function Copy(p)
+        ns.EachLayoutStores(p, function(stores)
+            local from = rawget(stores, source)
+            if type(from) == "table" then
+                stores[new] = CopyTable(from)
+            elseif type(rawget(stores, new)) == "table" then
+                stores[new] = nil
+            end
+        end)
+    end
+    local created = layouts[index]
+    if created and created.layoutType == Enum.EditModeLayoutType.Account and db.sv and db.sv.profiles then
+        for _, p in pairs(db.sv.profiles) do
+            if type(p) == "table" and p ~= db.profile then Copy(p) end
+        end
+    end
+    Copy(db.profile)
+end
+LEM:RegisterCallback("create", LayoutCreated)
+
 --------------------------------------------------
 -- VALUES PER LAYOUT (so two layouts at two UI scales can keep two frame Scales)
 -- A frame's Edit Mode value (its Scale) is saved in the layout's own store, beside its spot:

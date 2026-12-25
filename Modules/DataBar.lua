@@ -302,6 +302,13 @@ DB.WEAPON_SKILLS = { [0] = 44, [1] = 172, [2] = 45, [3] = 46, [4] = 54, [5] = 16
 DB.WEAPON_LINES = { 43, 55, 44, 172, 54, 160, 173, 162, 229, 136, 45, 226, 46, 176, 228, 3014 }
 DB.WEAPON_SLOTS = { 16, 17, 18 }
 DB.UNARMED = 162
+-- Cat and bear forms fight with their own skill, whatever you hold (Blizzard's character sheet does the same)
+DB.FERAL = 3014
+DB.FERAL_FORMS = { [1] = true, [5] = true, [8] = true }   -- Cat, Bear and Dire Bear Form
+function DB.InFeralForm()
+    local form = GetShapeshiftFormID and GetShapeshiftFormID()
+    return canaccessvalue(form) and form ~= nil and DB.FERAL_FORMS[form] == true
+end
 -- Lockpicking, Comprehension: no professions but class skills, read as the weapon skills are
 DB.CLASS_LINES = { 633, 3012 }
 -- name, rank and the most it can be now; nil when you don't have it or it can't be read
@@ -336,6 +343,10 @@ function DB.WeaponLine(index)
     return class == 2 and DB.WEAPON_SKILLS[subclass] or nil   -- (2: weapons)
 end
 function DB.WeaponAt(index)
+    if DB.InFeralForm() then
+        local feral = DB.WeaponSkill(DB.FERAL)
+        if feral then return index == 1 and feral or nil end
+    end
     local line = DB.WeaponLine(index)
     for before = 1, index - 1 do if line and DB.WeaponLine(before) == line then return nil end end
     return DB.WeaponSkill(line)
@@ -358,7 +369,7 @@ for index = 1, #DB.WEAPON_SLOTS do
             local s = DB.WeaponAt(index)
             return s and SkillShare(s.rank, s.max) or nil
         end,
-        events = { "SKILL_LINES_CHANGED", "PLAYER_EQUIPMENT_CHANGED" }, live = true,
+        events = { "SKILL_LINES_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "UPDATE_SHAPESHIFT_FORM" }, live = true,
         tip = WeaponTip,
         clicks = function() return { type1 = "click", clickbutton1 = _G.CharacterMicroButton } end,
     }

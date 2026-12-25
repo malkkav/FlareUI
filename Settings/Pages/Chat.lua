@@ -39,12 +39,13 @@ S:Row{ key = "ch.opacity", kind = "range", path = "chat.opacity", choices = S:Op
 S:Row{ key = "ch.border", kind = "choice", path = "chat.borderTexture", choices = S.BorderChoices,
     apply = Refresh, section = "ch.frame", hidden = function() return S:GetPath("chat.frameStyle") == "flareui" end }
 -- Header Buttons (one dropdown under Border): Social, Chat Channels and Chat Menu are
--- saved as hide flags, Volume as a show flag; each its own saved switch
+-- saved as hide flags, Volume and Copy Chat as show flags; each its own saved switch
 local HEADER_BUTTONS = { { "social", "chat.socialHide", true }, { "channels", "chat.channelHide", true },
-                         { "menu", "chat.menuHide", true }, { "volume", "chat.showVolume" } }
+                         { "menu", "chat.menuHide", true }, { "copy", "chat.copyHeader" },
+                         { "volume", "chat.showVolume" } }
 S:Row{ key = "ch.headerButtons", kind = "dropdown", section = "ch.frame", apply = Refresh,
-    choices = { "none", { divider = true }, "social", "channels", "menu", "volume" },
-    toggles = { exclusive = { "none" }, tokens = { "social", "channels", "menu", "volume" }, empty = "none" },
+    choices = { "none", { divider = true }, "social", "channels", "menu", "copy", "volume" },
+    toggles = { exclusive = { "none" }, tokens = { "social", "channels", "menu", "copy", "volume" }, empty = "none" },
     get = function()
         local list = {}
         for _, b in ipairs(HEADER_BUTTONS) do
@@ -61,6 +62,8 @@ S:Row{ key = "ch.headerButtons", kind = "dropdown", section = "ch.frame", apply 
         end
     end,
     resetValue = function() return "social,channels,menu,volume" end }
+-- the note icon in each window's corner (Header Buttons > Copy Chat is a second way to the same window)
+S:Row{ key = "ch.copyButton", path = "chat.copyButton", apply = Refresh, section = "ch.frame" }
 -- Tab Sets Channel: picking a tab that shows one kind of chat makes it the kind you
 -- type in (Modules/Chat.lua TAB SETS CHANNEL). Read on each tab pick, so no apply needed.
 
@@ -161,15 +164,14 @@ S:Row{ key = "ch.sounds", kind = "dropdown", section = "ch.notifications",
     end,
     resetValue = function() return EncodeSounds(function(slot) return slot.default end) end }
 
--- in pairs: copying and history, what's hidden, the lines (Copy Chat Links and Link Tooltips on
+-- in pairs: history and what's hidden, the lines (Copy Chat Links and Link Tooltips on
 -- Mouseover are always on)
-S:Row{ key = "ch.copyButton", tab = "tweaks", path = "chat.copyButton", apply = Refresh, section = "ch.tweaks", half = true }
 S:Row{ key = "ch.history", tab = "tweaks", path = "chat.saveHistory", apply = Refresh, section = "ch.tweaks", half = true }
 S:Row{ key = "ch.combatLog", tab = "tweaks", path = "chat.hideCombatLog", reload = true, section = "ch.tweaks", half = true }
 S:Row{ key = "ch.noBubbles", tab = "tweaks", path = "chat.hideBubblesInInstance", apply = Refresh, section = "ch.tweaks", half = true }
 S:Row{ key = "ch.lineHeight", tab = "tweaks", path = "chat.increaseLineHeight", apply = Refresh, section = "ch.tweaks", half = true }
 -- Tab Sets Channel lives here, with the other chat tweaks
-S:Row{ key = "ch.tabChannel", tab = "tweaks", path = "chat.tabChannel", section = "ch.tweaks", half = true }
+S:Row{ key = "ch.tabChannel", tab = "tweaks", path = "chat.tabChannel", section = "ch.tweaks" }
 
 -- Formatting (never applied in instances, where chat lines are unreadable)
 local function Format(key, path)

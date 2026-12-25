@@ -577,8 +577,7 @@ end
 local function UpdateHealth(f, glide)
     local unit, st = f.fuiUnit, TS(f)
     local bar = f.Health
-    bar:SetMinMaxValues(0, UnitHealthMax(unit))
-    ns.SetBarValue(bar, UnitHealth(unit), glide and st and st.smoothBars and not UnitIsDead(unit))
+    K.FillHealth(bar, unit, glide and st and st.smoothBars and not UnitIsDead(unit))
     K.SetDamageTrail(f.DamageTrail, unit, glide, K.DamageTrailOn(st and st.damageTrail))
     -- Bar Edge Glow: hidden on the dead, a bump on each change (UnitFrames.lua UF.BarLook)
     K.BarLookUpdate(bar, unit, glide)
@@ -652,8 +651,7 @@ local function UpdatePower(f, glide)
     if not want then return end
     local bar = f.Power
     local powerType = UnitPowerType(unit)
-    bar:SetMinMaxValues(0, UnitPowerMax(unit, powerType))
-    ns.SetBarValue(bar, UnitPower(unit, powerType), glide and not appeared and st and st.smoothBars)
+    K.FillPower(bar, unit, powerType, glide and not appeared and st and st.smoothBars)
     bar:SetStatusBarColor(K.GetPowerColor(unit))
     -- kept for the ticks (UpdatePowerValue); a secret type always takes this full path
     f.powerType = canaccessvalue(powerType) and powerType or nil
@@ -680,7 +678,7 @@ local function UpdatePowerValue(f)
     if not powerType then UpdatePower(f, true) return end
     if not f.powerShown then return end
     local unit, st = f.fuiUnit, TS(f)
-    ns.SetBarValue(f.Power, UnitPower(unit, powerType), st and st.smoothBars)
+    K.FillPower(f.Power, unit, powerType, st and st.smoothBars, true)
     if f.powerTextMode == "slots" then PF.FillPowerSlots(f, unit, powerType)
     elseif f.powerTextMode == "mid" then PF.FillMid(f, "power", unit, powerType)
     elseif f.powerTextMode then K.SetPowerText(f.PowerText, unit, powerType, f.powerTextMode) end
@@ -2670,6 +2668,11 @@ end
 LayoutBars = function(f)
     local st = TS(f)
     if not st then return end
+    -- FlareUI Style: the values start at the ring (UnitFrames.lua UF.SetBarStart)
+    local tall = st.powerHeight or 0
+    local shows = f.powerShown
+    if shows == nil then shows = WantsPower(f) end
+    K.SetBarStarts(f, (Sides(f)), Mirrored(f, true) and "RIGHT" or "LEFT", st.width or 200, st.height or 46, tall, shows and tall > 0)
     if OnPlate(f) then
         -- the bars in the plate's slots, the ring beside it (UnitFramesRing.lua); the plate's Power
         -- Height shows or hides the power bar
@@ -2740,7 +2743,7 @@ local function LayoutHealClip(f)
     local st = TS(f)
     local health, clip, heal, absorb = f.Health, f.HealClip, f.HealBar, f.AbsorbBar
     local fill = health:GetStatusBarTexture()
-    local width = (st.width or 200) - 2 * K.INSET - PortraitSpace(f)
+    local width = (st.width or 200) - 2 * K.INSET - PortraitSpace(f) - (health.fuiStart or 0)
     -- Forever Style's plate: the bar's real length (UnitFramesRing PlaceBar), as the unit frames use
     local inset = health.FlareUI_PlateInset
     if inset then width = inset.length end
@@ -4012,8 +4015,7 @@ ApplyPreview = function(f)
     else
         f.Level:SetText("")
     end
-    f.Health:SetMinMaxValues(0, 1)
-    f.Health:SetValue(data.health or 1)
+    K.FillSample(f.Health, data.health or 1)
     K.SampleDamageTrail(f.DamageTrail, data.health or 1, not data.dead and K.DamageTrailOn(st and st.damageTrail))
     K.BarLookUpdate(f.Health, nil, false, data.dead)
     -- (Health Colour: the sample's colour at the sample's health)
@@ -4043,8 +4045,7 @@ ApplyPreview = function(f)
     end
     f.powerShown = WantsPower(f, class)
     LayoutBars(f)
-    f.Power:SetMinMaxValues(0, 1)
-    f.Power:SetValue(data.power or 1)
+    K.FillSample(f.Power, data.power or 1)
     local powerToken = PREVIEW_POWER[class] or "MANA"
     local r, g, b = ns.PowerColor(powerToken)
     if r then

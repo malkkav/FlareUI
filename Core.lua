@@ -619,6 +619,7 @@ local defaults = {
             socialHide = false,
             menuHide = false,
             channelHide = false,
+            copyHeader = false,         -- Copy Chat on the header, besides the note icon (copyButton)
 
             -- the chat's Visibility, fade speeds, Faded Opacity and Fade Delay moved into its Edit Mode
             -- dialog (visibility.elements.chat, Modules/Visibility.lua). These four are only read once per
@@ -764,7 +765,7 @@ local defaults = {
             barFont = { face = "__global", size = 11, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },   -- Info Bar font, as Info Text
             bagHover = false,           -- Open on Mouseover: pointing at the badge opens the bag (MinimapBag.lua)
             bagSide = "auto",           -- Drawer Opens: auto (towards the screen's middle) | left | right | center
-            bagButtonSize = 100,        -- Drawer Button Size: 100..150 percent of the drawer's buttons (MinimapBag.lua Bag.ButtonSize)
+            bagButtonSize = 100,        -- Drawer Button Scale: 50..150 percent of the drawer's buttons (MinimapBag.lua Bag.ButtonSize)
             clockStats = true,          -- framerate and latency in the clock's tooltip
             microMenu = false,          -- middle-click the map: a list of Blizzard's panels
             finderEye = true,           -- Group Finder Icon: a small icon in place of Blizzard's queue eye (MinimapEye.lua)
@@ -1317,6 +1318,7 @@ local defaults = {
             bagItemLevel = true,       -- Item Level: weapons' and armour's level, bottom left
             bagUncollected = true,     -- Uncollected Appearance: an eye, top right
             bagBoE = true,             -- BoE Text: "BoE" top left on items that bind when equipped, until bound
+            bagUnusable = false,       -- Unusable Items in Red: gear, recipes and items this character can't use
             bagPlainEmpty = true,      -- Plain Empty Slots: one plain look for every empty slot, not its bag's picture
             bagSetIcon = false,        -- Equipment Set Icon: a small padlock top left on items in an equipment set
             bagSetName = false,        -- Equipment Set Name: the set's name across the top of its items

@@ -780,6 +780,31 @@ copy.box:RunScript("OnTextChanged", true)
 assert(copy.box:GetText() == "Hello [Linen Cloth]")
 copy.box:RunScript("OnEscapePressed")
 assert(not copy:IsShown() and not copy.box:HasFocus())
+-- Header Buttons > Copy Chat: off until ticked, takes a slot of its own, and copies the window whose header it is on
+do
+    chat:StyleHeaderButtons()
+    assert(not env.FlareUI_ChatCopyHeader, "off: never made")
+    db.copyHeader = true
+    chat:StyleHeaderButtons()
+    local btn = assert(env.FlareUI_ChatCopyHeader)
+    assert(btn:IsShown() and btn.FlareUI_Icon:GetTexture():find("ChatCopy", 1, true))
+    local owner
+    for _, cf in ipairs({ general, combat, trade }) do
+        if cf.FlareUI_Skin == btn:GetParent() then owner = cf end
+    end
+    assert(owner, "on a window's header")
+    local real, asked = chat.ShowCopyChat, nil
+    chat.ShowCopyChat = function(_, cf) asked = cf end
+    btn:Click()
+    chat.ShowCopyChat = real
+    assert(asked == owner)
+    chat.DrawSample(sample)
+    assert(sample.Window.Buttons.copy:IsShown() and not sample.Copy:IsShown(), "apart from the note icon's switch")
+    db.copyHeader = false
+    chat:StyleHeaderButtons()
+    chat.DrawSample(sample)
+    assert(not btn:IsShown() and not sample.Window.Buttons.copy:IsShown())
+end
 
 -- Real message hooks light hidden tabs, and context menus update the same settings as the dock.
 db.copyButton = true
@@ -1328,5 +1353,21 @@ do
     assert(not chat.keyHidden, "nothing with the chat module off")
     db.enabled = true
     chat.Typing = Peek
+end
+-- the layer notice and the Battle.net toast: over the chat's top, and past an edit box that is up there
+do
+    local position, was, anchored = db.editBoxPosition, env.ChatFrame1EditBox, {}
+    env.ChatFrame1EditBox = env.ChatFrame1EditBox or env.ChatFrame1.editBox
+    env.ChatFrame1EditBox:SetHeight(32)
+    db.editBoxPosition = "below"
+    assert(chat.NoticeLift() == 0)
+    db.editBoxPosition = "above"
+    local lift = chat.NoticeLift()
+    assert(lift == chat.EDIT_BOX_GAP + 32 - 2 * chat.EditBoxEdgeIn(db) and lift > 0)
+    local toast = env.BNToastFrame
+    env.BNToastFrame = { FlareUI_Place = function() anchored[#anchored + 1] = true end }
+    chat:StyleEditBox(env.ChatFrame1, db)
+    assert(#anchored == 1, "placed again with the box")
+    env.BNToastFrame, env.ChatFrame1EditBox, db.editBoxPosition = toast, was, position
 end
 print("PASS: chat window styling, dock tabs, edit box history, previews and independent fading")

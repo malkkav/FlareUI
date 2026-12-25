@@ -300,6 +300,22 @@ assert(items[2].Icon.desaturated, "native unlock keeps an active category dim")
 filter("equipment"):Click("RightButton")
 assert(not overlay(2).filterShade:IsShown() and not items[3].Icon.desaturated, "a cleared filter puts the colour back")
 assert(items[2].Icon.desaturated, "a cleared filter leaves Junk Coin's grey on the junk")
+-- Equipment Sets: its button only while you have a set; it dims all but the items in one
+do
+    assert(not filter("sets"), "no set saved: no button")
+    local was, ids = env.C_EquipmentSet, { 1 }
+    env.C_EquipmentSet = { GetEquipmentSetIDs = function() return ids end, GetEquipmentSetInfo = function() return "Tank" end }
+    ui:emit("EQUIPMENT_SETS_CHANGED")
+    assert(filter("sets"), "a set saved: the button comes")
+    local at = function(key) return select(4, filter(key):GetPoint(1)) end
+    assert(at("equipment") < at("sets") and at("sets") < at("resources"), "after Equipment")
+    filter("sets"):Click()
+    assert(not items[1].Icon.desaturated and items[3].Icon.desaturated, "only the item in a set stays lit")
+    ids = {}
+    ui:emit("EQUIPMENT_SETS_CHANGED")
+    assert(not filter("sets") and not items[3].Icon.desaturated, "the last set deleted: the filter clears")
+    env.C_EquipmentSet = was
+end
 combined:SetWidth(230)
 combined:UpdateSearchBox()
 assert(not filter("equipment"))
@@ -566,5 +582,81 @@ do
     assert(not Strip():IsShown(), "and no strip left behind")
     db.bagSetName, db.bagSetIcon = had, icon
     env.CreateFrame = create
+end
+-- Unusable Items in Red: read from the tooltip's red lines, asked again after a level or a skill
+do
+    local RED, WHITE = { r = 1, g = 0.125, b = 0.125 }, { r = 1, g = 1, b = 1 }
+    local tips, reads = {}, 0
+    env.C_TooltipInfo = { GetBagItem = function(_, slot) reads = reads + 1 return { lines = tips[slot] } end }
+    env.C_Item.IsEquippableItem = function(link) return itemID(link) == 11 end
+    env.C_Item.GetItemSpell = function(link) return itemID(link) == 13 and "Spell" or nil end
+    env.DURABILITY_TEMPLATE, env.ITEM_SPELL_KNOWN, env.ITEM_SPELL_TRIGGER_ONUSE = "Durability %d / %d", "Already known", "Use:"
+    env.Enum.ItemClass.Recipe = 9
+    local instant = env.C_Item.GetItemInfoInstant
+    env.C_Item.GetItemInfoInstant = function(value)
+        if itemID(value) == 15 then return 15, nil, nil, "", nil, 9 end
+        return instant(value)
+    end
+    local paint
+    local hook = env.hooksecurefunc
+    env.SetItemButtonTextureVertexColor = function() end
+    env.hooksecurefunc = function(a, b, c) if a == "SetItemButtonTextureVertexColor" then paint = b else return hook(a, b, c) end end
+    local B = ns.Bags
+    local button = env.CreateFrame("ItemButton", nil, env.UIParent)
+    button.GetBagID, button.GetID = function() return 0 end, function() return 1 end
+    local icon = button:GetItemButtonIconTexture()
+    local color
+    icon.SetVertexColor = function(_, r, g, b) color = r .. "," .. g .. "," .. b end
+    local function Draw(info, slot) B.DecorateButton(button, db, info, 0, slot) return B.redIcons[button] == true end
+    local junk = db.bagJunkIcon
+    local chest, potion = { itemID = 11, hyperlink = "item:11", quality = 3 }, { itemID = 13, hyperlink = "item:13", quality = 1 }
+    tips[1] = { { leftText = "Chest", leftColor = WHITE }, { leftText = "Chest", leftColor = WHITE, rightText = "Plate", rightColor = RED } }
+    tips[3] = { { leftText = "Use: heals", leftColor = WHITE } }
+    db.bagUnusable = false
+    assert(not Draw(chest, 1) and reads == 0, "off: nothing read")
+    db.bagUnusable = true
+    assert(Draw(chest, 1) and color == "0.9,0,0", "an armour type you can't wear")
+    Draw(chest, 1)
+    assert(reads == 1, "read once per item")
+    -- Blizzard paints it white on a cooldown update
+    color = "1,1,1"
+    paint(button)
+    assert(color == "0.9,0,0", "red again")
+    assert(not Draw(potion, 3) and color == "1,1,1", "another item in the slot: white")
+    color = nil
+    paint(button)
+    assert(color == nil, "a usable item is left to Blizzard")
+    -- a broken item is not an unusable one
+    B.ForgetUnusable()
+    tips[1] = { { leftText = "Durability 0 / 60", leftColor = RED } }
+    assert(not Draw(chest, 1), "broken")
+    B.ForgetUnusable()
+    tips[1] = { { leftText = "Requires Level 60", leftColor = RED } }
+    assert(Draw(chest, 1), "a level too high")
+    -- a level gained: asked again
+    tips[1] = { { leftText = "Requires Level 60", leftColor = WHITE } }
+    ui:emit("PLAYER_LEVEL_UP")
+    ui:flushTimers()
+    assert(not Draw(chest, 1), "old enough now")
+    -- recipes: what they make is shown first and doesn't count; known and never kept
+    local recipe = { itemID = 15, hyperlink = "item:15", quality = 1 }
+    tips[2] = { { leftText = "Plate", leftColor = RED }, { leftText = "Use: Teaches you", leftColor = WHITE } }
+    assert(not Draw(recipe, 2), "the item it makes")
+    tips[2][3] = { leftText = "Requires Blacksmithing (250)", leftColor = RED }
+    assert(Draw(recipe, 2), "a skill you lack")
+    tips[2] = { { leftText = "Already known", leftColor = RED }, { leftText = "Use: Teaches you", leftColor = WHITE } }
+    assert(Draw(recipe, 2), "already known")
+    -- junk in grey stays grey; an empty slot is white
+    db.bagJunkIcon = true
+    B.ForgetUnusable()
+    tips[1] = { { leftText = "Requires Level 60", leftColor = RED } }
+    assert(not Draw({ itemID = 11, hyperlink = "item:11", quality = 0 }, 1), "grey junk")
+    assert(Draw(chest, 1) and not Draw(nil, 1), "emptied slot")
+    -- (only the red answers go after a fight's skill points)
+    B.unusable = { a = true, b = false }
+    B.ForgetUnusable(true)
+    assert(B.unusable.a == nil and B.unusable.b == false)
+    db.bagUnusable, db.bagJunkIcon = nil, junk
+    env.hooksecurefunc, env.C_Item.GetItemInfoInstant = hook, instant
 end
 print("PASS: bag filters and overlays, bank layout, safe sorting and opening, item levels and previews")

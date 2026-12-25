@@ -1740,6 +1740,8 @@ local function UpdateItemFilter(button, ov, bagID, slotID, info)
         if itemFilter == "quest" then
             local quest = C_Container.GetContainerItemQuestInfo(bagID, slotID)
             dimmed = quest and not (quest.isQuestItem or quest.questID)
+        elseif itemFilter == "sets" then
+            dimmed = not Bags.InEquipmentSet(bagID, slotID)
         elseif info.itemID and itemFilter == "equipment" then
             local slotType = C_Item.GetItemInventoryTypeByID(info.itemID)
             local types = Enum.InventoryType
@@ -1968,7 +1970,96 @@ function Bags.IsBoE(link)
     Bags.boeCache[link] = known
     return known
 end
+-- Unusable Items in Red (tweaks.bagUnusable, off): gear, recipes and items to use that this character can't, in
+-- Blizzard's own red for them (vendor, loot window). Read from the red lines of the item's tooltip, the way the
+-- game says so itself: class, level, armour type, profession and reputation in one place.
+Bags.UNUSABLE_RED = { 0.9, 0, 0 }
+Bags.unusable = {}                                       -- link -> true / false (Bags.ForgetUnusable)
+Bags.redIcons = setmetatable({}, { __mode = "k" })
+function Bags.IsRedLine(color)
+    return type(color) == "table" and color.r and color.r > 0.9 and color.g < 0.2 and color.b < 0.2 or false
+end
+-- red lines about something else than who can use it
+function Bags.OtherRed(text)
+    if type(text) ~= "string" then return false end
+    if text == CANNOT_UNEQUIP_COMBAT or text == ITEM_SCRAPABLE_NOT or text == ITEM_DISENCHANT_NOT_DISENCHANTABLE then return true end
+    -- (a broken item)
+    local durability = type(DURABILITY_TEMPLATE) == "string" and DURABILITY_TEMPLATE:match("^[^%%]+")
+    return durability and text:sub(1, #durability) == durability or false
+end
+function Bags.IsUnusable(bagID, slotID, link)
+    local known = Bags.unusable[link]
+    if known ~= nil then return known end
+    if not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return false end
+    local classID = select(6, C_Item.GetItemInfoInstant(link))
+    local recipe = classID ~= nil and classID == Enum.ItemClass.Recipe
+    if not (recipe or C_Item.IsEquippableItem(link) or C_Item.GetItemSpell(link)) then
+        Bags.unusable[link] = false
+        return false
+    end
+    local tip = C_TooltipInfo.GetBagItem(bagID, slotID)
+    if not (tip and tip.lines) then return false end
+    local red = false
+    for _, line in ipairs(tip.lines) do
+        local text = line.leftText
+        if recipe and text ~= nil and text == ITEM_SPELL_KNOWN then return true end
+        if recipe and type(text) == "string" and ITEM_SPELL_TRIGGER_ONUSE
+            and text:sub(1, #ITEM_SPELL_TRIGGER_ONUSE) == ITEM_SPELL_TRIGGER_ONUSE then
+            -- (what a recipe makes is shown before its own Use line: that item's red lines don't count)
+            red = false
+        elseif (Bags.IsRedLine(line.leftColor) and not Bags.OtherRed(text)) or (line.rightText and Bags.IsRedLine(line.rightColor)) then
+            red = true
+        end
+    end
+    -- (a recipe is read each time: learning it changes the answer, and its text can arrive late)
+    if not recipe then Bags.unusable[link] = red end
+    return red
+end
+-- a level, a skill or a reputation gained: asked again. redOnly: what was usable still is
+function Bags.ForgetUnusable(redOnly)
+    if not redOnly then wipe(Bags.unusable) return end
+    for link, red in pairs(Bags.unusable) do
+        if red then Bags.unusable[link] = nil end
+    end
+end
+-- Blizzard paints a slot's icon white again on every cooldown update: red goes back after it
+function Bags.TintUnusable(button, red)
+    red = red or nil
+    if Bags.redIcons[button] == red then return end
+    Bags.redIcons[button] = red
+    local icon = button.GetItemButtonIconTexture and button:GetItemButtonIconTexture()
+    if not icon then return end
+    if red and not Bags.redHooked and SetItemButtonTextureVertexColor then
+        Bags.redHooked = true
+        hooksecurefunc("SetItemButtonTextureVertexColor", function(b)
+            if Bags.redIcons[b] then b:GetItemButtonIconTexture():SetVertexColor(unpack(Bags.UNUSABLE_RED)) end
+        end)
+    end
+    if red then icon:SetVertexColor(unpack(Bags.UNUSABLE_RED)) else icon:SetVertexColor(1, 1, 1) end
+end
+function Bags.WatchUnusable()
+    local watch, queued = CreateFrame("Frame"), false
+    for _, event in ipairs({ "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED", "UPDATE_FACTION" }) do
+        pcall(watch.RegisterEvent, watch, event)
+    end
+    watch:SetScript("OnEvent", function(_, event)
+        local db = GetDb()
+        if not (db and db.bagUnusable) then return end
+        -- (skill points and reputation come by the dozen in a fight, and only ever make an item usable)
+        Bags.ForgetUnusable(event == "UPDATE_FACTION" or InCombatLockdown())
+        if event == "UPDATE_FACTION" or queued then return end
+        queued = true
+        C_Timer.After(0.5, function()
+            queued = false
+            Bags.RedrawItems()
+        end)
+    end)
+end
+
 local function ShowItemData(ov, db, bagID, slotID, link, quality, isBound)
+    if ov.itemButton then
+        Bags.TintUnusable(ov.itemButton, db.bagUnusable and not ov.junk:IsShown() and Bags.IsUnusable(bagID, slotID, link))
+    end
     if db.bagItemLevel then
         local level = ItemLevelOf(link)
         if level then ShowItemLevel(ov, level, quality) end
@@ -2188,10 +2279,10 @@ function Bags.DecorateButton(button, db, info, bagID, slotID)
     Bags.StyleIconTexts(button, db)
     local junk = db.bagJunkIcon
     local ov = GetOverlay(button)
-    ov.itemDataDb = db
+    ov.itemDataDb, ov.itemButton = db, button
     local pending = ov.itemLoad
     if pending and (button.fuiSample or not info or pending.link ~= info.hyperlink
-        or pending.bagID ~= bagID or pending.slotID ~= slotID or not (db.bagItemLevel or db.bagUncollected or db.bagBoE)
+        or pending.bagID ~= bagID or pending.slotID ~= slotID or not (db.bagItemLevel or db.bagUncollected or db.bagBoE or db.bagUnusable)
         or GetTime() - pending.requestedAt >= 5) then
         ov.itemLoad = nil
     end
@@ -2224,6 +2315,8 @@ function Bags.DecorateButton(button, db, info, bagID, slotID)
     -- Junk Coin greys the junk's icon too; the coin keeps its colour
     local isJunk = junk and info and quality == Enum.ItemQuality.Poor and not info.hasNoValue or false
     Bags.GreyJunk(button, isJunk, info)   -- (the settings preview too)
+    -- (junk in grey stays grey)
+    if not (info and db.bagUnusable) or isJunk then Bags.TintUnusable(button, false) end
     if not info then return end
     if isJunk then ov.junk:Show() end
     if db.bagSetIcon and (button.fuiSample and info.sampleInSet or not button.fuiSample and Bags.InEquipmentSet(bagID, slotID)) then
@@ -2236,13 +2329,15 @@ function Bags.DecorateButton(button, db, info, bagID, slotID)
             ShowItemLevel(ov, info.sampleItemLevel, quality)
         end
         if db.bagUncollected and info.sampleUncollected then ov.eye:Show() end
-    elseif (db.bagItemLevel or db.bagUncollected or db.bagBoE) and info.hyperlink then
+        if db.bagUnusable and not isJunk then Bags.TintUnusable(button, info.sampleUnusable) end
+    elseif (db.bagItemLevel or db.bagUncollected or db.bagBoE or db.bagUnusable) and info.hyperlink then
         if db.bagItemLevel then StyleIconText(ov.ilvl, db.bagItemLevelFont) end
         local link = info.hyperlink
         if C_Item.IsItemDataCachedByID(info.itemID) then
             ov.itemLoad = nil
             ShowItemData(ov, db, bagID, slotID, link, quality, info.isBound)
         elseif not ov.itemLoad then
+            Bags.TintUnusable(button, false)   -- (another item sat here: its red goes until this one is read)
             -- One request per slot generation: an older A -> B -> A callback cannot clear or
             -- paint a newer request, even when the hyperlink happens to match again.
             local request = { link = link, bagID = bagID, slotID = slotID, requestedAt = GetTime() }
@@ -2280,6 +2375,13 @@ local function BagFrames()
         if type(frame) == "table" and frame.EnumerateValidItems then list[#list + 1] = frame end
     end
     return list
+end
+
+-- the items' marks again in the bags that are open
+function Bags.RedrawItems()
+    for _, frame in ipairs(BagFrames()) do
+        if frame:IsShown() then UpdateFrameItems(frame) end
+    end
 end
 
 --------------------------------------------------
@@ -2515,7 +2617,7 @@ end
 
 --------------------------------------------------
 -- 4b. CATEGORY FILTERS (Bag View: Category Filters)
--- Buttons: the four category buttons (Quest Items, Equipment, Materials, Consumables) in a row left
+-- Buttons: the category buttons (Quest Items, Equipment, your sets, Materials, Consumables) in a row left
 -- of Blizzard's cleanup button, one click to pick, a click on the lit one clears; only in the combined
 -- backpack, and only while the search box keeps at least Filter.MIN_SEARCH beside them. Otherwise
 -- (narrow window, separate bags) the drawer: one button left of the cleanup button that opens the same
@@ -2536,6 +2638,8 @@ local Filter = {
     CATEGORIES = {
         { key = "quest", icon = "Interface\\Icons\\INV_Scroll_03", label = L["Quest Items"] },
         { key = "equipment", icon = "Interface\\Icons\\INV_Sword_27", label = L["Equipment"] },
+        -- (only while you have a set: Filter.Has)
+        { key = "sets", icon = "Interface\\Icons\\INV_Chest_Chain", label = L["Equipment Sets"] },
         { key = "resources", icon = "Interface\\Icons\\INV_Hammer_20", label = L["Materials"] },
         { key = "consumables", icon = "Interface\\Icons\\INV_Potion_93", label = L["Consumables"] },
     },
@@ -2553,6 +2657,29 @@ end
 function Filter.On()
     return Filter.Mode() ~= "off" and not Bags:GetOtherBagAddon() and not GamepadUI()
         and C_Container.GetContainerItemQuestInfo and C_Item.GetItemInventoryTypeByID and true or false
+end
+
+-- a category with something to pick: Equipment Sets only once you have saved a set
+function Filter.Has(key)
+    if key ~= "sets" then return true end
+    local api = C_EquipmentSet
+    return api and api.GetEquipmentSetIDs and #(api.GetEquipmentSetIDs() or {}) > 0 or false
+end
+-- the categories shown now, in order
+function Filter.Categories()
+    local list = {}
+    for _, c in ipairs(Filter.CATEGORIES) do if Filter.Has(c.key) then list[#list + 1] = c end end
+    return list
+end
+-- the row's or drawer's buttons shown now, the others hidden
+function Filter.Buttons(holder)
+    local list = {}
+    for _, b in ipairs(holder.buttons) do
+        local has = Filter.Has(b.key)
+        b:SetShown(has)
+        if has then list[#list + 1] = b end
+    end
+    return list
 end
 
 -- a button in the cleanup button's own frame, the icon over the broom in its middle
@@ -2717,13 +2844,13 @@ function Filter.Create(frame)
 end
 
 -- the row sized and laid out like the cleanup button (w, h), right edge just left of it
-function Filter.LayoutRow(sort, w, h)
+function Filter.LayoutRow(sort, w, h, buttons)
     local row = Filter.row
-    local n = #row.buttons
+    local n = #buttons
     row:SetSize(n * w + (n - 1) * Filter.GAP, h)
     row:ClearAllPoints()
     row:SetPoint("TOPRIGHT", sort, "TOPLEFT", -Filter.GAP, 0)
-    for i, b in ipairs(row.buttons) do
+    for i, b in ipairs(buttons) do
         b:SetSize(w, h)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * (w + Filter.GAP), 0)
@@ -2775,11 +2902,12 @@ function Filter.Place(frame, searchUpdated)
     local w, h = sort:GetSize()
     if w and w > 0 then
         main:SetSize(w, h)
-        for i, d in ipairs(Filter.drawer.buttons) do
+        local stack = Filter.Buttons(Filter.drawer)
+        for i, d in ipairs(stack) do
             d:SetSize(w, h)
             d:SetPoint("BOTTOM", Filter.drawer, "BOTTOM", 0, (i - 1) * (h + Filter.STACK))
         end
-        Filter.drawer:SetSize(w, #Filter.drawer.buttons * (h + Filter.STACK) - Filter.STACK)
+        Filter.drawer:SetSize(w, #stack * (h + Filter.STACK) - Filter.STACK)
     end
     sort:ClearAllPoints()
     sort:SetPoint("TOPRIGHT", frame, "TOPRIGHT", Filter.SORT_X, Filter.SORT_Y)
@@ -2787,7 +2915,8 @@ function Filter.Place(frame, searchUpdated)
     -- (the window's width less the cleanup button, the row and the gaps); else the drawer
     local bw = (w and w > 0) and w or Filter.W
     local bh = (h and h > 0) and h or Filter.H
-    local n = #Filter.row.buttons
+    local buttons = Filter.Buttons(Filter.row)
+    local n = #buttons
     local rowW = n * bw + (n - 1) * Filter.GAP
     local spare = frame:GetWidth() + Filter.SORT_X - bw - Filter.GAP - rowW - Filter.SEARCH_GAP - base.x
     local useRow = Filter.Mode() == "buttons" and frame == Combined() and spare >= Filter.MIN_SEARCH
@@ -2796,7 +2925,7 @@ function Filter.Place(frame, searchUpdated)
         Filter.Close()
         main:Hide()
         if Filter.row:GetParent() ~= frame then Filter.row:SetParent(frame) end
-        Filter.LayoutRow(sort, bw, bh)
+        Filter.LayoutRow(sort, bw, bh, buttons)
         Filter.row:Show()
         room = spare
     else
@@ -2833,6 +2962,14 @@ function Bags.FitSearchBox(frame, searchUpdated)
     local right = (sort and sort:IsShown() and sort:GetParent() == frame) and (sort:GetWidth() + 9) or 4
     local room = frame:GetWidth() - x - right - Filter.SEARCH_GAP - 4
     search:SetWidth(math_max(40, math.min(frame.fuiSearchWidth, room)))
+end
+
+-- An equipment set saved, changed or deleted: its button comes or goes, the dimmed items follow
+function Filter.SetsChanged()
+    if itemFilter == "sets" then
+        if Filter.Has("sets") then RefreshItemFilter() else Filter.Set(nil) end
+    end
+    if Filter.moved then Filter.Refresh() end
 end
 
 -- Category Filters switched on or off in the settings
@@ -3002,13 +3139,12 @@ function Bags:Init()
         local db = GetDb()
         if event == "EQUIPMENT_SETS_CHANGED" then
             Bags.Search.ClearCache()
+            Filter.SetsChanged()
             local backpack = db and Bags.View(db) == "rowsSets" and Combined()
             if backpack and backpack:IsShown() then Relayout(backpack) end
             -- (the Equipment Set Icon and Name come and go with the set)
             if db and (db.bagSetIcon or db.bagSetName) then
-                for _, frame in ipairs(BagFrames()) do
-                    if frame:IsShown() then UpdateFrameItems(frame) end
-                end
+                Bags.RedrawItems()
             end
             Bags.Search.ApplyAll()
             return
@@ -3068,6 +3204,7 @@ function Bags:Init()
             Relayout(frame)
         end
     end)
+    Bags.WatchUnusable()
     -- a newly learned appearance takes its eye off every item with that look
     local wardrobe = CreateFrame("Frame")
     for _, event in ipairs({ "TRANSMOG_COLLECTION_UPDATED", "TRANSMOG_COLLECTION_SOURCE_ADDED", "TRANSMOG_COLLECTION_SOURCE_REMOVED" }) do
@@ -3261,7 +3398,7 @@ do
             [1] = { icon = ICON .. "INV_Misc_Rune_01", category = "quest", quality = 1 },
             [2] = { icon = ICON .. "INV_Sword_04", category = "equipment", quality = 2, ilvl = 24, inSet = true },
             [3] = { icon = ICON .. "INV_Chest_Cloth_17", category = "equipment", quality = 3, ilvl = 31, uncollected = true },
-            [4] = { icon = ICON .. "INV_Jewelry_Ring_15", category = "equipment", quality = 4, ilvl = 40 },
+            [4] = { icon = ICON .. "INV_Jewelry_Ring_15", category = "equipment", quality = 4, ilvl = 40, unusable = true },
             [5] = { icon = ICON .. "INV_Misc_Food_15", category = "consumables", quality = 1, count = 20, petFood = true },
             [6] = { icon = ICON .. "INV_Potion_51", category = "consumables", quality = 1, count = 5 },
             [7] = { icon = ICON .. "INV_Fabric_Linen_01", category = "materials", quality = 1, count = 12 },
@@ -3326,7 +3463,7 @@ do
         SetItemButtonCount(b, item and item.count)
         local info = item and { quality = item.quality,
                                 sampleItemLevel = item.ilvl, sampleUncollected = item.uncollected,
-                                sampleInSet = item.inSet } or nil
+                                sampleInSet = item.inSet, sampleUnusable = item.unusable } or nil
         Bags.DecorateButton(b, db, info)
         b.paw:SetShown(item and item.petFood and db.petFood and true or false)
         b:SetSize(SLOT_SIZE, SLOT_SIZE)
@@ -3337,12 +3474,13 @@ do
         local mode = Filter.On() and Filter.Mode() or "off"
         local step = Filter.W + Filter.GAP
         local room = width + Filter.SORT_X - Filter.W - Filter.SEARCH_GAP - SEARCH_X
+        local categories = Filter.Categories()
         local showRow = mode == "buttons" and Bags:IsCombined()
-            and room - #Filter.CATEGORIES * step >= Filter.MIN_SEARCH
-        local count = showRow and #Filter.CATEGORIES or (mode == "off" and 0 or 1)
+            and room - #categories * step >= Filter.MIN_SEARCH
+        local count = showRow and #categories or (mode == "off" and 0 or 1)
         local buttons = panel.filterButtons
         for i = 1, count do
-            local icon = showRow and Filter.CATEGORIES[i].icon or Filter.MAIN_ICON
+            local icon = showRow and categories[i].icon or Filter.MAIN_ICON
             local b = buttons[i]
             if not b then
                 b = Filter.NewButton(panel.header, icon)

@@ -165,9 +165,24 @@ end
 --------------------------------------------------
 local applyingBackdrop = false
 
+-- The border's pieces on whole pixels: between two, the thin line is smeared over both (seen most with
+-- UI Scale on Pixel Perfect). Once per tooltip: the pieces stay the same ones.
+TIP.sharp = setmetatable({}, { __mode = "k" })
+function TIP.SharpenBorder(tip)
+    if TIP.sharp[tip] then return end
+    TIP.sharp[tip] = true
+    for _, piece in ipairs({ tip.NineSlice:GetRegions() }) do
+        if piece.SetTexelSnappingBias then
+            piece:SetSnapToPixelGrid(true)
+            piece:SetTexelSnappingBias(1)
+        end
+    end
+end
+
 local function ApplyColors(tip, borderColor)
     if applyingBackdrop or not SafeToColor(tip) or not tip.NineSlice then return end
     applyingBackdrop = true
+    pcall(TIP.SharpenBorder, tip)
 
     local bg = BACKGROUND
     local db = GetDb()

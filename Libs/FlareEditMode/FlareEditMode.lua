@@ -617,8 +617,18 @@ local function onEditModeLayoutChanged()
 	if #layouts > #lib.layoutCache then
 		-- a layout was created
 
-		for index, layout in next, layouts do
-			if not lib.layoutCache[index] then
+		-- (FlareUI) found by what the list had before, not by its place: a new account layout goes in before
+		-- the character's own ones, so the last place can hold an old layout
+		local known = {}
+		for _, layout in next, lib.layoutCache do
+			local id = (layout.layoutType or 0) .. ':' .. layout.layoutName
+			known[id] = (known[id] or 0) + 1
+		end
+		for index, layout in ipairs(layouts) do
+			local id = (layout.layoutType or 0) .. ':' .. layout.layoutName
+			if (known[id] or 0) > 0 then
+				known[id] = known[id] - 1
+			else
 				for _, callback in next, lib.anonCallbacksCreate do
 					securecallfunction(callback, layout.layoutName, index, lib._layoutCopySource and lib._layoutCopySource.layoutName)
 				end
@@ -749,11 +759,20 @@ do -- deal with hooks and events
 		end
 	end)
 
-	hooksecurefunc(EditModeManagerFrame, 'ShowNewLayoutDialog', function(_, sourceLayout)
+	hooksecurefunc(EditModeManagerFrame, 'ShowNewLayoutDialog', function(self, sourceLayout)
 		if lib.hookVersion == MINOR then
-			lib._layoutCopySource = sourceLayout
+			-- (FlareUI) New Layout names no source: Blizzard copies the layout on screen
+			lib._layoutCopySource = sourceLayout or (self.GetActiveLayoutInfo and self:GetActiveLayoutInfo()) or nil
 		end
 	end)
+	-- (FlareUI) an imported layout is no copy, even after a New Layout box that was cancelled
+	if EditModeManagerFrame.ShowImportLayoutDialog then
+		hooksecurefunc(EditModeManagerFrame, 'ShowImportLayoutDialog', function()
+			if lib.hookVersion == MINOR then
+				lib._layoutCopySource = nil
+			end
+		end)
+	end
 end
 
 -- custom global callback hook that all addons that add custom dialogs should respond to

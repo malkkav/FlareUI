@@ -1321,6 +1321,26 @@ assert(br.shownCount == 0 and not iconFor("imbue"))
 db.showParty, db.readyCheck = true, true
 br.Update()
 assert(fades[2][2] == 0.2 and fades[2][4] == 1)
+-- Edit Mode's samples go at once when it closes, whatever Hide Speed says; a real reminder still fades
+do
+    local was = #fades
+    db.fadeOut, db.showParty = "slower", false
+    ui.editing = true
+    br.Update()
+    assert(br.shownCount > 0, "samples in Edit Mode")
+    ui.editing = false
+    br.Update()
+    assert(br.shownCount == 0 and not br.fadingOut and not iconFor("imbue"), "closed: gone, no fade")
+    db.showParty = true
+    br.Update()
+    ui:flushTimers()
+    db.showParty = false
+    br.Update()
+    assert(br.fadingOut, "a real reminder fades as before")
+    db.fadeOut, db.showParty = "slow", true
+    br.Update()
+    while #fades > was do fades[#fades] = nil end
+end
 ui:emit("READY_CHECK")
 assert(br.readyUntil == env.GetTime() + 8 and iconFor("imbue").glow:IsShown())
 ui:flushTimers()

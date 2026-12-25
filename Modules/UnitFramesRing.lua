@@ -1156,6 +1156,17 @@ local function ReachAt(g, dy)
     return math.max(0, g.centre + math.sqrt(g.R * g.R - dy * dy))
 end
 
+-- How far into a bar's row (y1..y2, from the frame's bottom) the ring reaches at its deepest, from the bar's end:
+-- its values start there (UnitFrames.lua UF.SetBarStart). 0 when the ring leaves the row's start in sight at its
+-- outer edge (a small Portrait Scale): nothing is hidden there.
+function Ring.BarStart(f, y1, y2)
+    local g = Geometry(f)
+    local a, b = y1 - g.H / 2, y2 - g.H / 2
+    if ReachAt(g, math.max(math.abs(a), math.abs(b))) <= BAR_INSET then return 0 end
+    local nearest = (a <= 0 and b >= 0) and 0 or math.min(math.abs(a), math.abs(b))
+    return math.max(0, ReachAt(g, nearest) - BAR_INSET)
+end
+
 -- room an aura row or the cast bar needs on the ring's side, at `gap` beyond the frame's edge
 function Ring.Clearance(f, gap)
     local g = Geometry(f)

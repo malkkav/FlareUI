@@ -454,6 +454,14 @@ do
 end
 side.unitGroup.cells[1]:Click()
 assert(strip.name:GetText() == "Friendly Player" and strip.line:GetText() == "In dungeons and raids, the game keeps its own friendly plates.")
+-- the line has a row of its own under the boxes: the strip's whole width, never cut at the Preset label
+do
+    local p1, r1, _, _, y1 = strip.line:GetPoint(1)
+    local p2, r2, _, x2, y2 = strip.line:GetPoint(2)
+    assert(p1 == "TOPLEFT" and p2 == "TOPRIGHT" and r1 == strip and r2 == strip and y1 == y2 and x2 == -8)
+    local _, _, rel, _, boxY = strip.copyDrop:GetPoint(1)
+    assert(rel == "TOPRIGHT" and boxY > y1, "the boxes on the row above")
+end
 side.unitGroup.cells[3]:Click()
 assert(strip.line:GetText() == "In dungeons and raids, the game keeps its own friendly plates.", "friendly NPCs show it too")
 side.unitGroup.cells[4]:Click()
@@ -661,5 +669,22 @@ do
         end
     end
     side.unitGroup.cells[4]:Click()
+end
+-- a list with extra ticks says only Off (None) in its box while it is off, and names them again once it's on
+do
+    local threat = row("threatPercent")
+    local before = threat:Get()
+    threat:Set("off,left")
+    assert(threat:Get() == "off,left", "the side is kept")
+    assert(P.OffText(threat) == "Off", tostring(P.OffText(threat)))
+    threat:Set("always,left")
+    assert(P.OffText(threat) == nil, "on: every tick, as before")
+    threat:Set(before)
+    local mobs = row("mobTypes")
+    before = mobs:Get()
+    mobs:Set("none,everywhere")
+    assert(P.OffText(mobs) == "None", tostring(P.OffText(mobs)))
+    mobs:Set(before)
+    assert(P.OffText(row("border")) == nil, "a plain row")
 end
 print("PASS: nameplate presets, preview states, text slots and game visibility settings")

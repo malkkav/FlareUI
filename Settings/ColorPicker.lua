@@ -874,6 +874,7 @@ local function Build()
         f:Hide()
     end)
     f.palette = CreateFrame("DropdownButton", nil, f, "WowStyle2DropdownTemplate")   -- (Blizzard's own, as the settings window's)
+    f.palette.displacedRegions = nil   -- (no press nudge, as Panel.lua BoxArrow: a lost release left the text off centre)
     f.palette:SetWidth(150)
     f.palette:SetPoint("RIGHT", f.apply, "LEFT", -8, 0)
     local function Picked(p) return CurrentPalette() == p end

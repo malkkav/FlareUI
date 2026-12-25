@@ -64,14 +64,27 @@ local function Build(f)
     return rec
 end
 
+-- Over the part of the health bar its values fill: all of it, or from the portrait ring on (UnitFrames.lua UF.SetBarStart)
+local function PlaceMark(rec)
+    local health = rec.frame.Health
+    local start = health.fuiStart
+    if rec.start == start and rec.startReverse == rec.reverse then return end
+    rec.start, rec.startReverse = start, rec.reverse
+    rec.mark:ClearAllPoints()
+    if not start then rec.mark:SetAllPoints(health) return end
+    rec.mark:SetPoint("TOPLEFT", health, "TOPLEFT", rec.reverse and 0 or start, 0)
+    rec.mark:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT", rec.reverse and -start or 0, 0)
+end
+
 -- The mark fills from the side the health does (Mirror), its edge at the far end
 local function FollowFill(rec, direction)
     local reverse = rec.frame.Health:GetReverseFill() and true or false
     if direction == "rtl" then reverse = true elseif direction == "ltr" then reverse = false end
-    if rec.reverse == reverse then return end
+    if rec.reverse == reverse then PlaceMark(rec) return end
     rec.reverse = reverse
     rec.mark:SetReverseFill(reverse)
     local side = reverse and "LEFT" or "RIGHT"
+    PlaceMark(rec)
     local fill = rec.mark:GetStatusBarTexture()
     rec.edge:ClearAllPoints()
     rec.edge:SetPoint("TOP", fill, "TOP" .. side)

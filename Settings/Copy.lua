@@ -737,11 +737,11 @@ ns.Copy = {
             section = "bl.bagWindow",
         },
         ["bl.bagItemIcons"] = {
-            choices = { L["None"], L["Junk Coin"], L["Item Level"], L["Uncollected Appearances"], L["Pet Food Marker"], L["BoE Text"], L["Equipment Set Icon"], L["Equipment Set Name"] },
-            desc = L["Marks on your bag items:\n* Junk Coin: junk worth money turns grey and shows a coin, not only at a vendor\n* Item Level: on gear, in its quality colour\n* Uncollected Appearances: an eye on gear you can still learn\n* Pet Food Marker: a paw on food your hunter pet eats\n* BoE Text: on items that bind when equipped\n* Equipment Set Icon: a padlock on items in an equipment set. It's only a marker: you can still sell them\n* Equipment Set Name: the set's name on its items"],
+            choices = { L["None"], L["Junk Coin"], L["Item Level"], L["Uncollected Appearances"], L["Pet Food Marker"], L["BoE Text"], L["Equipment Set Icon"], L["Equipment Set Name"], L["Unusable Items in Red"] },
+            desc = L["Marks on your bag items:\n* Junk Coin: junk worth money turns grey and shows a coin, not only at a vendor\n* Item Level: on gear, in its quality colour\n* Uncollected Appearances: an eye on gear you can still learn\n* Pet Food Marker: a paw on food your hunter pet eats\n* BoE Text: on items that bind when equipped\n* Equipment Set Icon: a padlock on items in an equipment set. It's only a marker: you can still sell them\n* Equipment Set Name: the set's name on its items\n* Unusable Items in Red: gear, recipes and items you can't use turn red"],
             label = L["Item Icons"],
             section = "bl.itemSlots",
-            tags = { "junk coin", "ilvl", "item level", "gear score", "uncollected appearances", "transmog", "pet food", "bind on equip", "boe", "soulbound", "equipment set", "gear set", "equipment manager", "lock", "padlock" },
+            tags = { "junk coin", "ilvl", "item level", "gear score", "uncollected appearances", "transmog", "pet food", "bind on equip", "boe", "soulbound", "equipment set", "gear set", "equipment manager", "lock", "padlock", "unusable", "can't use", "red", "class", "required level" },
             tip = L["Item Level also shows on the character sheet and when you inspect, even with another bag addon."],
         },
         ["bl.bagKeyring"] = {
@@ -773,7 +773,7 @@ ns.Copy = {
         },
         ["bl.bagView"] = {
             choices = { L["All Items"], L["Category Filters"], L["Category Rows"], L["Category Rows + Sets"] },
-            desc = L["How your bags show your items:\n* Category Filters: buttons for Quest Items, Equipment, Materials and Consumables. Pick one and everything else dims\n* Category Rows: the combined backpack in sections: Quest Items, Equipment, Materials, Consumables, Junk and Other\n* Category Rows + Sets: a section for each of your equipment sets too, after Equipment"],
+            desc = L["How your bags show your items:\n* Category Filters: buttons for Quest Items, Equipment, your sets, Materials and Consumables. Pick one and everything else dims\n* Category Rows: the combined backpack in sections: Quest Items, Equipment, Materials, Consumables, Junk and Other\n* Category Rows + Sets: a section for each of your equipment sets too, after Equipment"],
             label = L["Bag View"],
             section = "bl.bagWindow",
             tags = { "category filters", "bag filter", "bag categories", "sections", "quest items", "materials", "junk", "equipment sets", "gear sets", "drawer" },
@@ -1022,7 +1022,7 @@ ns.Copy = {
         },
         ["br.groupSize"] = {
             choices = { L["Solo"], L["In a Party"], L["In a Raid"] },
-            desc = L["Where the reminders show, by your group. Untick one to keep them away there."],
+            desc = L["Where the reminders show, by your group. Untick one to keep them away there. With none ticked, they never show."],
             label = L["Group Size"],
             section = "br.where",
             tags = { "solo", "party", "raid", "group", "visibility", "show when solo" },
@@ -1263,7 +1263,8 @@ ns.Copy = {
         ["ch.copyButton"] = {
             desc = L["Adds a note icon to each chat window's top right corner. Click it to copy that window's lines."],
             label = L["Copy Chat Button"],
-            section = "ch.tweaks",
+            section = "ch.frame",
+            tags = { "copy chat", "note icon" },
         },
         ["ch.editBox"] = {
             choices = { L["Inside"], L["Below"], L["Above"] },
@@ -1350,11 +1351,11 @@ ns.Copy = {
             tags = { "frame style", "chat style", "header strip", "flareui look", "modern" },
         },
         ["ch.headerButtons"] = {
-            choices = { L["None"], L["Social"], L["Chat Channels"], L["Chat Menu"], L["Volume"] },
-            desc = L["Buttons on the chat's header. Tick the ones you want:\n* Social: friends and Quick Join\n* Chat Channels: channels and voice chat\n* Chat Menu: emotes, languages and chat options\n* Volume: click to mute, scroll to change the master volume, right-click for all volumes"],
+            choices = { L["None"], L["Social"], L["Chat Channels"], L["Chat Menu"], L["Copy Chat"], L["Volume"] },
+            desc = L["Buttons on the chat's header. Tick the ones you want:\n* Social: friends and Quick Join\n* Chat Channels: channels and voice chat\n* Chat Menu: emotes, languages and chat options\n* Copy Chat: opens the chat's lines in a window to copy\n* Volume: click to mute, scroll to change the master volume, right-click for all volumes"],
             label = L["Header Buttons"],
             section = "ch.frame",
-            tags = { "header buttons", "social", "friends", "quick join", "channels", "voice", "chat menu", "emotes", "volume", "mute", "sliders", "music", "effects", "ambience", "dialogue" },
+            tags = { "header buttons", "copy chat", "social", "friends", "quick join", "channels", "voice", "chat menu", "emotes", "volume", "mute", "sliders", "music", "effects", "ambience", "dialogue" },
         },
         ["ch.history"] = {
             desc = L["Keeps your conversations through reloads and relogs: what players say, and your whispers."],
@@ -1716,10 +1717,10 @@ ns.Copy = {
             tip = L["Drag buttons in the drawer to reorder them. With OneForAll collecting minimap buttons, only Addon Compartment entries show here."],
         },
         ["mm.bagButtonSize"] = {
-            desc = L["Makes the buttons in the drawer bigger. The drawer grows to fit them."],
+            desc = L["How big the buttons in the drawer are. The drawer resizes to fit them."],
             label = L["Drawer Button Scale"],
             section = "mm.addonButtons",
-            tags = { "drawer size", "minimap buttons", "bigger buttons", "button scale" },
+            tags = { "drawer size", "minimap buttons", "bigger buttons", "smaller buttons", "button scale" },
         },
         ["mm.bagHover"] = {
             desc = L["Opens the drawer while you point at its button and closes it when you move away. Clicking still works."],
@@ -3809,9 +3810,9 @@ ns.Copy = {
         },
         ["uf.raid.size"] = {
             choices = { L["All Sizes"], L["Up to 10 Players"], L["Up to 25 Players"], L["Up to 40 Players"] },
-            desc = L["Which raids your changes apply to:\n* All Sizes: every raid size\n* A size: only raids of that size, and its sample shows"],
+            desc = L["Which raids your changes apply to:\n* All Sizes: every raid size\n* A size: only raids of that size, and its sample shows. Drag the frames to give it its own position"],
             label = L["Raid Size"],
-            tags = { "sample raid", "raid size" },
+            tags = { "sample raid", "raid size", "position per raid size" },
             tip = L["Health Text, Power Text, Icons and Fading stay the same for every size."],
         },
         ["uf.simplePet"] = {

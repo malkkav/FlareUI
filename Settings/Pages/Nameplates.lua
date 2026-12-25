@@ -283,7 +283,8 @@ ns.NameplatesPinned = { Draw = DrawSide }
 -- THE TABS' STRIP: under the tabs, the plate type the four type tabs change, in large text, with its Preset and Copy From; the
 -- shared tabs say they change every type. While a friendly type is picked, its line is the red
 -- instances note (no addon can touch friendly plates in instances).
-local Strip = {}
+-- The name and the boxes share the first row; the line has the second to itself, the strip's whole width.
+local Strip = { ROW_Y = -14, LINE_Y = -29 }
 Strip.PRESET_TIPS = {
     { "full", L["the whole plate: bar, level, cast bar and auras"] },
     { "compact", L["a slim bar without level, buffs, debuffs or crowd control"] },
@@ -293,11 +294,12 @@ Strip.PRESET_TIPS = {
 }
 function Strip.Build(host, np)
     local name = host:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    name:SetPoint("TOPLEFT", host, "TOPLEFT", 10, -6)
+    name:SetPoint("LEFT", host, "TOPLEFT", 10, Strip.ROW_Y)
     name:SetJustifyH("LEFT")
     host.name = name
     local line = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    line:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
+    line:SetPoint("TOPLEFT", host, "TOPLEFT", 10, Strip.LINE_Y)
+    line:SetPoint("TOPRIGHT", host, "TOPRIGHT", -8, Strip.LINE_Y)
     line:SetJustifyH("LEFT")
     host.line = line
     local function Drop()
@@ -350,13 +352,12 @@ function Strip.Build(host, np)
         tag:SetPoint("RIGHT", dd, "LEFT", -6, 0)
         return tag
     end
-    host.copyDrop:SetPoint("RIGHT", host, "RIGHT", -8, 0)
+    host.copyDrop:SetPoint("RIGHT", host, "TOPRIGHT", -8, Strip.ROW_Y)
     host.copyTag = Tag(L["Copy From"], host.copyDrop)
     host.presetDrop:SetPoint("RIGHT", host.copyTag, "LEFT", -16, 0)
     host.presetTag = Tag(L["Preset"], host.presetDrop)
-    -- the name and its line end before the Preset label (a long one is cut, never under the boxes)
+    -- the name ends before the Preset label (a long one is cut, never under the boxes)
     host.name:SetPoint("RIGHT", host.presetTag, "LEFT", -12, 0)
-    host.line:SetPoint("RIGHT", host.presetTag, "LEFT", -12, 0)
     host.name:SetWordWrap(false)
     host.line:SetWordWrap(false)
     -- the Gamepad UI: FlareUI's plain list in place of Blizzard's menu

@@ -139,4 +139,13 @@ bar:RunScript("OnGamePadButtonDown", "PADLTRIGGER")
 bar:RunScript("OnGamePadButtonDown", "PAD2")
 assert(captured == "LT+PAD2", "B cancels alone and is bindable with a trigger")
 
+-- a dropdown box's text keeps its centre: Blizzard's press nudge is off (a release lost to a page redraw left it there)
+do
+    local dd = E.CreateFrame("DropdownButton", nil, E.UIParent, "WowStyle2DropdownTemplate")
+    dd.Text = dd.Text or dd:CreateFontString()
+    dd.displacedRegions = { dd.Text }   -- (as Blizzard's OnLoad sets it)
+    P.BoxArrow(dd)
+    assert(dd.displacedRegions == nil)
+end
+
 print("PASS: settings styles, section resets, custom tabs, Edit buttons and input capture")

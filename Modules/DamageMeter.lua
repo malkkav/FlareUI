@@ -1251,7 +1251,7 @@ local function AddThreat(unit)
     -- no row for a member with no threat on the mob
     if value == nil or value <= 0 then return end
     local owner = PetOwner(unit)
-    local name = UnitName(unit)
+    local name = ns.UnitDisplayName(unit, nil, true, true)   -- (first name and surname, as the damage rows)
     local class = s.classOf[unit]
     if class == nil then
         local _, read = UnitClass(owner or unit)
@@ -1527,7 +1527,7 @@ local function SampleThreat()
     local s = threatScratch
     wipe(s.list)
     local names = LOCALIZED_CLASS_NAMES_MALE or {}
-    local me = UnitName("player")
+    local me = ns.UnitDisplayName("player", nil, true, true)
     local _, myClass = UnitClass("player")
     local samples = {
         { names.WARRIOR or "Warrior", "WARRIOR", 10000, 100, true },

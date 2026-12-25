@@ -92,7 +92,7 @@ env.C_Spell = { IsSpellInRange = function(_, token) return env.UnitInRange(token
 env.Enum = {
     PowerType = { Mana = 0 }, SpellBookSpellBank = { Player = 0 },
     StatusBarInterpolation = { ExponentialEaseOut = 1, Immediate = 0 },
-    LuaCurveType = { Step = 1 },
+    LuaCurveType = { Linear = 0, Step = 1 },
 }
 -- (UF.LostCurve)
 env.C_CurveUtil = env.C_CurveUtil or { CreateCurve = function()
