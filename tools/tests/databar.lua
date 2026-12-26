@@ -159,6 +159,19 @@ end
 local clock = bar.sides.center[2]
 assert(bar.sides.center[1]:GetLeft() < clock:GetLeft(), "the zone left of the clock")
 assert(math.abs(clock:GetLeft() + clock:GetWidth() / 2 - 960) < 0.01 and select(2, clock.text:GetFont()) == 16)
+-- Centre the Clock off: the whole section in the middle, by its length
+do
+    local list = bar.sides.center
+    db.centerClock = false
+    D.Place()
+    local last = list[1]
+    for _, cell in ipairs(list) do if cell:IsShown() then last = cell end end
+    assert(math.abs((list[1]:GetLeft() + last:GetLeft() + last:GetWidth()) / 2 - 960) < 0.01, "the section centred")
+    assert(math.abs(clock:GetLeft() + clock:GetWidth() / 2 - 960) > 1, "so the clock is not")
+    db.centerClock = nil
+    D.Place()
+    assert(math.abs(clock:GetLeft() + clock:GetWidth() / 2 - 960) < 0.01, "on by default")
+end
 -- a disabled Blizzard button shows its disabled art
 assert(bar.sides.left[4].icon:GetAtlas() == "UI-HUD-MicroMenu-SpecTalents-Disabled")
 

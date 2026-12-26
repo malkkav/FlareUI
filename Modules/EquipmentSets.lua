@@ -191,7 +191,10 @@ function E.WearMenu(owner)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         ns.MenuTitle(root, L["Equipment Sets"])
         for _, set in ipairs(list) do
-            root:CreateRadio(set.name, function(id) return worn ~= nil and worn.worn and worn.id == id end, E.Wear, set.id)
+            root:CreateRadio(set.name, function(id) return worn ~= nil and worn.worn and worn.id == id end, function(id)
+                E.Wear(id)
+                return MenuResponse and MenuResponse.CloseAll   -- (a radio button keeps its menu open, still on the old set)
+            end, set.id)
         end
     end)
 end
@@ -202,7 +205,7 @@ function E.SaveMenu(owner)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         ns.MenuTitle(root, L["Save Worn Gear To"])
         for _, set in ipairs(list) do
-            root:CreateButton(set.name, function() ns.ShowDialog("FLAREUI_SAVE_SET", set.name, set.id) end)
+            root:CreateButton(set.name, function() ns.ShowDialog("FLAREUI_SAVE_SET", "|cffffd100" .. set.name .. "|r", set.id) end)
         end
     end)
 end

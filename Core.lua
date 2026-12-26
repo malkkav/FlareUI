@@ -703,6 +703,7 @@ local defaults = {
             hideMinimapBar = false,     -- Hide Minimap Top Bar (Minimap.lua MM.ApplyTopBar)
             -- each section's items, in the order they were ticked
             left = "micro", center = "zone,clock,professions", right = "durability,bags,gold,hearthstone",
+            centerClock = true,         -- Centre the Clock: at the bar's exact middle; off: the whole section centred
             font = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
             clockFont = { face = "__global", size = 16, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
         },
@@ -3364,7 +3365,7 @@ do
         "Sort by Role", "Show Player", "Show When Solo", "Show Player Frame in a Party", "Group Numbers", "Main Tank Frames", "Show Player Frame in a Raid", "Show Target Markers",
         "Combo Points@switch", "Flip Portrait", "Mirror Portrait", "Mirror Bars", "Portrait@switch", "Only Mana Power Bars",
         "Five-Second Rule", "GCD Spark", "Mana on Shapeshift", "Stand-Still Zone", "Queued Attack Colour", "Waiting State",
-        "Show Icon", "Show Spell Timer", "Centre Spell Name", "Edge Glow", "Show Latency", "Show Spell Pushback", "Show Channel Ticks", "Show Craft Batch",
+        "Show Icon", "Show Empty Bar", "Show Spell Timer", "Centre Spell Name", "Edge Glow", "Show Latency", "Show Spell Pushback", "Show Channel Ticks", "Show Craft Batch",
         "Class Colours", "Threat Glow", "Combat Glow", "Class Colour Name Box", "Bar Animations", "Bar Edge Glow", "Damage Trail", "Show Overheal",
         -- the aura filters together, then the sort switches
         "Only My Buffs", "Only My Debuffs", "Only Dispellable Debuffs", "Weapon Enchants",

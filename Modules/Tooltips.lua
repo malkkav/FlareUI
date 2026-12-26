@@ -1591,28 +1591,46 @@ end
 function TIP.ComparisonSide(tip)
     local kind = Readable(tip:GetAnchorType())
     local owner = tip.GetOwner and Readable(tip:GetOwner())
-    local middle
+    local screen = GetScreenWidth() * UIParent:GetEffectiveScale()
+    local from1, from2
     if type(kind) == "string" and kind:find("^ANCHOR_CURSOR") then
-        middle = Readable((GetCursorPosition()))
+        from1 = Readable((GetCursorPosition()))
+        from2 = from1
     else
         local from = owner
         if kind == "ANCHOR_NONE" and owner and owner == TIP.defaultOwner then
             from = _G.GameTooltipDefaultContainer or _G.SharedTooltipDefaultContainer
         end
-        if not (from and from ~= UIParent and from.GetLeft) or (from.IsForbidden and from:IsForbidden()) then return nil end
-        local l, r, s = Readable(from:GetLeft()), Readable(from:GetRight()), Readable(from:GetEffectiveScale())
-        if l and r and s then middle = (l + r) / 2 * s end
+        if from and from ~= UIParent and from.GetLeft and not (from.IsForbidden and from:IsForbidden()) then
+            local l, r, s = Readable(from:GetLeft()), Readable(from:GetRight()), Readable(from:GetEffectiveScale())
+            if l and r and s then from1, from2 = l * s, r * s end
+        end
+        -- (its opener's place is hidden too: the pointer is on it)
+        if not from1 then
+            from1 = Readable((GetCursorPosition()))
+            from2 = from1
+        end
     end
-    if not middle then return nil end
-    return middle > GetScreenWidth() * UIParent:GetEffectiveScale() / 2
+    if not from1 then return nil end
+    -- a tooltip beside its opener takes room on that side itself (about 250 wide where the game hides its width)
+    local width = (Readable(tip:GetWidth()) or 250) * (Readable(tip:GetEffectiveScale()) or 1)
+    if kind == nil or type(kind) == "string" and kind:find("RIGHT$") then
+        local start = math.max(0, math.min(from2, screen - width))
+        return start > screen - start - width
+    elseif type(kind) == "string" and kind:find("LEFT$") then
+        local stop = math.min(screen, math.max(from1, width))
+        return stop - width > screen - stop
+    end
+    return (from1 + from2) / 2 > screen / 2
 end
 
 function TIP.PlaceComparison(manager, primaryShown, secondaryShown)
     local tip, anchor = manager.tooltip, manager.anchorFrame
     if not (tip and anchor and (primaryShown or secondaryShown)) or tip:IsForbidden() then return end
     local first, second = tip.shoppingTooltips[1], tip.shoppingTooltips[2]
-    local uiScale, scale = UIParent:GetEffectiveScale(), tip:GetEffectiveScale()
-    if math.abs(scale - uiScale) < 0.001 and math.abs(first:GetEffectiveScale() - uiScale) < 0.001 then return end
+    -- (a scale the game hides counts as another one: the side is picked again)
+    local uiScale, scale, shopScale = UIParent:GetEffectiveScale(), Readable(tip:GetEffectiveScale()), Readable(first:GetEffectiveScale())
+    if scale and shopScale and math.abs(scale - uiScale) < 0.001 and math.abs(shopScale - uiScale) < 0.001 then return end
     local side = anchor
     if anchor.IsEmbedded then side = anchor:GetParent():GetParent() end
 
@@ -1620,10 +1638,9 @@ function TIP.PlaceComparison(manager, primaryShown, secondaryShown)
     local function Bounds()
         local left, right
         for _, frame in ipairs({ tip, side }) do
-            local l, r = frame:GetLeft(), frame:GetRight()
-            if not (canaccessvalue(l) and canaccessvalue(r)) then return nil end
+            local l, r, s = frame:GetLeft(), frame:GetRight(), frame:GetEffectiveScale()
+            if not (canaccessvalue(l) and canaccessvalue(r) and canaccessvalue(s)) then return nil end
             if l and r then
-                local s = frame:GetEffectiveScale()
                 left, right = math.min(left or l * s, l * s), math.max(right or r * s, r * s)
             end
         end
@@ -1634,8 +1651,9 @@ function TIP.PlaceComparison(manager, primaryShown, secondaryShown)
     local width = 0
     for _, shop in ipairs({ primaryShown and first or false, secondaryShown and second or false }) do
         local w = shop and shop:GetWidth() or 0
-        if not canaccessvalue(w) then left = nil break end
-        if shop then width = width + w * shop:GetEffectiveScale() end
+        local s = shop and shop:GetEffectiveScale() or 1
+        if not (canaccessvalue(w) and canaccessvalue(s)) then left = nil break end
+        width = width + w * s
     end
     local screen = GetScreenWidth() * uiScale
     local kind = Readable(slides:GetAnchorType())
@@ -1668,6 +1686,23 @@ function TIP.PlaceComparison(manager, primaryShown, secondaryShown)
     near:SetPoint("TOP", anchor, 0, 0)
     near:SetPoint(onLeft and "RIGHT" or "LEFT", side, onLeft and "LEFT" or "RIGHT")
     if secondaryShown then far:SetPoint(onLeft and "TOPRIGHT" or "TOPLEFT", near, onLeft and "TOPLEFT" or "TOPRIGHT") end
+end
+
+-- Placed as Blizzard places it, and once more a frame later: lines added after the comparison was placed (IDs,
+-- prices, other addons') widen the tooltip, and the comparison, kept on screen by the game, then lay over it
+function TIP.OnComparison(manager, primaryShown, secondaryShown)
+    TIP.PlaceComparison(manager, primaryShown, secondaryShown)
+    TIP.compared = { manager.tooltip, primaryShown, secondaryShown }
+    if TIP.compareWaits then return end
+    TIP.compareWaits = true
+    C_Timer.After(0, function()
+        TIP.compareWaits = nil
+        local tip, first, second = unpack(TIP.compared, 1, 3)
+        TIP.compared = nil
+        if tip and manager.tooltip == tip and not tip:IsForbidden() and tip:IsShown() then
+            TIP.PlaceComparison(manager, first, second)
+        end
+    end)
 end
 
 -- The buff frame's aura tooltip (AuraButtonTooltip, Blizzard_AuraContainer) is closed to addons: forbidden and
@@ -1762,7 +1797,7 @@ function TIP:Init()
 
     hooksecurefunc("SharedTooltip_SetBackdropStyle", TIP.OnBackdropStyle)
     hooksecurefunc("GameTooltip_SetDefaultAnchor", ApplyAnchor)
-    if TooltipComparisonManager then hooksecurefunc(TooltipComparisonManager, "AnchorShoppingTooltips", TIP.PlaceComparison) end
+    if TooltipComparisonManager then hooksecurefunc(TooltipComparisonManager, "AnchorShoppingTooltips", TIP.OnComparison) end
     TIP.ApplyAuraButtons()
     -- At the Cursor > Only Out of Combat: the aura buttons' spot changes as a fight starts and ends. A fight's
     -- start also closes an open tooltip set to Hide in Combat; a loading screen sets the aura buttons again

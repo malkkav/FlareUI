@@ -402,20 +402,41 @@ contents[2].hasLoot, contents[3].hasLoot = true, true
 ui.combat = true
 bags.AutoOpen.Next()
 assert(#opens == 0)
+local waiter = assert(bags.AutoOpen.waiter, "blocked: it waits")
+assert(waiter:IsEventRegistered("PLAYER_REGEN_ENABLED") and waiter:IsEventRegistered("LOOT_CLOSED"))
 ui.combat = false
 env.SpellIsTargeting = function() return true end
 bags.AutoOpen.Next()
 assert(#opens == 0, "a kit waiting for its item")
 env.SpellIsTargeting = nil
-bags.AutoOpen.Next()
+-- the fight over: opened with no bag change
+waiter:RunScript("OnEvent", "PLAYER_REGEN_ENABLED")
+assert(not waiter:IsEventRegistered("LOOT_CLOSED"), "and it listens no more")
+for _ = 1, 3 do if #opens == 0 then ui:flushTimers() end end
 bags.AutoOpen.Next()
 assert(#opens == 1 and opens[1] == 12)
-ui:flushTimers()
-ui:flushTimers()
-assert(#opens == 2 and opens[2] == 13 and bags.AutoOpen.skip[12])
-ui:flushTimers()
-ui:flushTimers()
-assert(#opens == 2, "a locked or unchanged item is skipped for the session")
+for _ = 1, 12 do ui:flushTimers() end
+assert(table.concat(opens, ",") == "12,12,13" and bags.AutoOpen.skip[12] and not bags.AutoOpen.skip[13],
+    "a locked or unchanged item is tried twice, then skipped for the session: " .. table.concat(opens, ","))
+-- clams: no loot flag, only the tooltip's line; read once per item, a "no" kept only with the item's data in
+do
+    local A, cached, reads, class = bags.AutoOpen, false, 0, 15
+    local was = { env.ITEM_OPENABLE, env.C_TooltipInfo, env.C_Item.IsItemDataCachedByID, env.C_Item.GetItemInfoInstant }
+    local lines = {}
+    env.ITEM_OPENABLE = "<Right Click to Open>"
+    env.C_TooltipInfo = { GetBagItem = function() reads = reads + 1 return { lines = lines } end }
+    env.C_Item.IsItemDataCachedByID = function() return cached end
+    env.C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, class end
+    local clam = { itemID = 7973, hasLoot = false }
+    assert(not A.Openable(0, 1, clam) and A.opens[7973] == nil, "not loaded yet: asked again")
+    lines = { { leftText = "Big-mouth Clam" }, { leftText = "<Right Click to Open>" } }
+    assert(A.Openable(0, 1, clam) and A.Openable(0, 1, clam) and reads == 2, "opens, read once")
+    lines, cached = {}, true
+    assert(not A.Openable(0, 1, { itemID = 5 }) and not A.Openable(0, 1, { itemID = 5 }) and reads == 3, "a no is kept")
+    class = 4
+    assert(not A.Openable(0, 1, { itemID = 6 }) and reads == 3, "armour is never read")
+    env.ITEM_OPENABLE, env.C_TooltipInfo, env.C_Item.IsItemDataCachedByID, env.C_Item.GetItemInfoInstant = unpack(was, 1, 4)
+end
 -- a loot still open half a second later (no Auto Loot): the item isn't judged until it closed
 do
     local loot, A = env.LootFrame, bags.AutoOpen

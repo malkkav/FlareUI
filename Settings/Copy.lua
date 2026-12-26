@@ -1448,7 +1448,13 @@ ns.Copy = {
             desc = L["What the middle of the bar shows."],
             label = L["Centre"],
             section = "db.content",
-            tip = L["The clock stays in the exact middle. Tick items before it to put them on its left, after it for its right."],
+            tip = L["Tick items before the clock to put them on its left, after it for its right."],
+        },
+        ["db.centerClock"] = {
+            desc = L["Keeps the clock in the exact middle of the bar. Off centres everything in the Centre section together."],
+            label = L["Centre the Clock"],
+            section = "db.content",
+            tags = { "middle", "center", "align", "length" },
         },
         ["db.em.content"] = {
             desc = L["What the left, centre and right of the bar show. Reorder them with Reorder Items in the settings."],

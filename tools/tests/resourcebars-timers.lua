@@ -195,6 +195,17 @@ seals:RunScript("OnEvent", "PLAYER_REGEN_DISABLED")
 assert(not seals:IsEventRegistered("UNIT_AURA"))
 seals:RunScript("OnEvent", "PLAYER_REGEN_ENABLED")
 assert(seals:IsEventRegistered("UNIT_AURA"))
+-- Show Empty Bar (off): the backdrop and border stay up with no seal, and the seal's bar draws none of its own
+do
+    local seal = rb:GetHolder("seal")
+    rb.Seal.Update(seal)
+    assert(not seal.Backdrop:IsShown() and not seal.Border:IsShown(), "off: nothing without a seal")
+    config.bars.seal.showEmpty = true
+    rb.Seal.Update(seal)
+    assert(seal.Backdrop:IsShown() and seal.Border:IsShown() and not seal.Bar:IsShown() and not seal.Text:IsShown(), "on: an empty bar")
+    config.bars.seal.showEmpty = nil
+    rb.Seal.Update(seal)
+end
 -- the Five-Second Rule on the Druid Mana bar with the power bar off: the mana bar's spark on the game's timer too
 do
     config.bars.power.enabled = false

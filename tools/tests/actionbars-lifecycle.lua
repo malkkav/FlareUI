@@ -386,6 +386,13 @@ do
     key.SetFont = function(self, path, size, flags) sized = size return oldFont(self, path, size, flags) end
     a:UpdateHotkeys()
     assert(sized == 6, "28 px of room for 56 px of text: half of 12")
+    -- the first size worked out still measures too wide: smaller until it fits
+    local last = 12
+    key.GetUnboundedStringWidth = function() return last * 3 + 3 end
+    key.SetFont = function(self, path, size, flags) last, sized = size, size return oldFont(self, path, size, flags) end
+    a:UpdateHotkeys()
+    assert(sized == 8, "27 px at 8, 30 px at 9: 8 fits 28")
+    key.GetUnboundedStringWidth = function() return wide end
     wide = 20
     a:UpdateHotkeys()
     assert(sized == 12, "a name that fits: the Keybinds size again")

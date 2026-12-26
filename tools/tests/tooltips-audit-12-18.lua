@@ -501,8 +501,13 @@ do
     local hidden = Box(100, 200, 1.2, "ANCHOR_RIGHT")
     hidden.GetLeft = function() return secret end
     hidden.shoppingTooltips = { Box(0, 250, 1.2), Box(0, 250, 1.2) }
+    env.GetCursorPosition = function() return secret end
     tooltips.PlaceComparison({ tooltip = hidden, anchorFrame = hidden }, true, false)
     assert(#hidden.shoppingTooltips[1].points == 0, "nothing known at all: left alone")
+    -- no opener to go by: the pointer
+    env.GetCursorPosition = function() return 900, 10 end
+    tooltips.PlaceComparison({ tooltip = hidden, anchorFrame = hidden }, true, false)
+    assert(hidden.shoppingTooltips[1].points[2][1] == "RIGHT", "the pointer near the right edge: left")
 
     -- the place is secret (the tooltip showed a secret earlier): the side comes from what it opened from
     local function Side(kind, owner)
@@ -517,6 +522,17 @@ do
     assert(Side("ANCHOR_RIGHT", farRow) == "left", "auction row near the right edge: left")
     assert(Side("ANCHOR_RIGHT", nearRow) == "right", "room on the right: right")
     assert(Side(secret, farRow) == "left", "the anchor's kind secret too")
+    -- a wide row left of the middle: the tooltip on its right end leaves more room on the left
+    assert(Side("ANCHOR_RIGHT", Box(100, 500, 1)) == "left", "a wide row: by the tooltip's place, not the row's")
+    assert(Side("ANCHOR_LEFT", Box(500, 400, 1)) == "right", "opened on the left: the same the other way")
+    local farHidden = Box(700, 200, 1)
+    farHidden.GetLeft = function() return secret end
+    env.GetCursorPosition = function() return 900, 10 end
+    assert(Side("ANCHOR_RIGHT", farHidden) == "left", "its opener's place secret too: the pointer")
+    -- a scale the game hides is no error and no reason to stop
+    hidden.GetEffectiveScale = function() return secret end
+    assert(Side("ANCHOR_RIGHT", farRow) == "left", "the scale secret")
+    hidden.GetEffectiveScale = function() return 1.2 end
     env.GetCursorPosition = function() return 900, 10 end
     assert(Side("ANCHOR_CURSOR_RIGHT", nearRow) == "left", "at the pointer")
     env.GameTooltipDefaultContainer = Box(800, 100, 1)
@@ -528,6 +544,26 @@ do
     hidden.GetLeft = function(self) return self.left end
     hidden.shoppingTooltips[1].GetWidth = function() return secret end
     assert(Side("ANCHOR_RIGHT", farRow) == "left", "the comparison's width secret")
+end
+
+-- the comparison is placed again a frame later, when the tooltip has its last lines and its real width
+do
+    local TIP, calls, waits = tooltips, 0, {}
+    local place, after = TIP.PlaceComparison, env.C_Timer.After
+    TIP.PlaceComparison = function(_, first, second) calls = calls + 1 assert(first == true and second == false) end
+    env.C_Timer.After = function(_, run) waits[#waits + 1] = run end
+    local shown = true
+    local manager = { tooltip = { IsForbidden = function() return false end, IsShown = function() return shown end } }
+    TIP.OnComparison(manager, true, false)
+    TIP.OnComparison(manager, true, false)
+    assert(calls == 2 and #waits == 1, "at once, and one look later")
+    waits[1]()
+    assert(calls == 3, "placed again")
+    TIP.OnComparison(manager, true, false)
+    shown = false
+    waits[2]()
+    assert(calls == 4, "a tooltip closed meanwhile is left alone")
+    TIP.PlaceComparison, env.C_Timer.After = place, after
 end
 
 -- the border's pieces on whole pixels, set once per tooltip

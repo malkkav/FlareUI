@@ -39,6 +39,7 @@ local function World(tweaks)
     env.UIErrorsFrame = { AddMessage = function(_, text) w.refused[#w.refused + 1] = text end }
     env.NUM_BAG_SLOTS = 1
     env.HEADSLOT, env.CHESTSLOT = "Head", "Chest"
+    env.MenuResponse = { CloseAll = 4 }
     env.GetInventoryItemID = function(_, slot) return slot == 1 and 11 or 99 end
     env.C_Item = { GetItemInfo = function(id) return "Item " .. id, "link" .. id end }
     env.C_SpecializationInfo = { GetActiveSpecGroup = function() return w.group end }
@@ -86,7 +87,7 @@ local function World(tweaks)
     env.MenuUtil = { CreateContextMenu = function(_, build)
         w.menu = {}
         build(nil, {
-            CreateRadio = function(_, text, on, pick, id) w.menu[#w.menu + 1] = { text = text, on = on(id), pick = function() pick(id) end } end,
+            CreateRadio = function(_, text, on, pick, id) w.menu[#w.menu + 1] = { text = text, on = on(id), pick = function() return pick(id) end } end,
             CreateButton = function(_, text, pick) w.menu[#w.menu + 1] = { text = text, pick = pick } end,
         })
     end }
@@ -156,7 +157,7 @@ do
     -- the menus
     E.WearMenu()
     Eq(w.menu[1].on, true, "the worn set is ticked")
-    w.menu[2].pick()
+    Eq(w.menu[2].pick(), 4, "a pick closes the menu")
     Eq(w.used[1], 1, "picked")
     w.combat = true
     w.menu[2].pick()
@@ -171,7 +172,7 @@ do
     E.SaveMenu()
     w.menu[1].pick()
     Eq(#w.saved, 0, "asked first")
-    Eq(w.dialogs[1].text, "Tank", "for which set")
+    Eq(w.dialogs[1].text, "|cffffd100Tank|r", "for which set, its name in gold")
     w.ns.Dialogs.FLAREUI_SAVE_SET.OnAccept(w.dialogs[1].data)
     Eq(w.saved[1].id, 0, "saved")
     Eq(w.saved[1].slot4, true, "ignored slots stay ignored")

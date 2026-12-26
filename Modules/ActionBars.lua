@@ -1333,7 +1333,13 @@ function ActionBars.FitKeyText(hotkey, width, font)
     if wide <= width then return end
     local path, _, flags = FontArgs(font)
     hotkey.fuiFitted = true
-    ns.SetFont(hotkey, path, math.max(ActionBars.MIN_KEY_SIZE, math.floor(size * width / wide)), flags)
+    -- measured again at each size: text doesn't shrink evenly with its font, and one hair too wide is cut to "C..."
+    local fit = math.min(math.floor(size * width / wide), math.ceil(size) - 1)
+    repeat
+        fit = math.max(ActionBars.MIN_KEY_SIZE, fit)
+        ns.SetFont(hotkey, path, fit, flags)
+        fit = fit - 1
+    until fit < ActionBars.MIN_KEY_SIZE or (hotkey:GetUnboundedStringWidth() or 0) <= width - 1
 end
 
 -- Clean Keybinds off, on FlareUI's own bars: the text on the button's Blizzard twin (what a keybind

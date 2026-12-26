@@ -43,6 +43,9 @@ end
 S:Row{ key = "db.reorder", kind = "button", center = true,
     apply = function() if ns.DataBar and ns.DataBar.StartReorder then ns.DataBar.StartReorder() end end }
 
+-- greyed until the clock is in the Centre section
+S:Row{ key = "db.centerClock", path = "databar.centerClock", apply = Refresh,
+    disabled = function() return not (ns.DataBar and ns.DataBar.PlaceOf("center", "clock")) end }
 S:Row{ key = "db.progress", half = true, path = "databar.progress", apply = Refresh }
 -- greyed until the zone and the clock are both on the bar, and on the round map (Blizzard's own, left as it is)
 S:Row{ key = "db.hideMinimapBar", half = true, path = "databar.hideMinimapBar", apply = Refresh,

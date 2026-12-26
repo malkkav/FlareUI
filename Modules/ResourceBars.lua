@@ -1592,6 +1592,8 @@ local function BuildSettings(key)
     if info.kind == "seal" then
         add({ name = L["Show Icon"], kind = LEM.SettingType.Checkbox, default = false, get = get("showIcon", false), set = set("showIcon"),
               desc = L["The seal's icon at the left end of the bar, so you know it at a glance."] })
+        add({ name = L["Show Empty Bar"], kind = LEM.SettingType.Checkbox, default = false, get = get("showEmpty", false), set = set("showEmpty"),
+              desc = L["Keeps an empty bar on screen while no seal is up."] })
     end
     -- Health Colour: the health bar's Behaviour, as on the unit frames (a saved Low Health Colour
     -- switch reads as Low Health: LOW_HEALTH.Mode)
@@ -2344,7 +2346,7 @@ end
 --------------------------------------------------
 -- 10c. SEALS
 -- One bar for the paladin's seal: its name, the time left, the fill running down, each seal in its
--- own colour (Bar Colours), no icon. A seal's aura is secret in a fight, so the game draws it: an
+-- own colour (Bar Colours). A seal's aura is secret in a fight, so the game draws it: an
 -- AuraContainer (as Auras.lua's) holds one group per seal, filtered by the seal's spell IDs, and each
 -- group's button binds a bar of FlareUI's look (SetDurationBar, SetDurationText). That bar sits on
 -- the button, so it is up exactly while that seal is. The holder is only the Edit Mode frame (and its
@@ -2415,6 +2417,9 @@ local function LayoutPart(part, holder, cfg, font)
     part.Backdrop:SetBackdrop({ bgFile = K.BACKDROP_FILE, insets = { left = PADDING, right = PADDING, top = PADDING, bottom = PADDING } })
     part.Backdrop:SetBackdropColor(0, 0, 0, K.BG_OPACITY)
     K.ApplyBorderStyle(part.Border, K.GetBorderFile(cfg.border or DEFAULT_BAR_BORDER), height + 2 * K.INSET)
+    -- (Show Empty Bar: the holder's own backdrop and border are up all the time, and two would draw darker)
+    part.Backdrop:SetShown(cfg.showEmpty ~= true)
+    part.Border:SetShown(cfg.showEmpty ~= true)
     local texture = K.GetBarTexture(cfg.texture)
     part.Bar:SetStatusBarTexture(texture)
     part.Bar.bg:SetTexture(texture)
@@ -2511,6 +2516,10 @@ end
 
 function Seal.Update(holder)
     SampleShown(holder, false)
+    -- Show Empty Bar (off): the holder's backdrop and border stay up, the seal's bar comes over them
+    local empty = Cfg("seal").showEmpty == true
+    holder.Backdrop:SetShown(empty)
+    holder.Border:SetShown(empty)
     BuildContainer(holder)
     if Seal.container and not InCombatLockdown() then
         Seal.container:Show()

@@ -683,9 +683,12 @@ local function Resolve()
     end
     BR.CustomEntries(active)
     -- Low Supplies: the class's reagents, a hunter's ammo
+    -- (the Legacy talent Reagent Economy: spells take no vendor reagents. Soul Shards are still used)
+    local free = SUPPLIES[class] and ns.Restock and ns.Restock.NoReagents() or false
     for _, s in ipairs(SUPPLIES[class] or {}) do
         local needed = false
         for _, id in ipairs(s.spells) do if Known(id) then needed = true break end end
+        if free and s.item ~= 6265 then needed = false end
         if needed and not Known(s.supersededBy) then
             active[#active + 1] = { def = { key = "supply" .. s.item, supply = s, noAura = true }, names = {}, icon = ItemIcon(s.item),
                                     tipItem = s.item }
@@ -730,7 +733,9 @@ BR.Resolve = function() Resolve() end
 -- Right-click an icon: hide that reminder until reload, or for good (db.hidden, "CLASS:key", so a mage's
 -- and a warlock's armour stay apart); the Buff Reminders tab shows them all again
 local dismissed = {}
-local snoozed = {}   -- Snooze Until Recast: hidden until the buff is seen again
+-- Snooze Until Recast (true): hidden until the buff is seen again. Snooze Until Next Combat ("combat"):
+-- until a fight starts, whatever the buff does
+local snoozed = {}
 function BR.HideKey(entry)
     local _, class = UnitClass("player")
     -- Any One of Them shows one icon on whichever elixir comes first: hiding or
@@ -2365,6 +2370,10 @@ function BR.Menu(owner)
                 BR.Update()
             end)
         end
+        root:CreateButton(L["Snooze Until Next Combat"], function()
+            snoozed[key] = "combat"
+            BR.Update()
+        end)
         if entry.def.custom then
             root:CreateButton(L["Remove This Reminder"], function() RemoveCustom(entry.def) end)
         end
@@ -2801,7 +2810,7 @@ function BR.Update(context)
                 if snoozed[snoozeKey] then
                     -- (0 of 0: not this one's to show just now, as every elixir but the first is on Any One of
                     -- Them; only a buff that is up ends the snooze)
-                    if missing == 0 and (total or 0) > 0 then snoozed[snoozeKey] = nil end
+                    if missing == 0 and (total or 0) > 0 and snoozed[snoozeKey] == true then snoozed[snoozeKey] = nil end
                     missing = 0
                 end
                 -- its spell on cooldown (Fear Ward): nothing to do yet, back when it's ready (the
@@ -3071,6 +3080,9 @@ function BR.CombatUpdate()
 end
 function BR.CombatStart()
     BR.inCombat = true
+    for key, kind in pairs(snoozed) do
+        if kind == "combat" then snoozed[key] = nil end
+    end
     BR.ClearNext()
     if not BR.CombatKinds(GetDb()) then BR.NativeHide() return end
     BR.CombatUpdate()
@@ -3342,11 +3354,12 @@ function BR.NativeUpdate(items, db, after)
     local step = size + (db.spacing or 6)
     local vertical, back, centred = db.orientation == "VERTICAL", db.grow == "BACK", db.grow == "CENTER"
     -- lead: from the row's starting edge to that slot, as Show places the clickable icons
-    local lead
+    -- From the Middle: how many of these show is unknown here, so they can't share a centred line with the
+    -- clickable icons. They are centred on their own: on the row's line, or one step beside it (above a row,
+    -- right of a column) while clickable icons show
+    local lead, line
     if after then
-        lead = after * step
-        if centred then lead = lead + (math_max(after, BR.EnabledCount()) - after) * step / 2 end
-        centred = false
+        if centred then line = after > 0 and step or 0 else lead = after * step end
     end
     -- (scratch lists kept between calls: this runs every second of a fight)
     local scratch = BR.native.scratch
@@ -3409,18 +3422,18 @@ function BR.NativeUpdate(items, db, after)
     end
     -- placed again only when the row changed
     local key = wipe(scratch.key)
-    key[1], key[2], key[3], key[4], key[5], key[6] = size, step, tostring(vertical), tostring(back), tostring(centred), tostring(lead)
+    key[1], key[2], key[3], key[4], key[5], key[6] = size, step, tostring(vertical), tostring(back), tostring(centred), tostring(lead or line)
     for _, st in ipairs(list) do key[#key + 1] = tostring(st) end
     key = table.concat(key, ":")
     if BR.native.layout ~= key then
         BR.native.layout = key
-        BR.NativeLayout(list, size, step, vertical, back, centred, turned, lead)
+        BR.NativeLayout(list, size, step, vertical, back, centred, turned, lead, line)
     end
     root:SetFrameStrata(holder:GetFrameStrata())
     root:SetAlpha((db.alpha or 100) / 100)
     root:Show()
 end
-function BR.NativeLayout(list, size, step, vertical, back, centred, toEnd, lead)
+function BR.NativeLayout(list, size, step, vertical, back, centred, toEnd, lead, line)
     local n = BR.native
     local root, bounds = n.root, n.bounds
     -- the fixed spot: the middle of the row's first icon (Right / Down, Left / Up), or of the row
@@ -3434,7 +3447,8 @@ function BR.NativeLayout(list, size, step, vertical, back, centred, toEnd, lead)
             if back then root:SetPoint("CENTER", holder, "TOPRIGHT", -half - lead, -half) else root:SetPoint("CENTER", holder, "TOPLEFT", half + lead, -half) end
         end
     elseif centred then
-        root:SetPoint("CENTER", holder, "CENTER")
+        line = line or 0
+        root:SetPoint("CENTER", holder, "CENTER", vertical and line or 0, vertical and 0 or line)
     elseif vertical then
         if back then root:SetPoint("CENTER", holder, "BOTTOMLEFT", half, half) else root:SetPoint("CENTER", holder, "TOPLEFT", half, -half) end
     else
@@ -3567,12 +3581,16 @@ end
 function BR.WatchUpkeep()
     local db = GetDb() or {}
     if ns.TrainerSpells then ns.TrainerSpells.Watch(db.training == true, Soon) end
-    local on = db.talents == true
+    -- (Low Supplies: Reagent Economy learned or unlearned changes what is needed)
+    local on = db.talents == true or db.supplies == true
     if on == (BR.talentsOn or false) then return end
     BR.talentsOn = on
     if not BR.talentEvents then
         BR.talentEvents = CreateFrame("Frame")
-        BR.talentEvents:SetScript("OnEvent", function() Soon(true) end)
+        BR.talentEvents:SetScript("OnEvent", function()
+            if (GetDb() or {}).supplies then BR.Resolve() end
+            Soon(true)
+        end)
     end
     for _, event in ipairs({ "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED" }) do
         if on then BR.talentEvents:RegisterEvent(event) else BR.talentEvents:UnregisterEvent(event) end

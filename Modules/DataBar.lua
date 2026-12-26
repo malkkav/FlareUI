@@ -1048,8 +1048,8 @@ local function WidthOf(list, first, last)
     return total
 end
 
--- The cells in their places. Centre: the clock at the bar's exact middle when it is there, with the items
--- before it on its left and the ones after it on its right; else the whole section centred. It gives way to the
+-- The cells in their places. Centre: with Centre the Clock (on), the clock at the bar's exact middle when it is
+-- there, with the items before it on its left and the ones after it on its right; else the whole section centred. It gives way to the
 -- side sections where they would overlap (many professions on a narrow screen), the right one first.
 function DB.Place()
     if not bar then return end
@@ -1060,7 +1060,7 @@ function DB.Place()
     for _, cell in ipairs(bar.sides.right) do Put(cell, x); x = x + (cell.width or 0) end
     local centre = bar.sides.center
     x = (width - WidthOf(centre)) / 2
-    for i, cell in ipairs(centre) do
+    for i, cell in ipairs(GetDb().centerClock ~= false and centre or {}) do
         if cell.unit.clock then x = (width - (cell.width or 0)) / 2 - WidthOf(centre, 1, i - 1) break end
     end
     x = math_min(x, width - C.PAD - WidthOf(bar.sides.right) - WidthOf(centre))

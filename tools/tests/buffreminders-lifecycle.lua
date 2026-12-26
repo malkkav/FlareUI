@@ -184,6 +184,24 @@ auras.party1.Fortitude = nil
 ui:emit("UNIT_AURA", "party1")
 ui:flushTimers()
 assert(iconFor("fortitude") == fort, "A snoozed reminder comes back after the buff was applied and lost again")
+-- Snooze Until Next Combat: the buff coming and going doesn't end it, a fight does
+do
+    fort:RunScript("OnMouseUp", "RightButton")
+    menus["Snooze Until Next Combat"]()
+    assert(not iconFor("fortitude"), "snoozed")
+    for _, aura in ipairs({ { expirationTime = 1000 }, false }) do
+        auras.party1.Fortitude = aura or nil
+        ui:emit("UNIT_AURA", "party1")
+        ui:flushTimers()
+        assert(not iconFor("fortitude"), "the buff on or off: still snoozed")
+    end
+    ui.combat = true
+    ui:emit("PLAYER_REGEN_DISABLED")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    ui:flushTimers()
+    assert(iconFor("fortitude"), "back after the fight")
+end
 -- (12-21 audit P1) a member's aura change that touches no buff FlareUI reads on them runs no pass
 auras.party1.Fortitude = { expirationTime = 1000 }
 ui:emit("UNIT_AURA", "party1", { addedAuras = { { name = "Sprint", auraInstanceID = 7 } } })
@@ -770,6 +788,27 @@ do
     db.supplyMin, db.supplies, bag[17020], known = nil, nil, nil, {}
 end
 
+-- Reagent Economy: no vendor reagents asked for; a warlock's Soul Shards still are
+do
+    local free = false
+    local was = ns.Restock
+    ns.Restock = { NoReagents = function() return free end }
+    class, known, db.supplies = "MAGE", { [23028] = true }, true
+    br.Resolve()
+    br.Update()
+    assert(iconFor("supply17020"), "without the talent: Arcane Powder")
+    free = true
+    ui:emit("TRAIT_CONFIG_UPDATED")
+    ui:flushTimers()
+    br.Update()
+    assert(not iconFor("supply17020"), "talent learned: nothing to buy")
+    class, known = "WARLOCK", { [693] = true }
+    br.Resolve()
+    br.Update()
+    assert(iconFor("supply6265"), "Soul Shards are still used")
+    ns.Restock, db.supplies, known = was, nil, {}
+end
+
 -- Low Supplies follows the highest learned rank of Gift of the Wild.
 do
     class, known, db.supplies = "DRUID", { [21849] = true }, true
@@ -1286,6 +1325,23 @@ do
     assert(st.on and br.native.root:IsShown(), "Inner Fire through the containers out of a fight")
     point, rel, relPoint, x, y = br.native.root:GetPoint(1)
     assert(rel == holder and relPoint == "BOTTOMLEFT" and y == size / 2 + br.shownCount * step, "after the clickable icons")
+    -- From the Middle: centred on their own, on the row's line, or a step beside it next to clickable icons
+    do
+        local grow, way = db.grow, db.orientation
+        db.grow = "CENTER"
+        for _, case in ipairs({ { "HORIZONTAL", 0, 0, 0 }, { "HORIZONTAL", 2, 0, step }, { "VERTICAL", 0, 0, 0 }, { "VERTICAL", 2, step, 0 } }) do
+            db.orientation = case[1]
+            br.NativeOutside(db, case[2])
+            point, rel, relPoint, x, y = br.native.root:GetPoint(1)
+            assert(rel == holder and relPoint == "CENTER" and x == case[3] and y == case[4], case[1] .. " with " .. case[2] .. " clickable")
+            local centred = false
+            for _, other in pairs(br.native.states) do
+                if other and other.on and select(2, other.host:GetPoint(1)) == br.native.bounds then centred = true end
+            end
+            assert(centred, "centred by the containers' own length")
+        end
+        db.grow, db.orientation = grow, way
+    end
     secret = false
     br.Update()
     assert(not st.on and not br.native.root:IsShown(), "auras readable again: the clickable row alone")

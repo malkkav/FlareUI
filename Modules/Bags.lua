@@ -1472,9 +1472,10 @@ end
 -- 1d. AUTO OPEN CONTAINERS
 -- Clams, loot bags and opened lockboxes in your bags open themselves, one at a time with a short wait,
 -- out of a fight and while no vendor, bank, mail, trade, auction or loot window is open. One that
--- doesn't open (a locked box) is left alone for the session, so it can't loop.
+-- doesn't open twice in a row (a locked box) is left alone for the session, so it can't loop.
 --------------------------------------------------
-Bags.AutoOpen = { skip = {} }
+-- What gets in the way (a fight, a cast, a loot or vendor window) is waited for: Bags.AutoOpen.Wait.
+Bags.AutoOpen = { skip = {}, tries = {}, TRIES = 2 }
 
 -- windows where the bags are open to be worked in (Auto Open Containers and Sort Bags on Open wait)
 Bags.BUSY_WINDOWS = { "MerchantFrame", "MailFrame", "BankFrame", "GuildBankFrame", "AuctionHouseFrame", "AuctionFrame", "TradeFrame" }
@@ -1501,15 +1502,57 @@ function Bags.AutoOpen.Blocked()
     return Bags.AutoOpen.Looting() or Bags.BusyWindowShown()
 end
 
+-- Blocked: looked at again as what blocks it ends. Before, nothing did until the bags next changed, so clams
+-- picked up with a cast or a loot window open stayed shut
+Bags.AutoOpen.WAIT_EVENTS = { "PLAYER_REGEN_ENABLED", "LOOT_CLOSED", "MERCHANT_CLOSED", "MAIL_CLOSED", "BANKFRAME_CLOSED",
+    "TRADE_CLOSED", "AUCTION_HOUSE_CLOSED", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE", "PLAYER_ALIVE", "PLAYER_UNGHOST" }
+function Bags.AutoOpen.Wait()
+    local A = Bags.AutoOpen
+    if A.waiting then return end
+    if not A.waiter then
+        A.waiter = CreateFrame("Frame")
+        A.waiter:SetScript("OnEvent", function(self)
+            self:UnregisterAllEvents()
+            C_Timer.After(0.5, function()
+                A.waiting = nil
+                A.Next()
+            end)
+        end)
+    end
+    A.waiting = true
+    for _, event in ipairs(A.WAIT_EVENTS) do A.waiter:RegisterEvent(event) end
+    A.waiter:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player")
+    A.waiter:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
+end
+
+-- The game's loot flag isn't set on everything that opens (clams): the tooltip's "Right Click to Open" line counts
+-- too, read once per item. A "no" is kept only once the item's data has loaded.
+Bags.AutoOpen.opens = {}
+function Bags.AutoOpen.Openable(bag, slot, info)
+    if info.hasLoot == true then return true end
+    local id, known = info.itemID, Bags.AutoOpen.opens
+    if known[id] ~= nil then return known[id] end
+    if not (ITEM_OPENABLE and C_TooltipInfo and C_TooltipInfo.GetBagItem) then return false end
+    local _, _, _, _, _, class = C_Item.GetItemInfoInstant(id)
+    if class == 2 or class == 4 then known[id] = false return false end   -- (weapons and armour)
+    local tip = C_TooltipInfo.GetBagItem(bag, slot)
+    for _, line in ipairs(tip and tip.lines or {}) do
+        if canaccessvalue(line.leftText) and line.leftText == ITEM_OPENABLE then known[id] = true return true end
+    end
+    if tip and C_Item.IsItemDataCachedByID and C_Item.IsItemDataCachedByID(id) then known[id] = false end
+    return false
+end
+
 function Bags.AutoOpen.Next()
     local A = Bags.AutoOpen
     local db = GetDb()
-    if A.busy or not (db and db.bagAutoOpen) or A.Blocked() then return end
+    if A.busy or not (db and db.bagAutoOpen) then return end
+    if A.Blocked() then A.Wait() return end
     for bag = 0, NUM_BAG_SLOTS or 4 do
         for slot = 1, C_Container.GetContainerNumSlots(bag) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local id = info and info.itemID
-            if id and info.hasLoot == true and not info.isLocked and not A.skip[id] then
+            if id and not info.isLocked and not A.skip[id] and A.Openable(bag, slot, info) then
                 A.busy = true
                 local count = info.stackCount or 1
                 C_Container.UseContainerItem(bag, slot)
@@ -1518,8 +1561,14 @@ function Bags.AutoOpen.Next()
                     if A.Looting() then C_Timer.After(0.6, Check) return end
                     A.busy = nil
                     local after = C_Container.GetContainerItemInfo(bag, slot)
-                    -- still there, as many: it didn't open
-                    if after and after.itemID == id and (after.stackCount or 1) >= count then A.skip[id] = true end
+                    -- still there, as many: it didn't open, or the server is slow. Tried once more, then skipped
+                    if after and after.itemID == id and (after.stackCount or 1) >= count then
+                        A.tries[id] = (A.tries[id] or 0) + 1
+                        if A.tries[id] >= A.TRIES then A.skip[id] = true end
+                        C_Timer.After(1, Bags.AutoOpen.Next)
+                        return
+                    end
+                    A.tries[id] = nil
                     C_Timer.After(0.2, Bags.AutoOpen.Next)
                 end
                 C_Timer.After(0.6, Check)
