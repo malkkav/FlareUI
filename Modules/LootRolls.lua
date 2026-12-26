@@ -1864,6 +1864,10 @@ function LR:Init()
         elseif event == "LOOT_HISTORY_CLEAR_HISTORY" then
             wipe(bound)
             wipe(sharedKeys)
+            -- (a roll still open takes its drop again from the next update)
+            for _, s in ipairs(order) do
+                if not s.sample and s.status ~= "done" then s.key, s.drop = nil, nil end
+            end
         elseif event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
             -- into or out of the Gamepad UI: the window steps back or returns (Refresh), once the style is set
             C_Timer.After(0, Refresh)

@@ -953,7 +953,11 @@ function Bar.ListTip(owner, title, list)
         GameTooltip:AddDoubleLine(name, entry.where or "", r, g, b, zr, zg, zb)
     end
     if #list > Bar.TIP_MAX then GameTooltip:AddLine(L["and %d more"]:format(#list - Bar.TIP_MAX), 0.7, 0.7, 0.7) end
-    if #list == 0 then GameTooltip:AddLine(L["Nobody is online."], 0.7, 0.7, 0.7) end
+    if #list == 0 then
+        GameTooltip:AddLine(L["Nobody is online."], 0.7, 0.7, 0.7)
+    elseif not ns.IsGamepadUI() then
+        GameTooltip:AddLine(L["Right-click: whisper or invite."], 0.6, 0.6, 0.6)
+    end
     GameTooltip:Show()
 end
 -- Right-click on Friends or Guild: everyone online, each with Whisper and Invite. The whisper opens in the
@@ -2373,6 +2377,13 @@ local function SetupMapMouse()
     UpdateCoordsHover()
 end
 
+-- the icons on the map's edge follow Scale and Map Size as the slider moves (they stand on UIParent)
+function MM.PlaceEdgeIcons()
+    for _, module in pairs({ ns.MinimapEye, ns.MinimapVehicle, ns.MinimapDurability }) do
+        if module.initialized then module.Place() end
+    end
+end
+
 local function AddEditModeSettings()
     -- Scale (MM.ScalePercent) in its Size section, then the Fading section
     local rows = ns.EditSection("Size", {
@@ -2385,6 +2396,7 @@ local function AddEditModeSettings()
               if not store then return end
               store.scale = value
               MM:UpdateLayout()
+              MM.PlaceEdgeIcons()
           end,
           desc = L["How big the minimap is, in 5% steps."],
           -- (the round map: Blizzard's own Size row)
@@ -2399,6 +2411,7 @@ local function AddEditModeSettings()
               if not store then return end
               store.side = value ~= 100 and value or nil
               MM:UpdateLayout()
+              MM.PlaceEdgeIcons()
           end,
           desc = L["How big the map is inside its border, in percent. Unlike Scale, the border and text keep their size."],
           hidden = function() return not squareStyle end },
@@ -2512,7 +2525,20 @@ end
 -- node addons keep scanning it (they stop on a hidden map). Not mid-scan: once the map is home.
 function MM:SetMapFaded(faded)
     if not self.initialized then return false end
-    if InCombatLockdown() and MinimapFrame:IsProtected() then return true end
+    -- (a gathering addon's secure button protects the map: the last answer is applied after the fight)
+    if InCombatLockdown() and MinimapFrame:IsProtected() then
+        self.fadeWanted = faded
+        if not self.fadeWaiter then
+            self.fadeWaiter = CreateFrame("Frame")
+            self.fadeWaiter:SetScript("OnEvent", function(waiter)
+                waiter:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                self:SetMapFaded(self.fadeWanted)
+            end)
+        end
+        self.fadeWaiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return true
+    end
+    if self.fadeWaiter then self.fadeWaiter:UnregisterEvent("PLAYER_REGEN_ENABLED") end
     if (self.mapFaded or false) == faded then return true end
     self.mapFaded = faded
     if Scan.Busy() then Scan.Later("fade", SetMask) else SetMask() end
@@ -3242,7 +3268,7 @@ local trackerScaleWaiter
 function MM:UpdateTrackerScale()
     local tracker = _G.ObjectiveTrackerFrame
     if not (tracker and GetDb()) then return end
-    -- FlareUI's Quest Tracker parks Blizzard's (unless it stands aside in Gamepad mode)
+    -- FlareUI's Quest Tracker parks Blizzard's (unless it stands aside in Gamepad Mode)
     local own = ns.db.profile.objectivetracker
     local OT = ns.ObjectiveTracker
     if own and own.enabled and not (OT and OT.WantedInMode and not OT.WantedInMode()) then return end
@@ -3399,7 +3425,7 @@ function MM:Init()
     if self.initialized then return end
     EventUtil.ContinueOnAddOnLoaded("Blizzard_BattlefieldMap", SkinZoneMap)
     if not (MinimapFrame and Cluster and Cluster.ZoneTextButton and Cluster.Tracking and Cluster.MinimapContainer and _G.GameTimeFrame) then
-        ns.Print("The minimap could not find Blizzard's minimap cluster.", true)
+        ns.StartFailed("Minimap", "no minimap cluster")
         return
     end
     local db = GetDb()
@@ -3455,6 +3481,7 @@ function MM:Init()
     hooksecurefunc(Cluster, "SetEditModeScale", function()
         self:UpdateLayout()
         self:UpdateTrackerScale()
+        MM.PlaceEdgeIcons()
     end)
     self.initialized = true
     C_Timer.After(0, MM.UpdateFlareButton)   -- (FlareUI's own button: the drawer starts in this same pass)

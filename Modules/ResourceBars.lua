@@ -1536,6 +1536,13 @@ local function BuildSettings(key)
             style = function() return "bar" end,
             db = function() return Cfg(key) end,
             changed = function() Relayout(key) end,
+            -- (a new bar reads its slots from its old Text choice)
+            reset = function()
+                local cfg = Cfg(key)
+                if not cfg then return end
+                if cfg.barText then cfg.barText[RB.SLOT_BARS[key]] = nil end
+                cfg.text = defaults.text
+            end,
         }))
         -- Values on Mouseover (off), as on every unit frame's Text section
         add(K.ValuesOnHoverSetting(get("valuesOnHover", false), set("valuesOnHover")))
@@ -1627,12 +1634,14 @@ local function BuildSettings(key)
         (function()
             -- only the bars that hold a value: combo points are steps, swing timers already run smoothly
             local item = K.SmoothBarsSetting(get("smoothBars", false), set("smoothBars"))
+            item.default = defaults.smoothBars or false
             item.hidden = function() return info.kind ~= "health" and info.kind ~= "power" and info.kind ~= "mana" end
             return item
         end)(),
         -- Bar Edge Glow on the health, power and mana bars, as on the unit frames (default off)
         (function()
             local item = K.BarEdgeGlowSetting(get("barEdgeGlow", false), set("barEdgeGlow"))
+            item.default = defaults.barEdgeGlow or false
             item.hidden = function() return info.kind ~= "health" and info.kind ~= "power" and info.kind ~= "mana" end
             if info.kind ~= "health" then item.desc = L["A bright line and a soft glow at the front of the bar."] end
             return item
@@ -1988,7 +1997,7 @@ function RB:OnEvent(event, arg1, arg2, arg3)
             local holder = bars[key]
             if holder and BARS[key].swingType == swingType then
                 StartSwing(holder, duration)
-                -- Only When In Use: a hidden bar's OnUpdate would not run
+                -- Only When in Use: a hidden bar's OnUpdate would not run
                 if not holder:IsShown() then ApplyShown(holder) end
             end
         end
@@ -2189,7 +2198,7 @@ local function TakeOff(pending, startedAt)
     end
     Flight.now.gossip = pending and pending.gossip
     if global and pending and pending.key then
-        global.flightNow = { key = pending.key, dest = Flight.now.dest, gossip = pending.gossip, epoch = time() - (GetTime() - Flight.now.start) }
+        global.flightNow = { guid = ns.PlayerGUID(), key = pending.key, dest = Flight.now.dest, gossip = pending.gossip, epoch = time() - (GetTime() - Flight.now.start) }
     end
     FlightShown()
 end
@@ -2224,7 +2233,7 @@ local function FlightCheck()
         -- in the air with nothing caught (a login or reload): a reload's record carries on, else count up
         local global = ns.db and ns.db.global
         local record = global and global.flightNow
-        if record and record.epoch and time() - record.epoch < FLIGHT_RESUME then
+        if record and record.epoch and record.guid == ns.PlayerGUID() and time() - record.epoch < FLIGHT_RESUME then
             TakeOff({ key = record.key, dest = record.dest, gossip = record.gossip }, GetTime() - (time() - record.epoch))
         else
             local talk = Flight.talk
@@ -2319,7 +2328,16 @@ function Flight.Init()
     for _, event in ipairs({ "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "PLAYER_ENTERING_WORLD", "TAXIMAP_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)
     end
-    events:SetScript("OnEvent", function() C_Timer.After(0.2, FlightCheck) end)
+    events:SetScript("OnEvent", function(_, event, login)
+        -- the record is for a /reload in the air: after a logout the time away would count as flown, and a flight
+        -- that ended while away would lend its route to the next one
+        if event == "PLAYER_ENTERING_WORLD" and login then
+            local global = ns.db and ns.db.global
+            if global then global.flightNow = nil end
+            Flight.now = nil   -- (Init may have resumed it already: in the air, the time counts up from here)
+        end
+        C_Timer.After(0.2, FlightCheck)
+    end)
     FlightCheck()
 end
 

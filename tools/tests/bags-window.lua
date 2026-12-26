@@ -316,6 +316,12 @@ do
     assert(not filter("sets") and not items[3].Icon.desaturated, "the last set deleted: the filter clears")
     env.C_EquipmentSet = was
 end
+-- the row of buttons stays while the search box keeps 90
+do
+    local width = 230
+    repeat width = width + 1; combined:SetWidth(width); combined:UpdateSearchBox() until filter("equipment") or width > 460
+    assert(filter("equipment") and search:GetWidth() == 90, "search " .. search:GetWidth())
+end
 combined:SetWidth(230)
 combined:UpdateSearchBox()
 assert(not filter("equipment"))
@@ -410,6 +416,27 @@ assert(#opens == 2 and opens[2] == 13 and bags.AutoOpen.skip[12])
 ui:flushTimers()
 ui:flushTimers()
 assert(#opens == 2, "a locked or unchanged item is skipped for the session")
+-- a loot still open half a second later (no Auto Loot): the item isn't judged until it closed
+do
+    local loot, A = env.LootFrame, bags.AutoOpen
+    env.LootFrame = env.CreateFrame("Frame", nil, env.UIParent)
+    env.LootFrame:Hide()
+    A.skip[12], opens = nil, {}
+    local use = env.C_Container.UseContainerItem
+    env.C_Container.UseContainerItem = function(_, slot) opens[#opens + 1] = contents[slot].itemID env.LootFrame:Show() end
+    A.Next()
+    assert(#opens == 1)
+    local id = opens[1]
+    ui:flushTimers()
+    assert(A.busy and not A.skip[id], "waits for the loot to close")
+    env.LootFrame:Hide()
+    ui:flushTimers()
+    ui:flushTimers()
+    assert(A.skip[id], "then judged")
+    env.C_Container.UseContainerItem, env.LootFrame = use, loot
+    ui:flushTimers()
+    ui:flushTimers()
+end
 -- (12-18 audit B3) beside another bag addon (FlareUI's bag code off) its own listener runs it, only while on
 do
     local was = bags.initialized
@@ -636,6 +663,7 @@ do
     -- a level gained: asked again
     tips[1] = { { leftText = "Requires Level 60", leftColor = WHITE } }
     ui:emit("PLAYER_LEVEL_UP")
+    B.unusable["item:11"] = true   -- (a redraw in the half second between read the old level's red again)
     ui:flushTimers()
     assert(not Draw(chest, 1), "old enough now")
     -- recipes: what they make is shown first and doesn't count; known and never kept

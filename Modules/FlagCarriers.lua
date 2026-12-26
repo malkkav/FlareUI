@@ -286,11 +286,12 @@ end
 --------------------------------------------------
 local function BuildSettings()
     local base = (ns.defaults and ns.defaults.profile.unitframes.flagCarriers) or {}
-    -- the ring styles' sizes first, as the boss frames' settings do
+    -- (a saved profile holds the defaults' sizes from the start, so these come first; the style's setup goes on top:
+    -- UFRing.AfterReset)
     local D = setmetatable({}, { __index = function(_, k)
+        if base[k] ~= nil then return base[k] end
         local preset = SIZE_KEYS[k] and ns.UFRing and ns.UFRing.TileDefaults("boss")
-        if preset and preset[k] ~= nil then return preset[k] end
-        return base[k]
+        return preset and preset[k]
     end })
     local function get(key)
         return function()
@@ -542,6 +543,12 @@ function FC:Init()
     RefillDefault()
     LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, holder.editModeName)
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)
+    if ns.UFRing then
+        ns.UFRing.AfterReset(holder, function(setup) return GetDb(), setup.flagCarriers end, function(layoutName, db, key, value)
+            db.layouts = db.layouts or {}
+            ns.SetLayoutSize(db.layouts, layoutName or LEM:GetActiveLayoutName() or "Modern", "size:" .. key, db, key, value)
+        end, function() Refresh() end)
+    end
 
     -- Blizzard hands its container back to its column on every show: parked again each time
     local container = _G.ArenaEnemyFramesContainer

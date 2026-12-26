@@ -122,7 +122,8 @@ local function ShowSmallWelcome()
     subtitle:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
     subtitle:SetPoint("TOP", title, "BOTTOM", 0, -6)
 
-    local body = Say(small, "GameFontHighlight", L["Every module of this addon starts switched off.\nTo begin, open the settings and enable the modules you want to use."], 350)
+    local body = Say(small, "GameFontHighlight", L["Every module of this addon starts switched off.\nTo begin, open the settings and enable the modules you want to use."]
+        .. (ns.db.global.escMenuButton and "\n" .. L["Later, open them from the game menu: FlareUI."] or ""), 350)
     body:SetPoint("TOP", subtitle, "BOTTOM", 0, -14)
     body:SetJustifyH("CENTER")
 
@@ -335,10 +336,36 @@ local function Tick(parent, key, label, needs)
     return tick
 end
 
+-- the game menu's FlareUI button is on (Launcher.lua ns.EscMenu)
+function tour.MenuButton()
+    local global = ns.db and ns.db.global
+    return global and global.escMenuButton and true or false
+end
+-- another addon does this part (Compat.lua)
+function tour.Taken(part) return ns.Compat and ns.Compat.Owner(part) and true or false end
+-- the parts a tour switch stands for, and who has them already: its name, true when unknown, or nil
+tour.PARTS = { uf = "unitframes", ch = "chat", dm = "meter" }
+function tour.OwnerOf(key)
+    if key == "np" then return ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon() or nil end
+    return tour.PARTS[key] and ns.Compat and ns.Compat.Owner(tour.PARTS[key]) or nil
+end
+-- beside a switch: why it starts unticked
+local function OwnerNote(tick, key, width)
+    local owner = tour.OwnerOf(key)
+    if type(owner) ~= "string" then return end
+    local note = Say(tick, "GameFontHighlightSmall", L["%s is handling this."]:format(owner))
+    note:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
+    note:SetPoint("LEFT", tick.label, "RIGHT", 12, 0)
+    note:SetWidth(math.max(60, width - tick:GetWidth() - 8 - tick.label:GetStringWidth() - 12))
+    note:SetWordWrap(false)
+    tick.note = note
+end
+
 -- The "Use it" switch at a card's bottom
 local function CardTick(card, key)
     local tick = Tick(card, key, L["Use It"])
     tick:SetPoint("BOTTOMLEFT", CARD_PAD, CARD_PAD)
+    OwnerNote(tick, key, card.inner)
     return tick
 end
 
@@ -392,7 +419,7 @@ function BuildPage.welcome(page)
     start:SetWidth(width)
     skip:SetWidth(width)
 
-    local hint = Say(page, "GameFontDisableSmall", L["Settings are always on /fui."])
+    local hint = Say(page, "GameFontDisableSmall", L["Settings are always on /fui, and this tour on /fui tour."])
     hint:SetPoint("TOP", skip, "BOTTOM", 0, -12)
 end
 
@@ -400,6 +427,7 @@ end
 function BuildPage.unitFrames(page)
     local tick = Tick(page, "uf", L["Use FlareUI's unit frames"])
     tick:SetPoint("TOPLEFT", 0, -2)
+    OwnerNote(tick, "uf", BODY_W)
 
     local ask = Say(page, "GameFontHighlight", L["Which style do you like best?"])
     ask:SetPoint("TOPLEFT", 0, -38)
@@ -529,7 +557,7 @@ function BuildPage.bars(page)
     buttons:SetPoint("TOPLEFT", CARD_PAD, -14)
     local CM = ns.CooldownManager
     local entries = {
-        { key = "ab", text = L["Blizzard's bars, sharpened: red when out of range, blue with no mana, glows on procs."] },
+        { key = "ab", text = L["FlareUI's own action bars, in their own spots: move them in Edit Mode. Red when out of range, blue with no mana, glows on procs."] },
         { key = "cdm", text = L["FlareUI's look and keybinds for Blizzard's Cooldown Manager: pick them in /fui. Turning it on here turns Blizzard's on too."],
           sample = CM and CM.CreateSample and function(card) return OwnSample(card, card.inner, 40, 1, CM.CreateSample, CM.DrawSample) end },
         { key = "rb", text = L["Extra health, power, combo point and swing bars to place anywhere. Off to begin with: choose your bars in /fui."],
@@ -576,7 +604,7 @@ function BuildPage.editMode(page)
         bar:SetSize(72, 5)
         if i == 1 then bar:SetColorTexture(0.8, 0.6, 0.34, 1) else bar:SetColorTexture(0.50, 0.38, 0.21, 1) end
     end
-    Stack(left, Say(left, "GameFontHighlight", L["Press |cffffd100Esc|r, then choose |cffffd100Edit Mode|r. Click anything on your screen to move it and change its size and look."], left.inner), 12)
+    Stack(left, Say(left, "GameFontHighlight", L["After the tour, press |cffffd100Esc|r and choose |cffffd100Edit Mode|r. Click anything on your screen to move it and change its size and look."], left.inner), 12)
     local here = Stack(left, Say(left, "GameFontNormal", L["Unit frames and bars are set up here."], left.inner), 12)
     here:SetTextColor(TITLE_GOLD[1], TITLE_GOLD[2], TITLE_GOLD[3])
 
@@ -591,20 +619,37 @@ function BuildPage.editMode(page)
     Stack(right, Say(right, "GameFontHighlight", L["Type |cffffd100/fui|r in chat. Turn parts of FlareUI on or off, and find everything that isn't a frame on your screen: chat options, tooltips, the radial menu."], right.inner), 12)
     local rest = Stack(right, Say(right, "GameFontNormal", L["The rest is set up here."], right.inner), 12)
     rest:SetTextColor(TITLE_GOLD[1], TITLE_GOLD[2], TITLE_GOLD[3])
+    if tour.MenuButton() then
+        Stack(right, Say(right, "GameFontHighlight", L["Or press |cffffd100Esc|r and click |cffffd100FlareUI|r."], right.inner), 12)
+    end
 end
 
--- 7: the FlareUI Edit Mode layout, imported by the player in Blizzard's own dialog
+-- 7: the FlareUI Edit Mode layout: a switch, added with the last page's reload; where FlareUI can't add one,
+-- the steps to import it in Blizzard's own dialog
 function BuildPage.layout(page)
     local left = Card(page, 0, 0, CARD_W2, BODY_H, L["Use Our Layout"])
-    Stack(left, Say(left, "GameFontHighlight", L["Want your screen set up like ours? Import the FlareUI layout into Edit Mode:"], left.inner))
-    Stack(left, Say(left, "GameFontHighlight", table.concat({
+    local adds = CreateFrame("Frame", nil, left)
+    adds:SetAllPoints()
+    adds.inner, adds.last, adds.lastGap = left.inner, left.last, left.lastGap
+    Stack(adds, Say(adds, "GameFontHighlight", L["Want your screen set up like ours? FlareUI adds its Edit Mode layout when you finish the tour."], left.inner))
+    CardTick(adds, "layout")
+    local steps = CreateFrame("Frame", nil, left)
+    steps:SetAllPoints()
+    steps.last, steps.lastGap = left.last, left.lastGap
+    Stack(steps, Say(steps, "GameFontHighlight", L["Want your screen set up like ours? Import the FlareUI layout into Edit Mode:"], left.inner))
+    Stack(steps, Say(steps, "GameFontHighlight", table.concat({
         "|cffffd1001.|r " .. L["Click |cffffd100Copy Layout Code|r and press |cffffd100Ctrl+C|r."],
-        "|cffffd1002.|r " .. L["Press |cffffd100Esc|r and choose |cffffd100Edit Mode|r."],
+        "|cffffd1002.|r " .. L["Finish the tour first. Then press |cffffd100Esc|r and choose |cffffd100Edit Mode|r."],
         "|cffffd1003.|r " .. L["Open the |cffffd100Layout|r menu and choose |cffffd100Import|r."],
         "|cffffd1004.|r " .. L["Paste with |cffffd100Ctrl+V|r, name it and click |cffffd100Import|r."],
     }, "\n"), left.inner), 12)
-    local copy = ns.EditModeLayout.Button(left, 190)
+    local copy = ns.EditModeLayout.Button(steps, 190)
     copy:SetPoint("BOTTOM", left, "BOTTOM", 0, CARD_PAD)
+    function page.Refresh()
+        local can = ns.CanAddFlareLayout and ns.CanAddFlareLayout() or false
+        adds:SetShown(can)
+        steps:SetShown(not can)
+    end
 
     local right = Card(page, CARD_W2 + GAP, 0, CARD_W2, BODY_H, L["Good to Know"])
     Stack(right, Say(right, "GameFontHighlight", Bullets({
@@ -643,7 +688,7 @@ function BuildPage.bags(page)
         L["A loot window, loot rolls and a loot feed"],
         L["Faster Auto Loot"],
     }), right.inner), 10)
-    local pick = Stack(right, Say(right, "GameFontHighlight", L["These start off: pick them in /fui, Bags & Looting."], right.inner), 10)
+    local pick = Stack(right, Say(right, "GameFontHighlight", L["These come on with Bags & Looting. Change them in /fui."], right.inner), 10)
     pick:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
 end
 
@@ -653,7 +698,7 @@ function BuildPage.radial(page)
     local art = Preview(wheel, "radial", "rm.overview", 300 - 2 * CARD_PAD, BODY_H - 2 * CARD_PAD, "Radial")
     art:SetPoint("TOPLEFT", CARD_PAD, -CARD_PAD)
     local x = 300 + GAP
-    local card = Card(page, x, 0, BODY_W - x, BODY_H, L["Hold, point, release"])
+    local card = Card(page, x, 0, BODY_W - x, BODY_H, L["Hold, Point, Release"])
     Stack(card, Say(card, "GameFontHighlight", L["Hold your key and a ring of buttons opens at your cursor. Point at one, let go, and it fires. It even works in combat."], card.inner))
     Stack(card, Say(card, "GameFontHighlight", Bullets({
         L["Spells, items, mounts, macros and raid markers"],
@@ -673,7 +718,7 @@ function BuildPage.qol(page)
 
     local left = Card(page, 0, -38, CARD_W2, height, L["Move Any Window"])
     Stack(left, Say(left, "GameFontHighlight", L["Drag a Blizzard window by its header to move it. |cffffd100Ctrl|r + mouse wheel resizes it, and |cffffd100Shift|r + right-click puts it back."], left.inner))
-    -- (Move Any Window and Sync Blizz UI work with Quality of Life off)
+    -- (Move Any Window and Sync Blizzard UI work with Quality of Life off)
     local move = Tick(left, "move", L["Use It"])
     Stack(left, move, 10)
     local syncName = Say(left, "GameFontNormalLarge", L["Sync Blizzard UI"], left.inner)
@@ -686,7 +731,6 @@ function BuildPage.qol(page)
 
     local right = Card(page, CARD_W2 + GAP, -38, CARD_W2, height, L["Also in There"])
     local more = Gives("qol")
-    more[#more + 1] = L["A Train All button at trainers"]
     more[#more + 1] = L["Map pins with /way"]
     more[#more + 1] = L["Alert sounds for ready checks and invites"]
     Stack(right, Say(right, "GameFontHighlight", Bullets(more), right.inner))
@@ -700,7 +744,7 @@ end
 
 -- 13: the choices (each module with its round icon, lit when on), and what to try after the reload
 function BuildPage.finish(page)
-    local summary = Card(page, 0, 0, BODY_W, 196, L["What you turned on"])   -- (15 modules, three columns)
+    local summary = Card(page, 0, 0, BODY_W, 196, L["What You Turned On"])   -- (15 modules, three columns)
     local rows = {}
     local columnW = summary.inner / 3
     for i, key in ipairs(MODULE_KEYS) do
@@ -743,7 +787,13 @@ function BuildPage.finish(page)
         local lines = { L["Press |cffffd100Esc|r, then |cffffd100Edit Mode|r, and drag things where you want them"] }
         if c.np then lines[#lines + 1] = L["Open |cffffd100/fui|r, Nameplates, and pick each unit's look under Plate Types"] end
         if c.rm then lines[#lines + 1] = L["Choose a key for your Radial Menu (the page opens after the reload)"] end
-        lines[#lines + 1] = L["Type |cffffd100/fui|r whenever you want to change something"]
+        local bar = ns.Settings.modules.db
+        if bar and not bar:IsOn() then
+            lines[#lines + 1] = L["There's also a Data Bar with your clock, gold and bags: turn it on in |cffffd100/fui|r"]
+        end
+        lines[#lines + 1] = tour.MenuButton()
+            and L["Type |cffffd100/fui|r, or press |cffffd100Esc|r and click |cffffd100FlareUI|r, whenever you want to change something"]
+            or L["Type |cffffd100/fui|r whenever you want to change something"]
         tips:SetText(Bullets(lines))
     end
 end
@@ -793,9 +843,12 @@ local function ApplyChoices()
         pcall(C_CVar.SetCVar, "cooldownViewerEnabled", "1")
     end
     -- FlareUI's meter restyles Blizzard's, which needs its own option on
-    if c.dm and not C_CVar.GetCVarBool("damageMeterEnabled") then
+    -- (another addon's meter turned it off on purpose: left to it)
+    if c.dm and not tour.Taken("meter") and not C_CVar.GetCVarBool("damageMeterEnabled") then
         pcall(C_CVar.SetCVar, "damageMeterEnabled", "1")
     end
+    -- last: writing a layout is only safe right before the reload (ProfileLayout.lua ADDING A LAYOUT)
+    if c.layout and ns.AddFlareLayout then ns.AddFlareLayout() end
 end
 
 -- ReloadUI is protected on Forever: as on the settings panel, a secure /reload button covers the
@@ -904,6 +957,10 @@ local function BuildTour()
     w:SetScript("OnHide", function()
         ns.WindowCloseSound()
         if ns.db and ns.db.global then ns.db.global.welcomeSeen = true end
+        -- closed midway: by the player, or by the game (a loading screen, death, a fear). The picks wait for
+        -- this session, and the player is told how to go on
+        tour.left = tour.step > 1 and not ns.reloading and tour.modules or nil
+        if tour.left then ns.Print(L["Your tour choices aren't saved yet. Type /fui tour to go on where you left off."]) end
         PlaceSecureReload()
     end)
     w:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -977,8 +1034,7 @@ local function BuildTour()
 end
 
 -- A first run proposes every module but Resource Bars (all its bars start off, so it would show nothing),
--- Buff Reminders, Cooldowns while Blizzard's Cooldown Manager is off, and Nameplates with another nameplate
--- addon on; a later run starts from what is on now.
+-- Buff Reminders, Cooldowns while Blizzard's Cooldown Manager is off, and the parts another addon has already; a later run starts from what is on now.
 local function StartChoices()
     local S = ns.Settings
     local fresh = not AnyModuleEnabled()
@@ -987,7 +1043,7 @@ local function StartChoices()
         if fresh then
             c[key] = key ~= "rb" and key ~= "br"
             if key == "cdm" then c[key] = ns.CooldownManager ~= nil and ns.CooldownManager.BlizzardOn() end
-            if key == "np" then c[key] = not (ns.Nameplates and ns.Nameplates.OtherAddon and ns.Nameplates.OtherAddon()) end
+            if key == "np" or tour.PARTS[key] then c[key] = not tour.OwnerOf(key) end
         else
             c[key] = S.modules[key] and S.modules[key]:IsOn() or false
         end
@@ -998,19 +1054,44 @@ local function StartChoices()
     tour.choices = c
 end
 
+-- the modules on now, as text: a tour left midway goes on only while they are the same
+local function ModulesNow()
+    local on = {}
+    for _, key in ipairs(MODULE_KEYS) do
+        if ns.Settings.modules[key] and ns.Settings.modules[key]:IsOn() then on[#on + 1] = key end
+    end
+    return table.concat(on, ",")
+end
+
 -- /fui tour and the About page's button
 function ns.ShowTour()
-    if ns.IsGamepadUI() then return end
+    if ns.IsGamepadUI() then
+        ns.Print(L["The setup tour needs keyboard and mouse. Turn modules on in the settings instead."])
+        return
+    end
     if not tour.window then BuildTour() end
     if ns.SettingsPanel then ns.SettingsPanel:Hide() end
-    StartChoices()
+    local now = ModulesNow()
+    local resume = tour.left == now
+    tour.left, tour.modules = nil, now
+    if not resume then StartChoices() end
     tour.window:Show()
-    tour.Show(1)
+    tour.Show(resume and tour.step or 1)
 end
 
 --------------------------------------------------
 -- 6. FIRST LOGIN
 --------------------------------------------------
+-- now, or once the fight is over
+local function AfterFight(open)
+    if not InCombatLockdown() then open() return end
+    local waiter = CreateFrame("Frame")
+    waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+    waiter:SetScript("OnEvent", function(self)
+        self:UnregisterAllEvents()
+        open()
+    end)
+end
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function()
@@ -1018,9 +1099,11 @@ loader:SetScript("OnEvent", function()
     if not global then return end
     -- the login after the tour turned the radial on
     if global.tourRadialKeys then
-        global.tourRadialKeys = nil
         C_Timer.After(2, function()
-            if not InCombatLockdown() and not ns.IsGamepadUI() then ns.SettingsPanel:Open("rm", "radials") end
+            AfterFight(function()
+                global.tourRadialKeys = nil
+                if not ns.IsGamepadUI() then ns.SettingsPanel:Open("rm", "radials") end
+            end)
         end)
     end
     if global.welcomeSeen then return end
@@ -1030,6 +1113,8 @@ loader:SetScript("OnEvent", function()
     end
     -- after the loading screen has cleared
     C_Timer.After(2, function()
-        if ns.IsGamepadUI() then ShowSmallWelcome() else ns.ShowTour() end
+        AfterFight(function()
+            if ns.IsGamepadUI() then ShowSmallWelcome() else ns.ShowTour() end
+        end)
     end)
 end)

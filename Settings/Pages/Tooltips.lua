@@ -96,8 +96,8 @@ local function NoMouseover()
     for _, kind in ipairs(KINDS) do if TIP.Mouseover(kind) then return false end end
     return true
 end
-S:Row{ key = "tt.cursorX", kind = "range", half = true, path = "tooltips.cursorX", choices = OFFSETS, apply = Refresh, disabled = NoMouseover }
-S:Row{ key = "tt.cursorY", kind = "range", half = true, path = "tooltips.cursorY", choices = OFFSETS, apply = Refresh, disabled = NoMouseover }
+S:Row{ key = "tt.cursorX", kind = "range", half = true, path = "tooltips.cursorX", choices = OFFSETS, apply = Refresh, disabled = NoMouseover, needs = "tt.mouseover" }
+S:Row{ key = "tt.cursorY", kind = "range", half = true, path = "tooltips.cursorY", choices = OFFSETS, apply = Refresh, disabled = NoMouseover, needs = "tt.mouseover" }
 
 -- VISIBILITY: when each kind of tooltip shows; never greyed: Shift shows a hidden tooltip.
 -- Two columns, the same order as the Mouseover switches.

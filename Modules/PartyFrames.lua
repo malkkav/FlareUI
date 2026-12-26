@@ -641,6 +641,7 @@ end
 
 local function UpdatePower(f, glide)
     local unit, st = f.fuiUnit, TS(f)
+    f.wasDead = K.IsDead(unit)   -- (for the health ticks, FlushTiles: always this unit's)
     local want = WantsPower(f)
     local appeared = want ~= f.powerShown
     if appeared then
@@ -2794,7 +2795,7 @@ local function CastStyle(st, f)
         -- the cast bar's own Background, as on the unit frames; unset, the frame's
         bgOpacity = st.castBgOpacity or st.bgOpacity,
         glow = ns.CastGlowOn(st.castGlow),   -- Edge Glow (Core.lua ns.CastGlowOn)
-        center = st.castCenter,              -- Center Spell Name
+        center = st.castCenter,              -- Centre Spell Name
         kick = ns.UnitFrames.KickParts and ns.UnitFrames.KickParts(st),   -- Kick Ready (boss frames, flag carriers)
     }
 end
@@ -4641,7 +4642,7 @@ local function BuildSettings()
     local Section, settings = K.EditSections()
 
     Section("Party", {
-        { name = L["Party Style"], kind = LEM.SettingType.Dropdown, default = "classic",
+        { name = L["Party Style"], kind = LEM.SettingType.Dropdown, default = "classic", revertFirst = true,
           values = { { text = L["Classic"], value = "classic", isRadio = true }, { text = L["Raid Style"], value = "raid", isRadio = true } },
           desc = L["Classic: the player frame's look. Raid Style: compact tiles with the auras inside. Each style keeps its own settings."],
           get = getP("style", "classic"),
@@ -5290,6 +5291,16 @@ function PF:Init()
 
     LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, holder.editModeName)
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)
+    if ns.UFRing then
+        ns.UFRing.AfterReset(holder, function(setup)
+            local st, key = S()
+            return st, setup.party and setup.party[key]
+        end, function(layoutName, st, key, value)
+            local party, style = GetPartyDb(), select(2, S())
+            party.layouts = party.layouts or {}
+            ns.SetLayoutSize(party.layouts, layoutName or LEM:GetActiveLayoutName() or "Modern", style .. ":" .. key, st, key, value)
+        end, function() Refresh() end)
+    end
     HideBlizzardParty()
 
     for _, event in ipairs(GLOBAL_EVENTS) do self:RegisterEvent(event, "OnGlobalEvent") end

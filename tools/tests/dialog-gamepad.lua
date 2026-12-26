@@ -119,6 +119,21 @@ secure:RunScript("PostClick")
 assert(actions[5][1] == "macro" and actions[5][2].index == 3 and not ns.AnyDialogShown())
 assert(not next(bindings), "Override bindings are released when the dialog closes")
 
+-- a question that pops up by itself leaves Enter to the game (the player was opening the chat)
+do
+    ns.Dialogs.POPUP = { text = "Left %s", button1 = "Yes", hideOnEscape = true, uninvited = true }
+    ns.ShowDialog("POPUP", 10)
+    dialog:RunScript("OnKeyDown", "ENTER")
+    assert(dialog:IsShown() and dialog.propagate == true, "Enter goes on to the game")
+    ns.UpdateDialog("POPUP", 9)
+    assert(dialog.Text:GetText() == "Left 9")
+    dialog:RunScript("OnKeyDown", "ESCAPE")
+    assert(not dialog:IsShown(), "Escape still answers no")
+    ns.ShowDialog("SECURE", nil, { index = 3, uninvited = true })
+    assert(bindings.ENTER == nil and bindings.PAD1 == secure:GetName(), "nor is Enter bound to its secure yes")
+    dialog:Hide()
+end
+
 ns.Dialogs.RELOAD = { text = "Reload", reloads = true, hideOnEscape = true, OnAccept = record("reload") }
 ns.ShowDialog("RELOAD")
 assert(secure:IsShown() and not dialog.Button1:IsShown())
@@ -134,6 +149,21 @@ ui:emit("PLAYER_REGEN_ENABLED")
 ui:flushTimers()
 assert(not ns.reloading and messages[#messages]:find("/reload", 1, true))
 assert(not secure:IsShown() and not next(bindings))
+
+-- a plain dialog opened in a fight after a reload question: the old secure yes never comes back over it
+do
+    ns.ShowDialog("RELOAD")
+    ui.combat = true
+    ui:emit("PLAYER_REGEN_DISABLED")
+    dialog:Hide()
+    ns.ShowDialog("FIRST")
+    assert(dialog.Button1:IsShown())
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(dialog.Button1:IsShown() and not secure:IsShown() and not next(bindings), "the plain dialog keeps its own yes")
+    dialog.Button1:Click()
+    ui:flushTimers()
+end
 
 -- The Gamepad UI: a reload answered with A must be a secure press, the third answer is X, and a
 -- fight gives A and B back to the game

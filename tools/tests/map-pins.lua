@@ -23,11 +23,13 @@ local function World(tweaks)
         function f:SetPoint(_, _, _, x, y) self.at = { x, y } end
         function f:Show() self.shown = true end
         function f:Hide() self.shown = false end
+        function f:SetShown(on) self.shown = on end
+        function f:IsShown() return self.shown end
         w.frames[#w.frames + 1] = f
         return f
     end
 
-    local canvas = { GetWidth = function() return 1000 end, GetHeight = function() return 600 end }
+    local canvas = { GetWidth = function() return w.width or 1000 end, GetHeight = function() return 600 end }
     -- anything of the map's own that isn't here must not be called: the fields are only read
     w.map = setmetatable({
         ScrollContainer = { Child = canvas },
@@ -47,6 +49,7 @@ local function World(tweaks)
     function tip:Hide() self.owner = nil end
 
     local env = setmetatable({
+        canaccessvalue = function(value) return value ~= w.secret end,
         GameTooltip = tip,
         CreateFrame = function(_, _, parent) return Frame(parent) end,
         hooksecurefunc = function(object, name, fn)
@@ -194,6 +197,19 @@ function cases.zooming_keeps_the_size_on_screen()
     assert(pin.scale == 1)
 end
 
+function cases.a_map_size_the_game_hides_moves_no_pin()
+    local w = World({ mapDungeons = true }):start()
+    local pin = w:shown()[1]
+    local x, scale = pin.at[1], pin.scale
+    w.secret = 1000   -- (the canvas's width)
+    w.map:OnCanvasSizeChanged()
+    assert(pin.at[1] == x)
+    w.scale = 3
+    w.secret = 3
+    w.map:OnCanvasScaleChanged()
+    assert(pin.scale == scale and pin.at[1] == x, "a hidden scale: the last one known")
+end
+
 function cases.the_games_own_entrances_are_left_to_it()
     local w = World({ mapDungeons = true })
     w.entrances = { { position = { x = 0.46, y = 0.36 } } }
@@ -292,6 +308,21 @@ function cases.settings_apply_live()
     w.pins:Refresh()
     w.pins:Init()
     assert(#w:shown() == 3 and w.hooks == 3)
+end
+
+-- another zone opened while the game hides the map's size: no pin at the old zone's spot, all of them after the fight
+function cases.a_zone_opened_in_a_fight()
+    local w = World({ mapDungeons = true }):start()
+    local before = #w:shown()
+    assert(before > 0)
+    w.secret, w.width = 777, 777
+    w:open(1436)
+    assert(#w:shown() == 0)
+    w.width = nil
+    local waiter = w.pins.waiter
+    assert(waiter.events.PLAYER_REGEN_ENABLED)
+    waiter.scripts.OnEvent(waiter)
+    assert(#w:shown() > 0 and w:shown()[1].at and not waiter.events.PLAYER_REGEN_ENABLED)
 end
 
 function cases.no_map_no_pins()

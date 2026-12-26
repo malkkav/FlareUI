@@ -31,7 +31,7 @@ local function Plain(value) return not canaccessvalue or canaccessvalue(value) e
 local function Refuse(text)
     if UIErrorsFrame and text then UIErrorsFrame:AddMessage(text, 1, 0.25, 0.25) end
 end
-local function Say(text) print("|cffffb300FlareUI|r: " .. text) end
+local function Say(text) ns.Print(text) end
 
 --------------------------------------------------
 -- 1. THE SETS, AND THE ONE YOU WEAR
@@ -75,6 +75,7 @@ function E.Resolve(saved)
 end
 -- (EQUIPMENT_SETS_CHANGED: renames are followed, deleted sets are marked)
 function E.Follow()
+    wipe(E.firstNames)
     local char = ns.CharDB()
     local talents = type(char.setTalents) == "table" and char.setTalents or {}
     for _, saved in ipairs({ talents[1] or false, talents[2] or false, char.setWorn or false }) do
@@ -297,17 +298,21 @@ function E.SetNames(bag, slot)
     return type(names) == "string" and names ~= "" and names or nil
 end
 -- the first of them. The game parts them with commas, which a set's own name may hold too: the longest set
--- name the list starts with
+-- name the list starts with. (kept until a set changes: the bags ask for every set item on each redraw)
+E.firstNames = {}
 function E.FirstName(names)
     if not names then return nil end
-    local best
+    local best = E.firstNames[names]
+    if best then return best end
     for _, set in ipairs(E.List()) do
         local rest = names:sub(#set.name + 1)
         if names:sub(1, #set.name) == set.name and (rest == "" or rest:match("^%s*,")) and (not best or #set.name > #best) then
             best = set.name
         end
     end
-    return best or names:match("^%s*([^,]+)")
+    best = best or names:match("^%s*([^,]+)")
+    E.firstNames[names] = best
+    return best
 end
 
 -- an item without what may differ between a bag's link and Buyback's: its number, enchant, gems and suffix
@@ -415,7 +420,7 @@ local function Answered(offer)
     E.NextOffer()
 end
 ns.Dialogs["FLAREUI_BUY_BACK"] = {
-    text = "%s", button1 = L["Buy Back"], button2 = L["Keep Sold"], hideOnEscape = true,
+    text = "%s", button1 = L["Buy Back"], button2 = L["Keep Sold"], hideOnEscape = true, uninvited = true,
     OnAccept = function(offer) E.BuyBack(offer) Answered(offer) end,
     OnCancel = function(offer) Answered(offer) end,
 }
@@ -451,6 +456,7 @@ local function BuildGuard()
 end
 function E.Point(button)
     if not (button and button.GetBagID and button.GetID) then return end
+    E.pointed = button
     if not E.GuardOn() then E.HideGuard() return end
     local bag, slot = button:GetBagID(), button:GetID()
     local free = E.allowed[bag] and E.allowed[bag][slot]
@@ -480,6 +486,12 @@ function E.Stopped()
     end)
 end
 
+-- the vendor opened (the interact key) or a fight ended with the pointer already on an item: no slot says so again
+function E.PointAgain()
+    local button = E.pointed
+    if E.GuardOn() and button and button:IsVisible() and button:IsMouseOver() then E.Point(button) end
+end
+
 --------------------------------------------------
 -- 7. EVENTS
 --------------------------------------------------
@@ -490,6 +502,7 @@ function E.OpenVendor()
         local bags, names, links = E.ReadBags()
         E.shop = { bags = bags, names = names, links = links, back = E.ReadBuyback(), gone = {}, came = {}, offers = {} }
     end
+    E.PointAgain()
 end
 function E.CloseVendor()
     E.atVendor = nil
@@ -525,6 +538,7 @@ local ON = {
     MERCHANT_UPDATE = E.QueueCheck,
     BAG_UPDATE_DELAYED = E.QueueCheck,
     PLAYER_REGEN_DISABLED = E.HideGuard,
+    PLAYER_REGEN_ENABLED = E.PointAgain,
 }
 E.events = CreateFrame("Frame")
 E.events:SetScript("OnEvent", function(_, event, ...) ON[event](...) end)
@@ -545,6 +559,7 @@ function E:Refresh()
     Listen("MERCHANT_UPDATE", buyBack)
     Listen("BAG_UPDATE_DELAYED", buyBack)
     Listen("PLAYER_REGEN_DISABLED", guard)
+    Listen("PLAYER_REGEN_ENABLED", guard)
     if guard ~= (E.pointing == true) and EventRegistry then
         E.pointing = guard
         if guard then

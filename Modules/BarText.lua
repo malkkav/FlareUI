@@ -341,28 +341,40 @@ end
 -- other numbers it shows only when it can be read and isn't 0.
 --   src: { cur, max, percent, lost } read from the unit (percent 0-100), or numbers for samples.
 -- (buffers reused by every call: this runs on every health and power tick of every frame)
-BT.fmtBuf, BT.argBuf, BT.orderBuf = {}, {}, {}
+-- (each way of joining them is kept, by its digits: 1 percent, 2 plain, 3 lost)
+BT.argBuf, BT.orderBuf, BT.formats = {}, {}, {}
+BT.FORMATS = { "%.0f%%", "%s", "-%s" }
+function BT.Format(code)
+    local fmt, rest = nil, code
+    while rest > 0 do
+        local piece = BT.FORMATS[rest % 4]
+        fmt = fmt and (piece .. BT.SEPARATOR .. fmt) or piece
+        rest = math.floor(rest / 4)
+    end
+    BT.formats[code] = fmt
+    return fmt
+end
 function BT.Fill(fs, set, src, prefix)
-    local fmt, args, n = BT.fmtBuf, BT.argBuf, 0
+    local args, n, code = BT.argBuf, 0, 0
     local onlyLost = set.lost and not (set.percent or set.value or set.max)
     local list, count = BT.Ordered(set, BT.orderBuf)
     for k = 1, count do
         local item = list[k]
         if not BT.NAMES[item] then
             if item == "percent" then
-                n = n + 1
-                fmt[n], args[n] = "%.0f%%", src.percent
+                n, code = n + 1, code * 4 + 1
+                args[n] = src.percent
             elseif item == "value" then
-                n = n + 1
-                fmt[n], args[n] = "%s", ns.ShortNumber(src.cur)
+                n, code = n + 1, code * 4 + 2
+                args[n] = ns.ShortNumber(src.cur)
             elseif item == "max" then
-                n = n + 1
-                fmt[n], args[n] = "%s", ns.ShortNumber(src.max)
+                n, code = n + 1, code * 4 + 2
+                args[n] = ns.ShortNumber(src.max)
             elseif item == "lost" and src.lost ~= nil then
                 local lost = src.lost
                 if onlyLost or not canaccessvalue(lost) or lost > 0 then
-                    n = n + 1
-                    fmt[n], args[n] = "-%s", ns.ShortNumber(lost)
+                    n, code = n + 1, code * 4 + 3
+                    args[n] = ns.ShortNumber(lost)
                 end
             end
         end
@@ -372,7 +384,8 @@ function BT.Fill(fs, set, src, prefix)
         fs:SetText("")
         return false
     end
-    fs:SetFormattedText((prefix or "") .. table.concat(fmt, BT.SEPARATOR, 1, n), unpack(args, 1, n))
+    local fmt = BT.formats[code] or BT.Format(code)
+    fs:SetFormattedText(prefix and prefix .. fmt or fmt, unpack(args, 1, n))
     for i = 1, n do args[i] = nil end   -- (no unit's numbers kept alive between ticks)
     if onlyLost and src.lostAlpha ~= nil then fs:SetAlpha(src.lostAlpha) end
     return true
@@ -488,9 +501,29 @@ function BT.Setting(o)
             if owner.OverrideText then owner:OverrideText(Summary()) end
         end,
         get = function() return Summary() end,
-        -- Edit Mode's Reset: every slot back to the style's default
+        -- Edit Mode's Revert Changes: the slots as stored (nil: the style's own)
+        save = function()
+            local udb = o.db()
+            local mine = udb and udb.barText and udb.barText[o.bar]
+            return mine and CopyTable(mine) or nil
+        end,
+        restore = function(copy)
+            local udb = o.db()
+            if not udb then return end
+            BT.stamp = BT.stamp + 1
+            udb.barText = udb.barText or {}
+            udb.barText[o.bar] = copy
+            Changed()
+        end,
+        -- Edit Mode's Reset: every slot back to the style's default (o.reset: a frame that starts with other slots)
         set = function(_, _, reset)
             if not reset then return end
+            if o.reset then
+                BT.stamp = BT.stamp + 1
+                o.reset()
+                Changed()
+                return
+            end
             for _, slot in ipairs(BT.SLOTS) do
                 BT.Toggle(o.db(), o.bar, slot, o.style(), nil, true, FirstOnly(), o.oldKey, o.unit)
             end
@@ -553,6 +586,8 @@ function NA.Setting(o)
             if owner.OverrideText then owner:OverrideText(NA.Summary(o.db())) end
         end,
         get = function() return NA.Summary(o.db()) end,
+        save = function() local udb = o.db() return udb and udb.nameAbove or nil end,
+        restore = function(value) Pick(nil, value) end,
         -- Edit Mode's Reset: Off
         set = function(_, _, reset)
             if not reset then return end

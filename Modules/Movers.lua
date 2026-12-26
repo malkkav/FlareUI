@@ -4,8 +4,8 @@ local L = ns.L
 --------------------------------------------------
 -- MOVERS
 -- Edit Mode frames "FlareUI Loot Rolls" (GroupLootContainer), "FlareUI Toasts" (AlertFrame) and
--- "FlareUI Battleground Objectives" (UIWidgetTopCenterContainerFrame), each with a sample in Edit
--- Mode. Hooks only: the loot rolls share a layout with protected frames, so they are re-anchored
+-- "FlareUI Battleground Objectives" (UIWidgetTopCenterContainerFrame), and Chat's "FlareUI Chat Toasts"
+-- (the layer notice, Battle.net and voice toasts), each with a sample in Edit Mode. Hooks only: the loot rolls share a layout with protected frames, so they are re-anchored
 -- after Blizzard places them.
 --------------------------------------------------
 
@@ -24,6 +24,7 @@ local ipairs, pairs = ipairs, pairs
 local math_floor = math.floor
 local CreateFrame = CreateFrame
 local LEM = LibStub("FlareEditMode")
+local LSM = LibStub("LibSharedMedia-3.0")
 
 -- Blizzard's geometry: the first roll frame sits 16.5 above the container's bottom, the first
 -- toast 20 above AlertFrame's
@@ -39,6 +40,8 @@ local DEFAULTS = {
     loot  = { point = "TOP", x = 0, y = -221 },
     toast = { point = "TOP", x = 0, y = -130 },
     objectives = { point = "TOP", x = 0, y = -31 },
+    -- not a screen spot: above the chat, from its top left corner (PlaceToastBox keeps y at the notices' height)
+    chatToast = { point = "BOTTOMLEFT", x = 0, y = 4 },
 }
 
 local holders = {}   -- key -> holder frame
@@ -74,10 +77,21 @@ end
 --------------------------------------------------
 local function GetLayoutStore(key, layoutName) return ns.MoverStore(LEM, key, layoutName) end
 
+-- the chat toasts' box with no spot of its own: above the chat, moving with it
+local function PlaceToastBox(holder)
+    local chat = _G.ChatFrame1
+    local anchor = chat and chat.FlareUI_Skin or chat
+    local home = DEFAULTS.chatToast
+    home.y = 4 + (ns.Chat and ns.Chat.NoticeLift and ns.Chat.NoticeLift() or 0)
+    holder:ClearAllPoints()
+    holder:SetPoint(home.point, anchor or UIParent, anchor and "TOPLEFT" or home.point, home.x, home.y)
+end
+
 local function ApplyPosition(key, layoutName)
     local holder = holders[key]
     if not holder then return end
     local store = GetLayoutStore(key, layoutName)
+    if key == "chatToast" and not (store and store.point) then return PlaceToastBox(holder) end
     local pos = (store and store.point) and store or DEFAULTS[key]
     holder:ClearAllPoints()
     holder:SetPoint(pos.point, UIParent, pos.point, pos.x or 0, pos.y or 0)
@@ -87,6 +101,13 @@ local function Mover(key)
     return function(_, layoutName, point, x, y)
         local store = GetLayoutStore(key, layoutName)
         if not store then return end
+        -- Default Position: the chat toasts go back above the chat, with no spot saved
+        local home = DEFAULTS[key]
+        if key == "chatToast" and point == home.point and x == home.x and y == home.y then
+            store.point, store.x, store.y = nil, nil, nil
+            ApplyPosition(key, layoutName)
+            return
+        end
         store.point, store.x, store.y = point, math_floor(x + 0.5), math_floor(y + 0.5)
     end
 end
@@ -275,7 +296,8 @@ end
 -- Blizzard's frames hang from UIParent, so each one takes the scale as it shows; the holder and its
 -- sample grow with it.
 --------------------------------------------------
-local SCALE_FIELDS = { loot = "lootScale", toast = "toastScale", objectives = "objectivesScale" }
+local SCALE_FIELDS = { loot = "lootScale", toast = "toastScale", objectives = "objectivesScale",
+    chatToast = "chatToastScale" }
 local function Scale(key)
     local db = GetDb()
     local v = db and tonumber(db[SCALE_FIELDS[key]]) or 1
@@ -435,11 +457,374 @@ local function CreateObjectivesBox(container)
 end
 
 --------------------------------------------------
+-- 6b. CHAT TOASTS (Chat > Notifications > Customize Blizzard Toasts)
+-- The layer notice with its minimize button, the Battle.net toasts and voice chat's prompts, in one box.
+-- The layer notice keeps the box's own spot, so its button stays put while it is minimized; the others
+-- stack on it. They stack in Blizzard's own order: it anchors each alert to the one before, and another
+-- order would anchor two of them to each other. Chat.lua calls StackToasts whenever Blizzard places one.
+--------------------------------------------------
+local NOTICE_W, NOTICE_H, NOTICE_BUTTON, NOTICE_GAP = 250, 50, 31, 4   -- NOTICE_BUTTON: the button and its gap
+local NOTICE_FADE, NOTICE_BACK = 1.5, 30   -- a toast's fade; the notice is back for this long before the change
+-- Minimize Button: the button's own corner, the notice's, and which side of the notice that is
+local NOTICE_CORNERS = {
+    topleft     = { "TOPRIGHT", "TOPLEFT", -5 },
+    topright    = { "TOPLEFT", "TOPRIGHT", 5 },
+    bottomleft  = { "BOTTOMRIGHT", "BOTTOMLEFT", -5 },
+    bottomright = { "BOTTOMLEFT", "BOTTOMRIGHT", 5 },
+}
+local CHAT_TOASTS = { "BNToastFrame", "TimeAlertFrame", "VoiceChatPromptActivateChannel", "VoiceChatChannelActivatedNotification" }
+
+local function ToastsGrowDown()
+    local db = GetDb()
+    return db and db.chatToastGrowth == "down" or false
+end
+
+-- What the box starts with: no minimize button, FlareUI Thin round a slightly see-through background
+local TOAST_DEFAULTS = { button = "off", border = "FlareUI Thin", background = 75 }
+
+-- "off" or a corner; the top left is Blizzard's
+local function NoticeButton()
+    local db = GetDb()
+    local corner = db and db.chatToastButton
+    return (corner == "off" or NOTICE_CORNERS[corner]) and corner or TOAST_DEFAULTS.button
+end
+local function PlaceNoticeButton(button, notice)
+    local corner = NOTICE_CORNERS[NoticeButton()]
+    if not corner then return end
+    button:ClearAllPoints()
+    button:SetPoint(corner[1], notice, corner[2], corner[3], 0)
+end
+
+local function StackOn(frame, relative, holder)
+    local near, far = "BOTTOMLEFT", "TOPLEFT"
+    local gap = NOTICE_GAP
+    if ToastsGrowDown() then near, far, gap = far, near, -gap end
+    frame:ClearAllPoints()
+    if relative == holder then
+        -- (a button on the left keeps its room in the box)
+        local corner = NOTICE_CORNERS[NoticeButton()]
+        frame:SetPoint(near, holder, near, corner and corner[3] < 0 and NOTICE_BUTTON or 0, 0)
+    else
+        frame:SetPoint(near, relative, far, 0, gap)
+    end
+end
+
+-- one of the toasts in the box (Chat.lua leaves these out of the alerts it keeps above the chat)
+function MOV.HoldsToast(frame)
+    if not (frame and holders.chatToast) then return false end
+    for _, name in ipairs(CHAT_TOASTS) do
+        if _G[name] == frame then return true end
+    end
+    return false
+end
+
+-- With Minimize Button on Off the layer notice comes and goes as a toast does: it fades after the game's
+-- toast time and is back for the last NOTICE_BACK seconds. Faded, not hidden: hidden, Blizzard's countdown
+-- in it stops. The pointer on it keeps it up, as on a toast.
+local noticeWatch
+local function ShowNotice(shown)
+    local notice = _G.ShardTransferImminentFrame
+    noticeWatch.faded = not shown
+    notice:SetAlpha(shown and 1 or 0)
+    notice:EnableMouse(shown)
+    MOV.StackToasts()
+end
+local function WatchNotice(self, elapsed)
+    local notice = _G.ShardTransferImminentFrame
+    if not notice:IsShown() or NoticeButton() ~= "off" or GetEvictionTimeRemaining() <= NOTICE_BACK then
+        self:Hide()
+        ShowNotice(true)
+        return
+    end
+    if self.faded then return end
+    local stay = tonumber(C_CVar.GetCVar("toastDuration")) or 4
+    if notice:IsMouseOver() then
+        self.age = math.max(0, stay - 1)   -- (a second more once it leaves, as Blizzard's)
+        notice:SetAlpha(1)
+        return
+    end
+    self.age = self.age + elapsed
+    if self.age >= stay + NOTICE_FADE then
+        ShowNotice(false)
+    elseif self.age > stay then
+        notice:SetAlpha(1 - (self.age - stay) / NOTICE_FADE)
+    end
+end
+local function StartNoticeWatch()
+    local notice = _G.ShardTransferImminentFrame
+    if not (notice and noticeWatch) then return end
+    noticeWatch.age = 0
+    ShowNotice(true)
+    noticeWatch:SetShown(notice:IsShown() and NoticeButton() == "off")
+end
+local function CreateNoticeWatch()
+    local notice, button = _G.ShardTransferImminentFrame, _G.ShardTransferImminentMinimizeButton
+    if not notice then return end
+    noticeWatch = CreateFrame("Frame")
+    MOV.noticeWatch = noticeWatch
+    noticeWatch:Hide()
+    noticeWatch:SetScript("OnUpdate", WatchNotice)
+    noticeWatch:SetScript("OnEvent", StartNoticeWatch)
+    noticeWatch:RegisterEvent("SHARD_TRANSFER_IMMINENT")   -- (a new change while the notice is still up)
+    notice:HookScript("OnShow", StartNoticeWatch)
+    if button then
+        button:HookScript("OnShow", function(self) if NoticeButton() == "off" then self:Hide() end end)
+    end
+    StartNoticeWatch()
+    if button and NoticeButton() == "off" then button:Hide() end
+end
+-- the option changed with a layer change under way: Off brings back a minimized notice, a corner the button
+local function ApplyNoticeButton()
+    local notice, button = _G.ShardTransferImminentFrame, _G.ShardTransferImminentMinimizeButton
+    if not (notice and button) then return end
+    if NoticeButton() ~= "off" then
+        if notice:IsShown() then button:Show() end
+    elseif button:IsShown() then
+        button:Hide()
+        notice:Show()
+    end
+    StartNoticeWatch()
+end
+
+-- Border and Background, in the box's Edit Mode dialog. Blizzard's own backdrop is only made see-through,
+-- never replaced: another border is a frame of ours on the toast.
+local TOAST_EDGES = { "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
+    "TopEdge", "BottomEdge", "LeftEdge", "RightEdge" }
+local TOAST_BLIZZARD, TOAST_EDGE, TOAST_INSET = "Blizzard Toast", 16, 2   -- 2 in: the background meets the border
+local function ToastBorder()
+    local db = GetDb()
+    return db and db.chatToastBorder or TOAST_DEFAULTS.border
+end
+local function ToastBackground()
+    local db = GetDb()
+    return db and tonumber(db.chatToastBackground) or TOAST_DEFAULTS.background
+end
+-- (a toast's height comes from its text: no edge is measured from a size the game hides)
+local function FitToastBorder(border)
+    if canaccessvalue(border:GetWidth()) and canaccessvalue(border:GetHeight()) then border:OnBackdropSizeChanged() end
+end
+local function SkinToast(frame)
+    local name = ToastBorder()
+    local own = name ~= TOAST_BLIZZARD
+    if frame.Center then frame.Center:SetAlpha(ToastBackground() / 100) end
+    for _, key in ipairs(TOAST_EDGES) do
+        if frame[key] then frame[key]:SetAlpha(own and 0 or 1) end
+    end
+    local border = frame.FlareUI_ToastBorder
+    if not own or name == "None" then
+        if border then border:Hide() end
+        return
+    end
+    if not border then
+        border = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+        border:SetPoint("TOPLEFT", TOAST_INSET, -TOAST_INSET)
+        border:SetPoint("BOTTOMRIGHT", -TOAST_INSET, TOAST_INSET)
+        border:SetScript("OnSizeChanged", FitToastBorder)
+        frame.FlareUI_ToastBorder = border
+    end
+    border:SetFrameLevel(frame:GetFrameLevel())   -- (under the close button)
+    -- (a border whose addon is gone: FlareUI Thick)
+    local file = LSM:Fetch("border", LSM:IsValid("border", name) and name or "FlareUI Thick")
+    border:SetBackdrop(ns.EdgeBackdropOf(file, ns.BorderEdgeSize(file, TOAST_EDGE)))
+    local c = ns.BORDER_COLOR
+    border:SetBackdropBorderColor(c.r, c.g, c.b, 1)
+    border:Show()
+end
+
+local toastHooked, stackingToasts = {}, false
+-- true: the box has them, nothing to place above the chat
+function MOV.StackToasts()
+    local holder = holders.chatToast
+    if not holder then return false end
+    if stackingToasts then return true end
+    stackingToasts = true
+    local ok, err = pcall(function()
+        local scale, relative = Scale("chatToast"), holder
+        local function Take(frame)
+            if not toastHooked[frame] then
+                toastHooked[frame] = true
+                frame:HookScript("OnShow", MOV.StackToasts)
+                frame:HookScript("OnHide", MOV.StackToasts)
+                SkinToast(frame)
+            end
+            frame:SetScale(scale)
+        end
+        local notice, button = _G.ShardTransferImminentFrame, _G.ShardTransferImminentMinimizeButton
+        if button then
+            button:SetScale(scale)
+            if notice then PlaceNoticeButton(button, notice) end
+        end
+        if notice then
+            Take(notice)
+            StackOn(notice, holder, holder)
+            if notice:IsShown() and not (noticeWatch and noticeWatch.faded) then relative = notice end
+        end
+        local alerts = _G.ChatAlertFrame
+        for _, system in ipairs(alerts and alerts.alertFrameSubSystems or {}) do
+            local frame = system.anchorFrame
+            if MOV.HoldsToast(frame) then
+                Take(frame)
+                if frame:IsShown() then
+                    StackOn(frame, relative, holder)
+                    relative = frame
+                end
+            end
+        end
+    end)
+    stackingToasts = false
+    if not ok then ns.LogError("Movers StackToasts", err) end
+    return true
+end
+
+-- the chat moved its notices (Edit Box Position, a restyle): the box too, while it has no spot of its own
+function MOV.PlaceChatToasts()
+    if not holders.chatToast then return false end
+    ApplyPosition("chatToast")
+    return MOV.StackToasts()
+end
+
+-- the box is as large as its two samples, so either one drags it: the layer notice, as tall as its text (it
+-- differs by language), and a toast
+local function SizeToastBox(holder)
+    if not holder.text then
+        local text = holder.preview:CreateFontString(nil, "ARTWORK", "FriendsFont_Normal")
+        text:SetWidth(NOTICE_W - 20)
+        text:SetJustifyH("LEFT")
+        text:SetTextColor(0.510, 0.773, 1)
+        text:SetFormattedText(_G.SHARD_TRANSFER_COUNTDOWN_MESSAGE or "%d %s", 45, _G.SECONDS or "")
+        holder.text = text
+        holder.noticeHeight = math.max(NOTICE_H, math.ceil(text:GetStringHeight()) + 20)
+    end
+    local width = NOTICE_W + (NoticeButton() ~= "off" and NOTICE_BUTTON or 0)
+    ScaleHolder("chatToast", width, holder.noticeHeight + NOTICE_GAP + NOTICE_H)
+end
+
+-- the samples: the layer notice with its button in the box, a friend's toast stacked on it
+local function PlaceToastSamples(holder)
+    if not holder.notice then return end
+    holder.button:SetShown(NoticeButton() ~= "off")
+    PlaceNoticeButton(holder.button, holder.notice)
+    StackOn(holder.notice, holder.preview, holder.preview)
+    StackOn(holder.friend, holder.notice, holder.preview)
+end
+
+local function CreateChatToastPreview(holder)
+    local p = holder.preview
+    local function Sample(height)
+        local box = CreateFrame("Frame", nil, p, "BackdropTemplate")
+        box:SetSize(NOTICE_W, height)
+        box:SetBackdrop(_G.BACKDROP_TOAST_12_12)
+        local c = ns.BORDER_COLOR
+        box:SetBackdropBorderColor(c.r, c.g, c.b, 1)
+        return box
+    end
+    local notice = Sample(holder.noticeHeight)
+    holder.text:SetParent(notice)
+    holder.text:SetPoint("TOPLEFT", notice, "TOPLEFT", 10, -10)
+    local button = p:CreateTexture(nil, "ARTWORK")
+    button:SetAtlas("RedButton-Expand")
+    button:SetSize(24, 24)
+
+    local friend = Sample(NOTICE_H)
+    local icon = friend:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture("Interface\\FriendsFrame\\UI-Toast-ToastIcons")
+    icon:SetTexCoord(0, 0.25, 0, 0.5)
+    icon:SetSize(40, 40)
+    icon:SetPoint("LEFT", 4, 0)
+    local name = friend:CreateFontString(nil, "ARTWORK", "FriendsFont_Normal")
+    name:SetPoint("LEFT", 44, 0)
+    name:SetPoint("RIGHT", -20, 0)
+    name:SetJustifyH("LEFT")
+    name:SetText(_G.BATTLENET_FRIEND or "Battle.net")
+    holder.notice, holder.friend, holder.button = notice, friend, button
+    SkinToast(notice)
+    SkinToast(friend)
+    PlaceToastSamples(holder)
+end
+
+local function GrowthSetting(holder)
+    return { name = L["Growth"], kind = LEM.SettingType.Dropdown, default = "up",
+        values = { { text = L["Up"], value = "up", isRadio = true }, { text = L["Down"], value = "down", isRadio = true } },
+        desc = L["Which way the toasts stack when more than one shows."],
+        get = function() return ToastsGrowDown() and "down" or "up" end,
+        set = function(_, value)
+            local db = GetDb()
+            if not db then return end
+            db.chatToastGrowth = value == "down" and "down" or nil
+            MOV.StackToasts()
+            PlaceToastSamples(holder)
+        end }
+end
+
+local function MinimizeSetting(holder)
+    local values = { { text = L["Off"], value = "off", isRadio = true },
+        { text = L["Top Left"], value = "topleft", isRadio = true }, { text = L["Top Right"], value = "topright", isRadio = true },
+        { text = L["Bottom Left"], value = "bottomleft", isRadio = true }, { text = L["Bottom Right"], value = "bottomright", isRadio = true } }
+    return { name = L["Minimize Button"], kind = LEM.SettingType.Dropdown, default = TOAST_DEFAULTS.button, values = values,
+        desc = L["The layer notice's button. On Off the notice fades like a toast and comes back 30 seconds before the change."],
+        get = NoticeButton,
+        set = function(_, value)
+            local db = GetDb()
+            if not db then return end
+            db.chatToastButton = value ~= TOAST_DEFAULTS.button and value or nil
+            SizeToastBox(holder)
+            ApplyNoticeButton()
+            MOV.StackToasts()
+            PlaceToastSamples(holder)
+        end }
+end
+
+-- the real toasts and the two samples, after a change
+local function SkinToasts(holder)
+    for frame in pairs(toastHooked) do SkinToast(frame) end
+    if holder.notice then
+        SkinToast(holder.notice)
+        SkinToast(holder.friend)
+    end
+end
+local function ToastBorderSetting(holder)
+    return { name = L["Border"], kind = LEM.SettingType.Dropdown, default = TOAST_DEFAULTS.border,
+        -- None, Blizzard's own, then FlareUI's and other addons', as on the other frames
+        values = function()
+            local values = ns.UnitFrames.Kit.BuildBorderValues(false)()
+            table.insert(values, 2, { text = L["Blizzard"], value = TOAST_BLIZZARD, isRadio = true })
+            return values
+        end,
+        get = ToastBorder,
+        set = function(_, value)
+            local db = GetDb()
+            if not db then return end
+            db.chatToastBorder = value ~= TOAST_DEFAULTS.border and value or nil
+            SkinToasts(holder)
+        end }
+end
+local function ToastBackgroundSetting(holder)
+    return { name = L["Background"], search = L["Background Opacity"], kind = LEM.SettingType.Slider, default = TOAST_DEFAULTS.background,
+        minValue = 0, maxValue = 100, valueStep = 5,
+        formatter = function(value) return value end,   -- plain: "100%" clips the value box
+        desc = L["How dark the toasts' background is."],
+        get = ToastBackground,
+        set = function(_, value)
+            local db = GetDb()
+            if not db then return end
+            db.chatToastBackground = value ~= TOAST_DEFAULTS.background and value or nil
+            SkinToasts(holder)
+        end }
+end
+
+--------------------------------------------------
 -- 7. SETUP
 --------------------------------------------------
 -- Quality of Life > Convenience: Move Loot Rolls and Toasts, Move Battleground Objectives. Off with
 -- Quality of Life off. The Gamepad UI shows its own loot rolls and toasts.
 function MOV.Wants(part)
+    -- (Chat's own switch: Quality of Life has no say in it)
+    if part == "chatToasts" then
+        local chat = ns.db and ns.db.profile and ns.db.profile.chat
+        if not (chat and chat.enabled and chat.moveToasts) then return false end
+        -- (another chat addon has the chat: FlareUI's stands down, and its notices with it)
+        return not (ns.Chat and ns.Chat.GetOtherChatAddon and ns.Chat:GetOtherChatAddon())
+    end
     local db = GetDb()
     if not db or db.enabled == false then return false end
     -- (once: older saves kept one switch for all three, as moveLootToasts)
@@ -451,7 +836,7 @@ function MOV.Wants(part)
     return db.moveLootToasts ~= false
 end
 function MOV:ShouldLoad()
-    return (MOV.Wants("lootToasts") or MOV.Wants("objectives")) and not ns.IsGamepadUI() or false
+    return (MOV.Wants("lootToasts") or MOV.Wants("objectives") or MOV.Wants("chatToasts")) and not ns.IsGamepadUI() or false
 end
 
 function MOV:Init()
@@ -500,6 +885,19 @@ function MOV:Init()
         local regen = CreateFrame("Frame")
         regen:RegisterEvent("PLAYER_REGEN_ENABLED")
         regen:SetScript("OnEvent", function() PlaceObjectives(); ScaleObjectives() end)
+    end
+
+    if MOV.Wants("chatToasts") then
+        local holder = CreateHolder("chatToast", "FlareUI_ChatToasts", L["FlareUI Chat Toasts"], NOTICE_W, NOTICE_H)
+        holder.buildPreview = CreateChatToastPreview
+        SizeToastBox(holder)
+        local Section, settings = ns.EditSections()
+        Section("Size", { ScaleSetting("chatToast", NOTICE_W, NOTICE_H, function() SizeToastBox(holder); MOV.StackToasts() end) })
+        Section("Look", { ToastBorderSetting(holder), ToastBackgroundSetting(holder) })
+        Section("Behaviour", { GrowthSetting(holder), MinimizeSetting(holder) })
+        LEM:AddFrameSettings(holder, settings)
+        MOV.StackToasts()
+        CreateNoticeWatch()
     end
 
     LEM:RegisterCallback("layout", function(layoutName)

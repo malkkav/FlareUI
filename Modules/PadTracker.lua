@@ -21,7 +21,7 @@ local L = ns.L
 -- * A and X are secure buttons. Focusing, the map, the details and a recipe go through Blizzard's own
 --   buttons in its parked tracker (or its quest log button), aimed as the press comes, out of a fight.
 --   They act on the release, so no half of a press reaches the window they open.
--- Off outside the Gamepad UI, with Blizzard's tracker in Gamepad mode (Force Blizzard Tracker), and while
+-- Off outside the Gamepad UI, with Blizzard's tracker in Gamepad Mode (Force Blizzard Tracker), and while
 -- another controller addon is loaded.
 --------------------------------------------------
 ns.PadTracker = ns.PadTracker or {}
@@ -397,6 +397,7 @@ function PT.Refresh()
     local r, c = PT.Find(PT.key)
     if r then
         PT.Select(r, c, true)
+        if PT.entries then PT.DrawMenu() end   -- (the open options list follows its line)
     else
         PT.CloseMenu()
         r = math.min(PT.rowAt or 1, #PT.rows)

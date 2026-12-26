@@ -437,7 +437,13 @@ local function Revertable(data)
 		and data.kind ~= lib.SettingType.Button
 end
 
+-- a row whose get is a text for the box (a menu of several picks) hands over a copy of what it stores instead:
+-- data.save() -> copy, data.restore(copy)
 local function ReadSetting(data)
+	if data.save then
+		local ok, value = pcall(data.save, lib:GetActiveLayoutName())
+		return value, ok
+	end
 	local ok, value = pcall(data.get, lib:GetActiveLayoutName())
 	if not ok then return nil, false end
 	if type(value) == 'table' then
@@ -447,7 +453,15 @@ local function ReadSetting(data)
 	return value, true
 end
 
+local function SameCopy(a, b)
+	if type(a) ~= 'table' or type(b) ~= 'table' then return a == b end
+	for key, value in next, a do if not SameCopy(value, b[key]) then return false end end
+	for key in next, b do if a[key] == nil then return false end end
+	return true
+end
+
 local function SameValue(data, a, b)
+	if data.save then return SameCopy(a, b) end
 	if type(a) == 'table' and type(b) == 'table' then
 		if a.GetRGBA and b.GetRGBA then
 			local r1, g1, b1, a1 = a:GetRGBA()
@@ -492,21 +506,39 @@ end
 
 function internal.Remember(parent)
 	if not (lib.isEditing and parent) or internal.reverts[parent] then return end
-	local snap = { values = {}, place = ReadPlace(parent) }
-	local settings = internal:GetFrameSettings(parent)
+	-- a frame whose rows show different settings by a pick of their own (the raid's Raid Size) keeps the copy itself:
+	-- lib.revertState[parent] = { save = function() -> copy, same = function(copy), restore = function(copy) }
+	local state = lib.revertState and lib.revertState[parent]
+	if state then
+		internal.reverts[parent] = { state = state, copy = state.save() }
+		return
+	end
+	internal.reverts[parent] = internal.Snapshot(internal:GetFrameSettings(parent), ReadPlace(parent))
+end
+
+-- FlareUI's rows under a Blizzard frame's dialog (extension.lua): kept by the box's key, no place of ours
+function internal.RememberSystem(key, systemID, subSystemID)
+	if not lib.isEditing or internal.reverts[key] then return end
+	local settings, num = internal:GetSystemSettings(systemID, subSystemID)
+	if num > 0 then internal.reverts[key] = internal.Snapshot(settings) end
+end
+
+function internal.Snapshot(settings, place)
+	local snap = { values = {}, place = place }
 	for _, data in next, settings or {} do
 		if Revertable(data) then
 			local value, ok = ReadSetting(data)
 			if ok then snap.values[data] = { value } end
 		end
 	end
-	internal.reverts[parent] = snap
+	return snap
 end
 
 function internal.HasChanges(parent)
 	local snap = internal.reverts[parent]
 	if not snap then return false end
-	if not SamePlace(snap.place, ReadPlace(parent)) then return true end
+	if snap.state then return not snap.state.same(snap.copy) end
+	if snap.place and not SamePlace(snap.place, ReadPlace(parent)) then return true end
 	for data, saved in next, snap.values do
 		local now, ok = ReadSetting(data)
 		if ok and not SameValue(data, now, saved[1]) then return true end
@@ -525,6 +557,10 @@ local function RestoreSetting(data, saved)
 	local now, ok = ReadSetting(data)
 	if not ok or SameValue(data, now, saved) then return end
 	local layout = lib:GetActiveLayoutName()
+	if data.save then
+		data.restore(type(saved) == 'table' and CopyTable(saved) or saved, layout)
+		return
+	end
 	if data.multiple and type(saved) == 'table' and type(now) == 'table' then
 		local want, have = {}, {}
 		for _, v in next, saved do want[v] = true end
@@ -562,13 +598,19 @@ function internal.Revert(frames)
 	internal.Batched(function()
 		for parent in next, frames do
 			local snap = internal.reverts[parent]
-			if snap then
+			if snap and snap.state then
+				local ok, err = pcall(snap.state.restore, snap.copy)
+				if not ok then geterrorhandler()(err) end
+			elseif snap then
 				-- twice: a setting can change another (a style, a merged dropdown), so the second pass puts
 				-- back what the first one moved
-				for _ = 1, 2 do
+				-- revertFirst: a row that picks which settings the others show (Party Style) goes before them
+				for pass = 0, 2 do
 					for data, saved in next, snap.values do
-						local ok, err = pcall(RestoreSetting, data, saved[1])
-						if not ok then geterrorhandler()(err) end
+						if pass > 0 or data.revertFirst then
+							local ok, err = pcall(RestoreSetting, data, saved[1])
+							if not ok then geterrorhandler()(err) end
+						end
 					end
 				end
 				RestorePlace(parent, snap.place)
@@ -648,6 +690,9 @@ function dialogMixin:ResetSettings()
 						data.set(lib:GetActiveLayoutName(), data.default, true)
 					end
 				end
+				-- a frame's own last step (lib.afterReset[parent]): values its rows' defaults don't hold
+				local after = lib.afterReset and lib.afterReset[parent]
+				if after then after(lib:GetActiveLayoutName()) end
 			end)
 		end)
 	end

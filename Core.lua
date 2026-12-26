@@ -583,6 +583,7 @@ local defaults = {
             whisperSound = "whisper",   -- Whisper Sound: off | whisper (Blizzard's own) | ping | toast | invite | alarm | raidwarning
             guildSound = "off",         -- Chat Sounds, the same list: guild messages,
             raidLeaderSound = "off",    -- and what the raid leader says
+            moveToasts = true,          -- Customize Blizzard Toasts: the layer notice and Battle.net toasts in an Edit Mode box, "FlareUI Chat Toasts" (Modules/Movers.lua)
 
             copyButton = true,          -- the copy icon in each window's top right corner
             increaseLineHeight = false, -- a little more space between chat lines
@@ -812,7 +813,6 @@ local defaults = {
                 for key, own in pairs(ns.UF_FONT_FRAME_DEFAULTS) do t[key] = own end
                 return t
             end)(),
-            editSections = {},          -- (unused: open sections are per session, Core.lua ns.EditSections)
             -- resource bars (Modules/ResourceBars.lua); positions in layouts[layout][bar]
             resource = {
                 enabled = false,        -- the Resource Bars module (Settings: its own page)
@@ -1323,7 +1323,7 @@ local defaults = {
             bagSetIcon = false,        -- Equipment Set Icon: a small padlock top left on items in an equipment set
             bagSetName = false,        -- Equipment Set Name: the set's name across the top of its items
             setBuyBack = false,        -- Buy Back Set Gear: a question at the vendor after a set item is sold (EquipmentSets.lua)
-            setSellGuard = false,      -- Confirm Set Gear Sales: the first right-click on a set item at a vendor only warns
+            setSellGuard = false,      -- Warn on Set Gear Sales: the first right-click on a set item at a vendor only warns
             hideErrors = false,
             hideZoneText = false,
             hidePortraitNumbers = false,
@@ -1346,7 +1346,7 @@ local defaults = {
             alertSounds = false,        -- Alert Sounds: taskbar flash + Master-channel sound
             plateCombo = false,         -- Nameplate Combo Points: under Blizzard's plates, with the Nameplates module off (NameplateExtras.lua)
             plateLevel = false,        -- Hide Level Box on Blizzard's plates, Nameplates module off (Modules/NameplateExtras.lua 3c)
-            gamepadPrompt = false,      -- Gamepad mode prompt: offer Blizzard's Gamepad UI on a controller press
+            gamepadPrompt = false,      -- Gamepad Mode prompt: offer Blizzard's Gamepad UI on a controller press
             rumbleAlerts = false,       -- Rumble on alerts: the controller rumbles for ready checks, queue invites ...
             rumbleProcs = false,        -- Rumble on procs: a short rumble when a spell lights up
             rumbleControl = false,      -- Rumble on loss of control: stunned, feared, silenced...
@@ -1554,7 +1554,7 @@ function ns.BlockedLog.OnEvent(_, event, addon, func)
     local insecure = issecurevariable and ns.BlockedLog.Insecure() or ""
     if insecure ~= "" then insecure = " | insecure: " .. insecure end
     ns.LogError("action " .. kind, ("%s, %s, %s%s | %s"):format(func, fight,
-        ns.IsGamepadUI and ns.IsGamepadUI() and "Gamepad mode" or "keyboard and mouse", insecure, stack))
+        ns.IsGamepadUI and ns.IsGamepadUI() and "Gamepad Mode" or "keyboard and mouse", insecure, stack))
     local list = ns.db and ns.db.global and ns.db.global.errors
     local line = list and list[#list]
     if line then log.seen[key] = { count = 1, base = line, line = line } end
@@ -1811,14 +1811,6 @@ end
 function ns.HasCyrillic(text)
     if (canaccessvalue and not canaccessvalue(text)) or type(text) ~= "string" then return nil end
     return text:find("[\208\209]") ~= nil
-end
-
--- The font for a text that may hold a Russian name: the chosen font when the text has no Russian
--- letters, else its Cyrillic twin. A text that can't be read takes the twin too: it has both
--- alphabets, so a hidden Latin name still draws.
-function ns.CyrillicPick(text, path)
-    if ns.HasCyrillic(text) == false then return path end
-    return ns.CyrillicTwin(path)
 end
 
 -- The client's own font for this language: always loaded, and it has the language's letters
@@ -3343,7 +3335,7 @@ end
 do
     local CANON = {
         -- dropdowns
-        "Style", "Party Style", "Icon Shape", "Raid Size", "Orientation", "Groups", "Growth", "Direction", "Alignment", "Wrap", "Group Order", "Sort By", "Anchor", "Pets", "Party Targets", "Tank Targets",
+        "Style", "Party Style", "Icon Shape", "Raid Size", "Orientation", "Groups", "Growth", "Minimize Button", "Direction", "Alignment", "Wrap", "Group Order", "Sort By", "Anchor", "Pets", "Party Targets", "Tank Targets",
         -- a Fade Group decides the rows after it (Fading: Fade Group, Visibility, Show Speed, Hide Speed)
         "Content", "Fade Group", "Visibility", "Hide", "Show Speed", "Hide Speed", "Portrait", "Health Text", "Power Text", "Druid Mana Text", "Name Above Frames", "Text",
         "Tint Health", "Combo Points",
@@ -3372,7 +3364,7 @@ do
         "Sort by Role", "Show Player", "Show When Solo", "Show Player Frame in a Party", "Group Numbers", "Main Tank Frames", "Show Player Frame in a Raid", "Show Target Markers",
         "Combo Points@switch", "Flip Portrait", "Mirror Portrait", "Mirror Bars", "Portrait@switch", "Only Mana Power Bars",
         "Five-Second Rule", "GCD Spark", "Mana on Shapeshift", "Stand-Still Zone", "Queued Attack Colour", "Waiting State",
-        "Show Icon", "Show Spell Timer", "Center Spell Name", "Edge Glow", "Show Latency", "Show Spell Pushback", "Show Channel Ticks", "Show Craft Batch",
+        "Show Icon", "Show Spell Timer", "Centre Spell Name", "Edge Glow", "Show Latency", "Show Spell Pushback", "Show Channel Ticks", "Show Craft Batch",
         "Class Colours", "Threat Glow", "Combat Glow", "Class Colour Name Box", "Bar Animations", "Bar Edge Glow", "Damage Trail", "Show Overheal",
         -- the aura filters together, then the sort switches
         "Only My Buffs", "Only My Debuffs", "Only Dispellable Debuffs", "Weapon Enchants",
@@ -3467,7 +3459,7 @@ end
 -- the dropdown ticks them (a hidden one leaves the list). Found by name, in the sections below; a
 -- section needs two or more of a group, else its switch stays as it is.
 --   Bar Effects: Bar Animations, Bar Edge Glow, Damage Trail (any section)
---   Show: the cast bar's Show Icon, Show Spell Timer, Center Spell Name, Edge Glow, Show Latency,
+--   Show: the cast bar's Show Icon, Show Spell Timer, Centre Spell Name, Edge Glow, Show Latency,
 --         Show Spell Pushback, Show Channel Ticks (Cast Bar, and the player cast bar's Look and Behaviour)
 --   Colours & Glows: Class Colours, Class Colour Name Box, Threat Glow, Combat Glow (Look)
 --   Text: the timer bars' Show Name, Show Timer, Show Icon (Text)
@@ -3479,7 +3471,7 @@ do
           -- (Centred Spell Name last: it moves the text, the rest add parts)
           members = { { "Show Icon", "Icon" }, { "Show Spell Timer", "Spell Timer" },
                       { "Edge Glow", "Edge Glow" }, { "Show Latency", "Latency" }, { "Show Spell Pushback", "Spell Pushback" }, { "Show Channel Ticks", "Channel Ticks" },
-                      { "Show Craft Batch", "Craft Batch" }, { "Center Spell Name", "Centred Spell Name" } } },
+                      { "Show Craft Batch", "Craft Batch" }, { "Centre Spell Name", "Centred Spell Name" } } },
         -- the frame's colour and glow switches at the bottom of Look
         { name = "Colours & Glows", sections = { Look = true },
           members = { { "Class Colours" }, { "Class Colour Name Box" }, { "Threat Glow" }, { "Combat Glow" } } },
@@ -3605,6 +3597,18 @@ do
                 if owner and owner.OverrideText then owner:OverrideText(Summary(layout)) end
             end,
             get = function(layout) return Summary(layout) end,
+            -- Edit Mode's Revert Changes: the choice and every switch as they were
+            save = function(layout)
+                local copy = { main = main.get(layout), ticks = {} }
+                for i, t in ipairs(toggles) do copy.ticks[i] = t.get(layout) and true or false end
+                return copy
+            end,
+            restore = function(copy, layout)
+                main.set(layout, copy.main)
+                for i, t in ipairs(toggles) do
+                    if (t.get(layout) and true or false) ~= copy.ticks[i] then t.set(layout, copy.ticks[i]) end
+                end
+            end,
             -- Edit Mode's Reset: the choice and every switch back to their defaults
             set = function(layout, value, fromReset)
                 if not fromReset then return end
@@ -3738,7 +3742,7 @@ function ns.EditSections()
         end
         if #items == 0 then return end
         -- the Icons section's switches become one Icons dropdown in Look, after Look's own
-        -- dropdowns and sliders (its other rows, Pet Happiness, go with it); no Look: an Icons section
+        -- dropdowns (its other rows, Pet Happiness, go with it); no Look: an Icons section
         if key == "Icons" and look then
             for _, item in ipairs(items) do
                 if item.kind == LEM.SettingType.Checkbox then item.toggleGroup = "Icons" end
@@ -3747,7 +3751,7 @@ function ns.EditSections()
             ns.OrderEditSettings(items)
             local at = look.at
             for _, item in ipairs(look.items) do
-                if item.kind ~= LEM.SettingType.Checkbox then at = at + 1 end
+                if item.kind == LEM.SettingType.Dropdown then at = at + 1 end
             end
             for _, item in ipairs(items) do
                 local i = #look.items + 1
@@ -4660,7 +4664,7 @@ ns.Dialogs["FLAREUI_SYNC_SOURCE"] = {
 -- Only the profile in use: AceDB's OnProfileReset asks Core's OnProfileChanged nothing more, as
 -- this dialog is already reloading
 ns.Dialogs["FLAREUI_RESET_PROFILE"] = {
-    text = L["Reset the profile |cffffff00%s|r to FlareUI's defaults?\n\nEvery character on it resets with it. Your other profiles stay as they are. A safety copy is kept on the Profiles page."],
+    text = L["Reset the profile |cffffff00%s|r to FlareUI's defaults?\n\nEvery module goes off: turn them on again in /fui, or type /fui tour. Every character on this profile resets with it. Your other profiles stay as they are. A safety copy is kept on the Profiles page."],
     button1 = L["Reset"],
     button2 = L["Cancel"],
     OnAccept = function()
@@ -4674,7 +4678,7 @@ ns.Dialogs["FLAREUI_RESET_PROFILE"] = {
 }
 
 ns.Dialogs["FLAREUI_RESET"] = {
-    text = L["Reset FlareUI on every character?\n\nEvery profile goes back to FlareUI's defaults, on all your characters. The Profiles page keeps a safety copy of each profile; nothing else can be brought back.\n\nTo reset only the profile in use, choose Reset Profile."],
+    text = L["Reset FlareUI on every character?\n\nEvery profile goes back to FlareUI's defaults with every module off, and the setup tour opens again. Your radials, language and scale are reset too.\n\nThe Profiles page keeps a safety copy of each profile. The rest can't be brought back.\n\nTo reset only the profile in use, choose Reset Profile."],
     button1 = L["Reset"],
     button2 = L["Cancel"],
     showAlert = true,
@@ -4688,6 +4692,11 @@ ns.Dialogs["FLAREUI_RESET"] = {
                              "profileCopies" }) do
             kept[key] = global[key]
         end
+        -- the one-time moves for older settings stay done: something is saved again before the reload, and the empty
+        -- profile would be taken for an old account's and get the old defaults
+        for _, key in ipairs({ "defaultsV2", "defaultsV3", "defaultsV4", "audit1120", "barNames2", "shieldAbsorb" }) do
+            kept[key] = true
+        end
         -- CVars saved per character keep their memory per character
         local charForced, charZoom = {}, {}
         for guid, entry in pairs(global.characters or {}) do
@@ -4697,6 +4706,7 @@ ns.Dialogs["FLAREUI_RESET"] = {
         local imported = ns.db.sv.imported
         ns.db:ResetDB("Default")
         for key, value in pairs(kept) do ns.db.global[key] = value end
+        ns.StartAsNew(ns.db.global)
         if next(charForced) then
             ns.db.global.characters = ns.db.global.characters or {}
             for guid, forced in pairs(charForced) do
@@ -4717,7 +4727,7 @@ ns.Dialogs["FLAREUI_RESET"] = {
 
 -- The layout switch runs from the secure button: from addon code it would taint every system
 ns.Dialogs["FLAREUI_SYNC_RELOAD"] = {
-    text = L["FlareUI copied this character's interface settings from %s.\n\nReload now to finish applying them. Until you do, some of Blizzard's own panels - Edit Mode in particular - can throw errors."],
+    text = L["FlareUI copied this character's interface settings from %s.\n\nReload now to finish applying them. Until you do, some of Blizzard's own windows, Edit Mode above all, can show errors."],
     button1 = L["Reload Now"],
     button2 = L["Later"],
     macro = function(data)
@@ -4741,6 +4751,7 @@ ns.Dialogs["FLAREUI_SYNC_ASK"] = {
     end,
     OnCancel = function() if ns.Tweaks then ns.Tweaks.SyncAnswered() end end,
     hideOnEscape = true,
+    uninvited = true,
 }
 
 -- The reload questions: one short sentence for each case, Reload Now · Later.
@@ -4814,6 +4825,17 @@ local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("PLAYER_LOGIN")
 
+-- What a new install starts with (Reset FlareUI brings it back too): the FlareUI button in the game menu,
+-- FlareUI's action bars in FlareUI's own layout (ActionBarsOwn.lua OB.NEW_LAYOUT), not on Blizzard's, and
+-- Blizzard's Classic chat style, written by Chat:ShouldLoad before the chat runs, never live (Chat.ApplyWantedChatStyle)
+function ns.StartAsNew(global)
+    if global.escMenuButton == nil then global.escMenuButton = true end
+    if global.ownBarsNew == nil then global.ownBarsNew = true end
+    if global.chatStyleWanted == nil and C_CVar and C_CVar.GetCVar("chatStyle") ~= "classic" then
+        global.chatStyleWanted = "classic"
+    end
+end
+
 f:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... ~= ADDON_NAME then return end
@@ -4836,17 +4858,9 @@ f:SetScript("OnEvent", function(self, event, ...)
         -- (errors from before the settings opened, a file that failed to load: LoadCheck.lua)
         if ns.FlushEarlyErrors then ns.FlushEarlyErrors() end
         if ns.FlagNameplatesForTRP3 then ns.FlagNameplatesForTRP3() end
-        -- a new install: marked, so its next login isn't taken for an old account; and the FlareUI button
-        -- in the game menu on (account-wide, Settings > General)
+        -- a new install: marked, so its next login isn't taken for an old account
         db.global.defaultsV2, db.global.defaultsV3, db.global.defaultsV4 = true, true, true
-        if freshInstall and db.global.escMenuButton == nil then db.global.escMenuButton = true end
-        -- and FlareUI's action bars in FlareUI's own layout (ActionBarsOwn.lua OB.NEW_LAYOUT), not on Blizzard's
-        if freshInstall and db.global.ownBarsNew == nil then db.global.ownBarsNew = true end
-        -- a new install starts on Blizzard's Classic chat style: written by Chat:ShouldLoad
-        -- before the chat runs, never live (Chat.ApplyWantedChatStyle)
-        if freshInstall and db.global.chatStyleWanted == nil and C_CVar and C_CVar.GetCVar("chatStyle") ~= "classic" then
-            db.global.chatStyleWanted = "classic"
-        end
+        if freshInstall then ns.StartAsNew(db.global) end
         ns.CastGlowDefault()   -- (decided before What's New marks this install as seen)
 
         -- the bar textures FlareUI Forever and FlareUI Forever (Light) became FlareUI Dark and
@@ -4973,8 +4987,7 @@ f:SetScript("OnEvent", function(self, event, ...)
                 if loadCheckSuccess then
                     shouldLoad = loadResult
                 else
-                    print(string.format("|cffff0000FlareUI Warning:|r %s ShouldLoad() failed: %s", name, tostring(loadResult)))
-                    ns.LogError(name .. " ShouldLoad", loadResult)
+                    ns.StartFailed(name, "ShouldLoad: " .. tostring(loadResult))
                     shouldLoad = false
                 end
             end
@@ -4991,8 +5004,7 @@ f:SetScript("OnEvent", function(self, event, ...)
                     return err
                 end)
                 if not initSuccess then
-                    print(string.format("|cffff0000FlareUI Error:|r %s failed to load: %s", name, tostring(initErr)))
-                    ns.LogError(name .. " Init", trace and (tostring(initErr) .. " | " .. trace) or initErr)
+                    ns.StartFailed(name, trace and (tostring(initErr) .. " | " .. trace) or initErr)
                 end
             end
         end

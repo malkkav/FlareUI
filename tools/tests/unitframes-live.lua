@@ -302,7 +302,7 @@ for _, key in ipairs({ purge, normal }) do
     local layout = targetBuffs.groups[key].layout
     assert(layout.groupSpacing == 0 and layout.elementSpacing == 2, key .. ": one gap between every icon")
 end
--- Center Spell Name: the name's two ends stand equally far from the bar's
+-- Centre Spell Name: the name's two ends stand equally far from the bar's
 do
     local cast = target.Cast
     cast.Text.SetJustifyH = function(self, h) self.centred = h == "CENTER" end
@@ -1282,6 +1282,48 @@ do
     assert(T.Gradient("hidden", "hidden", "hidden") == nil and T.Step("hidden", "hidden", "hidden") == nil)
     state.player.health = health
     env.C_CurveUtil, env.UnitHealthPercent, env.Enum.LuaCurveType = saved[1], saved[2], saved[3]
+end
+-- a unit's power text after a corpse: the health ticks compare with this unit's own state, never the last one's
+do
+    local target = env.FlareUI_UnitFramesAPI:GetFrame("target")
+    local t, dead, health = state.target, state.target.dead, state.target.health
+    t.dead = nil
+    UF.Redraw(target)
+    assert(not target.wasDead and target.powerTextLive, "alive")
+    t.dead, t.health = true, 0
+    UF.Redraw(target)
+    assert(target.wasDead and not target.powerTextLive, "a corpse targeted")
+    t.dead, t.health = nil, 90
+    UF.Redraw(target)
+    t.dead, t.health = true, 0
+    target.pendHealth = true
+    UF.DrawPending(target)
+    assert(not target.powerTextLive, "killed in one hit: its power text goes")
+    t.dead, t.health = dead, health
+    UF.Redraw(target)
+end
+-- Tint Health's curve ends in the palette's health colour: a new palette builds it again
+do
+    local util, types = env.C_CurveUtil, env.Enum.LuaCurveType
+    env.Enum.LuaCurveType = { Linear = 0, Step = 1 }
+    env.C_CurveUtil = { CreateColorCurve = function()
+        local c = { points = {} }
+        function c:SetType() end
+        function c:AddPoint(x, v) self.points[#self.points + 1] = { x, v } end
+        return c
+    end }
+    UF.HealthTint.gradient = nil
+    local palette, custom = db.palette, db.customColors
+    local first = UF.HealthTint.Gradient()
+    db.palette, db.customColors = "custom", { health = { 0.1, 0.2, 0.9 } }
+    UF.ApplyPalette()
+    local curve = UF.HealthTint.Gradient()
+    local r, g, b = curve.points[#curve.points][2]:GetRGB()
+    assert(curve ~= first and math.abs(r - 0.1) < 0.01 and math.abs(b - 0.9) < 0.01, "ends in the new colour")
+    db.palette, db.customColors = palette, custom
+    UF.ApplyPalette()
+    UF.HealthTint.gradient = nil
+    env.C_CurveUtil, env.Enum.LuaCurveType = util, types
 end
 -- cast timers past a minute read minutes and seconds (a craft batch's whole timer)
 do

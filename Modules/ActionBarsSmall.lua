@@ -102,7 +102,7 @@ function SB.Get(def, field, fallback)
     return value
 end
 
-function SB.Set(def, field, value)
+function SB.Put(def, field, value)
     local store = OB.Store()
     if not store then return end
     local s = rawget(store, def.key)
@@ -112,6 +112,9 @@ function SB.Set(def, field, value)
         store[def.key] = s
     end
     s[field] = value
+end
+function SB.Set(def, field, value)
+    SB.Put(def, field, value)
     SB.Layout(def)
 end
 
@@ -335,7 +338,7 @@ function SB.TotemScale()
     return math.max(0.5, math.min(2, (tonumber(db and db.totemScale) or 100) / 100))
 end
 
--- how many buttons the bar lays out: the stance bar's forms (all ten in Edit Mode, as Blizzard's), the others all
+-- how many buttons the bar lays out: the stance bar's forms (all ten in Edit Mode for a class without any), the others all
 function SB.Count(def)
     if def.key ~= "stance" then return def.buttons end
     local n = GetNumShapeshiftForms and GetNumShapeshiftForms() or 0
@@ -374,6 +377,50 @@ function SB.GrowthEdge(s)
     return growth == "FORWARD" and "LEFT" or "RIGHT"
 end
 
+-- With Growth, a bar's saved spot is its box's, the bar with every slot (SB.Layout), while Edit Mode reports where
+-- the bar itself stands, forms and all. What to add to the bar's spot for the box's: both share the edge that stays
+-- put and the middle of the other side
+function SB.BoxShift(def, s)
+    local edge = not def.totem and SB.GrowthEdge(s)
+    if not edge then return 0, 0 end
+    local scale = math.max(0.5, math.min(2, (tonumber(s.size) or 100) / 100))
+    local w, h = SB.GridSize(s, SB.Count(def))
+    local bw, bh = SB.GridSize(s, def.buttons)
+    local dw, dh = (bw - w) * scale, (bh - h) * scale
+    local point = s.point or "BOTTOM"
+    -- how far each saved point is from the bar's middle, and each box's middle from the bar's
+    local px = point:find("LEFT") and -1 or point:find("RIGHT") and 1 or 0
+    local py = point:find("BOTTOM") and -1 or point:find("TOP") and 1 or 0
+    local cx = edge == "LEFT" and 1 or edge == "RIGHT" and -1 or 0
+    local cy = edge == "BOTTOM" and 1 or edge == "TOP" and -1 or 0
+    return (px + cx) * dw / 2, (py + cy) * dh / 2
+end
+function SB.OnMoved(holder, layoutName, ...)
+    OB.OnBarMoved(holder, layoutName, ...)
+    local store = OB.Store(layoutName)
+    local s = store and rawget(store, holder.def.key)
+    if type(s) ~= "table" or not s.point then return end
+    local dx, dy = SB.BoxShift(holder.def, s)
+    s.x, s.y = s.x + dx, s.y + dy
+end
+-- Growth picked: the bar stays where it is, only what it does with the next form changes
+function SB.SetGrowth(def, value)
+    local old = OB.Settings(def)
+    local dx, dy = SB.BoxShift(def, old)
+    local x, y = (old.point and old.x or 0) - dx, (old.point and (old.y or 0) or def.y) - dy
+    local growth = value ~= "CENTRE" and value or nil
+    local s = {}
+    for k, v in pairs(old) do s[k] = v end
+    s.growth = growth
+    dx, dy = SB.BoxShift(def, s)
+    if old.point or dx ~= 0 or dy ~= 0 then
+        SB.Put(def, "point", old.point or "BOTTOM")
+        SB.Put(def, "x", x + dx)
+        SB.Put(def, "y", y + dy)
+    end
+    SB.Set(def, "growth", growth)
+end
+
 function SB.FormCount()
     return GetNumShapeshiftForms and GetNumShapeshiftForms() or 0
 end
@@ -408,7 +455,7 @@ function SB.Layout(def, layoutName)
     local edge = not def.totem and SB.GrowthEdge(s)
     if OB.Pin(holder, s.pin) then
     elseif edge then
-        -- Growth: the bar as Edit Mode placed it (every slot) is the box; one edge of it stays put
+        -- Growth: the saved spot is the box's, the bar with every slot (SB.OnMoved); one edge of it stays put
         local box = holder.growBox or CreateFrame("Frame", nil, UIParent)
         holder.growBox = box
         local fw, fh = SB.GridSize(s, def.buttons)
@@ -613,7 +660,7 @@ function SB.Settings(def)
           end,
           desc = L["Which way the bar grows as you learn more forms. Centre grows both ways."],
           get = function() return SB.Get(def, "growth", "CENTRE") end,
-          set = function(_, value) SB.Set(def, "growth", value ~= "CENTRE" and value or nil) end })
+          set = function(_, value) SB.SetGrowth(def, value) end })
     end
     if not ns.EditSections then return rows end
     local Section, settings = ns.EditSections()
@@ -625,7 +672,7 @@ function SB.AddEditMode()
     for _, def in ipairs(SB.BARS) do
         local holder = SB.holders[def.key]   -- (none where the game has no such bar)
         if holder then
-            LEM:AddFrame(holder, OB.OnBarMoved, { point = "BOTTOM", x = 0, y = def.y }, holder.editModeName)
+            LEM:AddFrame(holder, SB.OnMoved, { point = "BOTTOM", x = 0, y = def.y }, holder.editModeName)
             if LEM.SetFramePinnable then LEM:SetFramePinnable(holder, true) end
             -- (Visibility.lua adds the totem bar's Scale, and Fading on every bar)
             LEM:AddFrameSettings(holder, function() return SB.Settings(def) end)

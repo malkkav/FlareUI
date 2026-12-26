@@ -339,6 +339,7 @@ do
     env.C_GossipInfo = { SelectOption = function() end, SelectOptionByIndex = function() end, GetOptions = function() return options end }
     env.GetMinimapZoneText = function() return "Rut'theran Village" end
     env.time = env.time or os.time
+    env.UnitGUID = env.UnitGUID or function() return "Player-1" end
     flight.initialized, flight.now, flight.pending = nil, nil, nil
     local function handler() ui:emit("PLAYER_CONTROL_LOST") end
     local after = env.C_Timer.After
@@ -370,6 +371,16 @@ do
     flight.now = nil
     handler()
     assert(flight.now.key == "gossip 512" and flight.now.dest == "Rut'theran Village")
+    -- another character in the air doesn't take it, and neither does a login: the time away isn't flown
+    local guid = env.UnitGUID
+    flight.now, env.UnitGUID = nil, function() return "Player-2" end
+    handler()
+    assert(flight.now and not flight.now.key, "another character's record")
+    flight.now, env.UnitGUID = nil, guid
+    handler()
+    assert(flight.now.key == "gossip 512")
+    ui:emit("PLAYER_ENTERING_WORLD", true)
+    assert(ns.db.global.flightNow == nil and flight.now and not flight.now.key, "a real login starts afresh")
     onTaxi = false
     handler()
     -- in the game the flight answer closes the talk before the hook asks: the answers

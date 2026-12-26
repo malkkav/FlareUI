@@ -54,19 +54,11 @@ function P.Measure(canvas)
             if b < bottom then bottom = b end
         end
     end
-    local function walk(c)
-        for _, object in pairs(c.objects) do
-            local sub = object.FlareUIPreviewCanvas
-            if sub and sub ~= c then
-                if object:IsShown() then walk(sub) end
-            else
-                visit(object)
-                if object.RingFrame then visit(object.RingFrame) end
-                if object.PlateFrame then visit(object.PlateFrame) end
-            end
-        end
+    for _, object in pairs(canvas.objects) do
+        visit(object)
+        if object.RingFrame then visit(object.RingFrame) end
+        if object.PlateFrame then visit(object.PlateFrame) end
     end
-    walk(canvas)
     return math.ceil(top - bottom)
 end
 function P.Resolve(row, value)
@@ -96,7 +88,6 @@ Canvas.__index = Canvas
 function Canvas:StopAnimations()
     self.frame:SetScript('OnUpdate', nil)
     for _, object in pairs(self.objects) do
-        if object.FlareUIPreviewCanvas then object.FlareUIPreviewCanvas:StopAnimations() end
         if object.ProcStartAnim then object.ProcStartAnim:Stop() end
         if object.ProcLoop then object.ProcLoop:Stop() end
     end
@@ -108,7 +99,6 @@ function Canvas:Animate(callback)
 end
 function Canvas:SetMotionPaused(paused)
     for _, object in pairs(self.objects) do
-        if object.FlareUIPreviewCanvas then object.FlareUIPreviewCanvas:SetMotionPaused(paused) end
         local cd = object.FlareUI_Cooldown
         if cd then
             if paused and cd.Pause then cd:Pause()
@@ -124,7 +114,6 @@ function Canvas:Reset()
 end
 function Canvas:Invalidate()
     self.invalidated = true
-    if self.owner then self.owner:Invalidate() end
 end
 function Canvas:Object(id, kind, template)
     local object = self.objects[id]
@@ -195,8 +184,7 @@ function P.Create(parent, width, height)
     local f = CreateFrame('Frame', nil, parent)
     f:SetSize(width, height)
     f:EnableMouse(false)
-    local canvas = setmetatable({ frame = f, width = width, height = height, objects = {}, owner = parent.FlareUIPreviewCanvas }, Canvas)
-    f.FlareUIPreviewCanvas = canvas
+    local canvas = setmetatable({ frame = f, width = width, height = height, objects = {} }, Canvas)
     canvas.overlay = CreateFrame('Frame', nil, f)
     canvas.overlay:SetAllPoints()
     canvas.overlay:SetFrameLevel(f:GetFrameLevel() + 20)
@@ -231,7 +219,7 @@ function P.Show(canvas, spec)
         return false
     end
     if spec.temporary then
-        canvas:Text('previewChange', L["Preview only — click to apply"], 8, canvas.height - 14, canvas.width - 16, { size = 9 })
+        canvas:Text('previewChange', L["Preview only: click to apply"], 8, canvas.height - 14, canvas.width - 16, { size = 9 })
     end
     canvas:SetMotionPaused(P.paused)
     return true

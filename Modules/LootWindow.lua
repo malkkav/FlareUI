@@ -879,7 +879,7 @@ local function OnEvent(_, event, a, b)
     if event == "LOOT_OPENED" then
         LW.looting = true
         -- (a real loot in Edit Mode takes the window from the samples, clicks and all)
-        if LW.previewing then LW.previewing = nil; LW.PreviewMouse(true) end
+        if LW.previewing then LW.previewing = nil; LW.PreviewMouse(true); LW.FitBox(false) end
         LW.session = (LW.session or 0) + 1
         if LW.gamepad or LW.blizzard or LW.OtherOwnsLoot() then return end
         OpenSound(b)

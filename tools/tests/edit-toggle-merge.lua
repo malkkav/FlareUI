@@ -7,7 +7,7 @@ local function Switch(name)
     return { name = name, kind = T.Checkbox, default = false,
         get = function() return saved[name] end, set = function(_, v) saved[name] = v end }
 end
-local items = { Switch("Center Spell Name"), Switch("Show Icon"), Switch("Show Spell Timer"), Switch("Edge Glow") }
+local items = { Switch("Centre Spell Name"), Switch("Show Icon"), Switch("Show Spell Timer"), Switch("Edge Glow") }
 ns.MergeEditToggles("Cast Bar", items)
 assert(#items == 1 and items[1].name == "Show", "one Show dropdown")
 local texts = {}

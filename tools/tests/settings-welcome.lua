@@ -77,6 +77,7 @@ assert(control("au"):GetChecked() and not control("br"):GetChecked(), "so do Buf
 button("Next"):Click()
 assert(ui:find(function(w) return w:GetText() == "/fui" and w:IsVisible() end), "Edit Mode page shows both settings locations")
 button("Next"):Click()
+assert(not ui:find(function(w) return w.key == "layout" and w:IsVisible() end), "FlareUI can't add it here: the steps")
 button("Copy Layout Code"):Click()
 assert(copied == ns.EditModeLayout.code and copied:find("UIParent", 1, true), "layout button copies the exported layout")
 button("Next"):Click()
@@ -128,6 +129,7 @@ assert(ui:find(function(w) local t = w.GetText and w:GetText() return type(t) ==
 assert(ui:find(function(w) local t = w.GetText and w:GetText() return type(t) == "string"
     and t:find("|Hurl:https://github.com/Jeor|h|cffffd100Jeor|r|h", 1, true)
     and t:find("|Hurl:https://clariturela.itch.io/|h|cffffd100Clari Turela|r|h", 1, true) end), "Credits card links")
+ns.reloading = nil   -- (the reload that followed the first tour)
 button("Start Tour"):Click()
 assert(tour:IsShown() and not ns.SettingsPanel:IsShown())
 button("Show Me Around"):Click()
@@ -136,7 +138,19 @@ button("Next"):Click()
 assert(control("rb"):GetChecked(), "a repeated tour starts with existing choices")
 control("rb"):Click()
 tour:Hide()
-assert(S.modules.rb:IsOn(), "closing the repeated tour discards unsaved edits")
+assert(S.modules.rb:IsOn(), "closing the repeated tour saves nothing")
+-- closed midway (the game does it too): the next opening goes on at that page, with the picks
+ns.ShowTour()
+assert(not control("rb"):GetChecked(), "the page and the pick are kept for the session")
+tour:Hide()
+-- the Gamepad UI has no tour: the command says so
+do
+    local pad, print_, said = ns.IsGamepadUI, ns.Print, nil
+    ns.IsGamepadUI, ns.Print = function() return true end, function(text) said = text end
+    ns.ShowTour()
+    assert(not tour:IsShown() and said:find("keyboard and mouse", 1, true))
+    ns.IsGamepadUI, ns.Print = pad, print_
+end
 
 -- a fresh account with another nameplate addon on: not proposed
 for _, key in ipairs(moduleKeys) do S.modules[key]:SetOn(false) end
@@ -147,6 +161,38 @@ button("Next"):Click()
 assert(not control("np"):GetChecked())
 button("Next"):Click()
 assert(control("cdm"):GetChecked(), "proposed while Blizzard's is on")
+tour:Hide()
+-- another addon's chat and meter: not proposed, and its meter choice stays
+S.modules.tt:SetOn(true)
+ns.ShowTour()
+tour:Hide()
+S.modules.tt:SetOn(false)
+ns.Compat = { Owner = function(part) return (part == "chat" or part == "meter" or part == "unitframes") and "Other UI" or nil end }
+-- (its pages are built once: a tour of its own)
+ui:load("Settings/Welcome.lua", ns)
+local addsLayout, saidLayout = true, 0
+ns.CanAddFlareLayout = function() return addsLayout end
+ns.AddFlareLayout = function() saidLayout = saidLayout + 1 return true end
+ns.db.global.escMenuButton = true
+S:Module{ key = "db", group = "interface", enabled = "db.enabled" }
+ns.ShowTour()
+button("Show Me Around"):Click()
+assert(not control("uf"):GetChecked() and control("uf").note:GetText() == "Other UI is handling this.")
+for _ = 1, 4 do button("Next"):Click() end
+assert(ui:find(function(w) local t = w.GetText and w:GetText() return type(t) == "string" and t:find("^Or press") and w:IsVisible() end), "the menu button is named")
+button("Next"):Click()
+-- the FlareUI layout: a switch, off to begin with, added by the last click
+assert(not control("layout"):GetChecked() and not ui:find(function(w) return w:IsObjectType("Button") and w:GetText() == "Copy Layout Code" and w:IsVisible() end))
+control("layout"):Click()
+button("Next"):Click()
+assert(not control("ch"):GetChecked() and not control("dm"):GetChecked())
+assert(control("ch").note:GetText() == "Other UI is handling this.")
+button("Skip the Rest"):Click()
+assert(ui:find(function(w) local t = w.GetText and w:GetText() return type(t) == "string" and t:find("Data Bar", 1, true) and w:IsVisible() end), "the Data Bar is named while off")
+assert(saidLayout == 0)
+E.FlareUI_TourReload:RunScript("PreClick")
+assert(saidLayout == 1, "added with the reload")
+tour = E.FlareUI_Tour
 tour:Hide()
 
 print("PASS: setup tour first login, saved choices, combat and About")

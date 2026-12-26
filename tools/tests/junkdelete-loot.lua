@@ -15,7 +15,7 @@ env.ScrollUtil = {
 }
 
 local profile = { deleteJunkWhenFull = true }
-local ns = { db = { profile = { tweaks = profile } },
+local ns = { BagModuleOn = function() return true end, db = { profile = { tweaks = profile } },
     L = setmetatable({}, { __index = function(_, key) return key end }) }
 env.Enum = { ItemQuality = { Poor = 0 }, LootSlotType = { Item = 1, Money = 2 } }
 env.bit = require("bit")

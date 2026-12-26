@@ -40,15 +40,11 @@ ns.L = L
 -- Spanish phrases, and its own file (loaded after) puts its words over them
 local FALLBACK = { esMX = "esES" }
 
--- The packager can populate otherwise empty locale files. Discover which ones
--- have translations, and keep only the strings for the locale loaded this session.
+-- Each language file asks for the table to fill: the one in use (or the one it borrows from) gets it, the
+-- others get nil and stop there, so their thousands of phrases aren't gone through at every login.
 function ns.LocaleStrings(locale)
-    return setmetatable({}, {
-        __newindex = function(_, key, value)
-            available[locale] = true
-            if locale == requestedLocale or locale == FALLBACK[requestedLocale] then L[key] = value end
-        end,
-    })
+    available[locale] = true
+    if locale == requestedLocale or locale == FALLBACK[requestedLocale] then return L end
 end
 
 function ns.ResolveLocale(locale)

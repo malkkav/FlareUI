@@ -150,15 +150,12 @@ do
         "given back with its unit: listening again")
 end
 
--- R5 (with S2 on: NP.LOOSE_BLIZZARD): Blizzard's frame handed back to a plate we still hold is taken off that
--- plate's layout again
-NP.LOOSE_BLIZZARD = true
+-- R5: Blizzard's frame handed back to a plate we still hold stays hidden there
 do
     local e, f = GamePlate("nameplate4"), GamePlate("nameplate5")
     local fe = e.UnitFrame
     T.claim("nameplate4")
-    local pe = assert(T.parts(e))
-    assert(pe.blizzLoose and fe:GetNumPoints() == 0 and fe.allPoints == nil, "loose under the plate on e")
+    assert(T.parts(e))
     f.UnitFrame = fe
     fe:SetParent(f)
     fe:SetAllPoints(f)   -- (Blizzard anchors it as it hands it out)
@@ -169,10 +166,8 @@ do
     fe:SetAllPoints(e)   -- (and back on e)
     T.release("nameplate5")
     assert(fe:GetAlpha() == 0, "still hidden under the plate on e")
-    assert(fe.allPoints == nil and fe:GetNumPoints() == 0 and pe.blizzLoose, "and off e's layout again at once")
     T.release("nameplate4")
 end
-NP.LOOSE_BLIZZARD = false
 
 -- P2: combo points move only when your target's plate is claimed or let go
 do

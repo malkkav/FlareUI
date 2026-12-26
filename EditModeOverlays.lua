@@ -26,7 +26,11 @@ ns.Dialogs["FLAREUI_RESET_FRAME"] = {
     OnAccept = function(data) if data and data.reset then data.reset() end end,
     hideOnEscape = true,
 }
+local RESET_FRAME = L["Reset every %s setting to its default? Its position stays."]
+local RESET_RAID = L["Reset every %s setting to its default, for every Raid Size? Its position stays."]
 function LEM.ConfirmReset(name, reset)
+    local raid = _G.FlareUI_Raid
+    ns.Dialogs["FLAREUI_RESET_FRAME"].text = raid and raid.editModeName == name and RESET_RAID or RESET_FRAME
     ns.ShowDialog("FLAREUI_RESET_FRAME", name, { reset = reset })
 end
 
@@ -36,6 +40,11 @@ end
 -- frame never hidden here keeps its module's alpha.
 --------------------------------------------------
 local hiddenFor = {}   -- frame -> { reason = true }
+
+function ns.EditHidden(frame)
+    local reasons = hiddenFor[frame]
+    return reasons ~= nil and next(reasons) ~= nil
+end
 
 local function EditModeHide(frame, reason, hide)
     if not frame then return end
@@ -312,16 +321,148 @@ local function ToggleEditModeOverlays()
     if moves and moves.UpdateHandles then moves.UpdateHandles() end
 end
 
+-- The collapse button: a small box with the title, the eye and the close button stands in for the window.
+-- Edit Mode ends when Blizzard's window hides, and resizing it from here would taint it, so the open window
+-- is only moved off the screen (its grid and snap lines hang on the screen, not on it). Blizzard's own close
+-- button goes to the box, so its question about unsaved changes still comes. The box takes the window's top
+-- right corner, so the button stays under the pointer both ways.
+local controls, collapseButton, collapsedBox, closePoint
+local BOX_W, BOX_H = 250, 44
+local placingWindow = false
+
+local function IsCollapsed()
+    return ns.db and ns.db.global and ns.db.global.editModeCollapsed
+end
+-- a frame's top right corner in the screen's own units, and back
+local function SaveCorner(frame)
+    local right, top = frame:GetRight(), frame:GetTop()
+    if not (right and top) then return end
+    local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    ns.db.global.editModeBoxSpot = { x = right * scale, y = top * scale }
+end
+local function PlaceCorner(frame)
+    local spot = ns.db.global.editModeBoxSpot
+    local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    frame:ClearAllPoints()
+    if spot then
+        frame:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", spot.x / scale, spot.y / scale)
+    else
+        frame:SetPoint("TOP", UIParent, "TOP", 0, -100)
+    end
+end
+local function ParkWindow()
+    if placingWindow or not (collapsedBox and IsCollapsed()) then return end
+    placingWindow = true
+    local manager = EditModeManagerFrame
+    manager:SetClampedToScreen(false)
+    manager:ClearAllPoints()
+    manager:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", -200, 0)
+    placingWindow = false
+end
+local function SyncCollapsed()
+    if not collapsedBox then return end
+    local manager, shut = EditModeManagerFrame, IsCollapsed() and true or false
+    local open = manager:IsShown() and true or false
+    controls:SetShown(open)
+    collapsedBox:SetShown(open and shut)
+    local art = shut and "RedButton-Expand" or "RedButton-Condense"
+    collapseButton:SetNormalAtlas(art)
+    collapseButton:SetPushedAtlas(art .. "-Pressed")
+    local close = manager.CloseButton
+    close:ClearAllPoints()
+    if shut then
+        close:SetPoint("TOPRIGHT", collapsedBox, "TOPRIGHT", 0, 0)
+        ParkWindow()
+    else
+        close:SetPoint(unpack(closePoint))
+    end
+end
+local function ToggleCollapsed()
+    local global, manager = ns.db and ns.db.global, EditModeManagerFrame
+    if not global then return end
+    if global.editModeCollapsed then
+        SaveCorner(collapsedBox)
+        global.editModeCollapsed = nil
+        placingWindow = true
+        PlaceCorner(manager)
+        manager:SetClampedToScreen(true)
+        placingWindow = false
+    else
+        SaveCorner(manager)
+        global.editModeCollapsed = true
+        PlaceCorner(collapsedBox)
+    end
+    SyncCollapsed()
+end
+
+local function CollapseTooltip(self)
+    ns.OwnGameTooltip(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(IsCollapsed() and L["Expand"] or L["Collapse"])
+    GameTooltip:Show()
+end
+
+local function CreateCollapse(close)
+    local manager = EditModeManagerFrame
+    closePoint = { close:GetPoint() }
+    if not closePoint[1] then closePoint = { "TOPRIGHT", manager, "TOPRIGHT", 0, 0 } end
+
+    local box = CreateFrame("Frame", "FlareUI_EditModeBox", UIParent)
+    collapsedBox = box
+    box:SetSize(BOX_W, BOX_H)
+    box:SetFrameStrata(manager:GetFrameStrata())
+    box:SetFrameLevel(math.max(0, close:GetFrameLevel() - 2))   -- under the close button
+    box:SetClampedToScreen(true)
+    box:SetMovable(true)
+    box:EnableMouse(true)
+    box:RegisterForDrag("LeftButton")
+    box:SetScript("OnDragStart", box.StartMoving)
+    box:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        SaveCorner(self)
+        PlaceCorner(self)
+    end)
+    box:Hide()
+    CreateFrame("Frame", nil, box, "DialogBorderTranslucentTemplate"):SetFrameLevel(box:GetFrameLevel())
+    local title = box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    title:SetPoint("LEFT", 16, 0)
+    title:SetPoint("RIGHT", -88, 0)
+    title:SetJustifyH("LEFT")
+    title:SetWordWrap(false)
+    title:SetText(_G.HUD_EDIT_MODE_TITLE or "")
+    PlaceCorner(box)
+
+    collapseButton = CreateFrame("Button", "FlareUI_EditModeCollapse", controls)
+    collapseButton:SetSize(24, 24)
+    collapseButton:SetPoint("RIGHT", close, "LEFT", -1, 0)
+    collapseButton:SetHighlightAtlas("RedButton-Highlight", "ADD")
+    collapseButton:SetScript("OnClick", function(self)
+        ToggleCollapsed()
+        if GameTooltip:IsOwned(self) then CollapseTooltip(self) end
+    end)
+    collapseButton:SetScript("OnEnter", CollapseTooltip)
+    collapseButton:SetScript("OnLeave", GameTooltip_Hide)
+
+    -- Blizzard's window manager puts the window back in the middle now and then
+    hooksecurefunc(manager, "SetPoint", ParkWindow)
+    manager:HookScript("OnHide", SyncCollapsed)
+end
+
 local function CreateEye()
     if eyeButton or not EditModeManagerFrame then return end
-    eyeButton = CreateFrame("Button", "FlareUI_EditModeEye", EditModeManagerFrame)
+    -- (our own frame, not the window's: the window measures its children, and these may stand off it)
+    controls = CreateFrame("Frame", nil, UIParent)
+    controls:SetFrameStrata(EditModeManagerFrame:GetFrameStrata())
+    controls:SetFrameLevel(EditModeManagerFrame:GetFrameLevel() + 10)
+    controls:SetScale(EditModeManagerFrame:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    eyeButton = CreateFrame("Button", "FlareUI_EditModeEye", controls)
     eyeButton:SetSize(28, 28)
-    eyeButton:SetFrameLevel(EditModeManagerFrame:GetFrameLevel() + 10)
     local close = EditModeManagerFrame.CloseButton
     if close then
-        eyeButton:SetPoint("RIGHT", close, "LEFT", -2, 0)
+        CreateCollapse(close)
+        eyeButton:SetPoint("RIGHT", collapseButton, "LEFT", -2, 0)
     else
         eyeButton:SetPoint("TOPRIGHT", EditModeManagerFrame, "TOPRIGHT", -40, -6)
+        EditModeManagerFrame:HookScript("OnHide", function() controls:Hide() end)
     end
     eyeButton:SetNormalTexture(EYE_TEXTURE)
     eyeButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
@@ -366,7 +507,8 @@ local function ShowHint()
         hint:SetBackdropColor(0, 0, 0, 0.75)
         hint.text = hint:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
         hint.text:SetPoint("CENTER")
-        hint.text:SetText(L["Click a FlareUI frame to see its options"])
+        hint.text:SetText(L["Click a FlareUI frame to see its options"] .. "\n|cffffffff"
+            .. L["The arrow keys move it by 1 pixel, with Shift by 10"] .. "|r")
         hint:SetSize(hint.text:GetStringWidth() + 32, hint.text:GetStringHeight() + 16)
     end
     hint:Show()
@@ -444,6 +586,8 @@ local function OnEditModeShown()
     ApplyHiddenBarBoxes()
     CreateEye()
     UpdateEye()
+    if controls then controls:Show() end
+    SyncCollapsed()
     ShowHint()
     MakeTooltipSample()
     SyncTooltipSample()
@@ -490,6 +634,19 @@ local function Hook()
         end)
     end)
     LEM:RegisterCallback("exit", ApplySwitches)
+    -- the raid and boss frames are built seconds after login, maybe with Edit Mode already open: their boxes
+    -- show like the others at once, and follow the eye and the Frames checkboxes too (they missed both, and
+    -- came up with the next frame picked)
+    hooksecurefunc(LEM, "AddFrame", function(_, frame)
+        addonSelections = nil
+        if not LEM:IsInEditMode() then return end
+        local selection = LEM.frameSelections[frame]
+        if selection then
+            if IsHidden() then selection:SetAlpha(0) end
+            if selection.ShowHighlighted then selection:ShowHighlighted() end
+        end
+        C_Timer.After(0, ApplySwitches)
+    end)
     LEM:RegisterCallback("exit", function() HideHint(false) end)
 end
 

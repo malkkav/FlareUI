@@ -116,7 +116,7 @@ report.Send(window, "PARTY")
 assert(#sent == 0 and #messages == 0, "both combat and chat lockdown must prevent a send")
 chatLocked = false
 
-local targetExists, friendly, same, realm = false, true, false, "Realm"
+local targetExists, friendly, same, realm = false, true, false, "Hale"
 function env.UnitExists(unit) return unit == "target" and targetExists end
 function env.UnitIsPlayer(unit) return unit == "target" end
 function env.UnitIsUnit(unit, other) return unit == "target" and other == "player" and same end
@@ -128,9 +128,12 @@ assert(not report.WhisperTarget())
 same, friendly = false, false
 assert(not report.WhisperTarget())
 friendly = true
-assert(report.WhisperTarget() == "Juniper-Realm")
+assert(report.WhisperTarget() == "Juniper Hale", "Forever's second value is the surname")
 realm = unreadable
-assert(report.WhisperTarget() == "Juniper")
+assert(not report.WhisperTarget(), "a surname that can't be read: the first name alone could be someone else")
+realm = nil
+assert(report.WhisperTarget() == "Juniper", "no surname")
+realm = "Hale"
 
 local function menu()
     local root = { entries = {}, dividers = 0 }
@@ -164,7 +167,7 @@ assert(not sub.entries.Party.disabled and not sub.entries.Guild.disabled and not
 assert(sub.entries["Top 5"].selected())
 assert(sub.entries["Top 3"].action() == env.MenuResponse.Refresh and sub.entries["Top 3"].selected())
 sub.entries["Whisper Target"].action()
-assert(#sent == 4 and sent[1][2] == "WHISPER" and sent[1][4] == "Juniper")
+assert(#sent == 4 and sent[1][2] == "WHISPER" and sent[1][4] == "Juniper Hale")
 
 ui.combat = true
 root = menu()

@@ -107,24 +107,25 @@ S:Row{ key = "qt.headerButtons", kind = "dropdown", section = "qt.frame",   -- (
     apply = Refresh }
 -- Quest Buttons: the buttons before each title, as many as you like; each its own saved switch
 local QUEST_BUTTONS = { { "icon", "questIcons" }, { "focus", "focusButtons" }, { "voice", "playButtons" } }
+local function QuestButtons(read)
+    local list = {}
+    for _, b in ipairs(QUEST_BUTTONS) do
+        if read(S, "objectivetracker." .. b[2]) then list[#list + 1] = b[1] end
+    end
+    return #list > 0 and table.concat(list, ",") or "none"
+end
 S:Row{ key = "qt.questButtons", kind = "dropdown", section = "qt.display",
     choices = { "none", { divider = true }, "icon", "focus", "voice" },
     -- (Quest Icon and Focus Button both focus the quest: ticking one unticks the other)
     toggles = { exclusive = { "none" }, tokens = { "icon", "focus", "voice" }, empty = "none",
         rivals = { icon = "focus", focus = "icon" } },
-    get = function()
-        local list = {}
-        for _, b in ipairs(QUEST_BUTTONS) do
-            if S:GetPath("objectivetracker." .. b[2]) then list[#list + 1] = b[1] end
-        end
-        return #list > 0 and table.concat(list, ",") or "none"
-    end,
+    get = function() return QuestButtons(S.GetPath) end,
     set = function(value)
         local on = {}
         for token in tostring(value or ""):gmatch("[^,]+") do on[token] = true end
         for _, b in ipairs(QUEST_BUTTONS) do S:SetPath("objectivetracker." .. b[2], on[b[1]] and true or false) end
     end,
-    resetValue = function() return "none" end,
+    resetValue = function() return QuestButtons(S.DefaultPath) end,
     apply = Refresh }
 
 local function Quests(key, path, invert)

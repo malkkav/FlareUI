@@ -171,12 +171,12 @@ S:FontRows{ module = "qol", tab = "fonts", section = "qol.fonts", fonts = {
     if ns.ScrollingText then ns.ScrollingText:ApplyFont() end
 end }
 
--- Controller: the Gamepad mode prompt and rumble (GamepadMode.lua)
+-- Controller: the Gamepad Mode prompt and rumble (GamepadMode.lua)
 S:Row{ key = "qol.gamepadPrompt", half = true, tab = "interface", path = "tweaks.gamepadPrompt" }
 -- the quest tracker's own switch (ObjectiveTracker.lua OT.WantedInMode), with the other gamepad ones;
 -- greyed while FlareUI's tracker is off, since then Blizzard's shows anyway
 S:Row{ key = "qol.padTracker", half = true, tab = "interface", path = "objectivetracker.padBlizzard", reload = true,
-    disabled = function() return not S:GetPath("objectivetracker.enabled") end }
+    disabled = function() return not S:GetPath("objectivetracker.enabled") end, needs = ns.L["Quest Tracker"] }
 -- Rumble: Alerts, Procs, Loss of Control and Whispers as toggles (Gamepad Mode Prompt | Force Blizzard Tracker
 -- stay the pair above)
 local RUMBLE = { { "alerts", "rumbleAlerts" }, { "procs", "rumbleProcs" }, { "control", "rumbleControl" }, { "whispers", "rumbleWhispers" } }

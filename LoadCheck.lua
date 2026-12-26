@@ -22,6 +22,17 @@ function ns.Print(text, isError)
     print("|cff00ccffFlareUI:|r " .. text)
 end
 
+-- A module that could not start: one line the player can act on, the detail to the error log. module: its
+-- saved table's name, shown as the settings name it
+function ns.StartFailed(module, err)
+    local title = module
+    for _, m in pairs(ns.Settings and ns.Settings.modules or {}) do
+        if m.enabled == module:lower() .. ".enabled" then title = m:Title() end
+    end
+    ns.Print(ns.L["%s couldn't start. Please report it on Discord."]:format(title), true)
+    ns.LogError(module .. " start", err)
+end
+
 local Errors = { PATH = "AddOns[/\\]FlareUI[/\\]", MAX_TEXT = 900, MAX_EARLY = 20, LINES = 12 }
 ns.ErrorCatch = Errors
 ns.earlyErrors = {}

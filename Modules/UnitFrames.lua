@@ -193,6 +193,7 @@ function UF.ApplyPalette()
         end
     end
     ns.POWER_OVERRIDE = power
+    if UF.HealthTint then UF.HealthTint.gradient = nil end   -- (Tint Health's curve ends in the health colour; made further down)
     -- a new version on every apply: a custom colour changes nothing else (the player's health keeps its
     -- colour until it differs)
     UF.paletteVersion = (UF.paletteVersion or 0) + 1
@@ -1511,13 +1512,11 @@ function UF.PlaceSlots(f, bar, barFrame, mirror, plate, pad, levelInRow)
     -- Show Level puts the level before the name (Addon Style); a mirrored frame keeps it after the
     -- name, at the bar's end
     -- (off the plate the name slot alone decides; Show Name is the plate's name box)
-    local showName = true
     local lead = levelInRow and f.Level or nil
-    local piece = (showName and f.Name) or lead
-    if piece == lead then lead = nil end
-    f.Name:SetShown((showName and nameSlot) and true or false)
+    local piece = f.Name
+    f.Name:SetShown(nameSlot and true or false)
     if levelInRow then f.Level:SetShown(nameSlot and true or false) end
-    if not (nameSlot and piece) then return end
+    if not nameSlot then return end
     local at = side[nameSlot]
     local after = swap
     -- the next text across the bar, which the name stops short of
@@ -1535,7 +1534,7 @@ function UF.PlaceSlots(f, bar, barFrame, mirror, plate, pad, levelInRow)
             piece:SetPoint("LEFT", barFrame, "LEFT", Inset("LEFT"), nameY)
             if lead then lead:SetPoint("LEFT", piece, "RIGHT", 3, 0) end
         end
-        if piece == f.Name and not (lead and after) then
+        if not (lead and after) then
             if nextTo then
                 f.Name:SetPoint("RIGHT", nextTo, "LEFT", -4, 0)
                 f.btNameNextTo = nextTo
@@ -1551,7 +1550,7 @@ function UF.PlaceSlots(f, bar, barFrame, mirror, plate, pad, levelInRow)
             piece:SetPoint("RIGHT", barFrame, "RIGHT", Inset("RIGHT"), nameY)
             if lead then lead:SetPoint("RIGHT", piece, "LEFT", -3, 0) end
         end
-        if piece == f.Name and not (lead and not after) then
+        if not (lead and not after) then
             if nextTo then
                 f.Name:SetPoint("LEFT", nextTo, "RIGHT", 4, 0)
                 f.btNameNextTo = nextTo
@@ -1688,7 +1687,10 @@ local function UpdatePower(f, glide)
     if f.ManaCost then f.ManaCost:Refresh(powerType) end
     if f.ShiftMana then UF.UpdateShiftMana(f) end
     -- Bar Text: the power bar's slots
-    if udb and UnitIsConnected(unit) and not UF.IsDead(unit) then
+    -- (kept for the health ticks, DrawPending: always this unit's, never the last one's)
+    local dead = UF.IsDead(unit)
+    f.wasDead = dead
+    if udb and UnitIsConnected(unit) and not dead then
         f.powerTextLive = true
         UF.FillSlots(f, "power", UF.PowerSource(unit, powerType, UF.TextSlots(f, "power")))
     else
@@ -1887,7 +1889,7 @@ local function GetCastStyle(udb, standalone, plate)
         -- but the cast bar hangs outside the plate: its own Background there (the Cast Bar section)
         bgOpacity = udb.castBgOpacity or (plate and UF.BAR_BG_OPACITY) or udb.bgOpacity,
         glow = ns.CastGlowOn(udb.castGlow),   -- Edge Glow (Core.lua ns.CastGlowOn)
-        center = udb.castCenter,              -- Center Spell Name
+        center = udb.castCenter,              -- Centre Spell Name
         kick = UF.KickParts(udb),             -- Kick Ready (target and focus)
     }
 end
@@ -1994,7 +1996,7 @@ function UF.DividerSide(b, trim)
     side:Show()
 end
 
-UF.CAST_TIMER_ROOM = 2.4   -- Center Spell Name: the timer's room, in its font's size
+UF.CAST_TIMER_ROOM = 2.4   -- Centre Spell Name: the timer's room, in its font's size
 -- mode "TOP" / "BOTTOM" hangs the bar off a unit frame; "FILL" fills the standalone holder. The
 -- icon sits left of the bar; the border wraps both.
 -- leftExtra / rightExtra: more room from the anchor's edges (the ring)
@@ -2072,7 +2074,7 @@ local function LayoutCastBar(cast, style, anchor, mode, leftExtra, rightExtra)
     cast.Time:SetShown(style.timer)
     cast.timerShown = style.timer and true or false   -- Hide Spell Timer: the end of a cast brings it back only if wanted
     cast.Text:ClearAllPoints()
-    -- Center Spell Name: the same room on both ends (the timer's, from its font size: its width can be secret),
+    -- Centre Spell Name: the same room on both ends (the timer's, from its font size: its width can be secret),
     -- so the name sits in the middle of the bar
     local center = style.center and true or false
     cast.Text:SetJustifyH(center and "CENTER" or "LEFT")
@@ -2446,16 +2448,18 @@ UF.LAG_COLOR, UF.DELAY_COLOR = { 1, 0.15, 0.1, 0.45 }, { 1, 0.3, 0.25 }
 -- bar's texture is touched, never its fields (taint).
 do
     local wasChannel   -- the last cast put right: its finish (cast info gone by then) too
+    -- (a spell the game always keeps secret answers with a value that can't be compared)
+    local function Missing(value) return canaccessvalue(value) and value == nil end
     local function OwnCastLook(bar, isFull)
         local types, infos = _G.CastingBarType, _G.CastingBarTypeInfo
         if not (types and infos) then return end
         local castNoKick = select(8, UnitCastingInfo("player"))
         local channel = false
-        if castNoKick == nil then
+        if Missing(castNoKick) then
             castNoKick = select(7, UnitChannelInfo("player"))
-            channel = castNoKick ~= nil
+            channel = not Missing(castNoKick)
         end
-        if castNoKick == nil and isFull and wasChannel ~= nil then
+        if Missing(castNoKick) and isFull and wasChannel ~= nil then
             -- the finish of a cast put right: still the grey type (not Interrupted)
             local barType = bar.barType
             if not (canaccessvalue(barType) and barType == types.Uninterruptable) then wasChannel = nil return end
@@ -3608,7 +3612,7 @@ local function ConfigureAuraCorner(f, corner, lanes, alone)
                 },
             })
             if not key then
-                ns.Print("aura group failed: " .. tostring(err), true)
+                ns.LogError("aura group", err)
             else
                 ns.AuraPolicy.Track(f, container, key, lane)
             end
@@ -5118,9 +5122,9 @@ function UF.LatencySetting(get, set)
     return { name = L["Show Latency"], kind = LEM.SettingType.Checkbox, default = true, get = get, set = set,
         desc = L["A red end on your cast bar, as long as your latency. You can already start your next spell there."] }
 end
--- Center Spell Name, left of Edge Glow on every frame's cast bar (and the player cast bar's Look)
+-- Centre Spell Name, left of Edge Glow on every frame's cast bar (and the player cast bar's Look)
 function UF.CastCenterSetting(db, set, hidden)
-    return { name = L["Center Spell Name"], kind = LEM.SettingType.Checkbox, default = false,
+    return { name = L["Centre Spell Name"], kind = LEM.SettingType.Checkbox, default = false,
         get = function() local u = db() return u and u.castCenter and true or false end,
         set = function(layoutName, value) set(layoutName, value and true or false) end, hidden = hidden,
         desc = L["The spell's name in the middle of the bar, instead of at its left end."] }
@@ -5525,9 +5529,6 @@ end
 -- The text is placed once per layout (f.threatLaid, cleared by LayoutFrame), not on every threat event.
 UF.THREAT_PERCENT_UNITS = { target = true, focus = true }
 UF.THREAT_RING_SIZE = 8   -- added to the frame font's size above the ring
--- the ring's frame is the box round its art, shadow and all, wider on its outer side: the number moves
--- this share of the ring's width towards the frame, over the ring's middle
-UF.THREAT_RING_NUDGE = 0
 -- whether this frame shows anything threat-driven: Threat Text, Threat Glow, the player's Combat Glow
 function UF.ThreatWanted(f)
     local unit = f.fuiUnit
@@ -5565,7 +5566,7 @@ function UF.UpdateThreatPercent(f)
         if ring then
             ApplyFont(text, UF.Font(f.fuiUnit, "health"), UF.THREAT_RING_SIZE)
             text:SetJustifyH("CENTER")
-            f.threatNudgeWidth = nil   -- placed below, once the ring has its size
+            text:SetPoint("BOTTOM", ring, "TOP", 0, 2)
         else
             -- the health value, then the threat: the texts beside it move over for it
             ApplyFont(text, UF.Font(f.fuiUnit, "health"), 0)
@@ -5578,17 +5579,6 @@ function UF.UpdateThreatPercent(f)
                 text:SetPoint("RIGHT", f.Health, "RIGHT", -TEXT_INSET, 0)
                 f.HealthText:SetPoint("RIGHT", text, "LEFT", 0, 0)
             end
-        end
-    end
-    -- the ring's number: placed again whenever the ring's width changes (it has none at the first layout).
-    -- Side is the ring's side of the frame, so the frame is the other way.
-    if ring then
-        local width = ring:GetWidth() or 0
-        if width > 0 and f.threatNudgeWidth ~= width then
-            f.threatNudgeWidth = width
-            local towardsFrame = (ns.UFRing.Side and ns.UFRing.Side(f) == "LEFT") and 1 or -1
-            text:ClearAllPoints()
-            text:SetPoint("BOTTOM", ring, "TOP", towardsFrame * width * UF.THREAT_RING_NUDGE, 2)
         end
     end
     text:Show()
@@ -6212,23 +6202,20 @@ local function LayoutFrame(f)
     UF.PlaceDamageTrail(f.DamageTrail, fillMirror)
 
     -- ring styles: the level one point smaller (its disc)
-    local fontDelta = (ns.UFRing and ns.UFRing.Applies(f)) and -1 or 0
-    -- target of target and target of focus: their set size in every style
-    if UNITS[f.fuiUnit].poll then fontDelta = 0 end
+    -- (target of target and target of focus: their set size in every style)
+    local levelDelta = (ns.UFRing and ns.UFRing.Applies(f)) and not UNITS[f.fuiUnit].poll and -1 or 0
     local key = f.fuiUnit
     -- the name and the bar texts at their set size in every style; the level keeps the ring's smaller
     -- disc size
-    local levelDelta = fontDelta
-    fontDelta = 0
-    ApplyFont(f.Name, UF.Font(key, "names"), fontDelta)
+    ApplyFont(f.Name, UF.Font(key, "names"), 0)
     ApplyFont(f.Level, UF.LevelFont(key), levelDelta)
     -- (every slot of each bar: Bar Text)
-    for _, fs in pairs(UF.SlotTexts(f, "health")) do ApplyFont(fs, UF.Font(key, "health"), fontDelta) end
-    for _, fs in pairs(UF.SlotTexts(f, "power")) do ApplyFont(fs, UF.Font(key, "power"), fontDelta) end
+    for _, fs in pairs(UF.SlotTexts(f, "health")) do ApplyFont(fs, UF.Font(key, "health"), 0) end
+    for _, fs in pairs(UF.SlotTexts(f, "power")) do ApplyFont(fs, UF.Font(key, "power"), 0) end
     if f.ShiftManaText then
         -- the power text's font and size; a small one on the thin strip (power bar off)
         local font = UF.Font(key, "power")
-        local delta = UF.ShiftManaHeight(f) > UF.SHIFT_MANA_HEIGHT and fontDelta or (UF.SHIFT_MANA_TEXT_SIZE - (font and font.size or 12))
+        local delta = UF.ShiftManaHeight(f) > UF.SHIFT_MANA_HEIGHT and 0 or (UF.SHIFT_MANA_TEXT_SIZE - (font and font.size or 12))
         for _, fs in pairs(UF.SlotTexts(f, "mana")) do ApplyFont(fs, font, delta) end
     end
 
@@ -7362,15 +7349,14 @@ local function BuildPlayerCastSettings()
     local getShowTimer, setShowTimer = show("timer")
     -- the same sections, in the same order, as the frames (on the frames these are all Cast Bar rows)
     local Section, settings = ns.EditSections()   -- collapsible sections (Core.lua)
+    -- (the styles' setups start it wider)
+    local setup = ns.UFRing and ns.UFRing.STYLE_SETUP[ns.UFRing.Style()]
+    local startWidth = setup and setup.playerCastbar and setup.playerCastbar.width or UF.CAST_WIDTH
     Section("Size", {
-        { name = L["Width"], kind = LEM.SettingType.Slider, default = UF.CAST_WIDTH, minValue = 100, maxValue = 650, valueStep = 1, get = get("width", UF.CAST_WIDTH), set = set("width") },
+        { name = L["Width"], kind = LEM.SettingType.Slider, default = startWidth, minValue = 100, maxValue = 650, valueStep = 1, get = get("width", UF.CAST_WIDTH), set = set("width") },
         { name = L["Height"], kind = LEM.SettingType.Slider, default = 25, minValue = 8, maxValue = 48, valueStep = 1, get = get("height", 25), set = set("height") },
     })
     local castItems = {
-        { name = L["Show Spell Timer"], kind = LEM.SettingType.Checkbox, default = true, get = getShowTimer, set = setShowTimer,
-          desc = L["The time left, at the right end of the bar."] },
-        { name = L["Show Spell Pushback"], kind = LEM.SettingType.Checkbox, default = false, get = get("pushback", false), set = set("pushback"),
-          desc = L["Next to the timer: how far hits pushed your cast back or cut your channel short, like \"+0.5\"."] },
         { name = L["Show Craft Batch"], kind = LEM.SettingType.Checkbox, default = false, get = get("craftBatch", false), set = set("craftBatch"),
           desc = L["Crafting several of one item runs one bar over them all, with how many are made, like (2/5). Off: a bar per craft, with the batch's time left after it."] },
     }
@@ -7381,14 +7367,18 @@ local function BuildPlayerCastSettings()
         -- (here under Look; on the frames, in their Cast Bar section)
         UF.CastCenterSetting(GetPlayerCastDb, set("castCenter")),
         UF.CastGlowSetting(GetPlayerCastDb, set("castGlow")),
-        -- what the bar draws: Look's Show; Behaviour's Show keeps the timer, pushback and craft batch
+        -- what the bar shows: one Show menu, here (Craft Batch stays a switch of its own in Behaviour)
+        { name = L["Show Spell Timer"], kind = LEM.SettingType.Checkbox, default = true, get = getShowTimer, set = setShowTimer,
+          desc = L["The time left, at the right end of the bar."] },
+        { name = L["Show Spell Pushback"], kind = LEM.SettingType.Checkbox, default = false, get = get("pushback", false), set = set("pushback"),
+          desc = L["Next to the timer: how far hits pushed your cast back or cut your channel short, like \"+0.5\"."] },
         { name = L["Show Icon"], kind = LEM.SettingType.Checkbox, default = true, get = getShowIcon, set = setShowIcon,
           desc = L["The spell's icon, left of the bar."] },
         { name = L["Show Channel Ticks"], kind = LEM.SettingType.Checkbox, default = false, get = get("channelTicks", false), set = set("channelTicks"),
           desc = L["Lines on channelled spells (Arcane Missiles, Drain Life, Mind Flay, Blizzard…) where each tick lands."] },
         UF.LatencySetting(get("latency", true), set("latency")),
     })
-    -- the bar is the frame here: no Cast Bar section; Look draws, Behaviour times
+    -- the bar is the frame here: no Cast Bar section; Look holds what shows
     Section("Behaviour", castItems)
     -- last: Visibility and Faded Opacity (Visibility.lua; Always by default)
     if ns.Visibility and ns.Visibility.PlayerCastSettings then
@@ -8063,6 +8053,11 @@ end
 local function RegisterEditMode(f)
     LEM:AddFrame(f, OnFrameMoved, DEFAULT_POSITIONS[f.fuiUnit], "FlareUI " .. UNITS[f.fuiUnit].label)
     LEM:AddFrameSettings(f, function() return BuildSettings(f.fuiUnit) end)
+    if ns.UFRing then
+        ns.UFRing.AfterReset(f, function(setup) return GetUnitDb(f.fuiUnit), setup.units and setup.units[f.fuiUnit] end,
+            function(layoutName, u, key, value) UF.SetSize(layoutName, f.fuiUnit .. ":", u, key, value) end,
+            function() UF.Redraw(f) end)
+    end
     -- Copy Look to All Frames, beside Reset Settings (after a yes)
     if LEM.AddFrameSettingsButtons then
         local unit = f.fuiUnit

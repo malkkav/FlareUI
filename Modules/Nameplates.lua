@@ -342,6 +342,15 @@ local function Copy(v)
     for k, x in pairs(v) do t[k] = Copy(x) end
     return t
 end
+-- A value the profile saved for all its types. AceDB writes Core.lua's defaults into the profile itself, so on a
+-- profile started since (ownBases, set by NP.MigratePresets) one equal to the default is no saved value: it hid
+-- the type's own default. Older profiles read as they always did, so their plates don't change.
+function NP.SavedShared(key)
+    local db = DB()
+    local v = db and rawget(db, key)
+    if v ~= nil and rawget(db, "ownBases") and NP.SameValue(v, Defaults()[key]) then return nil end
+    return v
+end
 -- a preset's value of a per-type setting: the preset's own, then a value the profile saved when the
 -- setting was shared, then the type's own default (C.TYPE_BASE, or the old one: NP.Bases), then Core.lua's
 function NP.PresetValue(preset, key, kind)
@@ -350,8 +359,8 @@ function NP.PresetValue(preset, key, kind)
     local v = p[key]
     if v ~= nil then return v end
     if C.WAS_SHARED[key] then
-        local db = DB()
-        if db and rawget(db, key) ~= nil then return rawget(db, key) end
+        v = NP.SavedShared(key)
+        if v ~= nil then return v end
     end
     local base = kind and bases[kind]
     if base and base[key] ~= nil then return base[key] end
@@ -527,6 +536,7 @@ function NP.MigratePresets()
     if type(db.clickThrough) == "boolean" then db.clickThrough = NP.ClickThroughTypes() end
     if db.presetsV1 then return end
     db.presetsV1 = true
+    if not rawget(db, "legacyBase") then db.ownBases = true end
     db.types = db.types or {}
     local function MigrateType(kind)
         local own = db.types[kind] or {}
@@ -538,7 +548,7 @@ function NP.MigratePresets()
             local v = own[key]
             if v == nil then v = select(2, NP.Bases())[base][key] end
             -- (only a value the profile saved: a default read here would hide the type's own default)
-            if v == nil then v = rawget(db, key) end
+            if v == nil then v = NP.SavedShared(key) end
             if v == nil then v = NP.PresetValue(base, key, kind) end
             custom[key] = Copy(v)
             if not Same(v, NP.PresetValue(base, key, kind)) then differs = true end
@@ -1312,7 +1322,6 @@ function NP.LayoutThreat(p, db)
     box:Hide()
     box.place = nil
     p.threatBoxShown = false
-    p.threatInLevel = false
     p.threatBoxOn = db.threatPercent and db.threatPercent ~= "off" and not p.nameOnly and not p.hiddenPlate or false
     p.threatSide = db.threatSide == "left" and "left" or "right"
     -- (outside the level box or disc when it sits on the same side; Follow Name has none)
@@ -1857,8 +1866,10 @@ local function AuraLanes(db)
     if db.debuffs ~= "off" then
         local set = CS.Set(db.debuffs, C.DEBUFF_SPEC)
         local tokens = C.DEBUFF_SPEC.tokens
+        -- (stuns, roots and fears sit in this row unless they have the icon of their own)
+        local rest = "|INCLUDE_NAME_PLATE_ONLY" .. (db.cc and "|!CROWD_CONTROL" or "")
         lanes[#lanes + 1] = { key = "debuffs", kind = "debuffs", place = "debuffs", isDebuff = true, policy = "none",
-                              filters = { NP.FilterFor("HARMFUL", set, tokens, "|INCLUDE_NAME_PLATE_ONLY|!CROWD_CONTROL"),
+                              filters = { NP.FilterFor("HARMFUL", set, tokens, rest),
                                           NP.FilterFor("HARMFUL", set, tokens) },
                               -- Hide Debuffs: the same rule
                               candidates = ns.AuraPolicy and ns.AuraPolicy.HideBuffs(db.hideDebuffs, false) or nil }
@@ -2955,10 +2966,9 @@ function NP.ThreatPercentOn(db)
     if mode == "instances" then return state.inInstance and true or false end
     return mode and mode ~= "off" and true or false
 end
--- the threat in the level's place (the level comes back without it), or in its own box
+-- the threat number, in its own box
 -- (a plain function, not one made on each colour update of every plate)
 function NP.PlaceThreatText(p, fs, shown)
-    if p.threatInLevel then p.level:SetShown(not shown and p.levelShown or false) end
     if p.threatBox then
         local boxShown = shown and p.threatBoxOn or false
         if p.threatBoxShown ~= boxShown then
@@ -2970,7 +2980,7 @@ function NP.PlaceThreatText(p, fs, shown)
             RequestSideLayout(p)
         end
     end
-    fs:SetShown(shown and (p.threatInLevel or p.threatBoxOn) or false)
+    fs:SetShown(shown and p.threatBoxOn or false)
 end
 function NP.UpdateThreatText(p, db)
     local fs = p.threatText
@@ -3357,8 +3367,12 @@ function NP.NPCTitle(unit)
     local title = false
     if canaccessvalue(text) and type(text) == "string" and text ~= "" then
         -- a level line ("Level 30 Humanoid", "Level ?? Elite") is no title
-        local levelWord = _G.LEVEL or "Level"
-        if not text:find(levelWord, 1, true) then title = text end
+        -- (some languages write the word another way inside the line: the client's own line format too)
+        local isLevel = text:find(_G.LEVEL or "Level", 1, true) ~= nil
+        for _, pattern in ipairs(ns.Tooltips and ns.Tooltips.LevelPatterns and ns.Tooltips.LevelPatterns() or {}) do
+            isLevel = isLevel or text:find(pattern) ~= nil
+        end
+        if not isLevel then title = text end
     end
     -- (remembered only once the tooltip has that line: one still loading would be "no title" for good)
     if key and type(line) == "table" then C.TITLES[key] = title end
@@ -4542,12 +4556,12 @@ local function OnUnitEvent(self, event, unit)
             NP.Claim(unit)
             return
         end
+        if event == "UNIT_FLAGS" and C.FRIENDLY[p.kind] then NP.DispelSide(p) end
         -- When It Fights: the unit began or stopped fighting
         if p.layKind and NP.FightList()[p.layKind] and p.layFull ~= NP.ShowsFull(p.layKind, p) then
             NP.QueueLayOut(p)   -- (laid out again where it stands, next frame: a pull sends many)
             return
         end
-        if event == "UNIT_FLAGS" and C.FRIENDLY[p.kind] then NP.DispelSide(p) end
         -- a pull sends many of these per mob in one frame: one repaint per frame (a threat change only: the
         -- plate's own colour kept, NP.UpdateColor)
         NP.QueuePlate(p, event == "UNIT_FLAGS" and D.COLOR or D.THREAT)
@@ -4747,50 +4761,6 @@ local function HideBlizzard(p, unitFrame)
             p.moved[key] = child
         end
     end
-    NP.LooseBlizzard(p, unitFrame)
-end
--- Blizzard's hidden frame also off the plate's layout: with no anchors, it and every part inside it are no
--- longer laid out again as the plate moves. It keeps its parent (moving the frame itself broke
--- click-targeting). Only while the click area is ours (NP.WatchClickArea puts it back after each of
--- Blizzard's writes): Blizzard's own area is drawn round its health bar and name, which then have no place.
--- The parts moved to the game plate are anchored to the plate in the same place; ShowBlizzard puts all back.
--- (Off: other addons pin their own counters and icons to Blizzard's health bar and name, which lost their
--- place with no anchors. Measured, the gain was too small to notice.)
-NP.LOOSE_BLIZZARD = false
-function NP.LooseBlizzard(p, unitFrame)
-    if not NP.LOOSE_BLIZZARD then return end
-    if p.blizzLoose or not (p.clickOwn and NP.clickWatched[unitFrame]) then return end
-    if unitFrame:IsProtected() or unitFrame:GetParent() ~= p.gamePlate then return end
-    local plate = p.gamePlate
-    unitFrame:ClearAllPoints()
-    p.blizzLoose = true
-    local moved = p.moved or {}
-    local widgets, soft = moved.WidgetContainer, moved.SoftTargetFrame
-    -- (as Blizzard's: under its cast bar, which sits on the plate's bottom; the soft target icon over its top)
-    if widgets then widgets:ClearAllPoints() widgets:SetPoint("TOP", plate, "BOTTOM") end
-    if soft then soft:ClearAllPoints() soft:SetPoint("BOTTOM", plate, "TOP", 0, -8) end
-    p.movedPlaced = (widgets or soft) and true or nil
-end
--- Blizzard's frame back on its plate as its own code places it (NamePlateBaseMixin:AcquireUnitFrame and its
--- template). home: its moved parts are back in it (ShowBlizzard), placed as its template does.
-function NP.TightBlizzard(p, unitFrame, home)
-    if p.blizzLoose then
-        p.blizzLoose = nil
-        local plate = unitFrame:GetParent()
-        if plate then pcall(unitFrame.SetAllPoints, unitFrame, plate) end
-    end
-    if not (home and p.movedPlaced) then return end
-    p.movedPlaced = nil
-    local widgets, soft = unitFrame.WidgetContainer, unitFrame.SoftTargetFrame
-    local castBar = unitFrame.CastBarsContainer and unitFrame.CastBarsContainer.castBar
-    if widgets and castBar and not widgets:IsForbidden() and widgets:GetParent() == unitFrame then
-        widgets:ClearAllPoints()
-        widgets:SetPoint("TOP", castBar, "BOTTOM")
-    end
-    if soft and not soft:IsForbidden() and soft:GetParent() == unitFrame then
-        soft:ClearAllPoints()
-        soft:SetPoint("BOTTOM", unitFrame, "TOP", 0, -8)
-    end
 end
 
 -- Everything back as Blizzard had it: the unit frame visible, its children at home. live: the frame
@@ -4812,20 +4782,15 @@ local function ShowBlizzard(p, live)
         end
     end
     -- (handed to another plate, Blizzard anchored it there again: AcquireUnitFrame)
-    if not mine then p.blizzLoose, p.movedPlaced = nil, nil return end
+    if not mine then return end
     -- back on a game plate another of ours holds (the pool gave it there and back): that plate keeps it
     -- hidden. Shown, Blizzard's bars sat under ours (NPCs and minions after a battleground)
     local holder = byPlate[unitFrame:GetParent()]
     if holder and holder ~= p and holder.blizz == unitFrame then
-        p.blizzLoose, p.movedPlaced = nil, nil
         muted[unitFrame] = holder
         KeepHidden(unitFrame)
-        -- (Blizzard anchored it again as it handed it there: off that plate's layout again)
-        holder.blizzLoose = nil
-        NP.LooseBlizzard(holder, unitFrame)
         return
     end
-    NP.TightBlizzard(p, unitFrame, true)
     muted[unitFrame] = nil
     unitFrame:SetAlpha(1)
     -- (still showing its unit here: shown again. Let go of, Blizzard's pool hides it and shows it with its next unit)
@@ -4949,10 +4914,6 @@ function NP.WatchClickArea(unitFrame)
         local p = plate and byPlate[plate]
         if not (p and p.unit) then return end
         p.clickOwn = SetClickArea(plate, p.hiddenPlate or p.unitHidden or NP.ClicksThrough(p.kind))
-        -- (refused: Blizzard's area stays, round its own bars, so its frame goes back in place: NP.LooseBlizzard)
-        if p.blizz == frame then
-            if p.clickOwn then NP.LooseBlizzard(p, frame) else NP.TightBlizzard(p, frame) end
-        end
     end)
 end
 
@@ -5291,13 +5252,11 @@ function NP.Sync()
             if unit then reclaim[#reclaim + 1] = unit end
         elseif plate.UnitFrame ~= p.blizz then
             pcall(ShowBlizzard, p)
-            if not plate.UnitFrame:IsForbidden() then HideBlizzard(p, plate.UnitFrame) end
+            if not plate.UnitFrame:IsForbidden() then HideBlizzard(p, plate.UnitFrame) NP.WatchClickArea(plate.UnitFrame) end
         elseif p.blizz and muted[p.blizz] ~= p and not p.blizz:IsForbidden() then
             -- its Blizzard frame let go by another plate in between: hidden again
             muted[p.blizz] = p
             KeepHidden(p.blizz)
-            p.blizzLoose = nil   -- (Blizzard anchored it again as it handed it back)
-            NP.LooseBlizzard(p, p.blizz)
         end
         if p.unit then pcall(NP.FixQuestie, p) end
     end
@@ -5551,6 +5510,9 @@ function NP:OnEvent(event, unit)
         QueueWorld(event == "PLAYER_REGEN_ENABLED" and bor(D.ROLE, D.COLOR) or D.ROLE)
     elseif event == "PLAYER_UPDATE_RESTING" then
         NP.UpdateResting()
+    elseif event == "PLAYER_LEVEL_UP" then
+        -- (a moment later, once UnitLevel gives the new level)
+        C_Timer.After(0.5, function() QueueWorld(bor(D.LEVEL, D.COLOR)) end)
     elseif event == "PLAYER_ENTERING_WORLD" then
         NP.HookQuestie()
         NP.UpdateGroup()
@@ -5621,7 +5583,7 @@ local GLOBAL_EVENTS = {
     "RAID_TARGET_UPDATE", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "UPDATE_SHAPESHIFT_FORM",
     "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED",
     "PLAYER_FOCUS_CHANGED", "SPELLS_CHANGED", "PLAYER_SOFT_ENEMY_CHANGED", "PLAYER_SOFT_FRIEND_CHANGED",
-    "PLAYER_SOFT_INTERACT_CHANGED", "PLAYER_UPDATE_RESTING",
+    "PLAYER_SOFT_INTERACT_CHANGED", "PLAYER_UPDATE_RESTING", "PLAYER_LEVEL_UP",
 }
 
 --------------------------------------------------
@@ -5773,7 +5735,6 @@ function NP.SampleAuras(p, db)
         local n = math.min(count, per)
         return "BOTTOMLEFT", "TOP", x - (n * size + (n - 1) * C.AURA_GAP) / 2, y
     end
-    p.debuffIcon, p.buffIcon, p.ccIcon = nil, nil, nil
     if db.debuffs ~= "off" then
         local count = NP.AuraCount(p, db, db.debuffSize, db.debuffMax)
         for i = 1, count do
@@ -6506,7 +6467,16 @@ function NP.HoldForSettings(kind, fn)
 end
 function NP.RestoreZoom()
     if NP.HoldForSettings("restore", NP.RestoreZoom) then return end
-    if not (ns.db and ns.db.global) or InCombatLockdown() then return end
+    if not (ns.db and ns.db.global) then return end
+    if InCombatLockdown() then
+        C.zoomWaiter = C.zoomWaiter or CreateFrame("Frame")
+        C.zoomWaiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+        C.zoomWaiter:SetScript("OnEvent", function(self)
+            self:UnregisterAllEvents()
+            if not NP.initialized then NP.RestoreZoom() end
+        end)
+        return
+    end
     local global, char = NP.ZoomBackups()
     for _, backup in ipairs({ global, char }) do
         for name, value in pairs(backup) do

@@ -114,7 +114,7 @@ S:Row{ key = "dm.matchChat", path = "damagemeter.matchChatSize", apply = Refresh
 -- Meter Tab (chatTabOpen). Disable (the default) or Open When Clicked stand alone; In Combat, In a Group and
 -- At Login can be ticked together (DamageMeter.lua ApplyChatTab reads them as a set).
 local TAB_OPEN = { "combat", "group", "login" }
-S:Row{ key = "dm.chatTab", kind = "dropdown", section = "dm.meterTab", disabled = ChatOff,
+S:Row{ key = "dm.chatTab", kind = "dropdown", section = "dm.meterTab", disabled = ChatOff, needs = L["Chat"],
     choices = { "off", { divider = true }, "click", "combat", "group", "login" },
     toggles = { exclusive = { "off", "click" }, tokens = TAB_OPEN, empty = "off" },
     get = function()
@@ -130,7 +130,7 @@ S:Row{ key = "dm.chatTab", kind = "dropdown", section = "dm.meterTab", disabled 
     apply = function() Refresh(); ApplyVisibility() end }
 -- greyed while the tab is off (no indent)
 S:Row{ key = "dm.chatTabIgnoreFade", path = "damagemeter.chatTabIgnoreFade", apply = Refresh, section = "dm.meterTab",
-    disabled = function() return ChatOff() or NotInChat() end }
+    disabled = function() return ChatOff() or NotInChat() end, needs = "dm.chatTab" }
 
 -- Threat tab options: a change shows the Threat tab, with sample rows when nothing is targeted
 local function PreviewThreat()

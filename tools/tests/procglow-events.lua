@@ -265,7 +265,14 @@ local function hotStreak()
     for i = base + 1, #t.timers do
         if t.timers[i].delay == 0.2 then again[#again + 1] = t.timers[i].fn end
     end
-    assert(#again == 2 and again[1] == again[2] and again[1] == t.ns.ProcGlow.CT.Again, "one shared re-read")
+    assert(#again == 1 and again[1] == t.ns.ProcGlow.CT.Again, "one re-read waits, whatever comes meanwhile")
+    -- (and once more after it, for the change that came while it waited)
+    t.advance(0.21)
+    info.Pyroblast.castTime = 0
+    t.advance(0.21)
+    t.advance(0)
+    assert(t.shown(1), "the later change is read too")
+    info.Pyroblast.castTime = 6000
     t.advance(0.3)
     info.Pyroblast.castTime = 0
     t.send("SPELLS_CHANGED")

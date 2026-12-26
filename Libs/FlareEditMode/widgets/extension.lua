@@ -16,6 +16,8 @@ local extensionMixin = {}
 function extensionMixin:Update(systemID, subSystemID)
 	self.systemID = systemID
 	self.subSystemID = subSystemID
+	-- FlareUI: FlareUI's rows as this Edit Mode session found them (Revert Changes, dialog.lua)
+	if internal.RememberSystem then internal.RememberSystem(self:MemoryKey(), systemID, subSystemID) end
 
 	internal.ReleaseAllPools()
 
@@ -73,6 +75,7 @@ function extensionMixin:RefreshWidgets()
 			widget:Refresh()
 		end
 	end
+	self:UpdateRevertButton()
 
 	if self:IsShown() then
 		if internal.PairCheckboxes then internal.PairCheckboxes(self.Settings) end
@@ -103,7 +106,11 @@ function extensionMixin:UpdateSettings()
 
 	self.Settings.ignoreInLayout = isEmpty
 	self.Settings.ResetButton:SetText(internal.ResetSettingsText())
-	self.Settings.ResetButton.layoutIndex = num + 1
+	self.Settings.RevertButton.layoutIndex = num + 1
+	self.Settings.RevertButton.ignoreInLayout = isEmpty
+	self.Settings.RevertButton:SetShown(not isEmpty)
+	self:UpdateRevertButton()
+	self.Settings.ResetButton.layoutIndex = num + 2
 	self.Settings.ResetButton.ignoreInLayout = isEmpty
 	self.Settings.ResetButton:SetEnabled(not isEmpty)
 
@@ -116,7 +123,7 @@ function extensionMixin:UpdateButtons(numSettings)
 	if not isEmpty then
 		if numSettings > 0 then
 			local divider = internal:GetPool(lib.SettingType.Divider):Acquire(self.Settings)
-			divider.layoutIndex = numSettings + 2 -- + 1 is for the reset button
+			divider.layoutIndex = numSettings + 3 -- + 1 and + 2 are the revert and reset buttons
 			divider:Show()
 		end
 
@@ -141,6 +148,16 @@ end
 
 function extensionMixin:SectionClicked(widget, expanded)
 	internal.SectionClicked(self, widget, expanded, self:MemoryKey())
+end
+
+-- FlareUI: Revert Changes for FlareUI's rows; Blizzard's own button above only knows Blizzard's
+function extensionMixin:RevertChanges()
+	internal.Revert({ [self:MemoryKey()] = true })
+end
+function extensionMixin:UpdateRevertButton()
+	if not internal.HasChanges then return end
+	self.Settings.RevertButton:SetEnabled(internal.HasChanges(self:MemoryKey()))
+	internal.UpdateRevertAll()
 end
 
 function extensionMixin:ResetSettings()
@@ -220,6 +237,11 @@ function internal:CreateExtension()
 	extensionSettings:SetPoint('TOP', 0, -15)
 	extensionSettings.spacing = 2
 	extension.Settings = extensionSettings
+
+	local revertButton = CreateFrame('Button', nil, extensionSettings, 'EditModeSystemSettingsDialogButtonTemplate')
+	revertButton:SetText(HUD_EDIT_MODE_REVERT_CHANGES or REVERT or 'Revert Changes')
+	revertButton:SetOnClickHandler(GenerateClosure(extension.RevertChanges, extension))
+	extensionSettings.RevertButton = revertButton
 
 	local resetSettingsButton = CreateFrame('Button', nil, extensionSettings, 'EditModeSystemSettingsDialogButtonTemplate')
 	resetSettingsButton:SetText(RESET_TO_DEFAULT)

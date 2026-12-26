@@ -73,15 +73,21 @@ local function Clear()
 end
 
 -- A pin keeps its size on screen at every zoom
+-- (the game can hide the map's size in a fight: false, and the pin stays where it was)
 local function Place(pin, canvas, scale)
+    local width, height = canvas:GetWidth(), canvas:GetHeight()
+    if not (canaccessvalue(width) and canaccessvalue(height)) then return false end
     pin:SetScale(1 / scale)
     pin:ClearAllPoints()
-    pin:SetPoint("CENTER", canvas, "TOPLEFT", pin.x * canvas:GetWidth() * scale, -pin.y * canvas:GetHeight() * scale)
+    pin:SetPoint("CENTER", canvas, "TOPLEFT", pin.x * width * scale, -pin.y * height * scale)
+    return true
 end
 
 local function CanvasScale(map)
     local scale = map:GetCanvasScale()
-    return scale and scale > 0 and scale or 1
+    if not canaccessvalue(scale) then return Pins.lastScale or 1 end
+    Pins.lastScale = scale and scale > 0 and scale or 1
+    return Pins.lastScale
 end
 
 local function Rescale()
@@ -97,6 +103,17 @@ local function Level(map, kind)
     return own and own.startLevel or FALLBACK_LEVEL
 end
 
+function Pins.DrawAfterFight()
+    if not Pins.waiter then
+        Pins.waiter = CreateFrame("Frame")
+        Pins.waiter:SetScript("OnEvent", function(self)
+            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            Pins.Draw()
+        end)
+    end
+    Pins.waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+end
+
 local function Add(kind, x, y, atlas, fill, data)
     local map = Pins.map
     local canvas = map.ScrollContainer.Child
@@ -106,8 +123,9 @@ local function Add(kind, x, y, atlas, fill, data)
     pin.icon:SetAtlas(atlas)
     pin:SetSize(SIZE[kind], SIZE[kind])
     pin:SetFrameLevel(Level(map, kind == "flight" and "PIN_FRAME_LEVEL_FLIGHT_POINT" or "PIN_FRAME_LEVEL_DUNGEON_ENTRANCE"))
-    Place(pin, canvas, CanvasScale(map))
-    pin:Show()
+    -- (a pin used before still sits at its old spot: one that can't be placed waits for the fight's end)
+    pin:SetShown(Place(pin, canvas, CanvasScale(map)))
+    if not pin:IsShown() then Pins.DrawAfterFight() end
     Pins.active[#Pins.active + 1] = pin
 end
 

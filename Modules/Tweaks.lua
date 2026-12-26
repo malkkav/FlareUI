@@ -3,7 +3,7 @@ local L = ns.L
 
 --------------------------------------------------
 -- QUALITY OF LIFE (Tweaks)
--- The Quality of Life toggles: windows, Sync Blizz UI, vendor, camera, convenience,
+-- The Quality of Life toggles: windows, Sync Blizzard UI, vendor, camera, convenience,
 -- hiding, /way, plus the always-on party unclamp and Edit Mode layout per input mode. Most apply
 -- live; the ones that replace Blizzard scripts need a reload.
 --------------------------------------------------
@@ -857,7 +857,7 @@ local function LoadSync()
     local store = account.snapshot
     if not (store and store.savedAt) or InCombatLockdown() then return end
     local charDB = ns.CharDB()
-    local sourceName = SourceLabel(account.source) or "another character"
+    local sourceName = SourceLabel(account.source) or L["another character"]
     Tweaks.syncLoading = true
 
     -- "1" and "1.000000" are the same setting
@@ -1333,6 +1333,7 @@ Tweaks.FORCED_KEYS = {
     tips = "showTutorials", combatPlates = "nameplateShowEnemies", mapFade = "mapFade",
     combatFriendly = "nameplateShowFriendlyPlayers",   -- Combat Friendly Plates (holds all three type switches)
     cityFriendly = "nameplateShowFriendlyPlayers",     -- Hide Friendly Players in Cities (holds the players switch)
+    friendlyOff = "nameplateShowFriendlyPlayers",      -- Show Friendly Plates: Off (keeps the types picked)
     compare = "alwaysCompareItems",   -- the Tooltips module's Compare with Shift
     keyDown = "ActionButtonUseKeyDown",   -- Cast on Key Press
     combatText = "enableFloatingCombatText",   -- Scrolling Combat Text (ScrollingText.lua ST.ApplySwitch)
@@ -1665,6 +1666,8 @@ local function InitCameraLoot()
         Tweaks.ApplyMapFade()
         Tweaks.ApplyKeyDown()
     end)
+end
+function Tweaks.InitLoot()
     Tweaks:RegisterEvent("LOOT_READY", FastLoot)
     Tweaks:RegisterEvent("LOOT_OPENED", FastLoot)   -- the second chance, same payload (autoLoot first)
     Tweaks:RegisterEvent("LOOT_CLOSED", Tweaks.EndLoot)
@@ -2247,7 +2250,7 @@ local function RememberLayout()
     charDB.layoutByMode[ModeKey()] = { name = layout.layoutName, layoutType = layout.layoutType }
 end
 
--- Sync Blizz UI is switching this character to the source's layout (after its reload): remember
+-- Sync Blizzard UI is switching this character to the source's layout (after its reload): remember
 -- that one for this mode, and not the layout still active until the reload
 function Tweaks.AdoptSyncedLayout(layout)
     if not (layout and layout.layoutName) then return end
@@ -2282,6 +2285,7 @@ ns.Dialogs["FLAREUI_RESTORE_LAYOUT"] = {
     -- Not Now: the layout in use becomes this mode's, so the question isn't asked at every login
     OnCancel = function() Tweaks.AdoptActiveLayout() end,
     hideOnEscape = true,
+    uninvited = true,
     padSecure = true,
 }
 
@@ -2448,7 +2452,9 @@ local function HandleWay(msg)
     if msg == "" then
         ns.Print(L["/way usage:"])
         print("  /way 50.5 40.2  " .. L["(current zone)"])
-        print("  /way Elwynn Forest 40 50  " .. L["(named zone)"])
+        -- (the zone's name as this client has it: names are matched in the player's language)
+        local example = C_Map.GetMapInfo(1429)
+        print("  /way " .. (example and example.name or "Elwynn Forest") .. " 40 50  " .. L["(named zone)"])
         print("  /way #1429 40 50  " .. L["(map ID)"])
         return
     end
@@ -2483,7 +2489,7 @@ local function HandleWay(msg)
     C_SuperTrack.SetSuperTrackedUserWaypoint(true)
 
     local mapInfo = C_Map.GetMapInfo(mapID)
-    local mapName = mapInfo and mapInfo.name or ("Map #" .. mapID)
+    local mapName = mapInfo and mapInfo.name or (L["Map #%d"]:format(mapID))
     ns.Print(string.format(L["Pin set for %s at %.1f, %.1f"], mapName, xNum, yNum))
 end
 
@@ -3417,7 +3423,7 @@ do
     end
     ns.Dialogs.FLAREUI_KEEP_SCALE = {
         text = L["Keep this interface scale?"] .. "\n\n" .. L["Without an answer, the old scale comes back in 15 seconds."],
-        button1 = L["Keep"], button2 = L["Go Back"], hideOnEscape = true, readable = true, padInput = true,
+        button1 = L["Keep"], button2 = L["Go Back"], hideOnEscape = true, readable = true, padInput = true, uninvited = true,
         OnAccept = function() local g = ns.db and ns.db.global; if g then g.uiScalePrev = nil end end,
         OnCancel = function() UIScale.GoBack() end,
     }
@@ -3458,20 +3464,41 @@ end
 --------------------------------------------------
 -- Live re-apply for the options that need no reload
 function Tweaks:Refresh()
-    if not self.initialized then return end
+    if not self.initialized then
+        if Tweaks.bagsStarted then Tweaks.RefreshBags() end
+        return
+    end
     Tweaks.UpdateListeners()
     Tweaks.StartZoneLevels()
     ApplyCamera()
     Tweaks.ApplyMapFade()
     Tweaks.ApplyKeyDown()
     if ns.Fishing then ns.Fishing:Apply() end
-    if ns.EquipmentSets then ns.EquipmentSets:Refresh() end
     ApplyPortraitNumbers()
     ApplyTips()
     if (GetDb() or {}).hideLootAlerts then Tweaks.ApplyLootAlerts() end
-    if not ((GetDb() or {}).fasterLoot and ns.BagModuleOn()) then Tweaks.RevealLoot() end
     UpdateTrainAll()
     ApplyMailBook()
+    Tweaks.RefreshBags()
+end
+
+-- the Bags & Looting page's options kept here: they follow that module, with Quality of Life on or off
+function Tweaks.InitBags()
+    if Tweaks.bagsStarted then return end
+    Tweaks.bagsStarted = true
+    InitVendor()
+    Tweaks.InitLoot()
+    InitAutoDelete()
+    InitMerchantKnown()
+    Bulk.Init()
+    Tweaks.WideMerchant.Init()
+    InitPetFood()
+    InitLootConfirm()
+end
+function Tweaks.RefreshBags()
+    Tweaks.UpdateListeners()
+    if ns.EquipmentSets then ns.EquipmentSets:Refresh() end
+    if not ((GetDb() or {}).fasterLoot and ns.BagModuleOn()) then Tweaks.RevealLoot() end
     UpdatePetFood()
     -- (not on the Buyback tab: its buttons would get the vendor's numbers, and a click buy back another item)
     if MerchantFrame and MerchantFrame:IsShown() and (MerchantFrame.selectedTab or 1) == 1 and MerchantFrame_UpdateMerchantInfo then
@@ -3493,7 +3520,22 @@ function Tweaks:ShouldLoad()
         if tweaks.enabled == false then tweaks.autoAcceptQuests, tweaks.autoTurnInQuests = false, false end
         tweaks.questsMoved = true
     end
-    if tweaks and tweaks.enabled == false then InitAutoQuests() Tweaks.InitQuestLevel() Tweaks.WatchSettings() end
+    -- the vendor and looting options the same way: those that spend, sell, bind or delete by themselves
+    if tweaks and not tweaks.vendorMoved then
+        if tweaks.enabled == false then
+            for _, key in ipairs({ "autoRepair", "sellJunk", "skipLootConfirm", "autoDelete", "deleteJunkWhenFull" }) do
+                tweaks[key] = false
+            end
+        end
+        tweaks.vendorMoved = true
+    end
+    if tweaks and tweaks.enabled == false then
+        InitAutoQuests()
+        Tweaks.InitQuestLevel()
+        Tweaks.WatchSettings()
+        -- (the vendor and looting options moved to Bags & Looting, a module of its own)
+        if ns.BagModuleOn() then Tweaks.InitBags() end
+    end
     if tweaks and tweaks.enabled == false and ns.db.global then
         -- (put back once the game has loaded its own settings, or the saved value would win)
         ns.AfterSettingsLoaded(function()
@@ -3513,7 +3555,7 @@ function Tweaks:ShouldLoad()
             if zoomSpeed then pcall(SetCVar, "cameraZoomSpeed", Tweaks.StoredCVar(zoomSpeed, "cameraZoomSpeed")) end
             if tips then Tweaks.RestoreTips(tips) end
         end)
-        -- Move Any Window and Sync Blizz UI are General page options: they start
+        -- Move Any Window and Sync Blizzard UI are General page options: they start
         -- with Quality of Life off too (with it on, Init starts them)
         if not Tweaks.accountStarted then
             Tweaks.accountStarted = true
@@ -3560,13 +3602,16 @@ function Tweaks.InitAcceptSummon()
         if not (S.pending and Pending()) then Stop() return end
         -- a fight (or a place you can't leave): the ticker asks again every second until it's over
         S.wanted = true
-        if UnitAffectingCombat("player") or (PlayerCanTeleport and not PlayerCanTeleport()) then return end
+        if UnitAffectingCombat("player") or (PlayerCanTeleport and not PlayerCanTeleport()) then
+            ns.UpdateDialog("FLAREUI_ACCEPT_SUMMON", L["Taking the summon to %s as soon as you can leave."]:format(S.area))
+            return
+        end
         C_SummonInfo.ConfirmSummon()
         if not ns.IsGamepadUI() then StaticPopup_Hide("CONFIRM_SUMMON") end   -- (it would break the pad's focus)
         Stop()
     end
     ns.Dialogs.FLAREUI_ACCEPT_SUMMON = {
-        text = "%s", button1 = L["Go Now"], button2 = CANCEL or L["Cancel"], hideOnEscape = true, readable = true, padInput = true,
+        text = "%s", button1 = L["Go Now"], button2 = CANCEL or L["Cancel"], hideOnEscape = true, readable = true, padInput = true, uninvited = true,
         OnAccept = function() Take() end,
         -- Cancel: no more counting; Blizzard's pop-up stays for you to answer
         OnCancel = function() if not S.closing then Stop() end end,
@@ -3583,13 +3628,15 @@ function Tweaks.InitAcceptSummon()
         S.pending, S.wanted = true, nil
         local area = C_SummonInfo.GetSummonConfirmAreaName and C_SummonInfo.GetSummonConfirmAreaName()
         if not (canaccessvalue(area) and type(area) == "string" and area ~= "") then area = L["your summoner"] end
-        ns.ShowDialog("FLAREUI_ACCEPT_SUMMON", L["Taking the summon to %s in 10 seconds."]:format(area))
+        S.area = area
         local left = Tweaks.SUMMON_SECONDS
+        ns.ShowDialog("FLAREUI_ACCEPT_SUMMON", L["Taking the summon to %s in %d s."]:format(area, left))
         S.ticker = C_Timer.NewTicker(1, function()
             -- answered on Blizzard's pop-up, or run out: nothing left to wait for
             if not Pending() then Stop() return end
             left = left - 1
-            if left <= 0 or S.wanted then Take() end
+            if left <= 0 or S.wanted then Take() return end
+            ns.UpdateDialog("FLAREUI_ACCEPT_SUMMON", L["Taking the summon to %s in %d s."]:format(area, left))
         end)
     end
     S.listener:SetScript("OnEvent", function(_, event, reason, skipsStart)
@@ -3617,10 +3664,9 @@ function Tweaks:Init()
     KeepFullScreenPinned()
     if db.moveAnyFrame then StartMoveAnyFrame() end
     if db.syncUI then InitSyncUI() end
-    InitVendor()
     InitCameraLoot()
+    Tweaks.InitBags()
     InitHide()
-    InitAutoDelete()
     InitAutoQuests()
     Tweaks.InitQuestLevel()
     InitTrainAll()
@@ -3630,14 +3676,9 @@ function Tweaks:Init()
     InitLayoutPerMode()
     NoteCharacter()
     InitMailBook()
-    InitMerchantKnown()
-    Bulk.Init()
-    Tweaks.WideMerchant.Init()
     InitAlerts()
     Tweaks.InitAcceptRes()
     Tweaks.InitAcceptSummon()
-    InitPetFood()
-    InitLootConfirm()
     Tweaks.WatchSettings()
     UnclampPartyFrame()
 end

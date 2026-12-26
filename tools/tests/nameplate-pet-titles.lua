@@ -20,4 +20,9 @@ assert(title("nameplate2") == nil, "a wild wolf must not inherit a same-named pe
 units.nameplate2 = { owner = "Player-2", line = "Bob's Pet" }
 assert(title("nameplate2") == "Bob's Pet", "after taming, ignore the wild wolf's cached absence of a title")
 assert(title("nameplate1") == "Alice's Pet", "each wolf still shows its own owner")
+-- a language whose line writes the level word another way: its own line format tells it isn't a title
+ns.Tooltips = { LevelPatterns = function() return { "^Stufe %d+" } end }
+units.nameplate2 = { line = "Stufe 10 Wildtier" }
+env.UnitName = function() return "Bear" end
+assert(title("nameplate2") == nil, "a level line is no title")
 print("PASS: same-named wolves show their current owner's title after taming")

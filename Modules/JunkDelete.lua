@@ -2,7 +2,7 @@ local _, ns = ...
 local L = ns.L
 
 --------------------------------------------------
--- DELETE JUNK WHEN FULL (Quality of Life > Convenience, tweaks.deleteJunkWhenFull, off)
+-- DELETE JUNK WHEN FULL (Bags & Looting, tweaks.deleteJunkWhenFull, off)
 -- With the bags full, clicking an item in the loot window first deletes the grey item worth the least at a
 -- vendor (its whole stack), so the click loots into the freed slot; only when it is worth less than the
 -- loot. The game takes an item delete from addon code only inside a click, never from an event or a
@@ -20,7 +20,7 @@ local last = {}                  -- the loot the last delete was for: slot, link
 
 local function On()
     local tweaks = ns.db and ns.db.profile and ns.db.profile.tweaks
-    return tweaks and tweaks.enabled ~= false and tweaks.deleteJunkWhenFull and true or false
+    return tweaks and ns.BagModuleOn() and tweaks.deleteJunkWhenFull and true or false
 end
 
 -- room for this item without deleting: a free general slot, a free slot in a special bag it goes in,

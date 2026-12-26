@@ -411,6 +411,17 @@ assert(watched[21] and not watched[22] and not watched[999] and watchChanges[1] 
 assert(#focusChanges == 3 and focused == 21, "apply only the latest deferred focus")
 event("PLAYER_REGEN_ENABLED")
 assert(#watchChanges == 1 and #focusChanges == 3)
+-- a focus asked for in a fight on a quest handed in meanwhile is dropped
+do
+    local find = env.C_QuestLog.GetLogIndexForQuestID
+    ui.combat = true
+    ot.SetFocus(11)
+    env.C_QuestLog.GetLogIndexForQuestID = function(id) if id ~= 11 then return find and find(id) or 1 end end
+    ui.combat = false
+    event("PLAYER_REGEN_ENABLED")
+    assert(#focusChanges == 3 and focused == 21, "a quest no longer in the log isn't focused")
+    env.C_QuestLog.GetLogIndexForQuestID = find
+end
 click("Local Untracked", "RightButton")
 menu["Track Quest"].run()
 assert(watched[23])
@@ -1063,4 +1074,51 @@ pad, db.padBlizzard = true, true
 assert(not ot:ShouldLoad())
 db.padBlizzard = false
 assert(ot:ShouldLoad())
+-- folding a quest twice in a fight leaves it as it was (what shows holds still until the fight ends)
+do
+    ot:ShouldLoad()
+    ot:Render()
+    local was = ot.Pad.IsCollapsed(21)
+    ui.combat = true
+    event("PLAYER_REGEN_DISABLED")
+    local said = {}
+    local errors = env.UIErrorsFrame
+    env.UIErrorsFrame = { AddMessage = function(_, text) said[#said + 1] = text end }
+    ot.Pad.ToggleCollapsed(21)
+    ot.Pad.ToggleCollapsed(21)
+    assert(said[1] == "This happens when the fight ends.", "a held click says so")
+    env.UIErrorsFrame = errors
+    ui.combat = false
+    event("PLAYER_REGEN_ENABLED")
+    assert(ot.Pad.IsCollapsed(21) == was, "folded and unfolded")
+end
+-- opened by hand in a dungeon: a fight closes it for the fight only
+do
+    local rules, instance, fighting, taxi = db.autoMinimize, env.IsInInstance, env.UnitAffectingCombat, env.UnitOnTaxi
+    local fight = false
+    db.autoMinimize = { dungeon = "minimize", combat = "minimize", taxi = "none" }
+    env.IsInInstance = function() return true, "party" end
+    env.UnitAffectingCombat = function() return fight end
+    env.UnitOnTaxi = function() return false end
+    local parts = ot.Pad.Parts()
+    parts.state.context = "world"
+    ot:SetMinimized(false)
+    ot:CheckContext()
+    assert(not parts.scroll:IsShown(), "closed on the way in")
+    ot:SetMinimized(false)
+    fight = true
+    ot:CheckContext()
+    assert(not parts.scroll:IsShown(), "closed in the fight")
+    fight = false
+    ot:CheckContext()
+    assert(parts.scroll:IsShown(), "open again as before the fight")
+    ot:SetMinimized(true)
+    fight = true
+    ot:CheckContext()
+    fight = false
+    ot:CheckContext()
+    assert(not parts.scroll:IsShown(), "closed by hand before the fight: stays closed")
+    db.autoMinimize, env.IsInInstance, env.UnitAffectingCombat, env.UnitOnTaxi = rules, instance, fighting, taxi
+    ot:SetMinimized(false)
+end
 print("PASS: quest tracker sorting, watch and focus, timers, recipes, auto-minimize and preview")

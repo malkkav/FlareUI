@@ -743,8 +743,17 @@ function ScheduleNow()
 end
 
 -- Faster Casts read again a moment after an aura change or a cast (one function, no closure each time)
+-- (one timer at a time: a change while it runs makes it run once more)
 function CT.Again()
+    CT.waiting = false
     if CT.Check() then ScheduleNow() end
+    if CT.more then CT.more = false CT.Later() end
+end
+function CT.Later()
+    if not CT.SPELLS[playerClass] then return end
+    if CT.waiting then CT.more = true return end
+    CT.waiting = true
+    C_Timer.After(CT.AGAIN, CT.Again)
 end
 
 local function IsOverlayed(id)
@@ -783,7 +792,7 @@ local function OnEvent(_, event, a1, a2, a3)
         BP.ReadAuras()
         BP.ScheduleCDM()
         if CT.Check() then ScheduleNow() end
-        if CT.SPELLS[playerClass] then C_Timer.After(CT.AGAIN, CT.Again) end
+        CT.Later()
         return
     end
     if event == "PLAYER_REGEN_DISABLED" then
@@ -793,7 +802,7 @@ local function OnEvent(_, event, a1, a2, a3)
     end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         BP.OnCast(a3)
-        if CT.SPELLS[playerClass] then C_Timer.After(CT.AGAIN, CT.Again) end
+        CT.Later()
         -- (a3 can be secret in instances: then the glow keeps to what the game says)
         if oneUseName and SpellName(a3) == oneUseName then
             spentUntil = GetTime() + ONE_USE_SECONDS

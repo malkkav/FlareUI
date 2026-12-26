@@ -3891,14 +3891,17 @@ function DamageMeter.Report.Send(window, chatType, target)
     end
 end
 
--- a player of your side as the target: their name with the realm (when it isn't yours)
+-- a player of your side as the target: first name and surname, as the game's own whisper takes them
 function DamageMeter.Report.WhisperTarget()
     if not (UnitExists("target") and UnitIsPlayer("target")) or UnitIsUnit("target", "player") then return nil end
     if not UnitCanCooperate("player", "target") then return nil end
-    local name, realm = UnitName("target")
-    name, realm = DamageMeter.Report.Text(name), DamageMeter.Report.Text(realm)
-    if not name then return nil end
-    return realm and (name .. "-" .. realm) or name
+    local name, surname = UnitName("target")
+    if not DamageMeter.Report.Text(name) then return nil end
+    if canaccessvalue(surname) and (surname == nil or surname == "") then return name end
+    -- (a surname that can't be read: the first name alone could reach someone else)
+    if not DamageMeter.Report.Text(surname) then return nil end
+    local consts = Constants and Constants.CharacterNameSeparatorConsts
+    return name .. (consts and consts.CHARACTERNAME_SURNAME_SEPARATOR or " ") .. surname
 end
 
 -- the submenu: channels (only those usable now), Whisper Target, and Lines
@@ -3942,7 +3945,15 @@ function DamageMeter.Report.AddMenu(root, window)
         local who = DamageMeter.Report.WhisperTarget()
         if who then DamageMeter.Report.Send(window, "WHISPER", who) end
     end)
-    if not DamageMeter.Report.WhisperTarget() then whisper:SetEnabled(false) end
+    if not DamageMeter.Report.WhisperTarget() then
+        whisper:SetEnabled(false)
+        if whisper.SetTooltip then
+            whisper:SetTooltip(function(tooltip)
+                GameTooltip_SetTitle(tooltip, L["Whisper Target"])
+                GameTooltip_AddNormalLine(tooltip, L["Target a player of your side first."])
+            end)
+        end
+    end
     ns.MenuDivider(sub)
     ns.MenuTitle(sub, L["Lines"])
     for _, n in ipairs(DamageMeter.Report.LINES) do
@@ -4135,10 +4146,11 @@ end
 ns.Dialogs["FLAREUI_METER_VISIBILITY"] = {
     text = L["FlareUI's meter needs two of Blizzard's own damage meter settings set this way in Edit Mode:\n\nVisibility: Always\nTransparency: 100%\n\nOpen Edit Mode, click the Damage Meter and set them there. FlareUI's own Visibility and Opacity then take over."],
     -- (no Open Edit Mode button: Edit Mode opened from addon code taints Blizzard's stance bar; the
-    -- text says where to set it. Escape and the pad's back button answer Okay.)
-    button1 = L["Don't Show Again"],
-    button2 = OKAY or "Okay",
-    OnAccept = function()
+    -- text says where to set it.)
+    button1 = OKAY or "Okay",
+    button3 = L["Don't Show Again"],
+    uninvited = true,
+    OnAlt = function()
         local db = GetDb()
         if db then db.visibilityNoWarn = true end
     end,

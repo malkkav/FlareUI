@@ -3,7 +3,7 @@ local function noop() end
 
 local pickups, deletes, cursorItem = 0, 0, nil
 local slotType = 1
-local tweaks = { deleteJunkWhenFull = true }
+local tweaks = { enabled = false, deleteJunkWhenFull = true }   -- (Quality of Life off: it follows Bags & Looting)
 
 local env = setmetatable({
     CreateFrame = function() return { RegisterEvent = noop, SetScript = noop, UnregisterAllEvents = noop } end,
@@ -40,7 +40,7 @@ local env = setmetatable({
     },
 }, { __index = _G })
 
-local ns = { L = setmetatable({}, { __index = function(_, k) return k end }), db = { profile = { tweaks = tweaks } },
+local ns = { BagModuleOn = function() return true end, L = setmetatable({}, { __index = function(_, k) return k end }), db = { profile = { tweaks = tweaks } },
     Print = function(text) env.print(text) end }
 setfenv(assert(loadfile('Modules/JunkDelete.lua')), env)('FlareUI', ns)
 

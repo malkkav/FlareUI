@@ -126,7 +126,7 @@ local function Start()
     end)
     ticker = C_Timer.NewTicker(INTERVAL, function() Scan(nil) end)
     Scan("start")
-    Say("watching (" .. (ns.IsGamepadUI() and "Gamepad mode" or "keyboard and mouse") .. "). /fui taint again stops.")
+    Say("watching (" .. (ns.IsGamepadUI() and "Gamepad Mode" or "keyboard and mouse") .. "). /fui taint again stops.")
 end
 
 local function Stop()

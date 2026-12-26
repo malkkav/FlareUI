@@ -37,7 +37,6 @@ local function World(tweaks)
     env.UnitChannelInfo = function() return nil end
     env.ERR_NOT_IN_COMBAT, env.ERR_CLIENT_LOCKED_OUT = "combat", "locked"
     env.UIErrorsFrame = { AddMessage = function(_, text) w.refused[#w.refused + 1] = text end }
-    env.print = function(text) w.said[#w.said + 1] = text end
     env.NUM_BAG_SLOTS = 1
     env.HEADSLOT, env.CHESTSLOT = "Head", "Chest"
     env.GetInventoryItemID = function(_, slot) return slot == 1 and 11 or 99 end
@@ -94,6 +93,7 @@ local function World(tweaks)
     w.tweaks = tweaks or {}
     local ns = {
         L = setmetatable({}, { __index = function(_, k) return k end }), Dialogs = {},
+        Print = function(text) w.said[#w.said + 1] = text end,
         db = { profile = { tweaks = w.tweaks } }, CharDB = function() return w.char end,
         BagModuleOn = function() return w.bagsOff ~= true end,
         IsGamepadUI = function() return w.pad == true end, MenuTitle = function() end,
@@ -253,6 +253,11 @@ do
     Eq(w.E.FirstName("Tank, big"), "Tank, big", "a comma in the name")
     Eq(w.E.FirstName("Other, Tank"), "Other", "an unknown name")
     Eq(w.E.FirstName(nil), nil, "no set")
+    -- kept until a set changes, then worked out again
+    w.set(2, "Tank, PvP", 0, 1)
+    Eq(w.E.FirstName("Tank, PvP"), "Tank", "the kept answer")
+    w.fire("EQUIPMENT_SETS_CHANGED")
+    Eq(w.E.FirstName("Tank, PvP"), "Tank, PvP", "a new set: asked again")
     w.bags["0:1"] = { sets = "SECRET", link = "x" }
     Eq(w.E.SetNames(0, 1), nil, "a value the game hides is never read")
     Eq(w.E.Key("|Hitem:10:0:0:0:0:0:5:77:60|h"), w.E.Key("|Hitem:10::::::5:88:60|h"), "the same item")
@@ -320,8 +325,9 @@ do
     point(set)
     Eq(E.guard, nil, "nothing away from a vendor")
     w.fire("MERCHANT_SHOW")
+    Eq(E.guard and E.guard:IsShown(), true, "the vendor opened with the pointer already on it")
     point(plain)
-    Eq(E.guard, nil, "nothing over an item in no set")
+    Eq(E.guard:IsShown(), false, "nothing over an item in no set")
     point(set)
     local guard = E.guard
     Eq(guard:IsShown(), true, "over the set item")
@@ -350,7 +356,10 @@ do
     Eq(guard:IsShown(), false, "gone in a fight")
     point(set)
     Eq(guard:IsShown(), false, "and not back during it")
-    w.combat, w.pad = nil, true
+    w.combat = nil
+    w.fire("PLAYER_REGEN_ENABLED")
+    Eq(guard:IsShown(), true, "back as the fight ends")
+    w.pad = true
     point(set)
     Eq(guard:IsShown(), false, "not with the Gamepad UI")
     w.pad = nil

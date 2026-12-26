@@ -64,8 +64,6 @@ S:Row{ key = "ch.headerButtons", kind = "dropdown", section = "ch.frame", apply 
     resetValue = function() return "social,channels,menu,volume" end }
 -- the note icon in each window's corner (Header Buttons > Copy Chat is a second way to the same window)
 S:Row{ key = "ch.copyButton", path = "chat.copyButton", apply = Refresh, section = "ch.frame" }
--- Tab Sets Channel: picking a tab that shows one kind of chat makes it the kind you
--- type in (Modules/Chat.lua TAB SETS CHANNEL). Read on each tab pick, so no apply needed.
 
 S:Row{ key = "ch.editBoxOpacity", kind = "range", path = "chat.editBoxOpacity", choices = S:OpacityChoices(), apply = Refresh, section = "ch.editBoxSection" }
 -- Edit Box Style: FlareUI (Blizzard's own art, always) or Modern (default, a dark
@@ -151,8 +149,10 @@ S:Row{ key = "ch.sounds", kind = "dropdown", section = "ch.notifications",
     get = function() return EncodeSounds(SoundPick) end,
     set = function(value)
         local changed
-        for _, slot in ipairs(SOUND_SLOTS) do
-            local pick = tostring(value or ""):match(slot.key .. "=(%a+)")
+        -- (read by the known order: a shared sound's name can hold any character)
+        local picks = { tostring(value or ""):match("^whisper=(.*);guild=(.*);leader=(.*)$") }
+        for i, slot in ipairs(SOUND_SLOTS) do
+            local pick = picks[i]
             if pick and pick ~= SoundPick(slot) then
                 S:SetPath(slot.path, pick)
                 changed = pick
@@ -163,6 +163,8 @@ S:Row{ key = "ch.sounds", kind = "dropdown", section = "ch.notifications",
         S:PlayAlertSound(changed)
     end,
     resetValue = function() return EncodeSounds(function(slot) return slot.default end) end }
+-- the layer notice and Battle.net toasts in a box of their own (Modules/Movers.lua CHAT TOASTS)
+S:Row{ key = "ch.moveToasts", path = "chat.moveToasts", reload = true, section = "ch.notifications" }
 
 -- in pairs: history and what's hidden, the lines (Copy Chat Links and Link Tooltips on
 -- Mouseover are always on)

@@ -819,12 +819,13 @@ do
     DM.CheckBlizzardVisibility()
     assert(shown == 1, "once per session: " .. shown)
     if shown == 1 then assert(ns.Dialogs.FLAREUI_METER_VISIBILITY.text:find("Transparency: 100%", 1, true)) end
-    -- (kylie 12-18) it never opens Edit Mode itself: its yes is Don't Show Again, Escape is Okay
+    -- (kylie 12-18) it never opens Edit Mode itself: its yes is Okay, Don't Show Again a button of its own
     local opens = 0
     local oldOpen = ns.Settings and ns.Settings.OpenEditMode
     if ns.Settings then ns.Settings.OpenEditMode = function() opens = opens + 1 end end
     env.ShowUIPanel = function() opens = opens + 1 end
-    ns.Dialogs.FLAREUI_METER_VISIBILITY.OnAccept()
+    assert(not ns.Dialogs.FLAREUI_METER_VISIBILITY.OnAccept, "Okay silences nothing")
+    ns.Dialogs.FLAREUI_METER_VISIBILITY.OnAlt()
     assert(opens == 0 and db.visibilityNoWarn == true, "Don't Show Again, and no Edit Mode from here")
     db.visibilityNoWarn = nil
     if ns.Settings then ns.Settings.OpenEditMode = oldOpen end

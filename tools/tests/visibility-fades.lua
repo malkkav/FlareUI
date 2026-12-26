@@ -430,6 +430,25 @@ vis:SetGroup("bar2", 2)
 vis:SetShow("bar2", "mouseover,messages")
 assert(vis.Toggled("bar2", "combat"):find("messages", 1, true), "the chat's New Messages stays in the group")
 assert(vis.Toggled("bar2", "always") == "always")
+vis:SetShow("bar2", "mouseover,inuse")
+assert(vis.Toggled("bar2", "combat"):find("inuse", 1, true), "any choice this frame doesn't have stays")
+vis:SetShow("bar2", "mouseover")
+-- Missing Health and Missing Mana never go together, in a group either
+vis:SetGroup("uf_pet", 4)
+vis:SetShow("uf_pet", "mana")
+assert(vis.Toggled("uf_pet", "health") == "health", vis.Toggled("uf_pet", "health"))
+assert(vis.Toggled("uf_pet", "combat"):find("mana", 1, true), "another member's Missing Mana stays otherwise")
+vis:SetGroup("uf_pet", 0)
+-- Never can't lead a group: a frame that brings it starts the group on Always
+vis:SetGroup("bar2", 0)
+vis:SetShow("bar2", "never")
+vis:SetGroup("bar2", 3)
+assert(vis:GetShow("bar2") == "always", vis:GetShow("bar2"))
+do
+    local casting
+    for _, token in ipairs(vis.CHAT_SPEC.tokens) do casting = casting or token == "casting" end
+    assert(casting, "the chat's menu lists When Casting, so a click on it does something")
+end
 vis:SetGroup("bar2", 0)
 vis:SetShow("bar2", "mouseover")
 assert(vis.Toggled("bar2", "combat") == "mouseover,combat")
@@ -721,5 +740,17 @@ do
     assert(near(cluster:GetAlpha(), 0.95) and iconsFaded == false, "shown again at 95: the icons are back")
     vis:SetShow("minimap", "never")
     assert(iconsFaded == true, "Never: gone")
+    -- unticked in Edit Mode's Frames list: no fade brings it back
+    vis:SetShow("minimap", "always")
+    local out = true
+    ns.EditHidden = function(frame) return out and frame == cluster end
+    vis:SetElementFade("minimap", "maxAlpha", 80)
+    tick(5) tick(5)
+    assert(cluster:GetAlpha() == 0, "stays out: " .. cluster:GetAlpha())
+    out = false
+    vis:SetElementFade("minimap", "maxAlpha", 95)
+    tick(5) tick(5)
+    assert(near(cluster:GetAlpha(), 0.95), "ticked again: back at its Opacity")
+    ns.EditHidden = nil
 end
 print("PASS: visibility migrates fades, groups bars, handles mouse and combat, and restores native opacity")

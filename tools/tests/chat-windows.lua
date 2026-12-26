@@ -244,10 +244,6 @@ local ns = {
     GetFontPath = function(face) return "Fonts/" .. face end,
     SetFont = function(widget, ...) widget:SetFont(...) end,
     ApplyShadow = noop,
-    CyrillicPick = function(text, path)
-        if text:find("[\208\209]") then return "Cyrillic/" .. path end
-        return path
-    end,
     BorderEdgeSize = function(_, size) return size end,
     CopyStrata = function(widget, reference) widget:SetFrameStrata(reference:GetFrameStrata()) end,
     BronzeIcon = { Apply = function(icon, file) icon:SetTexture(file) end, Paint = noop },
@@ -679,7 +675,7 @@ end
 do
     cv.Sound_MusicVolume, cv.Sound_SFXVolume, cv.Sound_AmbienceVolume, cv.Sound_DialogVolume = "0.55", "1", "0.3", "0"
     cv.Sound_EnableMusic = "0"
-    assert(#env.GameTooltip.lines == 1, "the tooltip: the volume alone")
+    assert(#env.GameTooltip.lines == 2, "the tooltip: the volume, and what the clicks do")
     local master = cv.Sound_MasterVolume
     local devices, restarts = { "System Default", "Speakers" }, 0
     cv.Sound_OutputDriverIndex = "0"
@@ -760,7 +756,7 @@ assert(not sample.Copy:IsShown() and sample.Edit:GetPoint() == "TOPLEFT")
 -- a hovered settings row previews before it's picked, on a copy: the saved table stays as it is
 ns.SettingsPreview = { activeSpec = { key = "ch.copyButton", path = "chat.copyButton", value = true } }
 chat.DrawSample(sample)
-assert(sample.Copy:IsShown() and db.copyButton == false, "hovered Copy Chat Button: the icon, nothing saved")
+assert(sample.Copy:IsShown() and db.copyButton == false, "hovered Copy Icon in Each Window: the icon, nothing saved")
 local names = chat.SampleDb(db, { key = "ch.names", value = "npc,level" })
 assert(names ~= db and names.formatNPC == true and names.showLevel == true and names.formatPlayer == false)
 assert(chat.SampleDb(db, { key = "ch.channelNames", value = "number" }).shortChannels == true)
@@ -971,9 +967,13 @@ ns.DamageMeter = {
     end,
 }
 chat:RefreshMeterTab()
+db.copyHeader = true
+chat:StyleHeaderButtons()
+assert(env.FlareUI_ChatCopyHeader:IsShown())
 assert(bar.meterButton:IsShown() and bar.meterButton.Text:GetText() == "Meter")
 bar.meterButton:Click()
 assert(chat:MeterTabActive() and general.FontStringContainer:GetAlpha() == 0 and not general.FlareUI_CopyButton:IsShown())
+assert(not env.FlareUI_ChatCopyHeader:IsShown(), "the header's copy button goes too: the chat it would copy is hidden")
 general:AddMessage("Hidden under meter", 1, 0.7, 0.8, 2, nil, nil, "CHAT_MSG_PARTY")
 ui:flushTimers()
 assert(bar.buttons[1].isUnread and bar.buttons[1].FlareUI_UnreadGlow:IsShown())
@@ -981,6 +981,9 @@ chat:StyleChatFrame(general, db)
 assert(general.ScrollToBottomButton:GetAlpha() == 0, "styled again under the meter: the scroll arrow stays hidden")
 chat:SelectMeterTab(false)
 assert(general.FontStringContainer:GetAlpha() == 1 and general.FlareUI_CopyButton:IsShown())
+assert(env.FlareUI_ChatCopyHeader:IsShown(), "and comes back with the chat")
+db.copyHeader = false
+chat:StyleHeaderButtons()
 -- Keep Messages Shown: the lines ignore the window's fade; off again, they follow it
 function Widget:SetIgnoreParentAlpha(value) self.ignoreParentAlpha = value end
 db.keepMessages = true
@@ -1364,10 +1367,57 @@ do
     db.editBoxPosition = "above"
     local lift = chat.NoticeLift()
     assert(lift == chat.EDIT_BOX_GAP + 32 - 2 * chat.EditBoxEdgeIn(db) and lift > 0)
+    -- the game hides the box's size: Blizzard's own height, no error
+    do
+        local eb, readable = env.ChatFrame1EditBox, env.canaccessvalue
+        local hidden = {}
+        eb.GetHeight = function() return hidden end
+        env.canaccessvalue = function(value) return value ~= hidden end
+        assert(chat.NoticeLift() == lift, "a height it can't read")
+        eb.GetHeight, env.canaccessvalue = nil, readable
+    end
     local toast = env.BNToastFrame
     env.BNToastFrame = { FlareUI_Place = function() anchored[#anchored + 1] = true end }
     chat:StyleEditBox(env.ChatFrame1, db)
     assert(#anchored == 1, "placed again with the box")
     env.BNToastFrame, env.ChatFrame1EditBox, db.editBoxPosition = toast, was, position
+end
+-- Customize Blizzard Toasts: Chat hands the toasts to the movers' box, and keeps voice chat's speakers above the chat
+do
+    local names = { "ShardTransferImminentFrame", "BNToastFrame", "ChatAlertFrame" }
+    local old, toasts = {}, {}
+    for _, name in ipairs(names) do old[name] = env[name] end
+    for _, name in ipairs(names) do toasts[name] = env.CreateFrame("Frame", name, env.UIParent) end
+    local notice, friend, alerts = toasts.ShardTransferImminentFrame, toasts.BNToastFrame, toasts.ChatAlertFrame
+    local speaker = env.CreateFrame("Frame", nil, env.UIParent)
+    alerts.UpdateAnchors = function() end
+    alerts.alertFrameSubSystems = { { anchorFrame = friend }, { anchorFrame = speaker } }
+    local held, stacks = false, 0
+    ns.Movers = {
+        HoldsToast = function(frame) return held and frame == friend end,
+        StackToasts = function() if held then stacks = stacks + 1 end return held end,
+        PlaceChatToasts = function() return held end,
+    }
+    chat:SetupImprovements()
+    chat:Apply(db)
+    local skin = env.ChatFrame1.FlareUI_Skin
+    assert(select(2, notice:GetPoint()) == skin and select(2, friend:GetPoint()) == skin, "off: above the chat, as ever")
+    held = true
+    for _, frame in ipairs({ notice, friend, speaker }) do
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", env.UIParent, "CENTER", 5, 5)
+    end
+    assert(stacks >= 2, "each placement by Blizzard goes to the box")
+    stacks = 0
+    alerts:UpdateAnchors()
+    assert(friend:GetPoint() == "CENTER", "Chat leaves the toast alone")
+    assert(select(2, speaker:GetPoint()) == alerts and stacks == 1, "a speaker starts at the chat, past the held toast")
+    chat.PlaceNotices()
+    assert(notice:GetPoint() == "CENTER")
+    held = false
+    chat.PlaceNotices()
+    assert(select(2, notice:GetPoint()) == skin)
+    ns.Movers = nil
+    for _, name in ipairs(names) do env[name] = old[name] end
 end
 print("PASS: chat window styling, dock tabs, edit box history, previews and independent fading")

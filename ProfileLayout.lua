@@ -11,7 +11,7 @@ local L = ns.L
 -- 2. A profile switch asks for one reload that also switches to the profile's home layout, when this
 --    character has it (ns.AskProfileReload). Otherwise, and on a character's first FlareUI login, the
 --    layout is offered after the reload: a switch, the code a shared profile brought along, or where
---    to get it (Copy Layout Code, Sync Blizz UI).
+--    to get it (Copy Layout Code, Sync Blizzard UI).
 -- 3. A shared profile carries its layout's code (ns.ProfileLayoutCode).
 -- 4. A new or copied profile gets a layout of its own, "FlareUI - <profile>" (ns.PlanOwnLayout), and a shared
 --    one its layout. FlareUI adds it to Edit Mode only inside the dialog's reload click (ns.AddLayout).
@@ -324,8 +324,13 @@ local function ActiveLayout()
     return info.layouts[info.activeLayout], info
 end
 
+-- the name FlareUI's spots are kept under: a Blizzard preset's is always English, whatever the game calls it
+local function StoreName(layout)
+    return LEM.PresetName and LEM.PresetName(layout) or layout.layoutName
+end
+
 -- A layout made for the input mode in use (keyboard or Gamepad UI). Blizzard's own layout menu greys out the
--- other mode's, and Sync Blizz UI checks the same (Tweaks.lua): switching to one puts Edit Mode in a state the
+-- other mode's, and Sync Blizzard UI checks the same (Tweaks.lua): switching to one puts Edit Mode in a state the
 -- game's UI never makes (bars can end up at Blizzard's preset spots). A layout with no
 -- style is a keyboard one.
 function ns.LayoutForThisMode(layout)
@@ -341,7 +346,7 @@ end
 local function HomeIndex(info, home)
     local found
     for index, layout in ipairs(info.layouts) do
-        if layout.layoutName == home and ns.LayoutForThisMode(layout) then
+        if StoreName(layout) == home and ns.LayoutForThisMode(layout) then
             if layout.layoutType == Enum.EditModeLayoutType.Account then return index, layout end
             found = found or index
         end
@@ -489,7 +494,9 @@ function ns.AddLayout(source)
             C_EditMode.SetActiveLayout(index)
             return true
         end
-        if source.from and layout.layoutName == source.from and ns.LayoutForThisMode(layout) then base = layout end
+        -- (the client's own word too: a plan saved by 7.4.5)
+        if source.from and (StoreName(layout) == source.from or layout.layoutName == source.from)
+            and ns.LayoutForThisMode(layout) then base = layout end
     end
     if CantAdd() then return false end
     local new
@@ -521,8 +528,8 @@ function ns.PlanOwnLayout(p, profile)
     if valid and not valid(name) then return true end
     name = ns.LayoutImportName(name)
     p.layoutCode = nil
-    p.layoutPlan = { name = name, from = active.layoutName, back = p.homeLayout }
-    CopyLayoutStores(p, active.layoutName, name)
+    p.layoutPlan = { name = name, from = StoreName(active), back = p.homeLayout }
+    CopyLayoutStores(p, StoreName(active), name)
     ns.SetHomeLayout(p, name)
 end
 
@@ -536,7 +543,7 @@ function ns.ProfileLayoutState()
     local state = { active = active.layoutName, home = home }
     if not home then
         state.kind = "none"
-    elseif active.layoutName == home then
+    elseif StoreName(active) == home then
         state.kind = "match"
     else
         state.index, state.layout = HomeIndex(info, home)
@@ -556,13 +563,25 @@ end
 -- (the texts take two names: set as each dialog is shown)
 local SWITCH_TEXT = L["The profile |cffffff00%s|r was set up on the Edit Mode layout |cffffff00%s|r. Switch to it?"]
     .. "\n\n" .. L["This reloads your interface."]
-local MISSING_TEXT = L["The profile |cffffff00%s|r was set up on the Edit Mode layout |cffffff00%s|r, which this character doesn't have. FlareUI's frames follow the profile anyway. For Blizzard's bars, export that layout in Edit Mode on the other character, or turn on Sync Blizz UI (General page)."]
+local MISSING_TEXT = L["The profile |cffffff00%s|r was set up on the Edit Mode layout |cffffff00%s|r, which this character doesn't have. FlareUI's frames follow the profile anyway. For Blizzard's bars, export that layout in Edit Mode on the other character, or turn on Sync Blizzard UI (General page)."]
 -- FlareUI's own layout missing: its code is one click away
 local MISSING_FLAREUI_TEXT = L["The profile |cffffff00%s|r was set up on the Edit Mode layout |cffffff00%s|r, which this character doesn't have. FlareUI's frames follow the profile anyway. For Blizzard's bars, copy FlareUI's layout code and import it in Edit Mode (Layout > Import)."]
 
+-- yes pressed in a fight, when no layout can be changed: the same question again once it ends
+-- (asked in a fight and answered after it: the question opens again at once, now with the button that works)
+local function AskAfterFight(key, textArg, data)
+    if not InCombatLockdown() then ns.ShowDialog(key, textArg, data) return end
+    local waiter = CreateFrame("Frame")
+    waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+    waiter:SetScript("OnEvent", function(self)
+        self:UnregisterAllEvents()
+        ns.ShowDialog(key, textArg, data)
+    end)
+end
 ns.Dialogs["FLAREUI_PROFILE_LAYOUT"] = {
     button1 = L["Switch"],
     button2 = L["Not Now"],
+    OnAccept = function(data) AskAfterFight("FLAREUI_PROFILE_LAYOUT", nil, data) end,
     macro = function(data) return "/run C_EditMode.SetActiveLayout(" .. data.index .. ")\n/reload" end,
     -- Quality of Life's layout-per-mode memory takes this layout, so it doesn't offer the old one back
     OnMacro = function(data)
@@ -592,8 +611,38 @@ ns.Dialogs["FLAREUI_ADD_LAYOUT"] = {
     button2 = L["Not Now"],
     macro = "/reload",
     OnMacro = function(data) TakeSource(data.source) end,
+    OnAccept = function(data) AskAfterFight("FLAREUI_ADD_LAYOUT", data.source.name, data) end,
     hideOnEscape = true,
 }
+
+-- FlareUI's own layout (Settings/EditModeLayout.lua), from the tour's last click: the same way in as above.
+-- With other spots saved the home layout stays, so FlareUI's frames don't move.
+local function FlareCode()
+    local layout = ns.EditModeLayout
+    return layout and layout.Has() and strtrim(layout.code) or nil
+end
+function ns.CanAddFlareLayout()
+    local code = FlareCode()
+    return code and not CantAdd() and WholeLayout(code) and true or false
+end
+function ns.AddFlareLayout()
+    local p, code = ns.db.profile, FlareCode()
+    if not code then return false end
+    local source = { name = ns.LayoutImportName("FlareUI", code), code = code }
+    if not ns.HomeLayout() then ns.SetHomeLayout(p, source.name) end
+    if ns.AddLayout(source) then
+        if ns.Tweaks and ns.Tweaks.AdoptSyncedLayout then
+            ns.Tweaks.AdoptSyncedLayout({ layoutName = source.name, layoutType = Enum.EditModeLayoutType.Account })
+        end
+        return true
+    end
+    -- refused after all (Edit Mode open): asked again after the reload
+    if p.homeLayout == source.name then
+        p.layoutCode, p.layoutTried = source, nil
+        ns.CharDB().offerLayout = true
+    end
+    return false
+end
 
 -- A shared layout taken without its profile: added, or its code to paste
 function ns.TakeSharedLayout(profile, name, code)
@@ -636,13 +685,13 @@ function ns.OfferLayout(auto)
     if not state then return end
     if state.kind == "add" then
         if auto and ns.db.profile.layoutTried == state.home then return end
-        ns.ShowDialog("FLAREUI_ADD_LAYOUT", state.home, { source = state.source })
+        ns.ShowDialog("FLAREUI_ADD_LAYOUT", state.home, { source = state.source, uninvited = auto })
         return
     end
     local profile, home = ns.db:GetCurrentProfile(), state.home
     if state.kind == "switch" then
         ns.Dialogs.FLAREUI_PROFILE_LAYOUT.text = SWITCH_TEXT:format(profile, home)
-        ns.ShowDialog("FLAREUI_PROFILE_LAYOUT", nil, { index = state.index, layout = state.layout })
+        ns.ShowDialog("FLAREUI_PROFILE_LAYOUT", nil, { index = state.index, layout = state.layout, uninvited = auto })
     elseif state.kind == "missing" and state.code then
         ns.ShowLayoutCode(profile, home, state.code)
     elseif state.kind == "missing" then

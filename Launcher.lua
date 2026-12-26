@@ -17,6 +17,7 @@ local function PrintCommands()
     local qol = ns.db and ns.db.profile.tweaks
     for _, command in ipairs(ns.Settings:SlashCommands()) do
         local skip = (command.first == "/fui cm" and not ns.FCMActive())
+            or (command.first == "/fui tour" and ns.IsGamepadUI())
             or (command.first == "/way" and not (qol and qol.enabled and qol.way))
         if not skip then print("  |cffffff00" .. command.commands .. "|r - " .. command.text) end
     end
@@ -151,7 +152,9 @@ local function RegisterOptionsPage()
         local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightMedium")
         hint:SetPoint("TOP", credit, "BOTTOM", 0, -40)
         hint:SetWidth(420)
-        hint:SetText(L["Open FlareUI's settings from the minimap's addon button or FlareUI's key binding."])
+        hint:SetText(ns.db and ns.db.global and ns.db.global.escMenuButton
+            and L["Open FlareUI's settings from the game menu, the minimap's addon button or FlareUI's key binding."]
+            or L["Open FlareUI's settings from the minimap's addon button or FlareUI's key binding."])
     else
         local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         open:SetSize(220, 40)

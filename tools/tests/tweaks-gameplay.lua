@@ -68,6 +68,9 @@ local db = {
 }
 ns.db = { profile = { tweaks = db }, global = { forcedCVars = { keyDown = "0" } } }
 ns.ShowDialog = function(key, text) opened[#opened + 1] = { key, text }; return true end
+ns.UpdateDialog = function(key, text)
+    if opened[#opened] and opened[#opened][1] == key then opened[#opened][2] = text end
+end
 ns.CancelDialog = function(key)
     if opened[#opened] and opened[#opened][1] == key then
         local last = table.remove(opened)
@@ -476,6 +479,8 @@ do
     env.Enum = had
 end
 ui:emit("CONFIRM_SUMMON", 0, false)
+tweaks.summon.ticker.callback()
+assert(opened[#opened][2] == "Taking the summon to Westfall in 9 s.", "the text counts down: " .. opened[#opened][2])
 ns.CancelDialog("FLAREUI_ACCEPT_SUMMON")
 assert(not tweaks.summon.pending and summoned == 1)
 -- declined on Blizzard's pop-up while it waits for a fight: the wait ends, and a later summon counts anew
@@ -662,11 +667,18 @@ do
     ns.db.profile.objectivetracker.enabled = true
     -- saved on while Quality of Life was off: they did nothing, so they don't start; asked once
     assert(db.questsMoved and db.autoAcceptQuests, "with Quality of Life on they stay")
-    db.enabled, db.questsMoved = false, nil
+    db.enabled, db.questsMoved, db.vendorMoved = false, nil, nil
+    local vendor = {}
+    for _, key in ipairs({ "autoRepair", "sellJunk", "skipLootConfirm", "autoDelete", "deleteJunkWhenFull" }) do
+        vendor[key], db[key] = db[key] or false, true
+    end
     local started, global = tweaks.accountStarted, ns.db.global
     tweaks.accountStarted, ns.db.global = true, { forcedCVars = {} }
     tweaks:ShouldLoad()
     assert(db.autoAcceptQuests == false and db.autoTurnInQuests == false and db.questsMoved)
+    assert(not (db.autoRepair or db.sellJunk or db.skipLootConfirm or db.autoDelete or db.deleteJunkWhenFull) and db.vendorMoved,
+        "the vendor options that act by themselves don't start either")
+    for key, value in pairs(vendor) do db[key] = value end
     db.autoAcceptQuests = true
     tweaks:ShouldLoad()
     assert(db.autoAcceptQuests, "picked since: kept")

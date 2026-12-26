@@ -332,6 +332,21 @@ ui:flushTimers()
 local offer = dialogs[#dialogs]
 assert(offer.key == "FLAREUI_PROFILE_LAYOUT" and offer.data.index == 3 and not ns.CharDB().offerLayout)
 assert(ns.Dialogs[offer.key].macro(offer.data) == "/run C_EditMode.SetActiveLayout(3)\n/reload")
+-- yes in a fight can't switch: the question comes back when it ends, for both layout questions
+for key, data in pairs({ FLAREUI_PROFILE_LAYOUT = offer.data, FLAREUI_ADD_LAYOUT = { source = { name = "Shared" } } }) do
+    local before = #dialogs
+    ui.combat = true
+    ns.Dialogs[key].OnAccept(data)
+    assert(#dialogs == before)
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(#dialogs == before + 1 and dialogs[#dialogs].key == key and dialogs[#dialogs].data == data)
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(#dialogs == before + 1, "asked once")
+    -- asked in a fight, answered after it: the question opens again at once
+    ns.Dialogs[key].OnAccept(data)
+    assert(#dialogs == before + 2 and dialogs[#dialogs].key == key)
+end
 ns.db.profile.homeLayout = "FlareUI Classic"
 ns.CharDB().offerLayout = true
 local copied = false
@@ -565,6 +580,53 @@ do
     assert(D.text:find("no room", 1, true) and last().data == nil)
     ns.keepLayout, ns.layoutsFull = nil, nil
 
+    -- planned from a Blizzard preset on a client in another language: a copy of that preset, not of the one on screen
+    do
+        local presets, name = env.EditModePresetLayoutManager.GetCopyOfPresetLayouts, LEM.PresetName
+        env.EditModePresetLayoutManager.GetCopyOfPresetLayouts = function()
+            local list = Preset()
+            list[1].layoutName, list[1].mark = "Moderno", "preset"
+            return list
+        end
+        LEM.PresetName = function(layout) return layout.layoutName == "Moderno" and "Modern" or nil end
+        Reset(2, Layout("Mine", 0, "mine"))
+        Session()
+        assert(ns.AddLayout({ name = "Of Its Own", from = "Modern" }) and saved.layouts[3].mark == "preset")
+        env.EditModePresetLayoutManager.GetCopyOfPresetLayouts, LEM.PresetName = presets, name
+        ui:flushTimers()
+        Session()
+    end
+    -- the tour's last click adds FlareUI's own layout; a profile with a home layout keeps it
+    do
+        local was = ns.EditModeLayout
+        ns.EditModeLayout = { code = " good ", Has = function() return true end }
+        profile.homeLayout, profile.layoutCode = nil, nil
+        local spots = profile.unitframes.layouts
+        profile.unitframes.layouts = {}
+        Reset(1)
+        Session()
+        assert(ns.CanAddFlareLayout() and ns.AddFlareLayout() and saved.layouts[2].layoutName == "FlareUI")
+        assert(profile.homeLayout == "FlareUI" and added[1] == 2 and added[2] == true)
+        assert(not ns.CanAddFlareLayout(), "once a session")
+        ui:flushTimers()
+        profile.homeLayout = "Mine"
+        Reset(2, Layout("Mine", 0), Layout("FlareUI", 0))
+        Session()
+        assert(ns.AddFlareLayout() and saved.layouts[4].layoutName == "FlareUI (2)" and profile.homeLayout == "Mine", "another layout by that name stays")
+        ui:flushTimers()
+        -- Edit Mode open: asked again after the reload
+        profile.homeLayout = nil
+        profile.unitframes.layouts = {}
+        Reset(1)
+        Session()
+        manager:Show()
+        assert(not ns.AddFlareLayout() and saved == nil and ns.CharDB().offerLayout and profile.layoutCode.name == "FlareUI")
+        manager:Hide()
+        assert(ns.ProfileLayoutState().kind == "add")
+        ns.CharDB().offerLayout, profile.homeLayout, profile.layoutCode = nil, nil, nil
+        profile.unitframes.layouts, ns.EditModeLayout = spots, was
+        Session()
+    end
     -- names: 30 letters at most, letters the game takes, a taken one numbered
     Reset(1, Layout("FlareUI - Main", 0))
     local long, odd, twice = {}, {}, {}

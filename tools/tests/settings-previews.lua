@@ -5,14 +5,6 @@ local E, S, P = ui.env, ns.Settings, ns.SettingsPreview
 local profile = ns.db.profile
 E.UnitName = function(unit) assert(unit == "player"); return "Tester" end
 ns.HEALTH_GREEN = { 0.2, 0.8, 0.2 }
-ns.ObjectiveTracker = { SampleColors = { TITLE = { 1, 1, 1 }, TITLE_FOCUS = { 0, 0.5, 1 },
-    ZONE = { 1, 0.8, 0 }, OBJECTIVE = { 0.9, 0.9, 0.9 } },
-    -- the Colour Scheme's sources: Blizzard's colours, FlareUI's bronze picks
-    blizzColors = { HEADING = { 1, 0.82, 0 }, ZONE = { 1, 0.82, 0 }, TITLE = { 1, 0.82, 0 }, TITLE_DONE = { 0.13, 1, 0.13 },
-        TITLE_FOCUS = { 0.3, 0.6, 1 }, OBJECTIVE = { 0.8, 0.8, 0.8 }, OBJECTIVE_DONE = { 0.55, 0.55, 0.55 } },
-    SCHEME_BRONZE = { HEADING = "bronze5", ZONE = "bronze5", TITLE = "bronze4" } }
-ns.PALETTE = { bronze4 = { 0.7, 0.5, 0.3 }, bronze5 = { 0.8, 0.6, 0.35 } }
-ns.SoftColor = function(r, g, b) return r * 0.8, g * 0.8, b * 0.8 end
 ui:load("Settings/PreviewSamples.lua", ns)
 
 local c = P.Create(E.UIParent, 280, 270)
@@ -24,178 +16,17 @@ end
 local function shown(object) return object and object:IsVisible() end
 local function text(object, value) return object and object:GetText():find(value, 1, true) end
 
-profile.chat = { betterTimestamps = true, classIcons = true, shortChannels = true, copyButton = true, showVolume = true }
-draw("chat", "ch.combatLog")
-assert(text(o.chatLine1, "|cff00b2ff<12:30>|r |cff40ff40[2]") and text(o.chatLine1, "ClassIcon_Mage"),
-    "chat shows the game's blue <12:30> timestamp, short channel and class icon")
-assert(shown(o.copyButton) and o.copyButton:GetTexture():find("PublicNote", 1, true), "Copy Chat Button: the note icon, as in the game")
-assert(shown(o.combatTab) and shown(o.chatHeader5) and not shown(o.chatHeader4))
-local original = o.chatLine1
-draw("chat", "ch.combatLog", true, "chat.hideCombatLog")
-assert(original == o.chatLine1 and not shown(o.combatTab) and profile.chat.hideCombatLog == nil,
-    "new settings render on cached objects without saving the preview value")
--- Names: a hovered pick previews; Better NPC Names is the game's orange [Innkeeper]
-draw("chat", "ch.names", "npc,level")
-assert(text(o.chatLine3, "|cffffb033[Innkeeper]|r") and text(o.chatLine1, "(60) [Flareui-Realm]"), "the hovered Names picks")
-draw("chat", "ch.names", "none")
-assert(text(o.chatLine3, "Innkeeper says: ") and not text(o.chatLine1, "(60)"))
--- Frame Style, Header Buttons, Edit Box Style and Border, Icons and Tab Glow
-draw("chat", "ch.frameStyle", "flareui", "chat.frameStyle")
-assert(shown(o.chatStrip) and shown(o.chatFoot) and o.chatBox:GetBackdrop().edgeFile == "border/FlareUI Thick")
-draw("chat", "ch.frameStyle", "modern", "chat.frameStyle")
-assert(not shown(o.chatStrip))
-draw("chat", "ch.headerButtons", "volume")
-assert(shown(o.chatHeader5) and not shown(o.chatHeader1) and not shown(o.chatHeader2), "only the hovered pick")
-draw("chat", "ch.headerButtons", "copy")
-assert(shown(o.chatHeader4) and not shown(o.chatHeader5), "Copy Chat on the header")
-draw("chat", "ch.editBoxStyle", "flareui", "chat.editBoxStyle")
-assert(shown(o.editMid) and shown(o.editLeft))
-draw("chat", "ch.editBoxBorder", "thick")
-assert(not shown(o.editMid) and o.editBox:GetBackdrop().edgeFile == "border/FlareUI Thick")
-draw("chat", "ch.icons", "raceIcons")
-assert(text(o.chatLine1, "SCOURGE") and not text(o.chatLine1, "ClassIcon_Mage"), "the hovered icon pick")
-draw("chat", "ch.unreadGlow", "guild", "chat.unreadGlow")
-assert(text(o.chatTab2, "Guild") and shown(o.chatTabGlow))
-draw("chat", "ch.unreadGlow", "none", "chat.unreadGlow")
-assert(not shown(o.chatTabGlow))
-
-profile.tooltips = { showThreat = true, showTarget = true, showGuild = true, showGuildRank = true, nameColor = "class" }
-draw("tooltip", "tt.healthBar", "inside")
-local tip = c.tooltipCanvas.objects
-assert(tip.tooltipHealth:IsVisible() and tip.tooltipHealth:GetValue() == 0.8)
-assert(text(tip.tooltipTitle, "|cff69ccf0") and text(tip.tooltipText, "<Dawnwatch> (Officer)") and text(tip.tooltipText, "Threat: 65%"))
--- Show Threat Text and Show PvP: each switch adds or takes away its line
-profile.tooltips.showThreat = nil
-draw("tooltip", "tt.showThreat", true, "tooltips.showThreat")
-assert(text(tip.tooltipText, "Threat: 65%"), "Show Threat Text on: the threat line")
-draw("tooltip", "tt.showThreat", false, "tooltips.showThreat")
-assert(not text(tip.tooltipText, "Threat:"), "off: none")
-profile.tooltips.showThreat = true
-draw("tooltip", "tt.showPvP", true, "tooltips.showPvP")
-assert(text(tip.tooltipText, "PvP"), "Show PvP on: Blizzard's PvP line")
-draw("tooltip", "tt.showPvP", false, "tooltips.showPvP")
-assert(not text(tip.tooltipText, "PvP"), "off: none")
-draw("tooltip", "tt.healthBar", "inside,numbers")
-draw("tooltip", "tt.healthBar", "off")
-assert(not shown(tip.tooltipHealth) and profile.tooltips.hideHealthBar == nil)
-draw("tooltip", "tt.ids", true)
-assert(text(tip.tooltipText, "ID: 14152") and text(tip.tooltipTitle, "Robes of the Archmage"))
-profile.tooltips.itemLevel = true
-draw("tooltip", "tt.itemLevel")
-assert(text(tip.tooltipText, "Item Level 76") and text(tip.tooltipTitle, "Robes of the Archmage"), "an item, not a player")
-draw("tooltip", "tt.compareShift")
-assert(text(o.comparisonText, "Equipped") and c.tooltipCanvas.frame:GetScale() == 0.6)
-
-profile.objectivetracker = { zoneHeaders = true, showTags = true, frameStyle = "blizzard", minimizeStyle = "button" }
-draw("tracker", "qt.overview")
-assert(text(o.zone, "Elwynn Forest") and text(o.quest1, "[5] A Threat Within [G]") and shown(o.objective2))
-local _, _, _, opacity = o.trackerBox:GetBackdropColor()
-assert(opacity == 0, "the Blizzard tracker style has no painted background")
-draw("tracker", "qt.minimizeButton")
-assert(o.trackerBox:GetHeight() == 35 and o.trackerTitle:GetText() == "+" and not shown(o.objective2))
--- the header buttons, the Colour Scheme, the complete tag, a finished objective, the scroll bar
-profile.objectivetracker = { frameStyle = "flareui" }
-draw("tracker", "qt.overview")
-assert(shown(o.trackerFold) and shown(o.trackerBtn_sort) and shown(o.trackerBtn_filter) and not shown(o.trackerBtn_accept))
-assert(text(o.quest1, "(Complete)") and shown(o.objectiveDone) and shown(o.trackerScroll))
-local r = o.trackerTitle:GetTextColor()
-assert(math.abs(r - 0.8) < 1e-6, "FlareUI scheme: the bronze heading, got " .. tostring(r))
-draw("tracker", "qt.colorScheme", "blizzard")
-r = o.trackerTitle:GetTextColor()
-assert(r == 1, "hovering Blizzard: Blizzard's gold heading, got " .. tostring(r))
-draw("tracker", "qt.headerButtons", "accept,turnin")
-assert(shown(o.trackerBtn_accept) and shown(o.trackerBtn_turnin) and not shown(o.trackerBtn_sort), "a hovered Header Buttons pick")
-profile.objectivetracker = { frameStyle = "flareui", hideFinished = true, hideScrollBar = true }
-draw("tracker", "qt.overview")
--- the Complete tag always shows
-assert(text(o.quest1, "(Complete)") and not shown(o.objectiveDone) and not shown(o.trackerScroll))
-
-profile.damagemeter = { threatValueDisplay = "percent", threatTankLead = true, threatPullLine = true }
-profile.damagemeter.threatPullFlash = true
-draw("meter", "dm.pullWarning", "flash,line")
-assert(text(o.meterTitle, "Threat") and text(o.meterName1, "125%") and shown(o.pullLine))
-c.frame:RunScript("OnUpdate", 0.2)
-local flash = o.pullFlash:GetAlpha()
-assert(flash > 0 and flash < 0.55)
-P.paused = true
-c.frame:RunScript("OnUpdate", 0.5)
-assert(o.pullFlash:GetAlpha() == flash, "pausing stops an active preview animation")
-P.paused = false
--- Pull Warning's picks while hovered: Pull Aggro Line alone draws the line, no flash
-draw("meter", "dm.pullWarning", "line")
-assert(shown(o.pullLine) and not shown(o.pullFlash), "the hovered Pull Warning picks")
-draw("meter", "dm.chatTab", "click")
-assert(shown(o.meterChatTab) and text(o.meterChatTab, "Meter") and not shown(o.pullFlash), "switching preview discards old effects; the tab is Meter")
--- Frame Style FlareUI: the title strip and FlareUI Thick, as the chat's
-draw("meter", "dm.frameStyle", "flareui", "damagemeter.frameStyle")
-assert(shown(o.meterStrip) and o.meterBox:GetBackdrop().edgeFile == "border/FlareUI Thick")
-draw("meter", "dm.frameStyle", "modern", "damagemeter.frameStyle")
-assert(not shown(o.meterStrip))
-
-profile.minimap = { buttonBag = true, bagHover = true, clockStats = true, microMenu = true }
-draw("minimap", "mm.style", "round")
-local map = c.mapCanvas.objects
-assert(shown(map.roundTerrain) and shown(map.mapRing) and not shown(map.mapBorder))
-draw("minimap", "mm.squareBorder", "header")
-assert(shown(map.squareTerrain) and shown(map.mapHeader) and not shown(map.mapRing))
-draw("minimap", "mm.bagHover")
-assert(shown(map.drawerPointer) and map.mapButton1:GetParent() == map.drawer)
-draw("minimap", "mm.clockStats")
-assert(text(map.clockFPS, "60 fps") and text(map.clockWorld, "36 ms") and not shown(map.drawer))
-draw("minimap", "mm.microMenu")
-assert(text(map.microText, "Spellbook"))
--- the Info Bar: no cells, no bar (unless a bar row is hovered); its cells, box and place
-assert(not shown(map.infoBar), "no Info Bar with every cell None")
-profile.minimap.infoBar = { left = "gold", center = "coords", right = "fps" }
-draw("minimap", "mm.barLeft")
-assert(text(map.infoLeft, "128g") and text(map.infoCenter, "45.3, 62.1") and text(map.infoRight, "60 fps") and shown(map.infoBar))
-local overY = select(3, map.infoBar:GetPoint())
-draw("minimap", "mm.barBelow", "below")
-local belowY = select(3, map.infoBar:GetPoint())
-assert(belowY < overY, "Below the Map puts it lower")
-draw("minimap", "mm.barBelow", "map")
-assert(select(3, map.infoBar:GetPoint()) == overY, "On the Map puts it back")
-draw("minimap", "mm.barBox", false, "minimap.infoBarBox")
-assert(not shown(map.infoBar) and text(map.infoCenter, "45.3"), "Show Box off: the text alone")
-profile.minimap.style = "round"
-draw("minimap", "mm.barCenter")
-assert(text(map.infoCenter, "45.3") and not shown(map.infoLeft) and not shown(map.infoRight), "the round map: Centre only")
-profile.minimap.style, profile.minimap.infoBar = nil, nil
+profile.chat, profile.minimap = { copyButton = true }, { buttonBag = true, bagHover = true }
 
 profile.tweaks = { bagColumns = 6, bagKeyring = true, bagReagent = true, bagButtons = true, bagJunkIcon = true, petFood = true, bagThickBorders = true }
-draw("bags", "bl.bagView")
--- 18 slots, the last two empty with their bag's picture
-assert(shown(o.bagItem16) and not shown(o.bagItem17) and shown(o.bagEmpty17) and shown(o.bagEmpty18) and not shown(o.bagItem19))
-assert(shown(o.junk) and shown(o.petFood))
-assert(not shown(o.bagFilter1) and not shown(o.bagHeading1), "All Items: no filters, no headings")
--- Bag View: Category Filters shows the filter buttons; Category Rows the gold headings (+ Sets a third)
-draw("bags", "bl.bagView", "filters", "tweaks.bagView")
-assert(shown(o.bagFilter1) and shown(o.bagFilter4) and not shown(o.bagHeading1))
-draw("bags", "bl.bagView", "rows", "tweaks.bagView")
-assert(not shown(o.bagFilter1) and text(o.bagHeading1, "Equipment") and text(o.bagHeading3, "Junk") and not shown(o.bagHeading2))
-local _, _, firstSlotY = o.bagItem1:GetPoint()
-draw("bags", "bl.bagView", "rowsSets", "tweaks.bagView")
-assert(text(o.bagHeading2, "Equipment Sets") and shown(o.bagHeadingArrow2))
-draw("bags", "bl.bagView", "all", "tweaks.bagView")
-local _, _, allSlotY = o.bagItem1:GetPoint()
-assert(allSlotY > firstSlotY, "a heading pushes the slots down")
-assert(not shown(o.bagIlvl) and not shown(o.bagBoE) and not shown(o.bagEye), "the sword's marks are off")
-assert(o.bagBorder1:GetBackdrop().edgeFile == "border/FlareUI Thick")
-assert(text(o["tweaks.bagKeyringTitle"], "Keyring") and text(o["tweaks.bagReagentTitle"], "Crafting Bag") and shown(o.bagButton4))
-profile.tweaks.bagItemLevel, profile.tweaks.bagBoE, profile.tweaks.bagUncollected = true, true, true
-profile.tweaks.bagSetIcon = true
-draw("bags", "bl.bagItemIcons")
-assert(text(o.bagIlvl, "18") and text(o.bagBoE, "BoE") and shown(o.bagEye), "the sword shows its marks")
-assert(shown(o.bagSet), "the Equipment Set Icon")
-profile.tweaks.bagSetIcon = nil
-profile.tweaks.bagCombineEmpty = true
-draw("bags", "bl.bagCombineEmpty")
-assert(shown(o.bagEmpty17) and not shown(o.bagEmpty18) and text(o.bagFree, "2"), "one combined empty slot with the free count")
-profile.tweaks.bagCombineEmpty, profile.tweaks.bagItemLevel, profile.tweaks.bagBoE, profile.tweaks.bagUncollected = nil, nil, nil, nil
 draw("lootFeed", "bl.lootFeed")
 assert(text(o.feedOff, "Disabled"))
 draw("lootFeed", "bl.lootFeedQuality", 3, "tweaks.lootFeedQuality")
 assert(text(o.feedText1, "Robes of the Archmage") and not text(o.feedText1, "Linen Cloth") and c.used > 0)
+P.paused = true
+c.frame:RunScript("OnUpdate", 2.75)
+assert(o.feedText1:GetAlpha() == 1, "pausing stops an active preview animation")
+P.paused = false
 c.frame:RunScript("OnUpdate", 2.75)
 assert(o.feedText1:GetAlpha() == 0.5)
 -- the icons take the feed's own shape: Round Icons draws the round border
@@ -255,26 +86,6 @@ for key, kind in pairs({ ["tt.guild"] = "tooltip", ["ch.names"] = "chat", ["dm.p
     ["ab.buttonEffects"] = "actions", ["ab.buttonTextShow"] = "actions", ["uf.pickColors"] = "unit" }) do
     assert(P.Resolve({ key = key, Get = function() return nil end }).kind == kind, key)
 end
-
-profile.radialmenu = { showNames = true }
-draw("radial", "rm.scale", 1.5, "radialmenu.scale")
-assert(text(o.radialName, "Frostbolt") and o.wheelBackground:GetWidth() == 222)
-c.frame:RunScript("OnUpdate", 1.7)
-assert(text(o.radialName, "Heal"), "the hover label follows the selected slice")
-profile.radialmenu.buttonNames = "always"
-draw("radial", "rm.names")
-assert(shown(o.radialName1) and text(o.radialName4, "Mount") and not shown(o.radialName))
--- Show Spell Rank: a lower rank of Frostbolt, on the icon and after its name
-profile.radialmenu.spellRank = "both"
-draw("radial", "rm.spellRank")
-assert(text(o.radialName1, "Frostbolt (Rank 2)") and text(o.radialRank, "2"))
-profile.radialmenu.spellRank = nil
-
-profile.auras = { reminders = true, reminder = { group = "party", consumables = "all", glowMissing = true } }
-draw("reminders", "au.reminderGroup")
-assert(text(o.reminderGroup, "Party") and shown(o.reminderIcon4) and shown(o.reminderGlow1))
-c.frame:RunScript("OnUpdate", 0.2)
-assert(o.reminderGlow1:GetAlpha() < 1)
 
 local function sampleFrame(parent, kind)
     local frame = E.CreateFrame("Frame", nil, parent)

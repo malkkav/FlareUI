@@ -89,7 +89,7 @@ S:Row{ key = "uf.auraShape", kind = "choice", path = "unitframes.auraStyle", cho
 S:Row{ key = "uf.auraSwipe", kind = "choice", path = "unitframes.auraSwipe", choices = { "none", "icon", "border", "both" }, apply = Refresh }
 S:Row{ key = "uf.auraTimer", kind = "choice", path = "unitframes.auraTimer", choices = { "none", "below", "bottom", "middle" }, apply = Refresh }   -- (Off first in every dropdown)
 S:Row{ key = "uf.auraTimerColor", path = "unitframes.auraTimerColor", apply = Refresh,
-    disabled = function() return (S:GetPath("unitframes.auraTimer") or "none") == "none" end }
+    disabled = function() return (S:GetPath("unitframes.auraTimer") or "none") == "none" end, needs = "uf.auraTimer" }
 
 -- FONTS: a section per frame, each text a heading; saved per frame
 -- style (UnitFrames.lua UF.FontDb).
@@ -164,9 +164,11 @@ for _, frame in ipairs(FONT_FRAMES) do
             font = function() return UFM.FontDb(key, element) end,
             default = function() return ns.UFFontDefault(key, element) end,
             -- the player frame's Cast Name and Spell Timer style the cast bar on the player
-            -- frame; with the Player Cast Bar on, its own section (Player Cast Bar) holds them, so they hide here
+            -- frame; with the Player Cast Bar on instead of it, that bar's own section holds them, so they hide here
             hidden = key == "player" and (element == "cast" or element == "castTime")
-                and function() return S:GetPath("unitframes.playerCastbar.enabled") and true or false end or nil,
+                and function()
+                    return S:GetPath("unitframes.playerCastbar.enabled") and S:GetPath("unitframes.units.player.castbar") == false
+                end or nil,
         }
     end
     S:FontRows{ module = "uf", tab = "fonts", section = frame[2], prefix = key, apply = FontsApply, fonts = fonts, previewKind = key == "playercast" and "castbar" or nil,

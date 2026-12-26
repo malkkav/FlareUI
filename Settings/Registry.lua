@@ -343,6 +343,10 @@ Settings.GAMEPAD_OFF = {
     ["qt.autoAcceptQuests"] = true, ["qt.autoTurnInQuests"] = true, ["qol.mailBook"] = true,
     ["qol.bulkBuy"] = true, ["qol.merchantWide"] = true, ["qol.fishCast"] = true, ["qol.cameraZoomSpeed"] = true,
     ["qol.move"] = true, ["qol.skipGossip"] = true, ["qol.taxiMap"] = true,
+    ["ch.headerButtons"] = true, ["ch.copyButton"] = true,
+    ["bl.bagButtons"] = true, ["bl.bagReverse"] = true, ["bl.bagCombineEmpty"] = true, ["bl.bagAutoOpen"] = true,
+    ["bl.skipLoot"] = true, ["qol.setSellGuard"] = true,
+    ["bl.lootWindow"] = true, ["bl.lootWindowOrder"] = true, ["bl.lootWindowFreeSlots"] = true,
 }
 function Settings:GamepadOff(row)
     if not row then return false end
@@ -457,13 +461,14 @@ end
 -- default. Never a keybind (it would unbind a key), a row that needs a reload (a frame switch, the
 -- frame style, UI Scale: too big for a one-click reset), or one marked noReset.
 local NO_RESET_KINDS = { expander = true, button = true, buttons = true, text = true, legend = true, keybind = true }
-function Settings:SectionDefaults(moduleKey, sectionKey, tab)
+-- (kept: the rows it leaves alone because they need a reload)
+function Settings:SectionDefaults(moduleKey, sectionKey, tab, kept)
     local module = self.modules[moduleKey]
     local section = module and module.sectionByKey[sectionKey]
     local list = {}
     for _, row in ipairs(Settings.SectionRows(section)) do
         local onTab = not tab or (row.tab or (module.tabs and module.tabs[1].key) or 'settings') == tab
-        if onTab and not NO_RESET_KINDS[row.kind] and not row.reload and not row.noReset
+        if onTab and not NO_RESET_KINDS[row.kind] and (row.reload or false) == (kept or false) and not row.noReset
                 and not row:IsHidden() and not row:IsDisabled() then
             local value = row:ResetValue()
             if value ~= nil and row:Get() ~= value then list[#list + 1] = { row = row, value = value } end
@@ -1279,6 +1284,11 @@ local function DefaultLabel(row)
     if kind ~= "choice" and kind ~= "dropdown" and kind ~= "range" then return nil end
     local okC, choices = pcall(row.Choices, row)
     if not okC then return nil end
+    -- (a list with extra ticks, as Threat Text's side: Off says only that, as its box does)
+    if row.toggles and row.toggles.keep then
+        local rest = ns.Conditions.SplitKeep(d, row.toggles)
+        if rest == row.toggles.empty then d = rest end
+    end
     local names, wanted = {}, {}
     if kind == "dropdown" and type(d) == "string" then
         for token in d:gmatch("[^,]+") do wanted[#wanted + 1] = token end

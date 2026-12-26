@@ -1382,8 +1382,6 @@ local function AnchorKind(tooltip, parent)
     return "other"
 end
 
--- Mouseover on Buffs/Debuffs and Party/Raid Auras: an aura icon's tooltip, once Blizzard has given it its
--- owner, is turned to follow the pointer. Only the anchor type changes, after Blizzard's call.
 -- Mouseover: one main switch (tooltips.mouseover, Settings > Look) for every kind, and per kind
 -- an exception (tooltips.mouseoverKinds[kind], Settings tab > Mouseover) while it differs. Kinds: world,
 -- frames, bars, auras, groupAuras, other. The old per-kind anchor settings convert once (ConvertAnchors).
@@ -1503,6 +1501,7 @@ local function ApplyAnchor(tooltip, parent)
     local db = GetDb()
     if not (db and tooltip and parent) then return end
     if tooltip ~= GameTooltip then return end
+    TIP.defaultOwner = parent   -- (TIP.ComparisonSide)
     local kind = AnchorKind(tooltip, parent)
     -- Everything Else's Show is checked as it shows (OnTooltipShow)
     tooltip.fuiOther = kind == "other" or nil
@@ -1584,6 +1583,30 @@ end
 -- from the tooltip's own measures against the screen's, which are in another unit once the tooltip is scaled: over
 -- 100% it saw room on the right where there was none, and the worn item landed on top of the tooltip. Placed again
 -- by Blizzard's own rules with everything in screen pixels. At the UI's scale Blizzard's answer stands.
+-- Once a tooltip has shown something secret (a mob in a fight or a dungeon), the game can keep its place and
+-- width secret for later items too: TIP.ComparisonSide then picks the side.
+
+-- The side when the tooltip's own place can't be read: away from the half of the screen that holds what the
+-- tooltip opened from (its owner, the pointer, or the HUD Tooltip box). true = left, nil = not known
+function TIP.ComparisonSide(tip)
+    local kind = Readable(tip:GetAnchorType())
+    local owner = tip.GetOwner and Readable(tip:GetOwner())
+    local middle
+    if type(kind) == "string" and kind:find("^ANCHOR_CURSOR") then
+        middle = Readable((GetCursorPosition()))
+    else
+        local from = owner
+        if kind == "ANCHOR_NONE" and owner and owner == TIP.defaultOwner then
+            from = _G.GameTooltipDefaultContainer or _G.SharedTooltipDefaultContainer
+        end
+        if not (from and from ~= UIParent and from.GetLeft) or (from.IsForbidden and from:IsForbidden()) then return nil end
+        local l, r, s = Readable(from:GetLeft()), Readable(from:GetRight()), Readable(from:GetEffectiveScale())
+        if l and r and s then middle = (l + r) / 2 * s end
+    end
+    if not middle then return nil end
+    return middle > GetScreenWidth() * UIParent:GetEffectiveScale() / 2
+end
+
 function TIP.PlaceComparison(manager, primaryShown, secondaryShown)
     local tip, anchor = manager.tooltip, manager.anchorFrame
     if not (tip and anchor and (primaryShown or secondaryShown)) or tip:IsForbidden() then return end
@@ -1606,18 +1629,21 @@ function TIP.PlaceComparison(manager, primaryShown, secondaryShown)
         end
         return left, right
     end
+    local slides = side.SetAnchorType and side or tip
     local left, right = Bounds()
-    if not left then return end
     local width = 0
     for _, shop in ipairs({ primaryShown and first or false, secondaryShown and second or false }) do
         local w = shop and shop:GetWidth() or 0
-        if not canaccessvalue(w) then return end
+        if not canaccessvalue(w) then left = nil break end
         if shop then width = width + w * shop:GetEffectiveScale() end
     end
     local screen = GetScreenWidth() * uiScale
-    local kind = side.GetAnchorType and side:GetAnchorType() or tip:GetAnchorType()
+    local kind = Readable(slides:GetAnchorType())
     local onLeft
-    if width < left and (kind == "ANCHOR_LEFT" or kind == "ANCHOR_TOPLEFT" or kind == "ANCHOR_BOTTOMLEFT") then
+    if not left then
+        onLeft = TIP.ComparisonSide(slides)
+        if onLeft == nil then return end
+    elseif width < left and (kind == "ANCHOR_LEFT" or kind == "ANCHOR_TOPLEFT" or kind == "ANCHOR_BOTTOMLEFT") then
         onLeft = true
     elseif width < screen - right and (kind == "ANCHOR_RIGHT" or kind == "ANCHOR_TOPRIGHT" or kind == "ANCHOR_BOTTOMRIGHT") then
         onLeft = false
@@ -1626,8 +1652,7 @@ function TIP.PlaceComparison(manager, primaryShown, secondaryShown)
     end
 
     -- no room on the better side: the tooltip itself moves over, from its own spot (Blizzard may have moved it)
-    local slides = side.SetAnchorType and side or tip
-    if width > (onLeft and left or screen - right) and kind and kind ~= "ANCHOR_PRESERVE" and kind ~= "ANCHOR_NONE" then
+    if left and width > (onLeft and left or screen - right) and kind and kind ~= "ANCHOR_PRESERVE" and kind ~= "ANCHOR_NONE" then
         slides:SetAnchorType(kind, 0, 0)
         left, right = Bounds()
         if not left then return end

@@ -111,6 +111,17 @@ Compat.PARTS = {
     meter = {
         { addon = "EllesmereUIDamageMeters" },
     },
+    -- unit frames: nothing steps aside, the setup tour only starts with them unticked (Welcome.lua)
+    unitframes = {
+        { addon = "ShadowedUnitFrames" }, { addon = "PitBull4" }, { addon = "ZPerl" }, { addon = "XPerl" },
+        { addon = "EllesmereUIUnitFrames" },
+        { addon = "DaylightUI_UnitFrames", active = function()
+            local api = Field(_G, "DaylightUI", "API")
+            if not (api and api.IsModuleEnabled) then return true end
+            return api.IsModuleEnabled("UnitFrames") and true or false
+        end },
+        { addon = "ElvUI", active = function() return ElvUIOn("unitframe") end },
+    },
     -- the whole chat module
     chat = {
         { addon = "Chattynator" },

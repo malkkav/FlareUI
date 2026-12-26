@@ -30,7 +30,7 @@ S:Row{ key = "au.shape", kind = "choice", path = "auras.style", choices = { "squ
 S:Row{ key = "au.swipe", kind = "choice", path = "auras.swipe", choices = { "none", "icon", "border", "both" }, apply = Refresh }
 S:Row{ key = "au.timer", kind = "choice", path = "auras.timer", choices = { "none", "below", "bottom", "middle" }, apply = Refresh }
 S:Row{ key = "au.timerColor", path = "auras.timerColor", apply = Refresh, half = true,
-    disabled = function() return S:GetPath("auras.timer") == "none" end }
+    disabled = function() return S:GetPath("auras.timer") == "none" end, needs = "au.timer" }
 S:Row{ key = "au.arrive", path = "auras.arrive", apply = Refresh, half = true }
 -- TOTEMS (from their Edit Mode dialog): the shape, the swipe and the time on the player's totems
 -- (unitframes.totems, Totems.lua StyleTotem). The totems come with FlareUI's player frame, not this module.
@@ -46,7 +46,7 @@ S:Row{ key = "au.totemSwipe", kind = "choice", section = "au.totems", path = "un
     resetValue = function() return "both" end }
 S:Row{ key = "au.totemTimer", kind = "choice", section = "au.totems", path = "unitframes.totems.timer", ignoreModule = true,
     choices = { "none", "below", "bottom", "middle" }, apply = TotemsRefresh, disabled = TotemsOff,
-    resetValue = function() return "none" end }
+    resetValue = function() return S:DefaultPath("unitframes.totems.timer") end }
 
 local function NoMineFirst()
     local sort = S:GetPath("auras.sort")

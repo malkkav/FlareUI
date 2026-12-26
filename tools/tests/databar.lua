@@ -219,8 +219,10 @@ assert(bar.sides.left[1].icon:GetHeight() == 16 and bar.sides.right[4].icon:GetH
 local gameMenu = bar.sides.left[10]
 assert(not click("clickbutton1", env.MainMenuMicroButton) and gameMenu.clicksOn == true)
 ui.combat = true
+env.ERR_NOT_IN_COMBAT = "Not in combat"
+local toldOff = #ui.errors
 gameMenu:RunScript("OnMouseUp", "LeftButton")
-assert(not env.GameMenuFrame:IsShown())
+assert(not env.GameMenuFrame:IsShown() and #ui.errors == toldOff + 1, "refused, and says so")
 ui.combat = false
 gameMenu:RunScript("OnMouseUp", "LeftButton")
 assert(env.GameMenuFrame:IsShown())
@@ -320,8 +322,9 @@ do
     D.travel.watch:RunScript("OnEvent", "PLAYER_REGEN_DISABLED")
     assert(not main:IsShown())
     ui.combat = true
+    toldOff = #ui.errors
     open()
-    assert(not main:IsShown())
+    assert(not main:IsShown() and #ui.errors == toldOff + 1, "refused, and says so")
     ui.combat = false
     known = {}
 end

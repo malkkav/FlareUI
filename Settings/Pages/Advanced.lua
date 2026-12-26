@@ -10,7 +10,11 @@ local S = ns.Settings
 -- a trimmed, unused profile name or nil (SetProfile on an existing name would switch to it)
 local function FreeName(text)
     text = text and strtrim(text) or ""
-    if text == "" or not ns.db then return nil end
+    if not ns.db then return nil end
+    if text == "" then
+        UIErrorsFrame:AddMessage(L["Type a name first."], 1, 0.1, 0.1)
+        return nil
+    end
     for _, name in ipairs(ns.db:GetProfiles() or {}) do
         if name == text then
             UIErrorsFrame:AddMessage(L["There's already a profile with that name."], 1, 0.1, 0.1)
@@ -18,6 +22,11 @@ local function FreeName(text)
         end
     end
     return text
+end
+
+-- a name that can't be used: the same question again, with what was typed
+local function AskNameAgain(key, textArg, from, typed)
+    C_Timer.After(0, function() ns.ShowDialog(key, textArg, { from = from, typed = typed }) end)
 end
 
 -- Creates the profile p with an Edit Mode layout of its own, added by the reload that loads it
@@ -48,14 +57,16 @@ ns.Dialogs["FLAREUI_NEW_PROFILE_FROM"] = {
 }
 
 ns.Dialogs["FLAREUI_NEW_PROFILE"] = {
-    text = L["Name the new profile. It starts from FlareUI's defaults."],
+    text = L["Name the new profile. It starts from FlareUI's defaults, with every module off: turn them on in /fui, or type /fui tour."],
     button1 = L["Create"],
     button2 = L["Cancel"],
     hasEditBox = true,
     maxLetters = 32,
+    editText = function(data) return data and data.typed or "" end,
     OnAccept = function(_, text)
-        text = FreeName(text)
-        if text then CreateProfile(text, {}) end
+        local name = FreeName(text)
+        if not name then AskNameAgain("FLAREUI_NEW_PROFILE", nil, nil, text) return end
+        CreateProfile(name, {})
     end,
     hideOnEscape = true,
 }
@@ -67,9 +78,12 @@ ns.Dialogs["FLAREUI_DUPLICATE_PROFILE"] = {
     button2 = L["Cancel"],
     hasEditBox = true,
     maxLetters = 32,
+    editText = function(data) return data and data.typed or "" end,
     OnAccept = function(data, text)
+        if not (data and data.from) then return end
+        local typed = text
         text = FreeName(text)
-        if not (text and data and data.from) then return end
+        if not text then AskNameAgain("FLAREUI_DUPLICATE_PROFILE", data.from, data.from, typed) return end
         -- copy first, then switch once: switching to an empty profile and copying after left every module
         -- refreshing on defaults in between (and asked to reload twice)
         local db = ns.db
@@ -90,14 +104,14 @@ ns.Dialogs["FLAREUI_RENAME_PROFILE"] = {
     button2 = L["Cancel"],
     hasEditBox = true,
     maxLetters = 32,
-    editText = function(data) return data and data.from or "" end,
+    editText = function(data) return data and (data.typed or data.from) or "" end,
     OnAccept = function(data, text)
         local old = data and data.from
         local db = ns.db
         if not (old and db and db.sv and db.keys and db.keys.profile == old) then return end
         if text and strtrim(text) == old then return end
         local new = FreeName(text)
-        if not new then return end
+        if not new then AskNameAgain("FLAREUI_RENAME_PROFILE", old, old, text) return end
         local sv = db.sv
         sv.profiles = sv.profiles or {}
         sv.profiles[new], sv.profiles[old] = sv.profiles[old], nil
@@ -491,6 +505,9 @@ function ns.ShowImportPicker(payload)
             check:SetSize(22, 22)
             check.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             check.label:SetPoint("LEFT", check, "RIGHT", 2, 0)
+            check.label:SetWidth(320)
+            check.label:SetJustifyH("LEFT")
+            check.label:SetWordWrap(false)
             check:SetScript("OnClick", function() UpdateMissing(f) end)
             f.checks[i] = check
         end
@@ -528,6 +545,8 @@ function ns.ShowImportPicker(payload)
             if layout then
                 f:Hide()
                 ns.TakeSharedLayout(type(payload.name) == "string" and payload.name or L["Imported"], layoutName, layout.code)
+            else
+                UIErrorsFrame:AddMessage(L["Tick at least one part first."], 1, 0.1, 0.1)
             end
             return
         end

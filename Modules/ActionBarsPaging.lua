@@ -578,7 +578,8 @@ function OB.PagingSummary(def, items, isForms)
     for _, item in ipairs(items) do
         if item.key then
             local pick = OB.Pick(def, item.key)
-            if pick ~= nil and (isForms or pick >= 1) then picked[#picked + 1] = item end
+            -- (bar 1's forms: No Change is a pick of its own there, instead of the game's page)
+            if pick ~= nil and ((isForms and def.main) or pick >= 1) then picked[#picked + 1] = item end
         end
     end
     if #picked == 0 then return (isForms and def.main) and L["Default"] or L["None"] end
@@ -625,6 +626,18 @@ function OB.PagingRow(def, name, items, isForms)
             if owner and owner.OverrideText then owner:OverrideText(Summary()) end
         end,
         get = function() return Summary() end,
+        -- Edit Mode's Revert Changes: every state's pick in the row (nil: none saved)
+        save = function()
+            local picks, copy = OB.Picks(def.key), {}
+            for _, item in ipairs(items) do if picks and item.key then copy[item.key] = picks[item.key] end end
+            return copy
+        end,
+        restore = function(copy)
+            local picks = OB.Picks(def.key, true)
+            if not picks then return end
+            for _, item in ipairs(items) do if item.key then picks[item.key] = copy[item.key] end end
+            OB.ApplyPaging()
+        end,
         -- Edit Mode's Reset: every state in the row back to its default, nothing saved
         set = function(_, _, reset)
             if not reset then return end

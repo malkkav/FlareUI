@@ -138,7 +138,7 @@ end
 ns.Dialogs = ns.Dialogs or {}
 
 ns.Dialogs["FLAREUI_GAMEPAD_ON"] = {
-    text = L["Switch to Gamepad mode?\n\nThe UI reloads into Blizzard's Gamepad UI. Type /fui pad to switch back."],
+    text = L["Switch to Gamepad Mode?\n\nThe UI reloads into Blizzard's Gamepad UI. Type /fui pad to switch back."],
     button1 = L["Switch"],
     button2 = L["Not Now"],
     OnAccept = function() SetGamepadMode(true) end,
@@ -177,7 +177,7 @@ local function Offer()
     local qol = ns.db.profile.tweaks
     if not (qol.enabled and qol.gamepadPrompt) then return end
     if InCombatLockdown() then pendingOffer = true return end
-    ns.ShowDialog("FLAREUI_GAMEPAD_ON")
+    ns.ShowDialog("FLAREUI_GAMEPAD_ON", nil, { uninvited = true })
 end
 
 --------------------------------------------------
@@ -416,6 +416,10 @@ f:SetScript("OnEvent", function(self, event, arg1)
                 local line = ns.IsGamepadUI() and escButton
                     and L["%s by |cffb39ddbMalkkav|r. Open its settings from the game menu (|cffffff00Esc > FlareUI|r)."]
                     or L["%s by |cffb39ddbMalkkav|r. Type |cffffff00/fui|r for settings."]
+                -- (that button off: /fui typed there can hang the client, Launcher.lua, so the other ways in are named)
+                if ns.IsGamepadUI() and not escButton then
+                    line = "%s: " .. L["Open FlareUI's settings from the minimap's addon button or FlareUI's key binding."]
+                end
                 print(("|cff00ccffFlareUI|r " .. line):format(version))
             end)
         end

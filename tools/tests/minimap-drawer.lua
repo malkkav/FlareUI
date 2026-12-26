@@ -97,6 +97,13 @@ bag.ApplyStyle()
 local dial = env.MinimapCluster.DielFrame
 dial:SetAlpha(0.75)
 assert(dial:IsShown() and dial:GetAlpha() == 0, "hidden sundial stays active without showing")
+-- the settings' list asks for the buttons while no drawer runs: they stay on the map
+do
+    local names = {}
+    for _, choice in ipairs(bag.AddonChoices()) do names[choice[2]] = true end
+    assert(names.Alpha and names.Beta, "listed")
+    assert(icons.Alpha:GetParent() == env.Minimap and icons.Beta:GetParent() == env.Minimap and foreign:GetParent() == env.Minimap)
+end
 bag:Init()
 ui:flushTimers()
 local drawer, badge = env.FlareUI_MinimapBag, env.FlareUI_DrawerButton
@@ -249,6 +256,16 @@ local rows = {}
 for _, row in ipairs(bag.AddonChoices()) do rows[row[2]] = (rows[row[2]] or 0) + 1 end
 assert(rows["Wowhead Looter"] == 1 and not rows.wlMinimapButton and rows["LFG Forever"] == 1 and not rows.LFGForeverMinimapButton)
 ui:emit("GLOBAL_MOUSE_DOWN")
+-- an unticked button whose compartment entry has a longer title: the entry stays out with it
+do
+    listed[#listed + 1] = { text = "Beta! Damage Reader", icon = 901, func = function() error("back in the drawer") end }
+    db.bagLeave["ldb:Beta"] = true
+    badge:Click()
+    assert(not button("Beta") and not button("Beta! Damage Reader"))
+    ui:emit("GLOBAL_MOUSE_DOWN")
+    db.bagLeave["ldb:Beta"] = nil
+    listed[#listed] = nil
+end
 -- a frame with thousands of children (a gathering addon's pins) is not listed
 local crowded = env.CreateFrame("Frame", nil, env.UIParent)
 env.CreateFrame("Button", nil, crowded)

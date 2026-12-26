@@ -474,6 +474,9 @@ local function CollectEntries()
     wipe(entries)
     wipe(leftOut)
     local seen, seenLdb = {}, {}
+    -- buttons leave the map only for a drawer that runs: with it off, the settings' list and FlareUI's own button
+    -- ask here too, and every parked button was gone until a /reload
+    local moving = Bag.initialized and Bag:IsOn()
 
     local lib, ldb = LibDBIcon(), LibDataBroker()
     if lib and ldb then
@@ -503,7 +506,9 @@ local function CollectEntries()
                 end
                 -- (left alone: still "seen", so its compartment entry doesn't slip into the drawer)
                 -- (one its addon has hidden stays parked, out of the drawer too)
-                if not Kept(name) and ParkIcon(frame, name) and not HiddenByAddon(frame) then
+                if Kept(name) then
+                    leftOut[#leftOut + 1] = { kind = "ldb", name = name, label = label, object = object, frame = frame }
+                elseif (not moving or ParkIcon(frame, name)) and not HiddenByAddon(frame) then
                     entries[#entries + 1] = { kind = "ldb", name = name, label = label, object = object, frame = frame }
                 end
                 seen[name:lower()] = true
@@ -560,7 +565,10 @@ local function CollectEntries()
                     leftOut[#leftOut + 1] = { kind = "frame", name = FrameId(child), label = label, frame = child }
                     seen[label:lower()] = true
                 elseif child:IsShown() then
-                    if ReleaseCollectors(child) then adopted[child] = true end
+                    if not moving then
+                        entries[#entries + 1] = { kind = "frame", name = FrameId(child), label = label, frame = child }
+                        seen[label:lower()] = true
+                    elseif ReleaseCollectors(child) then adopted[child] = true end
                 end
             end
         end
@@ -590,7 +598,7 @@ local function CollectEntries()
                     leftOut[#leftOut + 1] = { kind = "ldb", name = name, label = label, object = object, frame = frame }
                     seen[name:lower()] = true
                     seen[label:lower()] = true
-                elseif not HiddenByAddon(frame) and ParkIcon(frame, name, true) then
+                elseif not HiddenByAddon(frame) and (not moving or ParkIcon(frame, name, true)) then
                     entries[#entries + 1] = { kind = "ldb", name = name, label = label, object = object, frame = frame }
                     seen[name:lower()] = true
                     seen[label:lower()] = true
@@ -732,7 +740,7 @@ function Bag.FlareChanged()
     if ns.Minimap and ns.Minimap.UpdateFlareButton then ns.Minimap.UpdateFlareButton() end
 end
 
--- Drawer Button Size changed: an open drawer is laid out again (a closed one is on its next open)
+-- Drawer Button Scale changed: an open drawer is laid out again (a closed one is on its next open)
 function Bag.SizeChanged()
     if panel and panel:IsShown() then Bag:Layout() end
 end
@@ -839,7 +847,7 @@ function Bag.NewIconButton(parent, size)
     return b
 end
 
--- the icon, its mask and the frame art at one size (Drawer Button Size)
+-- the icon, its mask and the frame art at one size (Drawer Button Scale)
 function Bag.SizeIconButton(b, size)
     if b.ftSize == size then return end
     b.ftSize = size
@@ -984,7 +992,7 @@ function Bag:Layout()
             -- its child frames too, by as much: an icon on one would stay under the panel
             -- (Minimap.lua MM.RaiseChildren)
             if ns.Minimap and ns.Minimap.RaiseChildren then ns.Minimap.RaiseChildren(frame, oldStrata, oldLevel) end
-            -- another addon's button keeps its own art: scaled with Drawer Button Size, and its
+            -- another addon's button keeps its own art: scaled with Drawer Button Scale, and its
             -- cell's centre given in its own (scaled) units
             if scale ~= 1 or frame.FlareUI_BagScale then
                 frame.FlareUI_BagScale = frame.FlareUI_BagScale or frame:GetScale()
@@ -1252,8 +1260,12 @@ local function CreateCompartmentButton()
         self.Add:SetAlpha(0.1)
         self.Add:Show()
         OpenOnHover()
+        if panel and panel:IsShown() then return end
+        AnchorTooltip(self)
+        GameTooltip:AddLine(L["Addon Button Drawer"])
+        GameTooltip:Show()
     end)
-    badgeButton:SetScript("OnLeave", function(self) self.Add:Hide() end)
+    badgeButton:SetScript("OnLeave", function(self) self.Add:Hide() GameTooltip:Hide() end)
     badgeButton:SetScript("OnMouseDown", function(self) self.Add:SetAlpha(0.2) end)
     badgeButton:SetScript("OnMouseUp", function(self) self.Add:SetAlpha(0.1) end)
     -- (the calendar's own place, with Hide Minimap Top Bar)

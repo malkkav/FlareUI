@@ -43,6 +43,17 @@ local D = ns.Dialogs
 
 D.FLAREUI_NEW_PROFILE.OnAccept(nil, " Other ")
 assert(#ui.errors == 1 and db:GetCurrentProfile() == "Main", "an existing profile cannot be created over")
+-- the question comes back with the name typed; an empty name says so, and asks again too
+do
+    ui:flushTimers()
+    local again = ui.dialogs[#ui.dialogs]
+    assert(again.key == "FLAREUI_NEW_PROFILE" and D[again.key].editText(again.data) == " Other ", "the typed name is kept")
+    D.FLAREUI_RENAME_PROFILE.OnAccept({ from = "Main" }, "  ")
+    ui:flushTimers()
+    again = ui.dialogs[#ui.dialogs]
+    assert(#ui.errors == 2 and again.key == "FLAREUI_RENAME_PROFILE" and again.data.from == "Main", "an empty name asks again")
+    assert(D.FLAREUI_RENAME_PROFILE.editText({ from = "Main" }) == "Main", "Rename starts with the old name")
+end
 -- (Wolvegrimm 12-20) a change of profile offers its Edit Mode layout after the reload (Core.lua); a copy doesn't
 local char = {}
 ns.PlayerGUID, ns.CharDB = ns.PlayerGUID or function() return "Player-1" end, function() return char end

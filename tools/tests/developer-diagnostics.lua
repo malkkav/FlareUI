@@ -217,6 +217,21 @@ ui:flushTimers()
 assert(not sayStore.on and #sayStore.notes == 3)
 say.Command("clear")
 assert(#sayStore.notes == 0)
+-- a line FlareUI shows with a clickable address, an item link or a {star} isn't called missing
+do
+    local was = ns.Chat
+    ns.Chat = { PlainLine = function(text) return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1")) end }
+    chat(1, "[Alba] says: see |cff00ccff|Hflareurl:www.flareui.site|h[www.flareui.site]|h|r and |Hitem:5|h[Linen]|h", "SAY")
+    env.ChatFrame2 = nil
+    say.Command()
+    ui:emit("CHAT_MSG_SAY", "see www.flareui.site and |cffffffff|Hitem:5|h[Linen]|h|r", "Alba")
+    ui:emit("CHAT_MSG_SAY", "{star} kill this", "Alba")
+    ui:flushTimers()
+    assert(#sayStore.notes == 1 and sayStore.notes[1].line:find("shown in Main", 1, true), sayStore.notes[1].line)
+    say.Command()
+    say.Command("clear")
+    ns.Chat = was
+end
 
 -- /fui barlog: Blizzard's bottom bars as Edit Mode opens and closes, kept for the report
 do

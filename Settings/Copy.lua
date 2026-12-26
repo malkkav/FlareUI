@@ -8,7 +8,7 @@ ns.Copy = {
         ab = {
             banner = L["%s is handling your action bars, so FlareUI's own bars stay off. Turn off its action bars and reload to use FlareUI's."],
             banner2 = L["In Gamepad Mode, the game's controller bars take the place of FlareUI's own bars. Casting Animations and Right-Click Self-Cast work only on FlareUI's bars."],
-            desc = L["Blizzard's action bars in FlareUI's style."],
+            desc = L["FlareUI's own action bars, in Blizzard's style."],
             editButton = L["Edit Bars in Edit Mode"],
             editNote = L["Each bar's size, buttons, rows and fading are set in Edit Mode."],
             offCard = L["* FlareUI's borders, proc glows and status colours on your buttons\n* An XP bar, and hide the bars you don't use\n* Fake CM: spare bars as a cooldown tracker"],
@@ -521,13 +521,13 @@ ns.Copy = {
             desc = L["Adds this profile's Edit Mode layout to this character."],
             label = L["Get the Layout"],
             section = "adv.profile",
-            tip = L["If FlareUI can't add it, you see how to get it."],
+            tip = L["If FlareUI can't add it, you see how to get it. Not in combat."],
         },
         ["adv.layoutSwitch"] = {
             desc = L["Switches to the Edit Mode layout this profile was set up on."],
             label = L["Switch Layout"],
             section = "adv.profile",
-            tip = L["This reloads your interface."],
+            tip = L["This reloads your interface. Not in combat."],
         },
         ["adv.manage"] = {
             desc = L["What each button does:\n* New: a copy of the profile in use, or FlareUI's defaults\n* Rename: a new name for the profile in use\n* Delete: removes a profile you aren't using"],
@@ -543,7 +543,7 @@ ns.Copy = {
             tip = L["Each character keeps its own choice. A new profile loads after a reload."],
         },
         ["adv.reset"] = {
-            desc = L["Puts every profile, on every character, back to FlareUI's defaults."],
+            desc = L["Puts every profile, on every character, back to FlareUI's defaults, and opens the setup tour again. Your radials, language and scale are reset too."],
             label = L["Reset FlareUI"],
             section = "adv.addonReset",
             tip = L["When one setup went wrong, Reset Profile is the safer choice. Your Blizzard settings aren't touched."],
@@ -738,7 +738,7 @@ ns.Copy = {
         },
         ["bl.bagItemIcons"] = {
             choices = { L["None"], L["Junk Coin"], L["Item Level"], L["Uncollected Appearances"], L["Pet Food Marker"], L["BoE Text"], L["Equipment Set Icon"], L["Equipment Set Name"], L["Unusable Items in Red"] },
-            desc = L["Marks on your bag items:\n* Junk Coin: junk worth money turns grey and shows a coin, not only at a vendor\n* Item Level: on gear, in its quality colour\n* Uncollected Appearances: an eye on gear you can still learn\n* Pet Food Marker: a paw on food your hunter pet eats\n* BoE Text: on items that bind when equipped\n* Equipment Set Icon: a padlock on items in an equipment set. It's only a marker: you can still sell them\n* Equipment Set Name: the set's name on its items\n* Unusable Items in Red: gear, recipes and items you can't use turn red"],
+            desc = L["Marks on your bag items:\n* Junk Coin: junk worth money turns grey and shows a coin, not only at a vendor\n* Item Level: on gear, in its quality colour\n* Uncollected Appearances: an eye on gear you can still learn\n* Pet Food Marker: a paw on food your hunter pet eats\n* BoE Text: on items that bind when equipped\n* Equipment Set Icon: a padlock on items in an equipment set. It's only a marker: you can still sell them\n* Equipment Set Name: the set's name on its items\n* Unusable Items in Red: gear, recipes and items you can't use, and recipes you know, turn red"],
             label = L["Item Icons"],
             section = "bl.itemSlots",
             tags = { "junk coin", "ilvl", "item level", "gear score", "uncollected appearances", "transmog", "pet food", "bind on equip", "boe", "soulbound", "equipment set", "gear set", "equipment manager", "lock", "padlock", "unusable", "can't use", "red", "class", "required level" },
@@ -777,7 +777,7 @@ ns.Copy = {
             label = L["Bag View"],
             section = "bl.bagWindow",
             tags = { "category filters", "bag filter", "bag categories", "sections", "quest items", "materials", "junk", "equipment sets", "gear sets", "drawer" },
-            tip = L["Click the lit filter again, or right-click it, to clear it."],
+            tip = L["Click the lit filter again, or right-click it, to clear it. In a narrow bag they fold into one button."],
         },
         ["bl.bankAddonNote"] = {
             kind = "text",
@@ -947,7 +947,7 @@ ns.Copy = {
             label = L["Class Buffs"],
             section = "br.where",
             tags = { "only in combat", "fight", "battle shout" },
-            tip = L["In Combat suits short buffs like Battle Shout: they show only once a fight starts. Group buffs like Fortitude can't show in a fight, so they still show outside one."],
+            tip = L["In Combat suits short buffs like Battle Shout: they show only once a fight starts. Group buffs like Fortitude can't show in a fight, so they still show outside one. Mouseover keeps the icons hidden until you point at the reminder row."],
         },
         ["br.consumables"] = {
             choices = { L["None"], L["Food"], L["Flask"], L["Elixirs"] },
@@ -970,6 +970,7 @@ ns.Copy = {
             label = L["Consumables"],
             section = "br.where",
             tags = { "in dungeons and raids", "in raids", "dungeon", "raid instance" },
+            tip = L["Mouseover keeps the icons hidden until you point at the reminder row."],
         },
         ["br.custom"] = {
             desc = L["Your own reminder for this class: a spell or buff by name or ID, or an item to use."],
@@ -1021,8 +1022,8 @@ ns.Copy = {
             tip = L["Right-click an icon to hide it, or to choose what it casts: blessings (for everyone, by class or by player), paladin aura, Thorns target or weapon buffs."],
         },
         ["br.groupSize"] = {
-            choices = { L["Solo"], L["In a Party"], L["In a Raid"] },
-            desc = L["Where the reminders show, by your group. Untick one to keep them away there. With none ticked, they never show."],
+            choices = { L["None"], L["Solo"], L["In a Party"], L["In a Raid"] },
+            desc = L["Where the reminders show, by your group:\n* None: they never show"],
             label = L["Group Size"],
             section = "br.where",
             tags = { "solo", "party", "raid", "group", "visibility", "show when solo" },
@@ -1047,7 +1048,7 @@ ns.Copy = {
         },
         ["br.inCombat"] = {
             choices = { L["None"], L["Your Buffs"], L["Weapon Buffs"], L["Pets"] },
-            desc = L["Reminders that still show during fights. They can't be clicked then, and show only what's missing:\n* Your Buffs: buffs on you alone, like Inner Fire, an armor or an aspect, and your Custom Reminders\n* Weapon Buffs: poisons, imbues, stones and oils\n* Pets: a missing or dead pet"],
+            desc = L["Reminders that still show during fights. They can't be clicked then, and show only what's missing:\n* Your Buffs: buffs on you alone, like Inner Fire, an armour or an aspect, and your Custom Reminders\n* Weapon Buffs: poisons, imbues, stones and oils\n* Pets: a missing or dead pet"],
             label = L["In Combat"],
             section = "br.timing",
             tags = { "combat", "fight", "in combat", "self buff", "inner fire", "armor", "aspect", "aura", "shield", "poison", "imbue", "pet", "dead pet" },
@@ -1058,6 +1059,7 @@ ns.Copy = {
             desc = L["Where reminders show for a missing or dead pet."],
             label = L["Pets"],
             section = "br.where",
+            tip = L["Mouseover keeps the icons hidden until you point at the reminder row."],
         },
         ["br.provider"] = {
             desc = L["Shows a group buff only when no one else of your class is in the group. Blessings always show, since paladins split them."],
@@ -1262,7 +1264,7 @@ ns.Copy = {
         },
         ["ch.copyButton"] = {
             desc = L["Adds a note icon to each chat window's top right corner. Click it to copy that window's lines."],
-            label = L["Copy Chat Button"],
+            label = L["Copy Icon in Each Window"],
             section = "ch.frame",
             tags = { "copy chat", "note icon" },
         },
@@ -1289,7 +1291,7 @@ ns.Copy = {
         },
         ["ch.editBoxStyle"] = {
             choices = { L["FlareUI"], L["Modern"] },
-            desc = L["How the box you type in looks:\n* FlareUI: Blizzard's edit box\n* Modern: a dark box with any border"],
+            desc = L["How the box you type in looks:\n* FlareUI: Blizzard's edit box\n* Modern: a dark box, with or without a border"],
             label = L["Edit Box Style"],
             section = "ch.editBoxSection",
             tags = { "edit box style", "typing box", "input box", "blizzard edit box" },
@@ -1374,6 +1376,14 @@ ns.Copy = {
             desc = L["Adds a little space between chat lines."],
             label = L["Increase Line Height"],
             section = "ch.tweaks",
+        },
+        ["ch.moveToasts"] = {
+            desc = L["Puts Battle.net toasts and the layer change notice, with its minimize button, in a box you can move in Edit Mode: \"FlareUI Chat Toasts\"."],
+            label = L["Customize Blizzard Toasts"],
+            reload = true,
+            section = "ch.notifications",
+            tags = { "move blizzard toasts", "customise", "toast", "battle.net", "friend online", "notification", "layer", "layer change", "refreshing your world", "minimize button", "mover", "edit mode" },
+            tip = L["In Edit Mode, click the box to change its size, border and background, and to bring back the minimize button."],
         },
         ["ch.names"] = {
             choices = { L["None"], L["Better Player Names"], L["Better NPC Names"], L["Level Before Names"] },
@@ -1593,6 +1603,7 @@ ns.Copy = {
             desc = L["Gives the meter the chat's width and height. Turn it off to go back to its Edit Mode size."],
             label = L["Match Chat Size"],
             section = "dm.tweaks",
+            tip = L["Not used while Meter Tab in the Chat is on."],
         },
         ["dm.opacity"] = {
             desc = L["How dark the meter's background is."],
@@ -1643,7 +1654,7 @@ ns.Copy = {
             desc = L["A dark outline around the letters. Sharp Outline draws cleaner edges at any size."],
             label = L["Outline"],
             tags = { "outline", "slug", "crisp", "smooth edges" },
-            tip = L["Some fonts draw stray lines with Sharp Outline. Pick another font or outline if yours does."],
+            tip = L["Some fonts draw stray lines with Sharp Outline. An Outline set on the General page goes over this one."],
         },
         ["font.shadow"] = {
             choices = { L["None"], L["Soft"], L["Strong"] },
@@ -1853,6 +1864,7 @@ ns.Copy = {
             label = L["Reset Minimap Icons"],
             section = "mm.iconsSection",
             tags = { "move minimap icons", "minimap icon size", "reset sundial", "reset group finder icon" },
+            tip = L["Shift + drag moves an icon. Ctrl + mouse wheel sizes it."],
         },
         ["mm.squareBorder"] = {
             choices = { L["None"], L["Bronze (Clean)"], L["Bronze (Header)"], L["FlareUI Thin"], L["FlareUI Thick"] },
@@ -1867,7 +1879,6 @@ ns.Copy = {
             desc = L["The minimap's shape:\n* Square: FlareUI's square minimap, with a choice of `Border`\n* Round: Forever's round minimap"],
             label = L["Map Shape"],
             section = "mm.styleSection",
-            tip = L["Switching to or from Round reloads the interface."],
         },
         ["mm.zoom"] = {
             choices = { L["Off"], L["5 Seconds"], L["10 Seconds"], L["30 Seconds"] },
@@ -1924,7 +1935,7 @@ ns.Copy = {
         },
         ["np.barText"] = {
             choices = { L["None"], L["First Name"], L["Last Name"], L["Full Name"], L["Health Percent"], L["Health Value"], L["Health Max"], L["Health Lost"] },
-            desc = L["What the left, middle and right of the bar show. Tick several numbers to show them together, in the order you tick them. A name always stands alone."],
+            desc = L["What the left, centre and right of the bar show. Tick several numbers to show them together, in the order you tick them. A name always stands alone."],
             label = L["Bar Text"],
             section = "np.health",
             tags = { "health percent", "health value", "bar text", "full name", "surname", "last name" },
@@ -1946,7 +1957,7 @@ ns.Copy = {
             desc = L["The border around each plate's bar."],
             label = L["Border"],
             section = "np.frameSection",
-            tip = L["With FlareUI Thick, the cast bar keeps FlareUI Thin."],
+            tip = L["The cast bar has its own border, on the Cast Bar tab."],
         },
         ["np.buffMax"] = {
             desc = L["The most buff icons a plate shows, in two lines at most."],
@@ -2008,9 +2019,10 @@ ns.Copy = {
             tip = L["For some casts Blizzard says \"can't interrupt\" when you actually can."],
         },
         ["np.ccSize"] = {
-            desc = L["How big the crowd control icon is."],
-            label = L["Crowd Control Size"],
+            desc = L["How big the crowd control and defensive icons are."],
+            label = L["Icon Size"],
             section = "np.ccSection",
+            tags = { "crowd control size" },
         },
         ["np.ccStyle"] = {
             choices = { L["Square"], L["Round"] },
@@ -2083,6 +2095,7 @@ ns.Copy = {
             label = L["Debuffs"],
             section = "np.debuffSection",
             tags = { "your debuffs", "my debuffs", "dispel", "filters" },
+            tip = L["Stuns, roots and fears show here too, unless Crowd Control below is ticked."],
         },
         ["np.enemyShow"] = {
             choices = { L["Off"], L["Always"], L["In Combat"] },
@@ -2090,7 +2103,7 @@ ns.Copy = {
             label = L["Show Enemy Plates"],
             section = "np.which",
             tags = { "enemy nameplates", "combat only", "combat enemy plates", "always show nameplates", "out of combat" },
-            tip = L["Pick Always or Off again and your old setting comes back."],
+            tip = L["This can't change during a fight."],
         },
         ["np.enemyTypes"] = {
             choices = { L["None"], L["Players"], L["NPCs"], L["Minions"], L["Minor Enemies"] },
@@ -2172,7 +2185,7 @@ ns.Copy = {
             label = L["Show Friendly Plates"],
             section = "np.which",
             tags = { "friendly nameplates", "combat only", "combat friendly plates" },
-            tip = L["Pick Always or Off again and your old setting comes back."],
+            tip = L["Off keeps your Friendly Types for when you turn the plates back on."],
         },
         ["np.friendlyTypes"] = {
             choices = { L["None"], L["Players"], L["NPCs"], L["Minions"] },
@@ -2324,7 +2337,7 @@ ns.Copy = {
             tags = { "name only", "unattackable", "not attackable", "peaceful", "event npcs" },
         },
         ["np.pickColors"] = {
-            desc = L["Every colour the plates paint, next to sample plates:\n* Reaction and tapped\n* Threat, as a tank and as damage or healer\n* Cast bar, target border, heals and shields\nChange any colour and the palette becomes Custom."],
+            desc = L["Every colour the plates paint, next to sample plates:\n* Reaction, tapped and threat\n* Mob types, focus, party and raid members\n* Cast bar, Execute Range, heals and shields\nChange any colour and the palette becomes Custom."],
             label = L["Nameplate Colours"],
             section = "np.look",
             tags = { "nameplate colours", "colors", "threat colours", "reaction colours", "cast colour" },
@@ -2431,7 +2444,7 @@ ns.Copy = {
             tip = L["Names Above Plate stay on every plate. Turn them off for plates with no name at all."],
         },
         ["np.texture"] = {
-            desc = L["The health and cast bars' texture."],
+            desc = L["The health bar's texture."],
             label = L["Bar Texture"],
             section = "np.frameSection",
             tags = { "bar texture", "statusbar" },
@@ -2545,7 +2558,7 @@ ns.Copy = {
             desc = L["Casts Fishing when you right-click the world twice quickly with a fishing pole equipped."],
             label = L["Double-Click to Fish"],
             section = "qol.other",
-            tip = L["Not in combat or in Gamepad mode."],
+            tip = L["Not in combat or in Gamepad Mode."],
         },
         ["qol.fishSound"] = {
             desc = L["Turns music and ambience down and sound effects up while you fish, so you hear the bobber splash."],
@@ -2664,14 +2677,14 @@ ns.Copy = {
             label = L["Nameplate Combo Points"],
             section = "qol.other",
             tags = { "combo points", "nameplates" },
-            tip = L["Leave it off if another addon already puts combo points on your nameplates."],
+            tip = L["Greyed out while another nameplate addon runs."],
         },
         ["qol.plateLevel"] = {
             desc = L["Hides the level box beside Blizzard's own nameplates. The level shows before the name instead, in its colour."],
             label = L["Hide Level Box"],
             section = "qol.other",
             tags = { "level", "level box", "nameplates", "level before name" },
-            tip = L["Turning it off needs a reload to give the health bars their old width."],
+            tip = L["Turning it off needs a reload to give the health bars their old width. Greyed out while another nameplate addon runs."],
         },
         ["qol.repair"] = {
             desc = L["Repairs your gear at vendors that can."],
@@ -2754,7 +2767,7 @@ ns.Copy = {
         },
         ["qol.setSellGuard"] = {
             desc = L["At a vendor, the first right-click on a piece of an equipment set only warns you. Right-click again to sell it."],
-            label = L["Confirm Set Gear Sales"],
+            label = L["Warn on Set Gear Sales"],
             section = "qol.vendor",
             tags = { "equipment set", "sell warning", "sell protection", "accidental sale", "lock items", "vendor", "merchant", "protect gear" },
             tip = L["Works with the mouse, out of combat. Dragging an item to the vendor still sells it."],
@@ -2810,7 +2823,7 @@ ns.Copy = {
             label = L["UI Scale"],
             reload = true,
             section = "qol.scale",
-            tip = L["On a 4K screen, pick 1080p: normal size, just as sharp. Too small to click? Type `/fui scale reset`."],
+            tip = L["On a 4K screen, pick 1080p: normal size, just as sharp. Too small to click? Type `/fui scale reset`. Shift + mouse wheel sizes the settings window alone."],
         },
         ["qol.uiScaleCustom"] = {
             desc = L["The scale Custom uses. 100% is Blizzard's default size."],
@@ -2822,7 +2835,7 @@ ns.Copy = {
             desc = L["Adds /way: type it with coordinates to pin a spot on the map."],
             label = L["Map Pins on \"/way\""],
             section = "qol.mapMail",
-            tip = L["For example: /way 45 60 or /way Elwynn Forest 45 60."],
+            tip = L["For example: /way 45 60 or /way Elwynn Forest 45 60. Greyed out while another addon has its own /way."],
         },
         ["qol.worldMap"] = {
             choices = { L["None"], L["Stop Fading While Moving"], L["Zone Levels"], L["Unexplored Areas"], L["Dungeon Entrances"], L["Flight Masters"], L["Boats and Zeppelins"] },
@@ -2900,7 +2913,7 @@ ns.Copy = {
             desc = L["Folds completed and failed quests to their name while no timer runs on them."],
             label = L["Collapse Completed"],
             section = "qt.quests",
-            tip = L["Middle-click a folded quest to open it. It stays open."],
+            tip = L["To open one, use the click set to Collapse / Expand under Binds. It stays open."],
         },
         ["qt.colorNames"] = {
             desc = L["Colours quest names by difficulty, instead of Blizzard's gold."],
@@ -3043,7 +3056,7 @@ ns.Copy = {
             label = L["Quest Levels in Quest Window"],
             section = "qt.quests",
             tags = { "quest level", "level", "quest window", "offer" },
-            tip = L["The tracker has its own Show Quest Level, in Display."],
+            tip = L["The tracker has its own Show Quest Level, in Content, on the Frame tab."],
         },
         ["qt.recipes"] = {
             desc = L["Lists your tracked recipes, with the reagents you carry."],
@@ -3068,7 +3081,7 @@ ns.Copy = {
             section = "qt.display",
         },
         ["qt.untracked"] = {
-            desc = L["Shows quests in your zone that you don't track, dimmed. Shift-click one to track it."],
+            desc = L["Shows quests in your zone that you don't track, dimmed. Track one with the click set to Track / Untrack."],
             label = L["Show Untracked Quests"],
             section = "qt.quests",
             tags = { "untracked", "all quests", "zone quests", "quest log" },
@@ -3252,7 +3265,7 @@ ns.Copy = {
             tip = L["Off while ConsolePort or another controller addon is loaded."],
         },
         ["rm.padBar"] = {
-            desc = L["Gamepad mode: puts this radial on a controller bar slot. Click, then press A, B, X, Y or the D-pad, alone or with LT, RT or both held."],
+            desc = L["Gamepad Mode: puts this radial on a controller bar slot. Click, then press A, B, X, Y or the D-pad, alone or with LT, RT or both held."],
             label = L["Controller Bar"],
             tags = { "gamepad bar" },
             tip = L["On this character only. Right-click to take it off the bar."],
@@ -3274,7 +3287,7 @@ ns.Copy = {
             section = "rm.controller",
         },
         ["rm.padStick"] = {
-            desc = L["Gamepad mode: the stick press that opens this radial. Click, then press L3 or R3, alone or with LT, RT or both held."],
+            desc = L["Gamepad Mode: the stick press that opens this radial. Click, then press L3 or R3, alone or with LT, RT or both held."],
             label = L["Controller Stick"],
             tip = L["Right-click to clear it. A stick with no radial of its own keeps its job (L3 Auto Run, R3 ping)."],
         },

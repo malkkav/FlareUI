@@ -122,8 +122,6 @@ function OT.ApplyColorScheme(db)
     return true
 end
 
--- Shared with the settings specimen so its palette follows the live tracker.
-OT.SampleColors = { TITLE = C.TITLE, TITLE_FOCUS = C.TITLE_FOCUS, ZONE = C.ZONE, OBJECTIVE = C.OBJECTIVE }
 
 -- Blizzard's strings where it has them
 local TEXT = {
@@ -852,6 +850,7 @@ function OT.RunAfterFight()
                     C_QuestLog.RemoveQuestWatch(questID)
                 end
             end
+            if focus and focus ~= 0 and not C_QuestLog.GetLogIndexForQuestID(focus) then focus = nil end
             if focus then C_SuperTrack.SetSuperTrackedQuestID(focus) end
         end)
     end
@@ -1007,8 +1006,19 @@ local function SetCollapsed(questID, collapsed)
     Char().collapsedQuests[questID] = collapsed
 end
 
+-- Folding and the order hold still while quest item buttons are up in a fight (FreezeForCombat): said on a click
+local function SayHeld()
+    if state.frozenCollapsed and UIErrorsFrame then
+        UIErrorsFrame:AddMessage(L["This happens when the fight ends."], 1, 0.25, 0.25)
+    end
+end
+
 local function ToggleCollapsed(questID)
-    SetCollapsed(questID, not IsCollapsed(questID))
+    -- the saved choice, not what shows: folding held still in a fight (FreezeForCombat) made a second click repeat the first
+    local choice = Char().collapsedQuests[questID]
+    if choice == nil then choice = AutoCollapsed(questID) end
+    SetCollapsed(questID, not choice)
+    SayHeld()
     OT:RequestRender()
 end
 
@@ -1037,6 +1047,7 @@ local function ShowQuestMenu(owner, questID)
         local pins = Char().pinned
         root:CreateButton(pins[questID] and L["Unpin"] or L["Pin to Top"], function()
             pins[questID] = (not pins[questID]) or nil
+            SayHeld()
             OT:RequestRender()
         end)
         OT.AddQuestieIconsButton(root, questID)
@@ -1056,7 +1067,11 @@ end
 -- A tracked recipe opened from the tracker: never in a fight (the professions window can't open
 -- there), and a recipe of a profession you haven't learned is only shown, as Blizzard's tracker does
 function OT.OpenRecipe(recipeID)
-    if not recipeID or InCombatLockdown() then return end
+    if not recipeID then return end
+    if InCombatLockdown() then
+        if UIErrorsFrame and ERR_NOT_IN_COMBAT then UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.25, 0.25) end
+        return
+    end
     local learned = true
     if C_TradeSkillUI.IsRecipeProfessionLearned then
         local ok, known = pcall(C_TradeSkillUI.IsRecipeProfessionLearned, recipeID)
@@ -1204,19 +1219,26 @@ local function QuestTooltip(line, retry)
     GameTooltip:Show()
 end
 
--- Shift-click on a zone heading: all its quests collapse, or open if they already are
+-- Shift-click on a zone heading: all its quests collapse, or open if they already are. false: a heading with
+-- no quests under it (Recipes, a scenario)
 local function ToggleZoneQuests(zone)
     local db = GetDb()
-    local allCollapsed = true
+    local allCollapsed, found = true, false
     ReadLog()
     local quests = CollectQuests(db)
     for _, q in ipairs(quests) do
-        if q.ftHeader == zone and not IsCollapsed(q.questID) then allCollapsed = false end
+        if q.ftHeader == zone then
+            found = true
+            if not IsCollapsed(q.questID) then allCollapsed = false end
+        end
     end
+    if not found then return false end
+    SayHeld()
     for _, q in ipairs(quests) do
         if q.ftHeader == zone then SetCollapsed(q.questID, not allCollapsed) end
     end
     OT:Render()   -- a click redraws at once (the usual 0.1 s wait made the headings feel slow)
+    return true
 end
 
 local function TryInsertQuestLink(link)
@@ -1274,13 +1296,11 @@ local function OnLineClick(self, button, fixed)
         return
     end
     if self.zone then
-        if IsShiftKeyDown() and button == "LeftButton" then
-            ToggleZoneQuests(self.zone)
-            return
-        end
+        if IsShiftKeyDown() and button == "LeftButton" and ToggleZoneQuests(self.zone) then return end
         -- (a quest zone's heading always folds)
         local z = Char().collapsedZones
         z[self.zone] = not z[self.zone] or nil
+        SayHeld()
         -- at once: the usual 0.1 s wait (and any slide still running) made the headings feel slow
         state.holdUntil = nil
         OT:Render()
@@ -1996,8 +2016,6 @@ C.VOICE = {
     stop = { file = "Interface\\TimeManager\\PauseButton", coords = { 9 / 32, 23 / 32, 9 / 32, 23 / 32 }, add = true },
     replay = { file = "Interface\\Buttons\\UI-RefreshButton", coords = { 0, 1, 0, 1 } },
 }
--- shared with the settings preview, which draws the same button
-OT.VoiceArt = C.VOICE
 
 -- the box's side for a title font, and the room it takes right of the title
 function Build.VoiceSize(cfg)
@@ -2284,8 +2302,7 @@ function OT:UpdateItemButtons()
                     point = right and "TOPRIGHT" or "TOPLEFT", size = C.ITEM_SIZE,
                     x = right and (edge - C.ITEM_GAP - step) or (edge + C.ITEM_GAP + step), y = top + 2 }
             end
-            if itemID and top and viewTop and edge and top <= viewTop + 1 and top - C.ITEM_SIZE >= viewBottom - 1
-                    and (showWhenComplete or line.sampleItem or not C_QuestLog.IsComplete(line.questID)) then
+            if hasItem then
                 used = used + 1
                 local b = GetItemButton(used)
                 if b.link ~= link then
@@ -2391,8 +2408,6 @@ end
 
 -- The "(Complete)" tag: a green "(Complete)" after a finished quest's name, always on (a readability
 -- fix, no option); the name and its turn-in line keep their usual colours
-function Build.CompleteTag() return true end
-
 function Build.DoneColor() return C.OBJECTIVE end
 
 -- Room left of the titles (Quest Buttons): a quest icon and a focus dot, either or both. (The voice
@@ -2442,7 +2457,7 @@ function Build.TitleText(db, level, tags, title, collapsed, questID, done)
     -- a language FlareUI hasn't translated it into takes the game's own word (COMPLETE)
     local word = L["(Complete)"]
     if word == "(Complete)" and type(COMPLETE) == "string" and COMPLETE ~= "" then word = "(" .. COMPLETE .. ")" end
-    local tag = (done and Build.CompleteTag(db)) and (" " .. ColorCode(C.TITLE_DONE) .. word .. "|r") or ""
+    local tag = done and (" " .. ColorCode(C.TITLE_DONE) .. word .. "|r") or ""
     return prefix .. title .. tag .. (collapsed and ("  " .. ColorCode(C.DIM) .. "+|r") or "")
 end
 
@@ -3503,8 +3518,17 @@ function OT:CheckContext()
     if not rules then return end
     local context = CurrentContext(rules)
     if context == state.context then return end
+    local from = state.context
     state.context = context
     local char = Char()
+    -- a fight closes the tracker for the fight only: over where it began, the tracker is as it was before, and the
+    -- place's own rule (used once, on the way in) isn't asked again
+    if context == "combat" then
+        state.openBeforeFight, state.placeBeforeFight = not char.minimized, from
+    elseif from == "combat" and state.placeBeforeFight == context then
+        if state.openBeforeFight and char.autoMinimized then self:SetMinimized(false) end
+        return
+    end
     if context ~= "world" and rules[context] == "minimize" then
         if not char.minimized then
             self:SetMinimized(true)
@@ -3657,12 +3681,13 @@ local function BuildSettings()
     end
     -- the Frame section (dropdowns, sliders, switches); Fading comes after it (Visibility.lua)
     local Section, settings = ns.EditSections()
+    local start = ns.defaults and ns.defaults.profile.objectivetracker or {}   -- (a new player's sizes)
     Section("Frame", {
-        { name = L["Width"], kind = LEM.SettingType.Slider, default = C.WIDTH, minValue = 180, maxValue = 500, valueStep = 1,
+        { name = L["Width"], kind = LEM.SettingType.Slider, default = start.width or C.WIDTH, minValue = 180, maxValue = 500, valueStep = 1,
           get = get("width", C.WIDTH), set = set("width") },
-        { name = L["Max Height"], kind = LEM.SettingType.Slider, default = C.MAX_HEIGHT, minValue = 150, maxValue = 1000, valueStep = 1,
+        { name = L["Max Height"], kind = LEM.SettingType.Slider, default = start.maxHeight or C.MAX_HEIGHT, minValue = 150, maxValue = 1000, valueStep = 1,
           get = get("maxHeight", C.MAX_HEIGHT), set = set("maxHeight") },
-        { name = L["Quest Spacing"], kind = LEM.SettingType.Slider, default = C.QUEST_GAP, minValue = 2, maxValue = 20, valueStep = 1,
+        { name = L["Quest Spacing"], kind = LEM.SettingType.Slider, default = start.questGap or C.QUEST_GAP, minValue = 2, maxValue = 20, valueStep = 1,
           get = get("questGap", C.QUEST_GAP), set = set("questGap") },
         -- the edge it is held by (it grows away from it); Automatic: the one nearest the screen edge
         { name = L["Anchor"], kind = LEM.SettingType.Dropdown, default = "auto",

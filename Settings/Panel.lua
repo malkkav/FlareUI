@@ -65,7 +65,7 @@ ns.Dialogs["FLAREUI_RESET_SECTION"] = {
     button1 = L["Reset"],
     button2 = L["Cancel"],
     OnAccept = function(data)
-        if not data or InCombatLockdown() then return end
+        if not data or ns.SettingsPanel.Refused() then return end
         -- one redraw for the whole section, not one per option
         local panel = ns.SettingsPanel
         panel.toggleHold = true
@@ -76,7 +76,22 @@ ns.Dialogs["FLAREUI_RESET_SECTION"] = {
     hideOnEscape = true,
 }
 
+local RESET_TEXT, RESET_KEEPS = L["Reset the %s options to their defaults?"], L["Options that need a reload stay as they are."]
+-- the question also says so when Reset leaves a changed option alone
+local function AskResetSection(name, data)
+    local keeps = #S:SectionDefaults(data.module, data.section, data.tab, true) > 0
+    ns.Dialogs["FLAREUI_RESET_SECTION"].text = keeps and RESET_TEXT .. "\n\n" .. RESET_KEEPS or RESET_TEXT
+    ns.ShowDialog("FLAREUI_RESET_SECTION", name, data)
+end
+
 local Panel = {}
+Panel.AskResetSection = AskResetSection
+-- a click that can't work in a fight says so, in the game's own words; true while in one
+function Panel.Refused()
+    if not InCombatLockdown() then return false end
+    if UIErrorsFrame and ERR_NOT_IN_COMBAT then UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1) end
+    return true
+end
 Panel.NewBadge = NewBadge
 ns.SettingsPanel = Panel
 
@@ -335,7 +350,6 @@ local function FitText(fs, width, maxLines)
     fs:SetTextScale(MIN_TEXT_SCALE)
 end
 
--- A dark box with a bronze edge: the left list, the page and the right column
 -- FlareUI Thin (8 px edge) for every box, button and tab in the window
 local THIN = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\Borders\\FlareUI-Thin.tga"
 local THIN_EDGE, THIN_INSET = 8, 4   -- fills start 4 px in: under the border's rounded corners
@@ -1529,7 +1543,7 @@ function Panel.KeyButton(parent, onSet, onCancel, padMode)
         elseif padMode == "bar" and not slot then
             refusal = L["Press A, B, X, Y or a D-pad direction, alone or with LT, RT or both held."]
         elseif not padMode then
-            refusal = L["In Gamepad mode the controller's buttons belong to its action bar."]
+            refusal = L["In Gamepad Mode the controller's buttons belong to its action bar."]
         end
         if refusal then
             if UIErrorsFrame then UIErrorsFrame:AddMessage(refusal, 1, 0.25, 0.25) end
@@ -1676,7 +1690,7 @@ local function EditButton(f, onClick)
     b:HookScript("OnEnter", function(self)
         if not self:IsEnabled() then
             ns.OwnGameTooltip(self, "ANCHOR_TOP")
-            GameTooltip:SetText(ns.IsGamepadUI() and L["In Gamepad mode, open Edit Mode from the game menu."]
+            GameTooltip:SetText(ns.IsGamepadUI() and L["In Gamepad Mode, open Edit Mode from the game menu."]
                 or L["Edit Mode can't open in combat."], 1, 1, 1, 1, true)
             GameTooltip:Show()
         end
@@ -1787,7 +1801,7 @@ Build.expander = function(f)
     reset:SetScript("OnLeave", function(self) self.hovered = nil self:Paint() RowLeave(f) end)
     reset:SetScript("OnClick", function()
         local row = f.row
-        if not (row and row.reset) or InCombatLockdown() then return end
+        if not (row and row.reset) or Panel.Refused() then return end
         ns.ButtonSound()
         row.reset.run()
         Panel:Refresh()
@@ -1968,7 +1982,8 @@ local function SectionHeader(parent, text, y, sectionKey)
         -- asks first: a section can hold many options
         h.reset:SetScript("OnClick", function(self)
             local owner = self:GetParent()
-            ns.ShowDialog("FLAREUI_RESET_SECTION", owner.text:GetText() or "",
+            if Panel.Refused() then return end
+            Panel.AskResetSection(owner.text:GetText() or "",
                 { module = current, section = owner.sectionKey, tab = owner.resetTab })
         end)
         h.text:SetPoint("RIGHT", h.reset, "LEFT", -8, 0)
@@ -2004,7 +2019,7 @@ local function SectionHeader(parent, text, y, sectionKey)
     return SECTION_H
 end
 
--- A red line: these settings do nothing in Gamepad mode; returns its height
+-- A red line: these settings do nothing in Gamepad Mode; returns its height
 local function GamepadNote(parent, y)
     local key = "padnote"
     pools[key] = pools[key] or {}
@@ -2023,7 +2038,7 @@ local function GamepadNote(parent, y)
     local width = parent:GetWidth() - 2 * rowInset - 12
     n:SetWidth(width)
     n.text:SetWidth(width)
-    n.text:SetText(L["These settings are disabled in Gamepad mode due to Blizzard restrictions."])
+    n.text:SetText(L["These settings don't work in Gamepad Mode: the game doesn't allow it."])
     local h = math.ceil(n.text:GetStringHeight() or 14) + 8
     n:SetHeight(h)
     n:Show()
@@ -2536,7 +2551,12 @@ function Panel:Refresh()
         if module.enabled and not module:IsOn() then
             -- (a function replacement: a title with "%" in it is taken as written)
             local title = module:Title() or ""
-            page.offCard.text:SetText((S:WindowText("moduleOffCard", L["{Module} is off. Its settings appear here once it's on."]):gsub("{Module}", function() return title end)))
+            local off = S:WindowText("moduleOffCard", L["{Module} is off. Its settings appear here once it's on."]):gsub("{Module}", function() return title end)
+            -- (one that can't run in the Gamepad UI says so before it is turned on)
+            if ns.IsGamepadUI() and S.GAMEPAD_OFF_MODULES[module.key] then
+                off = off .. "\n\n|cffff4033" .. L["These settings don't work in Gamepad Mode: the game doesn't allow it."] .. "|r"
+            end
+            page.offCard.text:SetText(off)
             -- what it gives, as bullets, above Turn On
             local gives = S:ModuleText(module.key, "offCard")
             if gives then gives = ("\n" .. gives):gsub("\n%* ", "\n• "):sub(2) end
@@ -2595,7 +2615,6 @@ function UpdateNav()
     for key, b in pairs(navButtons) do
         local module = S.modules[key]
         local on = module:IsOn()
-        if b.toggle then b.toggle:SetChecked(on) end
         local selected = key == current and searchText == ""
         b.selected:SetShown(selected)
         b.bar:SetShown(selected)
@@ -2672,6 +2691,7 @@ end
 function Panel:JumpTo(row)
     local module = S.modules[row.module]
     if not module then return end
+    if frame and frame.news:IsShown() then self:SetMode("settings") end
     -- a row off the page until something is picked (the fonts' Frame picker) picks it first
     if row.beforeJump then row.beforeJump() end
     PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
@@ -3259,7 +3279,8 @@ local function BuildWindow()
             if token ~= searchToken then return end
             page.scroll:SetVerticalScroll(0)
             UpdateNav()
-            Panel:Refresh()
+            -- (typed on What's New: the results show on the settings' side)
+            if text ~= "" and frame.news:IsShown() then Panel:SetMode("settings") else Panel:Refresh() end
         end)
     end)
     -- Enter: straight to the first result, flashed
@@ -3547,6 +3568,9 @@ local function BuildWindow()
         if page.editMode:IsShown() and not page.editMode.customClick then page.editMode:SetEnabled(canEdit) end
         local module = S.modules[current]
         if module and page.banner.opensEditMode then page.banner.button:SetEnabled(canEdit) end
+        -- (Nameplates > Visibility, the game's own switches, and Profiles, the layout buttons: greyed in a fight)
+        local tab = current == "np" and module and Panel:ActiveTab(module)
+        if current == "adv" or (tab and tab.key == "visibility") then Panel:Refresh() end
     end
     local combat = CreateFrame("Frame")
     combat:RegisterEvent("PLAYER_REGEN_ENABLED")

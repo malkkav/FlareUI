@@ -502,7 +502,32 @@ do
     hidden.GetLeft = function() return secret end
     hidden.shoppingTooltips = { Box(0, 250, 1.2), Box(0, 250, 1.2) }
     tooltips.PlaceComparison({ tooltip = hidden, anchorFrame = hidden }, true, false)
-    assert(#hidden.shoppingTooltips[1].points == 0, "a place the game hides is left alone")
+    assert(#hidden.shoppingTooltips[1].points == 0, "nothing known at all: left alone")
+
+    -- the place is secret (the tooltip showed a secret earlier): the side comes from what it opened from
+    local function Side(kind, owner)
+        hidden.GetAnchorType = function() return kind end
+        hidden.GetOwner = function() return owner end
+        for _, shop in ipairs(hidden.shoppingTooltips) do shop.points = {} end
+        tooltips.PlaceComparison({ tooltip = hidden, anchorFrame = hidden }, true, false)
+        local p = hidden.shoppingTooltips[1].points[2]
+        return p and p[1] == "RIGHT" and "left" or p and "right" or nil
+    end
+    local farRow, nearRow = Box(700, 200, 1), Box(100, 200, 1)
+    assert(Side("ANCHOR_RIGHT", farRow) == "left", "auction row near the right edge: left")
+    assert(Side("ANCHOR_RIGHT", nearRow) == "right", "room on the right: right")
+    assert(Side(secret, farRow) == "left", "the anchor's kind secret too")
+    env.GetCursorPosition = function() return 900, 10 end
+    assert(Side("ANCHOR_CURSOR_RIGHT", nearRow) == "left", "at the pointer")
+    env.GameTooltipDefaultContainer = Box(800, 100, 1)
+    tooltips.defaultOwner = nearRow
+    assert(Side("ANCHOR_NONE", nearRow) == "left", "in the HUD Tooltip box's corner")
+    tooltips.defaultOwner = nil
+    env.GameTooltipDefaultContainer = nil
+    -- only the comparison's own width is secret: the same way
+    hidden.GetLeft = function(self) return self.left end
+    hidden.shoppingTooltips[1].GetWidth = function() return secret end
+    assert(Side("ANCHOR_RIGHT", farRow) == "left", "the comparison's width secret")
 end
 
 -- the border's pieces on whole pixels, set once per tooltip

@@ -672,7 +672,7 @@ local function GetCollapsedSections()
 end
 
 -- Open All Bags supplies the reagent window itself. Wait until that operation finishes before
--- opening a missing window or closing one that FlareUI opened for the backpack.
+-- closing one that FlareUI opened for the backpack.
 local extraSyncQueued = false
 local function SyncBackpackExtras()
     extraSyncQueued = false
@@ -918,7 +918,7 @@ end
 
 local layingOut = false
 local extraButtonsDeferred = false
-local lastLayoutColumns, lastLayoutGaps, lastLayoutSecured
+local lastLayoutColumns, lastLayoutSecured
 local hadCategoryLayout = false
 local function Relayout(frame)
     if layingOut or not frame or frame ~= Combined() or not frame:IsShown() then return end
@@ -980,6 +980,7 @@ local function Relayout(frame)
 
     local columns = LayoutColumns(db)
     local gaps = db.bagGaps == true and not (h2fa and Bags.H2FA.Compact()) and not combine
+    Bags.lastWantedGaps = db.bagGaps == true
     local w, h = items[1]:GetSize()
     local stepX, stepY = w + ITEM_SPACING, h + ITEM_SPACING
     local anchor = frame.MoneyFrame
@@ -1119,7 +1120,7 @@ local function Relayout(frame)
         + frame:GetPaddingHeight() + frame:CalculateExtraHeight()
     frame:SetSize(width, height)
     if NineSliceUtil and NineSliceUtil.UpdateCornerCropping then NineSliceUtil.UpdateCornerCropping(frame, height) end
-    lastLayoutColumns, lastLayoutGaps, lastLayoutSecured = columns, gaps, secured
+    lastLayoutColumns, lastLayoutSecured = columns, secured
     layingOut = false
     Bags.AddSlots.Place(frame, wanted)
     Bags:PlaceBagButtons()
@@ -1219,7 +1220,7 @@ local function ExtraLayoutChanged(event)
     local db = GetDb()
     local columns = LayoutColumns(db)
     local secured = not IsAccountSecured or IsAccountSecured()
-    if columns ~= lastLayoutColumns or (db.bagGaps == true) ~= lastLayoutGaps or secured ~= lastLayoutSecured then
+    if columns ~= lastLayoutColumns or (db.bagGaps == true) ~= Bags.lastWantedGaps or secured ~= lastLayoutSecured then
         return true
     end
     return ExtraSectionChanged(KeyringID(), KeyringWanted())
@@ -1485,16 +1486,19 @@ function Bags.BusyWindowShown()
     return false
 end
 
+-- a loot open, in Blizzard's window or FlareUI's (where Blizzard's LootFrame stays hidden)
+function Bags.AutoOpen.Looting()
+    if ns.LootWindow and ns.LootWindow.looting then return true end
+    local loot = _G.LootFrame
+    return loot and loot:IsShown() and true or false
+end
+
 function Bags.AutoOpen.Blocked()
     if InCombatLockdown() or UnitIsDeadOrGhost("player") or ns.IsGamepadUI() then return true end
     -- a spell or kit waiting for its item, something on the cursor or a cast: the use would be taken for that
     if (SpellIsTargeting and SpellIsTargeting()) or (SpellCanTargetItem and SpellCanTargetItem()) or GetCursorInfo()
         or UnitCastingInfo("player") or UnitChannelInfo("player") then return true end
-    -- a loot open, in Blizzard's window or FlareUI's (where Blizzard's LootFrame stays hidden)
-    if ns.LootWindow and ns.LootWindow.looting then return true end
-    local loot = _G.LootFrame
-    if loot and loot:IsShown() then return true end
-    return Bags.BusyWindowShown()
+    return Bags.AutoOpen.Looting() or Bags.BusyWindowShown()
 end
 
 function Bags.AutoOpen.Next()
@@ -1509,13 +1513,16 @@ function Bags.AutoOpen.Next()
                 A.busy = true
                 local count = info.stackCount or 1
                 C_Container.UseContainerItem(bag, slot)
-                C_Timer.After(0.6, function()
+                local function Check()
+                    -- its loot is still open (no Auto Loot, a slow server): asked again once it closed
+                    if A.Looting() then C_Timer.After(0.6, Check) return end
                     A.busy = nil
                     local after = C_Container.GetContainerItemInfo(bag, slot)
                     -- still there, as many: it didn't open
                     if after and after.itemID == id and (after.stackCount or 1) >= count then A.skip[id] = true end
                     C_Timer.After(0.2, Bags.AutoOpen.Next)
-                end)
+                end
+                C_Timer.After(0.6, Check)
                 return
             end
         end
@@ -2051,6 +2058,8 @@ function Bags.WatchUnusable()
         queued = true
         C_Timer.After(0.5, function()
             queued = false
+            -- (a redraw in the half second between can have read the old level's red again)
+            Bags.ForgetUnusable(true)
             Bags.RedrawItems()
         end)
     end)
@@ -2632,7 +2641,7 @@ local Filter = {
     STACK = -5,             -- between the drawer's buttons: their frames' clear edges overlap, a sliver apart
     SORT_X = -9, SORT_Y = -34,  -- Blizzard's spot for the cleanup button (ContainerFrame.lua)
     SEARCH_GAP = 6,         -- the search box's right art reaches past its edge
-    MIN_SEARCH = 120,       -- Buttons: the search box keeps at least this width, else the drawer (about 12 letters)
+    MIN_SEARCH = 90,        -- Buttons: the search box keeps at least this width, else the drawer (about 9 letters)
     MAIN_ICON = "Interface\\Icons\\INV_Misc_Spyglass_03",
     -- shapes that read at the small size: a quest scroll, a sword, a hammer, a green potion
     CATEGORIES = {

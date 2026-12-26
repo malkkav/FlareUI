@@ -902,7 +902,7 @@ end
 -- reasons it can't are said in red, as the game does
 local BAR_ERRORS = {
     combat   = L["The gamepad bar can't change in combat."],
-    nobar    = L["The gamepad bar is only there in Gamepad mode."],
+    nobar    = L["The gamepad bar is only there in Gamepad Mode."],
     reserved = L["The game keeps that button for itself. Pick another."],
     full     = L["Your account macros are full. Delete one and try again."],
 }
@@ -1375,6 +1375,7 @@ local function BuildRadialColumn(host, column)
                     GameTooltip:AddLine(L["%s is kept for Target Mouseover. Pick a key without it."]:format(
                         RM().ModifierText(RM().ReservedModifier())), 1, 0.6, 0, true)
                 end
+                GameTooltip:AddLine(L["Right-click for groups. Drag to move."], 0.6, 0.6, 0.6, true)
                 GameTooltip:Show()
             end)
             cell:SetScript("OnLeave", function() GameTooltip:Hide() end)

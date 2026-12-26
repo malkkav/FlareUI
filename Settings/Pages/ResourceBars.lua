@@ -39,12 +39,17 @@ Bar("swingOff")
 Bar("swingRanged")
 Bar("seal")   -- every class: its Edit Mode frame can be placed without a paladin
 Bar("flight")
--- Timer Bars: off works at once (Blizzard's timers come back); on needs the reload
+-- Timer Bars: off works at once (Blizzard's timers come back), and so does on again; only a bar that was
+-- off at login needs the reload
+local timerStartOff
 Bar("timer", {
+    reload = false, reloadNote = true, noReset = true,
     set = function(value)
+        if timerStartOff == nil then timerStartOff = not S:GetPath("unitframes.resource.bars.timer.enabled") end
         S:SetPath("unitframes.resource.bars.timer.enabled", value)
         if ns.ResourceBars and ns.ResourceBars.SetTimerBars then ns.ResourceBars.SetTimerBars(value) end
     end,
+    apply = function(value) S:TrackReload("rb.timer", value and timerStartOff or false, false) end,
 })
 
 local function Refresh()

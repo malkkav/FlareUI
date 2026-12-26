@@ -377,6 +377,23 @@ do
     assert(a.HotKey:GetText() == "SN+", "on again: short")
     db.cleanHotkeys, env.GetBindingText = nil, padText
 end
+-- a short key name wider than its button ("AN1" on a 30 px stance button) shrinks to fit instead of drawing "..."
+do
+    local key, sized, wide = a.HotKey, nil, 56
+    local oldWidth, oldFont = a.GetWidth, key.SetFont
+    a.GetWidth = function() return 30 end
+    key.GetUnboundedStringWidth = function() return wide end
+    key.SetFont = function(self, path, size, flags) sized = size return oldFont(self, path, size, flags) end
+    a:UpdateHotkeys()
+    assert(sized == 6, "28 px of room for 56 px of text: half of 12")
+    wide = 20
+    a:UpdateHotkeys()
+    assert(sized == 12, "a name that fits: the Keybinds size again")
+    sized = nil
+    a:UpdateHotkeys()
+    assert(sized == nil, "and the font is left alone after")
+    a.GetWidth, key.SetFont, key.GetUnboundedStringWidth = oldWidth, oldFont, nil
+end
 slot[1].usable, slot[1].noMana = true, false
 a:UpdateUsable()
 -- (7.3-beta1 report) an own bar's button out of range: LibActionButton's own range answer (button.outOfRange) and

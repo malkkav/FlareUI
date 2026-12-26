@@ -701,7 +701,6 @@ local function RefreshActive()
     end
 end
 
-
 -- Coalesce event bursts into one pass next frame. Keep the later safety pass: the game's
 -- answers can trail the event (a queued attack used, a cast ended).
 local ACTIVE_EVENTS = { "ACTIONBAR_UPDATE_STATE", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED",
@@ -1279,9 +1278,9 @@ local function UpdateHotkeyText(button)
         SetRangeDot(hotkey, db)
         return
     end
-    -- a key after a range dot: the Keybinds font back
-    if hotkey.fuiRangeDot then
-        hotkey.fuiRangeDot = nil
+    -- a key after a range dot or a shrunk one: the Keybinds font back
+    if hotkey.fuiRangeDot or hotkey.fuiFitted then
+        hotkey.fuiRangeDot, hotkey.fuiFitted = nil, nil
         ns.SetFont(hotkey, FontArgs(db.hotkeyFont or {}))
     end
     if db.hideHotkeys then
@@ -1322,6 +1321,19 @@ local function UpdateHotkeyText(button)
     -- (a button not sized yet: the text's own width, not a 1 px box that shows nothing)
     local width = button:GetWidth() - (clean and 2 or 8)
     hotkey:SetSize(width > 8 and width or 0, 0)
+    if clean then ActionBars.FitKeyText(hotkey, width, db.hotkeyFont) end
+end
+
+-- A short key name too wide for its button (the stance and pet bars' are 30 px) drew as "...": the text shrinks to fit
+ActionBars.MIN_KEY_SIZE = 6
+function ActionBars.FitKeyText(hotkey, width, font)
+    local size = font and font.size
+    if not (size and width > 8 and hotkey.GetUnboundedStringWidth) then return end
+    local wide = hotkey:GetUnboundedStringWidth() or 0
+    if wide <= width then return end
+    local path, _, flags = FontArgs(font)
+    hotkey.fuiFitted = true
+    ns.SetFont(hotkey, path, math.max(ActionBars.MIN_KEY_SIZE, math.floor(size * width / wide)), flags)
 end
 
 -- Clean Keybinds off, on FlareUI's own bars: the text on the button's Blizzard twin (what a keybind
@@ -2845,8 +2857,6 @@ function ActionBars:Refresh(event, zoning)
 
     UpdateAutoPushSpells(db)
     ApplyClassPaging()
-    if ActionBars.PaintEquippedAll then ActionBars.PaintEquippedAll() end
-
     if ActionBars.ApplyTotemScale then ActionBars.ApplyTotemScale() end   -- a profile's totem bar Size
     ActionBars.ApplyMenuBags()
     -- (a loading screen between zones changes no setting: the art and borders stand, their hooks keep them after
@@ -2855,6 +2865,8 @@ function ActionBars:Refresh(event, zoning)
         UpdateButtonArtAll()
         UpdateBordersAll()
     end
+    -- (after the borders: a fresh skin starts in the plain colour, and one taken off leaves Blizzard's to show)
+    if ActionBars.PaintEquippedAll then ActionBars.PaintEquippedAll() end
     UpdateActiveAll()
     if ns.OwnBars and ns.OwnBars.Active and ns.OwnBars.Active() then
         ActionBars.OwnButtonColors()

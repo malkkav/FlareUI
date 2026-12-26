@@ -101,6 +101,24 @@ ns.Dialogs.FLAREUI_COLORS_UNSAVED.OnCancel()
 assert(not window:IsShown() and ab.palette == "flareui" and ab.custom.range == nil,
     "Discard restores the palette and color overrides from before opening")
 
+-- other palettes only looked at: Custom has your colours again, until the window closes
+open("ab")
+range = colorRow("range")
+range:Click()
+picker.info.swatchFunc()
+choosePalette("Blizzard")
+assert(ab.palette == "blizzard" and ab.custom.range == nil)
+choosePalette("FlareUI")
+choosePalette("Custom")
+assert(ab.palette == "custom" and ab.customBase == "flareui" and ab.custom.range[4] == 0.5, "your colours are back")
+window.discard = true
+window:Hide()
+open("ab")
+choosePalette("Custom")
+assert(ab.custom.range == nil, "gone once the window closed")
+window.discard = true
+window:Hide()
+
 open("ab")
 range = colorRow("range")
 range:Click()
@@ -132,6 +150,22 @@ assert(r == 0.1 and g == 0.2 and b == 0.3 and player.fuiPickHeals.heal:IsShown()
 window.apply:Click()
 open("rb")
 assert(colorRow("swingMain").label:GetText() == "Main-Hand Swing")
+-- no palette of their own (they follow the unit frames'): Discard leaves them without one
+do
+    local resource = profile.unitframes.resource
+    window:Hide()
+    resource.palette = nil
+    ns.ResourceBars.PaletteName = function() return resource.palette or "flareui" end
+    open("rb")
+    colorRow("swingMain"):Click()
+    picker.info.swatchFunc()
+    assert(resource.palette == "custom")
+    window:Hide()
+    ui:flushTimers()
+    ns.Dialogs.FLAREUI_COLORS_UNSAVED.OnCancel()
+    assert(resource.palette == nil, "the bars go on following the unit frames")
+    resource.palette = "flareui"
+end
 open("xp")
 assert(colorRow("quest").label:GetText() == "Quest XP")
 -- the rows are reused: opening again (or another kind) makes no new ones, and only this kind's show

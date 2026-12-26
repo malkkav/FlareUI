@@ -1189,7 +1189,7 @@ local function LayoutKind(kind)
         end,
         layout = layout,
     })
-    if not key then ns.Print("aura frame failed: " .. tostring(err), true) end
+    if not key then ns.LogError("aura frame", err) end
     holder.groupKey = key
     ns.AuraGroups.Finish(container, holder.auraGroups)
 
@@ -1432,7 +1432,7 @@ function AU:Init()
     end
     for _, kind in ipairs(KIND_ORDER) do
         if not CreateHolder(kind) then
-            ns.Print("Buffs and Debuffs could not create their frames.", true)
+            ns.StartFailed("Auras", "no aura frames")
             return
         end
     end

@@ -325,7 +325,7 @@ assert(not stance:IsShown() and not pet:IsShown() and not possess:IsShown())
 assert(pet.actionButtons == petBar.actionButtons, "Fading reads Blizzard's own list")
 assert(#LEM.frames == 14 and LEM.frames[11].name == "Stance Bar (Blizzard)" and LEM.frames[12].name == "Pet Bar")
 assert(LEM.frames[14].name == "Totem Bar" and #LEM.settings[OB.Holder("totem")] == 2, "Orientation and Growth; Visibility adds its Scale and Fading")
-assert(LEM.frames[12].moved == OB.OnBarMoved and LEM.pinnable[pet] == true)
+assert(LEM.frames[12].moved == SB.OnMoved and LEM.pinnable[pet] == true)
 local rows = LEM.settings[possess]
 assert(#rows == 5 and rows[1].section == "Size" and rows[3].maxValue == 2, "possess: two rows at most")
 assert(LEM.settings[pet][3].maxValue == 4)
@@ -563,6 +563,44 @@ assert(select(1, stance:GetPoint(1)) == "LEFT")
 growth.set(nil, "CENTRE")
 assert(store.stance.growth == nil and select(2, stance:GetPoint(1)) == env.UIParent)
 for _, row in ipairs(LEM.settings[pet]) do assert(row.name ~= "Growth", "the pet bar has no Growth") end
+-- (AB-1) Edit Mode reports where the bar itself stands, forms and all: a drag, or Growth picked, leaves it there
+do
+    local def, s = SB.BY_KEY.stance, store.stance
+    local kept = { point = s.point, x = s.x, y = s.y, growth = s.growth, horizontal = s.horizontal }
+    -- the bar's middle on screen, worked out from its saved box
+    local function Middle()
+        local scale = (s.size or 100) / 100
+        local w, h = SB.GridSize(s, SB.Count(def))
+        local bw, bh = SB.GridSize(s, def.buttons)
+        local edge = SB.GrowthEdge(s)
+        if not edge then bw, bh = w, h end
+        local sx = s.point:find("LEFT") and 0 or s.point:find("RIGHT") and 1000 or 500
+        local sy = s.point:find("BOTTOM") and 0 or s.point:find("TOP") and 800 or 400
+        local px = s.point:find("LEFT") and 1 or s.point:find("RIGHT") and -1 or 0
+        local py = s.point:find("BOTTOM") and 1 or s.point:find("TOP") and -1 or 0
+        local cx, cy = sx + s.x + px * bw * scale / 2, sy + s.y + py * bh * scale / 2
+        if edge == "LEFT" then cx = cx - (bw - w) * scale / 2 elseif edge == "RIGHT" then cx = cx + (bw - w) * scale / 2 end
+        if edge == "BOTTOM" then cy = cy - (bh - h) * scale / 2 elseif edge == "TOP" then cy = cy + (bh - h) * scale / 2 end
+        return cx, cy
+    end
+    for _, horizontal in ipairs({ true, false }) do
+        for _, point in ipairs({ "CENTER", "BOTTOMLEFT", "TOPRIGHT", "RIGHT", "BOTTOM" }) do
+            s.horizontal, s.growth, s.point, s.x, s.y = horizontal, nil, point, 10, 20
+            local x, y = Middle()
+            for _, value in ipairs({ "FORWARD", "BACK", "CENTRE", "BACK", "FORWARD" }) do
+                SB.SetGrowth(def, value)
+                local nx, ny = Middle()
+                assert(math.abs(nx - x) < 0.01 and math.abs(ny - y) < 0.01, point .. " " .. value .. ": the bar moved")
+            end
+            -- dropped at a spot: the bar stands on that spot
+            SB.OnMoved(stance, "Modern", "CENTER", 0, 0)
+            local mx, my = Middle()
+            assert(math.abs(mx - 500) < 0.51 and math.abs(my - 400) < 0.51, "dropped in the middle: " .. mx .. "," .. my)
+        end
+    end
+    for _, key in ipairs({ "point", "x", "y", "growth", "horizontal" }) do s[key] = kept[key] end
+    SB.Layout(def)
+end
 stanceRows[1].set(nil, "v")
 
 -- 7. Moved and pinned to bar 1: kept per layout, laid out against it

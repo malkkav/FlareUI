@@ -35,7 +35,7 @@ local RING_UNITS = { player = true, target = true, focus = true, pet = true, tar
 local SMALL_FRAMES = { pet = "player", targettarget = "target", focustarget = "target" }
 -- their saved keys (<unit>Setup, <unit>Stash, <unit>Positions), built once: Ring.On checks them on every call
 local SMALL_KEYS = {}
-for unit in pairs(SMALL_FRAMES) do SMALL_KEYS[unit] = { unit .. "Setup", unit .. "Stash", unit .. "Positions" } end
+for unit in pairs(SMALL_FRAMES) do SMALL_KEYS[unit] = { unit .. "Setup", unit .. "Stash", unit .. "Positions", unit .. "Sizes" } end
 
 -- the ring alone, its painted circle in the file's middle: so many art pixels across, 61.8 of them to the
 -- ring's diameter (PLATE.ringD). Flipped when the ring is on the left.
@@ -53,9 +53,6 @@ Ring.PAINTED = { out = 0.87, down = 1.76 }
 local RING_COMBO = { radius = 66, start = -10, pvpStart = 2, step = 21, scale = 0.6, shift = { 2, 2 } }
 local RING_SHARE    = 1.5     -- the ring's default diameter, of the frame's height
 local BAR_INSET     = 4       -- UnitFrames' INSET
-local GLOW_SHARE    = 1.35    -- the glow textures' size, of the ring's diameter
--- the glows' rim line art, drawn for GLOW_SHARE 1.35: change both together
-local GLOW_FILE = "Interface\\AddOns\\FlareUI\\Media\\Masks\\RingHaloCircle"
 
 -- Blizzard's frames (1x, origin top-left, y negative down): the ring's centre and diameter, and each
 -- element's anchor. scale: the art's scale only; size: a fixed size. pvp: placed off the level disc
@@ -580,6 +577,7 @@ Ring.STYLE_SETUP = {
             plateScale = 100,
             ringSize = 62,
             smoothBars = true,
+            width = 164,
         },
         party = {
             classic = {
@@ -791,20 +789,51 @@ Ring.STYLE_SETUP = {
         },
     },
 }
--- the style's setup written over the profile's frames (tables merged, values replaced)
-function Ring.ApplySetup(db, style)
-    local function Fill(dst, src)
-        for k, v in pairs(src) do
-            if type(v) == "table" then
-                if type(dst[k]) ~= "table" then dst[k] = {} end
-                Fill(dst[k], v)
-            else
-                dst[k] = v
-            end
+local function FillSetup(dst, src)
+    for k, v in pairs(src) do
+        if type(v) == "table" then
+            if type(dst[k]) ~= "table" then dst[k] = {} end
+            FillSetup(dst[k], v)
+        else
+            dst[k] = v
         end
     end
+end
+-- the style's setup written over the profile's frames (tables merged, values replaced)
+function Ring.ApplySetup(db, style)
     local setup = Ring.STYLE_SETUP[style]
-    if db and setup then Fill(db, setup) end
+    if db and setup then FillSetup(db, setup) end
+end
+
+-- Edit Mode's Reset Settings on a frame: its rows go to their defaults, then the style's setup goes on top, as in a new
+-- profile, so Reset gives what a new player has. find(setup) -> the frame's settings and its part of the setup;
+-- setSize(layoutName, settings, key, value) keeps a size with the Edit Mode layout; redraw: the frame, once.
+Ring.RESET_SIZES = { width = true, height = true, castHeight = true }
+-- (the Scale and Height rows own these: the plate's Scale sets the height and the ring, the ring follows the height)
+Ring.RESET_SKIP = { plateScale = true, ringSize = true }
+function Ring.AfterReset(frame, find, setSize, redraw)
+    local lem = LibStub("FlareEditMode")
+    lem.afterReset = lem.afterReset or {}
+    lem.afterReset[frame] = function(layoutName)
+        local setup = Ring.STYLE_SETUP[Ring.Style()]
+        if not setup then return end
+        local settings, part = find(setup)
+        if not (settings and part) then return end
+        for key, value in pairs(part) do
+            if Ring.RESET_SKIP[key] or (key == "height" and Ring.PlateOn()) then
+                -- its own row did it
+            elseif Ring.RESET_SIZES[key] and ns.SetLayoutSize then
+                setSize(layoutName, settings, key, value)
+            elseif type(value) == "table" then
+                if type(settings[key]) ~= "table" then settings[key] = {} end
+                FillSetup(settings[key], value)
+            else
+                settings[key] = value
+            end
+        end
+        if ns.BarText then ns.BarText.stamp = ns.BarText.stamp + 1 end
+        redraw()
+    end
 end
 -- A new profile only: Forever Style is built on FlareUI Style's setup, so what FlareUI Style's setup sets and
 -- Forever Style's doesn't goes back to the default first (the Forever setup has the default there)
@@ -1246,14 +1275,6 @@ local function SetAtlasSafe(tex, atlas)
     return false
 end
 
--- a glow around the ring
-local function GlowTexture(ring)
-    local tex = ring:CreateTexture(nil, "OVERLAY")
-    tex:SetPoint("CENTER", ring, "CENTER")
-    tex:Hide()
-    return tex
-end
-
 -- The ring and level disc stand outside the frame's own box, so each has an invisible button doing what
 -- the frame does: target, menu, click casting, ping, and the frame's own tooltip and highlight on hover
 local function NewHitButton(f)
@@ -1319,22 +1340,48 @@ end
 -- the box's outline grows, from the frame to the farthest edge of the portrait's and disc's click areas,
 -- which sit where the art does. The frame keeps its size, so its saved spot and the snapping don't change.
 -- Read in Edit Mode only (out of a fight); back on the frame outside it.
-function Ring.FitSelection(f)
-    local selection = f and type(LEM.frameSelections) == "table" and LEM.frameSelections[f]
-    if not selection then return end
-    local ring = f.RingFrame
-    local fl, fr, ft, fb = f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom()
+-- The party, boss and flag carrier frames have one box, on the frame that holds their tiles: it goes round
+-- every portrait and disc in it (Ring.FitGroup), once the tiles are in their places.
+local groupOf, groupsWaiting, groupsFitted = {}, {}, {}   -- tile -> the holder with its box; the holders to fit next frame; fitted ones
+local function GroupOf(f)
+    if groupOf[f] then return groupOf[f] end
+    local parent = f.GetParent and f:GetParent()
+    while parent do
+        if LEM.frameSelections[parent] then
+            groupOf[f] = parent
+            -- (Growth, Spacing and a tile more or less move the tiles without laying each one out)
+            if parent.HookScript and not parent.FlareUI_FitHooked then
+                parent.FlareUI_FitHooked = true
+                parent:HookScript("OnSizeChanged", function(self) Ring.FitGroupSoon(self) end)
+            end
+            return parent
+        end
+        parent = parent.GetParent and parent:GetParent()
+    end
+end
+local function FitBox(holder, selection, tiles)
+    local editing = LEM:IsInEditMode()
+    if not editing then
+        selection:ClearAllPoints()
+        selection:SetAllPoints(holder)
+        return
+    end
+    local fl, fr, ft, fb = holder:GetLeft(), holder:GetRight(), holder:GetTop(), holder:GetBottom()
     local l, r, t, b = fl, fr, ft, fb
-    if LEM:IsInEditMode() and ring and ring:IsShown() and fl and fr and ft and fb then
-        for _, hit in ipairs({ ring.Hit, ring.DiscHit }) do
-            if hit and hit:IsShown() then
-                local hl, hr, ht, hb = hit:GetLeft(), hit:GetRight(), hit:GetTop(), hit:GetBottom()
-                if hl and hr and ht and hb then
-                    l, r, t, b = math.min(l, hl), math.max(r, hr), math.max(t, ht), math.min(b, hb)
+    if fl and fr and ft and fb then
+        for _, f in ipairs(tiles) do
+            local ring = f.RingFrame
+            for _, hit in ipairs(ring and ring:IsShown() and { ring.Hit, ring.DiscHit } or {}) do
+                if hit and hit:IsShown() then
+                    local hl, hr, ht, hb = hit:GetLeft(), hit:GetRight(), hit:GetTop(), hit:GetBottom()
+                    if hl and hr and ht and hb then
+                        l, r, t, b = math.min(l, hl), math.max(r, hr), math.max(t, ht), math.min(b, hb)
+                    end
                 end
             end
         end
     end
+    local f = holder
     selection:ClearAllPoints()
     if l == fl and r == fr and t == ft and b == fb then
         selection:SetAllPoints(f)
@@ -1342,6 +1389,34 @@ function Ring.FitSelection(f)
         selection:SetPoint("TOPLEFT", f, "TOPLEFT", l - fl, t - ft)
         selection:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", r - fr, b - fb)
     end
+end
+function Ring.FitGroup(holder)
+    local selection = LEM.frameSelections[holder]
+    if not selection then return end
+    local tiles = {}
+    for f, itsHolder in pairs(groupOf) do
+        if itsHolder == holder and f:IsShown() then tiles[#tiles + 1] = f end
+    end
+    groupsFitted[holder] = LEM:IsInEditMode() or nil
+    FitBox(holder, selection, tiles)
+end
+local function FitWaiting()
+    for holder in pairs(groupsWaiting) do
+        groupsWaiting[holder] = nil
+        Ring.FitGroup(holder)
+    end
+end
+function Ring.FitGroupSoon(holder)
+    if not (LEM:IsInEditMode() or groupsFitted[holder]) then return end   -- (its box is on the holder already)
+    if not next(groupsWaiting) then C_Timer.After(0, FitWaiting) end
+    groupsWaiting[holder] = true
+end
+function Ring.FitSelection(f)
+    if not f or type(LEM.frameSelections) ~= "table" then return end
+    local selection = LEM.frameSelections[f]
+    if selection then return FitBox(f, selection, { f }) end
+    local holder = GroupOf(f)
+    if holder then Ring.FitGroupSoon(holder) end
 end
 LEM:RegisterCallback("enter", function() for f in pairs(frames) do Ring.FitSelection(f) end end)
 LEM:RegisterCallback("exit", function() for f in pairs(frames) do Ring.FitSelection(f) end end)
@@ -1436,7 +1511,7 @@ local function SetDiscHole(f, ring, on, size)
     end
     if size then ring.DiscHole:SetSize(size * DISC_HOLE_SHARE, size * DISC_HOLE_SHARE) end
     if on == (ring.discHoleOn or false) then return end
-    for _, region in ipairs({ ring.Art, f.Portrait.Tex, ring.PortraitBack, ring.Status, ring.Flash, ring.Boss, ring.Tint }) do
+    for _, region in ipairs({ ring.Art, f.Portrait.Tex, ring.PortraitBack, ring.Boss, ring.Tint }) do
         if on then region:AddMaskTexture(ring.DiscHole) else region:RemoveMaskTexture(ring.DiscHole) end
     end
     ring.discHoleOn = on
@@ -1473,9 +1548,6 @@ local function Build(f)
     ring.PortraitBack:AddMaskTexture(ring.PortraitBackMask)
     ring.PortraitBack:Hide()
 
-    -- the glows: resting / combat status (player) and the threat flash
-    ring.Status = GlowTexture(ring)
-    ring.Flash = GlowTexture(ring)
     -- the rest / combat tint: the ring art again, in grey and coloured, cut to its rim (without the
     -- shadow), pulsing
     ring.Tint = Ring.NoSnap(ring:CreateTexture(nil, "ARTWORK", nil, 7))
@@ -1660,12 +1732,6 @@ function Ring.Layout(f)
     Ring.SyncBack(f)
     if f.PortraitDivider then f.PortraitDivider:Hide() end
 
-    -- the glows: a line over the ring's rim
-    for _, glow in ipairs({ ring.Status, ring.Flash }) do
-        glow:SetTexture(GLOW_FILE)
-        glow:SetSize(g.D * GLOW_SHARE, g.D * GLOW_SHARE)
-        if left then glow:SetTexCoord(1, 0, 0, 1) else glow:SetTexCoord(0, 1, 0, 1) end
-    end
     if blizz.corner then
         SetAtlasSafe(ring.Corner, blizz.corner.atlas)
         PlaceRegion(f, g, ring.Corner, blizz.corner)
@@ -2337,7 +2403,6 @@ function Ring.Update(f)
         elseif resting then
             color = IconOn(f, "rest", true) and STATUS_RESTING or nil
         end
-        ring.Status:Hide()
         -- entering a fight: the tint flares first (ApplyTint)
         if combat and color and not ring.wasFighting then ring.flarePending = true end
         ring.wasFighting = combat and true or false
@@ -2491,7 +2556,6 @@ end
 function Ring.UpdateThreat(f)
     local ring = f.RingFrame
     if not ring then return end
-    ring.Flash:Hide()
     local unit, kind = f.fuiUnit, Kind(f)
     local status
     if unit == "targettarget" or unit == "focustarget"   -- those two show no threat
@@ -2678,6 +2742,8 @@ end
 local function ApplySmallPreset(db, pet, unit)
     local from = SMALL_FRAMES[unit]
     local player = db.units[from] or {}
+    -- (the sizes kept per layout were the simple frame's: SwapSmallPositions)
+    pet.sizeBase, pet.plateScaleBase = nil, nil
     local function Half(value, default) return math.floor((value or default) * PET_SHARE + 0.5) end
     pet.width = Half(player.width, 200)
     pet.texture, pet.border, pet.absorbTexture = player.texture, player.border, player.absorbTexture
@@ -2698,9 +2764,18 @@ local function ApplySmallPreset(db, pet, unit)
 end
 
 -- A small frame's stored place in every Edit Mode layout goes into `into` (the layouts' entries are
--- cleared), and `from`'s comes back
-local function SwapSmallPositions(db, unit, into, from)
+-- cleared), and `from`'s comes back. So do the sizes and the Scale each layout keeps for it (store.values)
+local function SwapSmallPositions(db, unit, into, from, sizesInto, sizesFrom)
+    local prefix, scale = "^" .. unit .. ":", unit .. "Scale"
     for layoutName, store in pairs(db.layouts or {}) do
+        local values = rawget(store, "values")
+        for key, value in pairs(type(values) == "table" and values or {}) do
+            if key == scale or type(key) == "string" and key:find(prefix) then
+                sizesInto[layoutName] = sizesInto[layoutName] or {}
+                sizesInto[layoutName][key] = value
+                values[key] = nil
+            end
+        end
         -- the layout's own spot only: a plain read gives a layout without one the home layout's (ProfileLayout.lua)
         into[layoutName] = rawget(store, unit)
         store[unit] = nil
@@ -2710,28 +2785,38 @@ local function SwapSmallPositions(db, unit, into, from)
         db.layouts[layoutName] = db.layouts[layoutName] or {}
         db.layouts[layoutName][unit] = position
     end
+    for layoutName, sizes in pairs(sizesFrom or {}) do
+        local store = db.layouts[layoutName] or {}
+        db.layouts[layoutName] = store
+        local values = rawget(store, "values")
+        if type(values) ~= "table" then values = {} rawset(store, "values", values) end
+        for key, value in pairs(sizes) do values[key] = value end
+    end
 end
 
 -- The simple and the styled frame each keep their own settings and places, per style: the one the
 -- option asks for is put in place here, its own switch aside. The first styled one starts from the
--- preset, at its style's default place. Saved as <unit>Setup, <unit>Stash, <unit>Positions.
+-- preset, at its style's default place. Saved as <unit>Setup, <unit>Stash, <unit>Positions, <unit>Sizes.
 local function SyncSmallSetup(db, unit)
     local frame = db.units and db.units[unit]
     local simple = db.simplePet
     if unit ~= "pet" then simple = db.simpleTargetOf end
     local wanted = (db.foreverStyle and simple == false) and "styled" or "simple"
     local keys = SMALL_KEYS[unit]
-    local setupKey, stashKey, placesKey = keys[1], keys[2], keys[3]
+    local setupKey, stashKey, placesKey, sizesKey = keys[1], keys[2], keys[3], keys[4]
     local current = db[setupKey] or "simple"
     if not frame or current == wanted then return end
     local enabled, saved = frame.enabled, {}
     for key, value in pairs(frame) do saved[key] = CopyRaw(value) end
     db[stashKey] = db[stashKey] or {}
     db[stashKey][current] = saved
+    -- (saved up to 7.4.5, before the sizes were kept apart: both frames start from the layout's)
+    local shared = db[sizesKey] == nil and db[stashKey][wanted] ~= nil
     db[placesKey] = db[placesKey] or {}
-    local positions = {}
-    db[placesKey][current] = positions
-    SwapSmallPositions(db, unit, positions, db[placesKey][wanted])
+    db[sizesKey] = db[sizesKey] or {}
+    local positions, sizes = {}, {}
+    db[placesKey][current], db[sizesKey][current] = positions, sizes
+    SwapSmallPositions(db, unit, positions, db[placesKey][wanted], sizes, shared and sizes or db[sizesKey][wanted])
     local back = db[stashKey][wanted]
     if back then
         for key in pairs(frame) do frame[key] = nil end
@@ -2744,6 +2829,11 @@ local function SyncSmallSetup(db, unit)
 end
 
 function Ring.SyncPetSetup(db)
+    -- (asked dozens of times each time the target changes; nearly always each frame is set up as asked)
+    local pet = db.foreverStyle and db.simplePet == false and "styled" or "simple"
+    local of = db.foreverStyle and db.simpleTargetOf == false and "styled" or "simple"
+    if (db.petSetup or "simple") == pet and (db.targettargetSetup or "simple") == of
+        and (db.focustargetSetup or "simple") == of then return end
     for unit in pairs(SMALL_FRAMES) do SyncSmallSetup(db, unit) end
 end
 
@@ -2760,7 +2850,7 @@ local function ResetPetSetup(db)
             Fill(frame, simple)
             frame.enabled = enabled
         end
-        db[setupKey], db[stashKey], db[placesKey] = nil, nil, nil
+        db[setupKey], db[stashKey], db[placesKey], db[unit .. "Sizes"] = nil, nil, nil, nil
     end
 end
 
@@ -2923,6 +3013,14 @@ function Ring.SetStyle(style)
             if udb then udb.plateScale = nil end
         end
         if db.totems then for key in pairs(FOREVER_TOTEMS) do db.totems[key] = nil end end
+        -- Forever Style's text on the bars leaves the name to its own box, which this style doesn't have: the
+        -- frames would show no name at all
+        if current == "forever" then
+            for _, udb in pairs(db.units or {}) do
+                if type(udb) == "table" then udb.barText = nil end
+            end
+            for _, tiles in pairs({ db.party and db.party.classic, db.boss, db.flagCarriers }) do tiles.barText = nil end
+        end
         ApplyTilePreset(db, "clear")
         db.layouts = {}
         db.totemLayouts = {}
@@ -2985,6 +3083,22 @@ function Ring.ChooseStyle(style)
     end
 end
 
+-- what a profile's first switch to a style gives a frame: its preset, then its setup
+local function FirstLook(style, unit)
+    local layer = {}
+    if style == "addon" then return layer end
+    for k, v in pairs(FOREVER[unit] or {}) do layer[k] = v end
+    if style == "forever" then
+        for k, v in pairs(PLATE_PRESET[unit] or {}) do layer[k] = v end
+    end
+    local setup = Ring.STYLE_SETUP[style].units
+    if setup and setup[unit] then FillSetup(layer, setup[unit]) end
+    if style == "forever" and Ring.PLATE_UNITS[unit] and not SMALL_FRAMES[unit] then
+        ApplyPlateScale(layer, Ring.PlateDefaultScale(unit))
+    end
+    return layer
+end
+
 -- A style's setup for a unit, for a settings preview's sample. Never written to the profile:
 -- writes land on the returned table. The setup in use for the style in use; else the style's stored
 -- setup, or the preset a first switch would apply, over the defaults.
@@ -2996,15 +3110,7 @@ function Ring.SampleUnitDb(style, unit, preset)
     if preset then
         local defaults = ns.defaults and ns.defaults.profile and ns.defaults.profile.unitframes
         defaults = defaults and defaults.units and defaults.units[unit] or {}
-        local layer = {}
-        if style ~= "addon" then
-            for k, v in pairs(FOREVER[unit] or {}) do layer[k] = v end
-            if style == "forever" then
-                for k, v in pairs(PLATE_PRESET[unit] or {}) do layer[k] = v end
-                if Ring.PLATE_UNITS[unit] and not SMALL_FRAMES[unit] then ApplyPlateScale(layer, Ring.PlateDefaultScale(unit)) end
-            end
-        end
-        base = setmetatable(layer, { __index = defaults })
+        base = setmetatable(FirstLook(style, unit), { __index = defaults })
     elseif style == Ring.Style() then
         base = db.units and db.units[unit]
     else
@@ -3015,17 +3121,15 @@ function Ring.SampleUnitDb(style, unit, preset)
         local layer = {}
         if own then
             for k, v in pairs(own) do layer[k] = v end
-        elseif style ~= "addon" then
-            for k, v in pairs(FOREVER[unit] or {}) do layer[k] = v end
-            if style == "forever" then
-                for k, v in pairs(PLATE_PRESET[unit] or {}) do layer[k] = v end
-                if Ring.PLATE_UNITS[unit] and not SMALL_FRAMES[unit] then ApplyPlateScale(layer, Ring.PlateDefaultScale(unit)) end
-            end
+        else
+            layer = FirstLook(style, unit)
         end
         base = setmetatable(layer, { __index = defaults })
     end
     if not base then return nil end
-    return setmetatable({}, { __index = base })
+    -- (the text slots are read raw, BarText.lua BT.Slots: handed over, or the sample shows the default texts)
+    return setmetatable({ barText = base.barText and CopyTable(base.barText) or nil, healthText = rawget(base, "healthText"),
+        powerText = rawget(base, "powerText") }, { __index = base })
 end
 
 --------------------------------------------------
@@ -3033,12 +3137,12 @@ end
 --------------------------------------------------
 -- Edit Mode's defaults for the styled small frames: half the player and target frames' presets (the same)
 function Ring.PetDefaults(unit)
-    local player = FOREVER.player
+    local player, own = FOREVER.player, Ring.STYLE_SETUP[Ring.Style()]
     return {
         width = math.floor(player.width * PET_SHARE + 0.5),
         -- the pet's own height (Ring.PET_RING_HEIGHT), the target-of frames half the player's
         height = unit == "pet" and Ring.PET_RING_HEIGHT or math.floor(player.height * PET_SHARE + 0.5),
-        powerHeight = math.floor(player.powerHeight * PET_SHARE + 0.5), healthText = "percent", showLevel = unit == "pet",
+        powerHeight = math.floor((own and own.units.player.powerHeight or player.powerHeight) * PET_SHARE + 0.5), healthText = "percent", showLevel = unit == "pet",
         powerText = "value", texture = "FlareUI Dark", border = player.border, absorbTexture = "FlareUI Shield",
         buffs = "OFF", debuffs = "OFF", auraSize = 12, castbar = false,
         -- Mirror Bars on for the target-of frames, in every style

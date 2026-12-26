@@ -83,6 +83,7 @@ end
 -- button, so the dialog stays unprotected. In combat, yes falls back to the /reload hint.
 --------------------------------------------------
 local reloadButton, secureReload, accepted
+local secureStale = false   -- the secure yes is an earlier dialog's, closed in a fight: it goes when the fight ends
 
 -- The secure reload buttons (this dialog's and the settings window's) sit on a secure parent its
 -- state driver hides in a fight: a protected button can't hide itself in combat, and one left up
@@ -156,7 +157,7 @@ local function GetReloadButton()
     swap:RegisterEvent("PLAYER_REGEN_DISABLED")
     swap:RegisterEvent("PLAYER_REGEN_ENABLED")
     swap:SetScript("OnEvent", function(_, event)
-        if not (secureReload and current and frame and frame:IsShown()) then return end
+        if not (secureReload and current and frame and frame:IsShown()) or secureStale then return end
         local fight = event == "PLAYER_REGEN_DISABLED"
         frame.Button1:SetShown(fight)
         -- the pad's buttons are the game's again for the whole fight (the bindings can't go during one:
@@ -180,10 +181,11 @@ local function ReleaseReloadButton()
             end)
         end
         reloadButton:SetAlpha(0)
+        secureStale = true
         releaseWaiter:RegisterEvent("PLAYER_REGEN_ENABLED")
         return
     end
-    secureReload, padBound = false, false
+    secureReload, padBound, secureStale = false, false, false
     reloadButton:Hide()
     ClearOverrideBindings(frame)
 end
@@ -193,11 +195,16 @@ end
 --------------------------------------------------
 -- Escape and Enter are taken, other keys propagate. Propagation can't change in combat, where only
 -- the buttons work.
+-- a question that pops up by itself (uninvited, in the dialog or its data) leaves Enter to the game: the player
+-- was about to open the chat, not to say yes. Blizzard's own pop-ups do the same unless they ask for Enter.
+local function Uninvited()
+    return current and (current.uninvited or (type(currentData) == "table" and currentData.uninvited)) and true or false
+end
 local function OnKeyDown(self, key)
     -- in a fight the keys also reach the game (propagation is locked on): only the buttons answer
     if InCombatLockdown() and self:GetPropagateKeyboardInput() then return end
     -- with the secure reload button up, Enter goes on to its override binding
-    local handled = (key == "ESCAPE" and current and current.hideOnEscape) or (key == "ENTER" and not secureReload)
+    local handled = (key == "ESCAPE" and current and current.hideOnEscape) or (key == "ENTER" and not secureReload and not Uninvited())
     if not InCombatLockdown() then self:SetPropagateKeyboardInput(not handled) end
     if key == "ESCAPE" and handled then
         Answer(false)
@@ -416,7 +423,7 @@ function ns.ShowDialog(key, textArg, data)
         reloadButton:SetWidth(frame.Button1:GetWidth())
         reloadButton:SetText(frame.Button1:GetText())
         secureReload = true
-        SetOverrideBindingClick(frame, true, "ENTER", "FlareUIDialogReload", "LeftButton")
+        if not Uninvited() then SetOverrideBindingClick(frame, true, "ENTER", "FlareUIDialogReload", "LeftButton") end
         padBound = padSecure and true or false
         BindPad(true)
     end
@@ -439,6 +446,12 @@ function ns.ShowDialog(key, textArg, data)
         frame.EditBox:SetFocus()
         frame.EditBox:HighlightText()
     end
+end
+
+-- the open dialog's text again, with another value (a countdown)
+function ns.UpdateDialog(key, textArg)
+    local def = ns.Dialogs[key]
+    if def and frame and frame:IsShown() and current == def then frame.Text:SetText((def.text or ""):format(textArg)) end
 end
 
 -- answers no for the player when that dialog is still up (a timer running out); one still waiting its turn

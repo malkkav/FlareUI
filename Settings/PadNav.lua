@@ -8,7 +8,7 @@ local L = ns.L
 -- SmartNavigation (a pad click there runs FlareUI code inside its navigation, which hangs the client).
 -- The window's buttons are found as it is drawn, so every page works without a list of its own:
 --   D-pad      moves between controls, by where they sit (held: repeats)
---   A          clicks; on a stepper or list choice it grabs it (gold), left / right change it,
+--   A          clicks; on a slider or list choice it grabs it (gold), left / right change it,
 --              A or B lets go
 --   B          closes the window (lets go first when something is grabbed)
 --   LB / RB    the page's tabs        LT / RT   the pages
@@ -46,7 +46,6 @@ local listener, ring, hints
 --------------------------------------------------
 -- 1. CONTROLS
 --------------------------------------------------
-local function IsStepper(obj) return obj.IncrementButton and obj.DecrementButton and obj.Dropdown end
 local function IsDropdown(obj) return obj:IsObjectType("DropdownButton") end
 
 -- the settings row a control belongs to (its row frame's), for finding it again after a redraw
@@ -57,7 +56,6 @@ local function RowKey(obj)
 end
 
 local function Adjustable(obj)
-    if IsStepper(obj) then return true end
     if obj.padCycle and obj:IsObjectType("Slider") then return true end
     if IsDropdown(obj) then
         local parent = obj:GetParent()
@@ -96,9 +94,7 @@ end
 local function Collect(obj, out)
     for _, child in ipairs({ obj:GetChildren() }) do
         if child:IsVisible() and not child.padSkip then
-            if IsStepper(child) then
-                out[#out + 1] = child           -- one control; its arrows and dropdown are not
-            elseif child:IsObjectType("Slider") then
+            if child:IsObjectType("Slider") then
                 if child:IsEnabled() and Usable(child) then out[#out + 1] = child end
             elseif child:IsObjectType("Button") then
                 if child:IsEnabled() and child:IsMouseEnabled() and Usable(child) then out[#out + 1] = child end
@@ -118,18 +114,16 @@ end
 -- Would Collect list obj? The same tests, walked up from obj instead of down the whole window.
 local function Listed(obj)
     if not obj:IsVisible() or obj.padSkip then return false end
-    if not IsStepper(obj) then
-        if obj:IsObjectType("Slider") then
-            if not (obj:IsEnabled() and Usable(obj)) then return false end
-        elseif obj:IsObjectType("Button") then
-            if not (obj:IsEnabled() and obj:IsMouseEnabled() and Usable(obj)) then return false end
-        else
-            return false
-        end
+    if obj:IsObjectType("Slider") then
+        if not (obj:IsEnabled() and Usable(obj)) then return false end
+    elseif obj:IsObjectType("Button") then
+        if not (obj:IsEnabled() and obj:IsMouseEnabled() and Usable(obj)) then return false end
+    else
+        return false
     end
     local parent = obj:GetParent()
     while parent ~= root do
-        if not parent or parent.padSkip or IsStepper(parent) or parent:IsObjectType("Slider")
+        if not parent or parent.padSkip or parent:IsObjectType("Slider")
             or (parent:IsObjectType("Button") and not parent.padChildren) then
             return false
         end
@@ -156,8 +150,6 @@ end
 --------------------------------------------------
 -- 2. FOCUS
 --------------------------------------------------
-local function HoverTarget(obj) return IsStepper(obj) and obj.Dropdown or obj end
-
 local function Run(obj, script)
     if obj and obj:GetScript(script) ~= nil then pcall(ExecuteFrameScript, obj, script) end
 end
@@ -216,13 +208,13 @@ end
 
 local function SetFocus(obj)
     if obj == focus then PlaceRing() return end
-    if focus then Run(HoverTarget(focus), "OnLeave") end
+    if focus then Run(focus, "OnLeave") end
     focus, grabbed = obj, nil
     if obj then
         Reveal(obj)
         focusKey = RowKey(obj)
         focusX, focusY = Center(obj)
-        Run(HoverTarget(obj), "OnEnter")
+        Run(obj, "OnEnter")
     end
     PlaceRing()
     UpdateHints()
@@ -309,7 +301,7 @@ local function Move(key)
     local list = focus:GetParent()
     if dir[1] == 0 and list and list.PadScroll and (not best or best:GetParent() ~= list) then
         if list:PadScroll(-dir[2]) then
-            Run(HoverTarget(focus), "OnEnter")
+            Run(focus, "OnEnter")
             UpdateHints()
             return
         end
@@ -341,10 +333,7 @@ end
 local function Adjust(delta)
     local obj = focus
     if not obj then return end
-    if IsStepper(obj) then
-        local arrow = delta > 0 and obj.IncrementButton or obj.DecrementButton
-        if arrow:IsEnabled() then arrow:Click() end
-    elseif obj.padCycle then
+    if obj.padCycle then
         obj.padCycle(delta)
     elseif obj:GetParent() and obj:GetParent().row then
         CycleRow(obj:GetParent().row, delta)
@@ -448,7 +437,7 @@ local function SetListening(on)
     pcall(listener.EnableGamePadButton, listener, on and not listener.paused or false)
     listener:SetShown(on)
     if not on then
-        if focus then Run(HoverTarget(focus), "OnLeave") end
+        if focus then Run(focus, "OnLeave") end
         focus, grabbed, repeatKey = nil, nil, nil
         ring:Hide()
     end

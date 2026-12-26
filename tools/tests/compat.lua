@@ -38,6 +38,10 @@ env.ElvUI = { { private = { bags = { enable = false }, chat = { enable = true },
 assert(C.Owner("bags") == nil and C.Owner("chat") == "ElvUI" and C.Owner("actionbars") == nil and C.Owner("nameplates") == nil)
 env.ElvUI[1].private.bags.enable, env.ElvUI[1].private.chat.enable = true, false
 assert(C.Owner("bags") == "ElvUI" and C.Owner("chat") == nil)
+env.ElvUI[1].private.unitframe = { enable = false }
+assert(C.Owner("unitframes") == nil, "its unit frames off: the tour proposes FlareUI's")
+env.ElvUI[1].private.unitframe.enable = true
+assert(C.Owner("unitframes") == "ElvUI")
 env.ElvUI[1].private.bags = nil
 assert(C.Owner("bags") == "ElvUI", "a missing ElvUI setting counts as on (its default)")
 env.ElvUI = nil

@@ -31,4 +31,12 @@ assert(player.height == 60 and player.powerHeight == 15, "the player frame keeps
 assert(target and target.width == 220 and target.height == 60 and target.powerHeight == 15,
     "a frame left entirely at its defaults comes back whole")
 assert(player.enabled and target.enabled, "the frames stay on")
+-- (UF-1) Forever Style leaves the name out of Bar Text (it has a box of its own): the first switch to a style
+-- without that box must not leave the frames nameless
+Ring.SetStyle("forever")
+db.units.player.barText = { health = { left = "value" } }
+db.boss.barText = { health = { left = "value" } }
+db.styleProfiles.addon = nil
+Ring.SetStyle("addon")
+assert(db.units.player.barText == nil and db.boss.barText == nil, "the texts start from the style's own")
 print("PASS: switching the frame style away and back keeps the values left at their defaults")

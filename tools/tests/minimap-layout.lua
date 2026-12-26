@@ -151,6 +151,7 @@ env.C_AddOns.GetAddOnMetadata = function(name) return name end
     env.CharacterMicroButton = env.CreateFrame("Button", "CharacterMicroButton", env.UIParent)
     env.ObjectiveTrackerFrame = env.CreateFrame("Frame", nil, env.UIParent)
     local ns = {
+        IsGamepadUI = function() return false end,
         L = setmetatable({}, { __index = function(_, key) return key end }),
         db = { profile = { minimap = db }, global = {} }, modules = {},
         RadialMenu = { MICRO_PANELS = {
@@ -657,6 +658,23 @@ map:SetMaskTexture("Blizzard attempted a mask")
 assert(map.mask:find("Empty", 1, true))
 minimap:SetMapFaded(false)
 assert(map.mask == minimap.SquareMask())
+-- a gathering addon's secure button on the map protects it: a fade asked for in a fight is applied after it
+do
+    map.protected, ui.combat = true, true
+    local mask = map.mask
+    assert(minimap:SetMapFaded(true) and map.mask == mask, "untouched in the fight")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(map.mask:find("Empty", 1, true), "faded once it ends")
+    ui.combat = true
+    minimap:SetMapFaded(false)
+    minimap:SetMapFaded(true)
+    minimap:SetMapFaded(false)
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(map.mask == minimap.SquareMask(), "the last answer counts")
+    map.protected = nil
+end
 minimap:SetIconsFaded(true)
 assert(map.iconScale == 0)
 minimap:SetIconsFaded(false)
@@ -979,6 +997,17 @@ assert(not finder:IsShown() and not durability:IsShown())
 round.db.durability, round.db.finderEye = false, false
 round.ns.MinimapDurability.Update()
 round.ns.MinimapEye.Update()
+-- Edit Mode's sliders: the icons on the map's edge stand on the screen, so they are placed again as the map changes
+do
+    local placed = 0
+    for _, module in ipairs({ round.ns.MinimapEye, round.ns.MinimapVehicle, round.ns.MinimapDurability }) do
+        assert(module.initialized)
+        local place = module.Place
+        module.Place = function(...) placed = placed + 1 module.Place = place return place(...) end
+    end
+    round.cluster:SetEditModeScale(1.1)
+    assert(placed == 3, "all three follow the map: " .. placed)
+end
 assert(renv.DurabilityFrame:GetAlpha() == 1 and nativeEye:GetAlpha() == 1)
 -- a Shared Media border on the square map: laid out as Thick, at 16 px
 do

@@ -57,12 +57,12 @@ Row{ key = "br.consumables", kind = "dropdown", tab = "reminders", toggles = CON
     end,
     resetValue = function() return "none" end }
 -- each or any one of the elixirs
-Row{ key = "br.elixirMode", kind = "choice", tab = "reminders", path = "auras.reminder.elixirMode", parent = "br.consumables",
+Row{ key = "br.elixirMode", kind = "choice", tab = "reminders", path = "auras.reminder.elixirMode", parent = "br.consumables", needs = L["Elixirs"],
     choices = { "each", "any" }, disabled = function() return not ElixirsOn() end }
 -- which elixirs: All in Your Bags (auras.reminder.elixirSource = "bags", every elixir you carry) on top,
 -- or the ticked ones (elixirSource "ticked"; the ticks saved in auras.reminder.elixirs)
 local ELIXIR_SPEC = { exclusive = { "none", "bags" }, tokens = BR() and BR().ElixirKeys() or {}, empty = "none" }
-Row{ key = "br.elixirs", kind = "dropdown", tab = "reminders", parent = "br.consumables", toggles = ELIXIR_SPEC,
+Row{ key = "br.elixirs", kind = "dropdown", tab = "reminders", parent = "br.consumables", needs = L["Elixirs"], toggles = ELIXIR_SPEC,
     choices = function()
         local list = BR() and BR().ElixirChoices() or {}
         -- after None: All in Your Bags (the list has its divider next)
@@ -117,7 +117,7 @@ Row{ key = "br.upkeepPick", kind = "dropdown", tab = "reminders", toggles = UPKE
 -- Low Supplies Below: how few of a reagent shows the icon (Automatic: each reagent's own count); ammo keeps 200
 Row{ key = "br.supplyMin", kind = "choice", tab = "reminders", path = "auras.reminder.supplyMin",
     choices = { { 0, L["Automatic"] }, { 1, "1" }, { 5, "5" }, { 10, "10" }, { 20, "20" }, { 40, "40" }, { 60, "60" } },
-    disabled = function() return S:GetPath("auras.reminder.supplies") ~= true end }
+    disabled = function() return S:GetPath("auras.reminder.supplies") ~= true end, needs = L["Low Supplies"] }
 -- Your Own: add a custom reminder, remove this class's, bring back the hidden ones
 -- (leads Your Own; it is the way in while the lists under it are empty)
 Row{ key = "br.custom", kind = "button", center = true, tab = "reminders", lead = true,
@@ -164,14 +164,14 @@ Row{ key = "br.inCombat", kind = "dropdown", tab = "when", path = "auras.reminde
 -- Hide; the saved switches are the same (showSolo / showParty / showRaid shown unless false,
 -- hideRested / hideMounted).
 local GROUP_SIZES = { { "solo", "showSolo" }, { "party", "showParty" }, { "raid", "showRaid" } }
-local GROUP_SPEC = { exclusive = {}, tokens = { "solo", "party", "raid" }, empty = "none" }
+local GROUP_SPEC = { exclusive = { "none" }, tokens = { "solo", "party", "raid" }, empty = "none" }
 local function GroupSizeValue(read)
     local on = {}
     for _, g in ipairs(GROUP_SIZES) do if read("auras.reminder." .. g[2]) ~= false then on[#on + 1] = g[1] end end
     return #on > 0 and table.concat(on, ",") or "none"
 end
 Row{ key = "br.groupSize", kind = "dropdown", tab = "when", toggles = GROUP_SPEC,
-    choices = { "solo", "party", "raid" },
+    choices = { "none", { divider = true }, "solo", "party", "raid" },
     get = function() return GroupSizeValue(function(p) return S:GetPath(p) end) end,
     set = function(value)
         local on = ns.Conditions.Set(value, GROUP_SPEC)
@@ -210,7 +210,8 @@ Row{ key = "br.consumablesWhere", kind = "choice", half = true, tab = "when", ch
     set = function(v)
         S:SetPath("auras.reminder.consumablesWhere", v)
         if ConsumablesOn() then S:SetPath("auras.reminder.consumables", v) end
-    end }
+    end,
+    resetValue = function() return "instance" end }
 -- Group buffs: only the one who gives it, and the roles that hide them (one list for the four
 -- switches), on the Reminders tab with the Group Buffs row they work with
 Row{ key = "br.provider", tab = "reminders", path = "auras.reminder.onlyProvider" }

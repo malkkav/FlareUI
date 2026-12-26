@@ -1040,6 +1040,9 @@ ACTIONS.questitems = function(entry)
     local children, taken = {}, {}
     local function Add(logIndex)
         if not logIndex or #children >= MAX_BUTTONS then return end
+        -- (a quest ready to hand in needs its item no more)
+        local quest = C_QuestLog.GetInfo(logIndex)
+        if quest and quest.questID and C_QuestLog.IsComplete(quest.questID) then return end
         local link, texture = GetQuestLogSpecialItemInfo(logIndex)
         local itemID = type(link) == "string" and tonumber(link:match("item:(%d+)"))
         if not itemID or taken[itemID] then return end
@@ -2408,6 +2411,8 @@ local OPEN_PAD_SNIPPET = [[
 
 -- Part of every snippet that uses a button: its attributes go onto self, prefix the button's. A party spell
 -- alone (RM.HELP) takes its unit now, so it works in a fight too.
+-- (each caller then answers "LeftButton": the click came with the radial's name as its button, and a macro's [btn:1]
+-- would never match)
 RM.FIRE_SNIPPET = [[
     for key in gmatch(control:GetAttribute("flare-keys"), "%S+") do
         local value = control:GetAttribute(prefix .. key)
@@ -2457,7 +2462,7 @@ local PAD_SNIPPET = [[
         LAST[ACTIVE] = prefix
         control:CallMethod("OnSecureLast", ACTIVE, prefix)
 ]] .. RM.FIRE_SNIPPET .. [[
-        return nil, "fired"
+        return "LeftButton", "fired"
     end
     -- B or Escape
     if button == "RightButton" then
@@ -2494,7 +2499,7 @@ local PAD_SNIPPET = [[
             if not prefix then return false end
             control:CallMethod("OnSecureLast", ACTIVE, prefix)
 ]] .. RM.FIRE_SNIPPET .. [[
-            return nil, "fired"
+            return "LeftButton", "fired"
         end
         control:RunAttribute("flare-closepad", true)
     end
@@ -2545,7 +2550,7 @@ local AIM_SNIPPET = ([[
     LAST[ACTIVE] = prefix
     control:CallMethod("OnSecureLast", ACTIVE, prefix)
 ]] .. (RM.FIRE_SNIPPET:gsub("%%", "%%%%")) .. [[
-    return nil, "fired"
+    return "LeftButton", "fired"
 ]]):format(PAD_AIM_LEN, PAD_DEAD_LEN, RM.RELEASE_IN, RM.RELEASE_OUT)
 
 -- self is the caster, control the header. Returning false cancels the click (a press, or a release
@@ -2626,7 +2631,7 @@ local CLICK_SNIPPET = [[
     OPENX, OPENY = nil, nil
     if not prefix then return false end
 ]] .. RM.FIRE_SNIPPET .. [[
-    return nil, "fired"
+    return "LeftButton", "fired"
 ]]
 
 -- self is the catcher, control the header
@@ -2645,7 +2650,7 @@ local CATCHER_SNIPPET = [[
         control:CallMethod("OnSecureHoldCancel")
         if not prefix then return false end
 ]] .. RM.FIRE_SNIPPET .. [[
-        return nil, "fired"
+        return "LeftButton", "fired"
     end
     -- Toggle on a mouse button: pressing that button again closes the radial, as the key does (the
     -- catcher takes every mouse press while the radial is open). The middle button keeps opening
@@ -2687,7 +2692,7 @@ local CATCHER_SNIPPET = [[
     control:RunAttribute("flare-closeclick")
     if not prefix then return false end
 ]] .. RM.FIRE_SNIPPET .. [[
-    return nil, "fired"
+    return "LeftButton", "fired"
 ]]
 
 -- self is the macro button, button the tag or id the macro named (a mouse button when none: the
@@ -3589,7 +3594,7 @@ function RM:CreateRadial(name, scope)
     if not store then return nil end
     local id = "r" .. store.nextRadialID
     store.nextRadialID = store.nextRadialID + 1
-    store.radials[id] = { name = name or "New Radial", buttons = {} }
+    store.radials[id] = { name = name or L["New Radial"], buttons = {} }
     store.radialOrder[#store.radialOrder + 1] = id
     if scope then self:SetRadialScope(id, scope) end
     return id
@@ -3814,7 +3819,7 @@ end
 
 -- A radial's controller button (radial.padKey): a stick press, alone or with LT / RT held
 -- (ns.PadComboKey), shared by every character that gets the radial. It is kept apart from the key, so
--- switching between keyboard and Gamepad mode keeps both.
+-- switching between keyboard and Gamepad Mode keeps both.
 function RM:GetPadKey(id)
     local data = self:GetRadial(id)
     return data and data.padKey
@@ -4360,7 +4365,7 @@ function RM.WatchChanges()
     for _, event in ipairs({ "SPELLS_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
                              "NEW_MOUNT_ADDED", "TOYS_UPDATED", "COMPANION_LEARNED", "COMPANION_UNLEARNED", "PLAYER_GUILD_UPDATE",
                              "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_TALENT_UPDATE", "UPDATE_SHAPESHIFT_FORMS",
-                             "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_WATCH_LIST_CHANGED", "GROUP_ROSTER_UPDATE",
+                             "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_WATCH_LIST_CHANGED", "QUEST_WATCH_UPDATE", "GROUP_ROSTER_UPDATE",
                              "EQUIPMENT_SETS_CHANGED" }) do   -- (an equipment set renamed, deleted or given a new icon)
         pcall(frame.RegisterEvent, frame, event)
     end

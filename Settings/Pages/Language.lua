@@ -3,7 +3,7 @@ local L = ns.L
 local S = ns.Settings
 
 -- GENERAL: the whole interface's own options (the page key stays "language"), in two tabs:
--- Account (Sync Blizz UI, Move Any Window, language; tab key "account") and Interface
+-- Account (Sync Blizzard UI, Move Any Window, language; tab key "account") and Interface
 -- (scale, fonts)
 ns.Copy.modules.language = {
     title = L["General"],
@@ -48,7 +48,7 @@ S:Row{
     resetValue = function() return true end,   -- (on for new players)
 }
 
--- Sync Blizz UI: copies one character's Blizzard settings to the others
+-- Sync Blizzard UI: copies one character's Blizzard settings to the others
 S:Row{ key = "qol.sync", module = "language", tab = "account", path = "tweaks.syncUI", reload = true, section = "qol.syncBlizzUi" }
 S:Row{
     key = "qol.source", kind = "button", module = "language", tab = "account", parent = "qol.sync", section = "qol.syncBlizzUi",

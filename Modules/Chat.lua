@@ -311,7 +311,7 @@ local function UpdateScrollToBottomVisibility(chatFrame)
     if btn:IsShown() ~= shown then btn:SetShown(shown) end
 end
 
--- Copy Chat Button: a faint note icon in the window's top right corner opens Copy Chat for that
+-- Copy Icon in Each Window: a faint note icon in the window's top right corner opens Copy Chat for that
 -- window; full strength and bronze while pointed at
 local COPY_ICON = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"
 local COPY_ALPHA = 0.35
@@ -436,40 +436,51 @@ function Chat.NoticeLift()
     local db = GetDb()
     local eb = _G.ChatFrame1EditBox
     if not (db and eb and db.editBoxPosition == "above" and _G.ChatFrame1.FlareUI_Skin) then return 0 end
-    return math_max(0, Chat.EDIT_BOX_GAP + (eb:GetHeight() or 0) - 2 * Chat.EditBoxEdgeIn(db))
+    -- (the game can hide the box's size: Blizzard's own height then)
+    local height = eb:GetHeight()
+    if not (canaccessvalue(height) and type(height) == "number") then height = 32 end
+    return math_max(0, Chat.EDIT_BOX_GAP + height - 2 * Chat.EditBoxEdgeIn(db))
 end
 -- Edit Box Position changed: the notices again
 function Chat.PlaceNotices()
+    if ns.Movers and ns.Movers.PlaceChatToasts and ns.Movers.PlaceChatToasts() then return end
     for _, name in ipairs({ "ShardTransferImminentFrame", "BNToastFrame" }) do
         local frame = _G[name]
         if frame and frame.FlareUI_Place then frame.FlareUI_Place() end
     end
 end
 
-local function AnchorShardNotice()
-    local frame = _G.ShardTransferImminentFrame
-    if not frame or frame.FlareUI_Anchored then return end
+-- Keeps a Blizzard notice above the chat: again on every SetPoint and show, and when the chat moves
+-- (Chat.PlaceNotices). shift: how far right it starts, a function; gap: above the chat's top edge.
+local function HoldAboveChat(frame, gap, shift)
     frame.FlareUI_Anchored = true
     TintToastBorder(frame)
-
     local placing
     local function Place()
         if placing then return end
+        -- Customize Blizzard Toasts: their Edit Mode box has them (Movers.lua)
+        if ns.Movers and ns.Movers.StackToasts and ns.Movers.StackToasts() then return end
         local chat = _G.ChatFrame1
         local anchor = (chat and chat.FlareUI_Skin) or chat
         if not anchor then return end
-        local button = _G.ShardTransferImminentMinimizeButton
-        local shift = button and (button:GetWidth() + 7) or 0
         placing = true
         frame:ClearAllPoints()
-        frame:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", shift, SHARD_GAP + Chat.NoticeLift())
+        frame:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", shift and shift() or 0, gap + Chat.NoticeLift())
         placing = false
     end
-
     frame.FlareUI_Place = Place
     hooksecurefunc(frame, "SetPoint", Place)
     frame:HookScript("OnShow", Place)
     Place()
+end
+
+local function AnchorShardNotice()
+    local frame = _G.ShardTransferImminentFrame
+    if not frame or frame.FlareUI_Anchored then return end
+    HoldAboveChat(frame, SHARD_GAP, function()
+        local button = _G.ShardTransferImminentMinimizeButton
+        return button and (button:GetWidth() + 7) or 0
+    end)
 end
 
 -- Battle.net toasts: Forever never moves them from mid screen, so they go just above the chat.
@@ -490,25 +501,7 @@ local function AnchorBNToast()
         return
     end
     if frame.FlareUI_Anchored then return end
-    frame.FlareUI_Anchored = true
-    TintToastBorder(frame)
-
-    local placing
-    local function Place()
-        if placing then return end
-        local chat = _G.ChatFrame1
-        local anchor = (chat and chat.FlareUI_Skin) or chat
-        if not anchor then return end
-        placing = true
-        frame:ClearAllPoints()
-        frame:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, BN_TOAST_GAP + Chat.NoticeLift())
-        placing = false
-    end
-
-    frame.FlareUI_Place = Place
-    hooksecurefunc(frame, "SetPoint", Place)
-    frame:HookScript("OnShow", Place)
-    Place()
+    HoldAboveChat(frame, BN_TOAST_GAP)
 end
 
 -- Voice chat: Blizzard's alerts (who is speaking) start from its hidden button column, and its mute
@@ -525,14 +518,16 @@ local VOICE_BUTTON_GAP = 2   -- between the two buttons
 local function StackAlerts(container)
     local social = _G.QuickJoinToastButton
     local relative = container
+    local movers = ns.Movers
     for _, system in ipairs(container.alertFrameSubSystems) do
         local frame = system.anchorFrame
-        if frame and frame ~= social and frame:IsShown() then
+        if frame and frame ~= social and frame:IsShown() and not (movers and movers.HoldsToast and movers.HoldsToast(frame)) then
             frame:ClearAllPoints()
             frame:SetPoint("BOTTOMLEFT", relative, relative == container and "BOTTOMLEFT" or "TOPLEFT", 0, 0)
             relative = frame
         end
     end
+    if movers and movers.StackToasts then movers.StackToasts() end
     if social and social:IsShown() then Chat:StyleHeaderButtons() end
 end
 
@@ -1476,7 +1471,8 @@ function Chat:StyleHeaderButtonsBody(chatFrame)
             btn.FlareUI_ShowHooked = true
             btn:HookScript("OnShow", function(s) if s.FlareUI_ForceHidden then s:Hide() end end)
         end
-        local hide = not HeaderButtonShown(db, key)
+        -- (under the Meter tab Copy Chat would copy the hidden chat: it goes, its place kept)
+        local hide = not HeaderButtonShown(db, key) or key == "copy" and Chat:MeterTabActive()
         btn.FlareUI_ForceHidden = hide
         if hide then
             btn:Hide()
@@ -1845,7 +1841,7 @@ function Chat:OpenContextMenu(tabButton, chatFrame)
         -- greyed out with all ten windows in use, as in Blizzard's menu
         local newWindow = rootDescription:CreateButton(NEW_CHAT_WINDOW, function()
             if DockLocked() then return end
-            local baseName = "New"
+            local baseName = L["New"]
             local name = baseName
             local count = 1
             while true do
@@ -2095,6 +2091,7 @@ function Chat:RefreshMeterTab()
     if state == self.meterTabState then return end
     self.meterTabState = state
     SetDockedTextShown(not active)
+    if _G.FlareUI_ChatCopyHeader then Chat:StyleHeaderButtons() end
     if not active then wipe(meterUnread) end
     for _, cf in Windows() do
         if cf and cf.FlareUI_TabBar then Chat:UpdateCustomTabs(cf, db) end
@@ -2277,12 +2274,8 @@ end
 -- the order. General stays first, as in Blizzard's chat.
 local TAB_MARKER_WIDTH, TAB_MARKER_HEIGHT = 2, 16
 
--- How many windows lead the dock list and stay put: General only. The Combat Log moves freely
--- (Blizzard only docks it second on a chat reset).
-local function FixedWindowCount()
-    return 1
-end
-
+-- General leads the dock list and stays put. The Combat Log moves freely (Blizzard only docks it second
+-- on a chat reset).
 local function IsFixedWindow(frame)
     return frame == GeneralDockManager.primary
 end
@@ -2653,10 +2646,9 @@ local function MoveDockedWindow(frame, before)
     if not list or IsFixedWindow(frame) then return end
     local from = tIndexOf(list, frame)
     if not from then return end
-    local first = FixedWindowCount() + 1       -- never in front of a fixed window
     table.remove(list, from)
     local to = before and tIndexOf(list, before) or (#list + 1)
-    if to < first then to = first end
+    if to < 2 then to = 2 end       -- never in front of General
     table.insert(list, to, frame)
     if to == from then return end
     dock.isDirty = true
@@ -3890,6 +3882,10 @@ function Chat.VolumeTip()
     end
     -- (rounded: 0.55 of the setting can come back as 0.54999)
     GameTooltip:AddLine(string_format("%d%%", math.floor(vol * 100 + 0.5)), r, g, 0)
+    -- (the Gamepad UI: neither the clicks nor the panel work there)
+    if not ns.IsGamepadUI() then
+        GameTooltip:AddLine(L["Click: mute. Wheel: volume. Right-click: all volumes."], 0.6, 0.6, 0.6)
+    end
 end
 
 -- THE VOLUME PANEL: right-click on the chat's Volume button or the Data Bar's. A slider for each of the game's five
@@ -5400,6 +5396,10 @@ function Chat:ShouldLoad()
         if db.whisperSound == "off" then db.whisperSound = "whisper" end
         db.whisperSoundV2 = true
     end
+    -- a sound from another addon was once saved as "lsm" alone, which plays nothing: the kind's default again
+    for key, default in pairs({ whisperSound = "whisper", guildSound = "off", raidLeaderSound = "off" }) do
+        if db and db[key] == "lsm" then db[key] = default end
+    end
     Chat.ApplyWhisperMute()
     return not other
 end
@@ -6012,7 +6012,7 @@ function Chat:SaveHistory()
     end)
 
     if not success then
-        print(string_format("|cffff0000FlareUI Chat:|r Failed to save chat history: %s", tostring(err)))
+        ns.LogError("chat history", err)
     end
 end
 
@@ -6328,7 +6328,8 @@ function Chat.SampleDb(db, spec)
 end
 
 function Chat.DrawSample(f)
-    local db = Chat.SampleDb(GetDb(), ns.SettingsPreview and ns.SettingsPreview.activeSpec)
+    -- (the saved settings, not GetDb: it gives none while another chat addon draws the chat, and the picture still shows)
+    local db = Chat.SampleDb(ns.db and ns.db.profile and ns.db.profile.chat, ns.SettingsPreview and ns.SettingsPreview.activeSpec)
     if not db then f:Hide() return 0, 0 end
     local look = Chat.sampleLook
     local width, height = Chat.SampleWindowSize()

@@ -683,6 +683,12 @@ function BF:Build()
 
     LEM:AddFrame(holder, OnFrameMoved, DEFAULT_POSITION, holder.editModeName)
     LEM:AddFrameSettings(holder, function() return BuildSettings() end)
+    if ns.UFRing then
+        ns.UFRing.AfterReset(holder, function(setup) return GetDb(), setup.boss end, function(layoutName, db, key, value)
+            db.layouts = db.layouts or {}
+            ns.SetLayoutSize(db.layouts, layoutName or LEM:GetActiveLayoutName() or "Modern", "size:" .. key, db, key, value)
+        end, function() Refresh() end)
+    end
     HideBlizzardBoss()
 
     for _, event in ipairs(GLOBAL_EVENTS) do self:RegisterEvent(event, "OnGlobalEvent") end

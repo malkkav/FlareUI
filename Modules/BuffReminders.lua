@@ -3,14 +3,13 @@ local L = ns.L
 
 --------------------------------------------------
 -- CLASS BUFF REMINDERS (Buffs & Debuffs > Buff Reminders, off)
--- An icon for each of your class's buffs that is missing (or
--- running out) on you or your group, in FlareUI's buff look. Click an icon to cast it. Out of a fight
--- only: the row hides itself as a fight starts (a state driver), and it reads auras only while the
--- game lets addons read them. Known spells only, at your highest rank. Also: paladin blessings, picked per member (Blessing: Automatic gives warriors,
--- rogues Might and everyone else Wisdom, or one for all); a hunter's or warlock's pet
--- missing or dead (Pet Reminders, on); a mage's mana gem missing from the bags; food, flask and elixir buffs (Consumables: off, in dungeons
+-- An icon for each of your class's buffs that is missing (or running out) on you or your group, in
+-- FlareUI's buff look. Click an icon to cast it. Out of a fight only: the row hides itself as a fight
+-- starts (a state driver), and it reads auras only while the game lets addons read them. Known spells
+-- only, at your highest rank. Also: paladin blessings, picked per member (Blessing: Automatic gives
+-- warriors, rogues Might and everyone else Wisdom, or one for all); a hunter's or warlock's pet missing or dead (Pet Reminders, on); a mage's mana gem missing from the bags; food, flask and elixir buffs (Consumables: off, in dungeons
 -- and raids, or always; Food and Flask each with a box; the elixirs ticked or those in your bags, each
--- or any one of them; a click drinks what you carry). When It Shows: Solo / Party / Raid, Hide in Rested
+-- or any one of them; a click drinks what you carry). Group Size: Solo / Party / Raid, Hide in Rested
 -- Areas, Only When You're the Only Provider (a group buff no one else of your class gives). Alerts: a
 -- sound when a reminder appears, a gold glow on missing buffs, an orange one on buffs running out.
 -- Cast Next Missing Buff, a key binding: each press clicks the next reminder (section 5b).
@@ -81,7 +80,7 @@ local REMINDERS = {
         { key = "armor", cast = { 22783, 22782, 6117, 10220, 10219, 7320, 7302, 7301, 7300, 168 },
           families = { { 22783, 22782, 6117 }, { 10220, 10219, 7320, 7302 }, { 7301, 7300, 168 } } },
         -- a mana gem in the bags, any of them (Ruby, Citrine, Jade, Agate); a click conjures the best one known
-        { key = "manaGem", manaGem = true, cast = { 10054, 10053, 3552, 759 }, items = { 8008, 8007, 5513, 5514 } },
+        { key = "manaGem", manaGem = true, noAura = true, cast = { 10054, 10053, 3552, 759 }, items = { 8008, 8007, 5513, 5514 } },
     },
     DRUID = {
         { key = "wild", cast = WILD, buffs = Join(WILD, { 21850, 21849 }), group = true },
@@ -119,12 +118,12 @@ local REMINDERS = {
     },
     WARRIOR = {
         -- no stance at all (Battle Stance to cast)
-        { key = "stance", stance = true, cast = { 2457 } },
+        { key = "stance", stance = true, noAura = true, cast = { 2457 } },
         -- Battle Shout: you and your party (it reaches no further)
         { key = "shout", cast = { 25289, 11551, 11550, 11549, 6192, 5242, 6673 }, group = true, party = true },
     },
     HUNTER = {
-        { key = "pet", pet = "HUNTER" },
+        { key = "pet", pet = "HUNTER", noAura = true },
         { key = "trueshot", cast = { 20906, 20905, 19506, 1299348, 1299346 } },   -- Trueshot Aura (talent; Forever's ranks too)
         -- no aspect up (any counts); a click casts the last fighting aspect seen, else Hawk
         { key = "aspect", aspect = true, cast = { 25296, 14322, 14321, 14320, 14319, 14318, 13165, 13163 },
@@ -135,7 +134,7 @@ local REMINDERS = {
 }
 -- the warlock's pet joins its armor, then a healthstone in the bags (Create Healthstone, best rank)
 table.insert(REMINDERS.WARLOCK, { key = "pet", pet = "WARLOCK" })
-table.insert(REMINDERS.WARLOCK, { key = "healthstone", healthstone = true, cast = { 11730, 11729, 5699, 6202, 6201 } })
+table.insert(REMINDERS.WARLOCK, { key = "healthstone", healthstone = true, noAura = true, cast = { 11730, 11729, 5699, 6202, 6201 } })
 -- a Soulstone on a healer, a tank or yourself (the icon's right-click menu), in a group
 table.insert(REMINDERS.WARLOCK, { key = "soulstone", soulstone = true, cast = { 20757, 20756, 20755, 20752, 693 } })
 -- Soul Link (talent): only while a pet is out. buffs: the talent's ID and the buff it puts on you (25228), as
@@ -688,14 +687,14 @@ local function Resolve()
         local needed = false
         for _, id in ipairs(s.spells) do if Known(id) then needed = true break end end
         if needed and not Known(s.supersededBy) then
-            active[#active + 1] = { def = { key = "supply" .. s.item, supply = s }, names = {}, icon = ItemIcon(s.item),
+            active[#active + 1] = { def = { key = "supply" .. s.item, supply = s, noAura = true }, names = {}, icon = ItemIcon(s.item),
                                     tipItem = s.item }
         end
     end
     if class == "HUNTER" then
-        active[#active + 1] = { def = { key = "ammo", ammo = true }, names = {}, icon = "Interface\\Icons\\INV_Ammo_Arrow_02" }
+        active[#active + 1] = { def = { key = "ammo", ammo = true, noAura = true }, names = {}, icon = "Interface\\Icons\\INV_Ammo_Arrow_02" }
     end
-    active[#active + 1] = { def = { key = "durability", durability = true }, names = {}, icon = DURABILITY_ICON }
+    active[#active + 1] = { def = { key = "durability", durability = true, noAura = true }, names = {}, icon = DURABILITY_ICON }
     active[#active + 1] = { def = { key = "trinket", trinket = true }, names = {}, icon = ItemIcon(12846) }
     active[#active + 1] = { def = { key = "training", training = true, label = L["New Trainer Spells"] }, names = {}, icon = 133741 }
     active[#active + 1] = { def = { key = "talents", talents = true, label = L["Unspent Talent Points"] }, names = {}, icon = 132222 }
@@ -886,7 +885,10 @@ function BR.AddCustom(text)
             if type(nameItem) == "number" then items[#items + 1] = nameItem end
         end
     end
-    if #spells == 0 and #items == 0 then return end
+    if #spells == 0 and #items == 0 then
+        if strtrim(text) ~= "" then ns.Print(L["No spell or item with that ID."], true) end
+        return
+    end
     local list = CustomList(true)
     list[#list + 1] = { spells = spells, items = items }
     BR.CustomIds(list)
@@ -1058,10 +1060,10 @@ end
 -- 3. WHO IS MISSING WHAT
 --------------------------------------------------
 local scan = { auras = {}, reach = {}, roster = {}, dirty = {} }
-local function BuildGroupUnits(out)
+local function BuildGroupUnits(out, scope)
     wipe(out)
     local db = GetDb()
-    local scope = db and db.group or "all"
+    scope = scope or db and db.group or "all"
     if scope ~= "self" and IsInRaid() then
         if scope == "all" then
             for i = 1, GetNumGroupMembers() do out[#out + 1] = "raid" .. i end
@@ -1768,7 +1770,7 @@ local function ElixirUp(entry, before)
 end
 -- WHO IS MISSING IT: a group buff's tooltip lists the members who need it, class coloured,
 -- greyed when out of the spell's range. Only where group buffs show at all: never where the game keeps auras
--- secret (dungeons, raids, battlegrounds) or in a fight. The list is the entry's own, refilled every check.
+-- secret (a boss fight, a battleground) or in a fight. The list is the entry's own, refilled every check.
 BR.WHO_MAX = 10
 function BR.WhoList(entry)
     local who = entry.who
@@ -1912,7 +1914,8 @@ local function Check(entry, before)
         end
         local target
         local wanted = (GetDb() or {}).soulstone or "healer"
-        for _, unit in ipairs(GroupUnits(units)) do
+        -- (the whole group whatever Group Buffs says: its healer or tank can be anyone)
+        for _, unit in ipairs(BuildGroupUnits(units, "all")) do
             if Reachable(unit) then
                 if HasBuff(unit, names, 0) then return 0, 1 end
                 if not target then
@@ -2293,7 +2296,8 @@ local function Icon(i)
         if self.none then GameTooltip:AddLine(L["None in your bags."], 1, 0.3, 0.3) end
         local def = self.entry and self.entry.def
         if def and (def.group or def.blessing) then BR.AddWhoLines(GameTooltip, self.entry.who) end
-        GameTooltip:AddLine(L["Right-click to hide this reminder."], 0.6, 0.6, 0.6)
+        -- (the menu can't open in a fight)
+        if not InCombatLockdown() then GameTooltip:AddLine(L["Right-click for options."], 0.6, 0.6, 0.6) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -2730,7 +2734,7 @@ local function Entry(i)
     return s
 end
 
--- When It Shows: alone, in a party, in a raid, and not in a rested area
+-- Group Size: alone, in a party, in a raid, and not in a rested area
 local function ShowsHere(db)
     if db.hideRested and IsResting() then return false end
     if IsInRaid() then return db.showRaid ~= false end
@@ -2754,6 +2758,7 @@ end
 function BR.Update(context)
     if not holder or InCombatLockdown() then return end
     BR.WatchUpkeep()
+    if BR.StartFoodCount then BR.StartFoodCount() end
     if context ~= scan then wipe(scan.auras) end
     wipe(scan.reach)
     scan.active, scan.rosterReady, scan.now, scan.provider, scan.providerParty = true, false, GetTime(), nil, nil
@@ -2784,17 +2789,19 @@ function BR.Update(context)
         -- Remind Before It Ends
         local minutes = db.before or 2
         local before = minutes * 60
-        -- where the game keeps auras secret (battlegrounds), only the weapon buffs still
-        -- show: they're read from the weapon, not from auras, and an unreadable one stays quiet
+        -- where the game keeps auras secret (battlegrounds), only the weapon buffs and those that read no aura
+        -- (noAura: bags, gear, stance, the hunter's pet) still show; an unreadable one stays quiet
         -- (your own buffs follow the clickable icons there, through Blizzard's containers: BR.NativeOutside)
         local locked = AurasLocked()
         for _, entry in ipairs(active) do
-            if Enabled(entry) and not (locked and not entry.def.weapon) then
+            if Enabled(entry) and not (locked and not (entry.def.weapon or entry.def.noAura)) then
                 local missing, total, unit, castID, icon, running, action, left, charges = Check(entry, before)
                 -- snoozed: quiet until the buff is back
                 local snoozeKey = BR.HideKey(entry)
                 if snoozed[snoozeKey] then
-                    if missing == 0 then snoozed[snoozeKey] = nil end
+                    -- (0 of 0: not this one's to show just now, as every elixir but the first is on Any One of
+                    -- Them; only a buff that is up ends the snooze)
+                    if missing == 0 and (total or 0) > 0 then snoozed[snoozeKey] = nil end
                     missing = 0
                 end
                 -- its spell on cooldown (Fear Ward): nothing to do yet, back when it's ready (the
@@ -3308,7 +3315,7 @@ function BR.NativePrepare(db)
         if BR.SelfBuff(entry) and Enabled(entry) then BR.NativeState(entry, true) end
     end
 end
--- Out of a fight where auras are secret (dungeons, raids, battlegrounds), your own buffs would never show:
+-- Out of a fight where auras are secret (a battleground), your own buffs would never show:
 -- they go through the containers too, after the clickable icons. Always on (no In Combat choice needed);
 -- no clicks, tooltip or sound for them there.
 function BR.NativeOutside(db, count)
@@ -4002,7 +4009,10 @@ function BR:Init()
             end
         end
     end
+    -- (only while the Food reminder is on: this reads every bag slot after each bag change)
     function BR.CountFood()
+        local db = GetDb()
+        if not db or (db.consumables or "off") == "off" or db.food == false then eaten.counts = nil return end
         local counts = {}
         for bag = 0, NUM_BAG_SLOTS or 4 do
             for slot = 1, C_Container.GetContainerNumSlots(bag) do
@@ -4056,6 +4066,10 @@ function BR:Init()
         BR.buffFoods[id] = found
         return found
     end
+    -- the Food reminder just switched on: counted before anything is eaten (BR.Update)
+    function BR.StartFoodCount()
+        if not eaten.counts then BR.CountFood() end
+    end
     -- the first buff food in the bags (never a drink), or nil
     function BR.BuffFoodInBags()
         for id, count in pairs(eaten.counts or {}) do
@@ -4096,7 +4110,11 @@ function BR:Init()
             BR.readyUntil = GetTime() + 8
             BR.Update()
             if row and next(shownKeys) then BR.PlayAlert(true) end
-            C_Timer.After(8.1, function() BR.readyUntil = nil; BR.Update() end)
+            C_Timer.After(8.1, function()
+                if GetTime() < (BR.readyUntil or 0) then return end   -- (a second ready check since)
+                BR.readyUntil = nil
+                BR.Update()
+            end)
             return
         end
         if event == "SPELLS_CHANGED" or event == "PLAYER_LEVEL_UP" then Resolve() end
@@ -4123,6 +4141,8 @@ function BR:Init()
                 BR.auraUnits[unit] = watched
             end
             if not watched then return end
+            -- (in a fight no pass reads the group's buffs, and its end reads them all)
+            if unit ~= "player" and InCombatLockdown() then return end
             if not BR.AuraMatters(unit, info) then return end
         end
         if event == "PLAYER_REGEN_ENABLED" then ApplyPosition() end

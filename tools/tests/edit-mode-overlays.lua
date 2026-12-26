@@ -7,6 +7,7 @@ local function make(name, parent, kind) return E.CreateFrame(kind or "Frame", na
 local function callback(event, ...)
     for _, f in ipairs(edit.callbacks[event] or {}) do f(...) end
 end
+function edit:AddFrame() end
 function edit:IsInEditMode() return ui.editing == true end
 function edit:RegisterCallback(event, f)
     self.callbacks[event] = self.callbacks[event] or {}
@@ -95,6 +96,14 @@ do
     assert(asked.key == "FLAREUI_RESET_FRAME" and asked.message == "FlareUI Player Frame" and not ran)
     ns.Dialogs.FLAREUI_RESET_FRAME.OnAccept(asked.data)
     assert(ran, "yes resets")
+    -- the raid frames' reset reaches every Raid Size, and says so
+    assert(not ns.Dialogs.FLAREUI_RESET_FRAME.text:find("Raid Size", 1, true))
+    E.FlareUI_Raid = E.FlareUI_Raid or E.CreateFrame("Frame")
+    local was = E.FlareUI_Raid.editModeName
+    E.FlareUI_Raid.editModeName = "FlareUI Raid Frames"
+    edit.ConfirmReset("FlareUI Raid Frames", function() end)
+    assert(ns.Dialogs.FLAREUI_RESET_FRAME.text:find("every Raid Size", 1, true))
+    E.FlareUI_Raid.editModeName = was
 end
 ui:emit("PLAYER_LOGIN")
 ui:flushTimers()
@@ -126,7 +135,43 @@ callback("exit")
 assert(timerFrame:GetAlpha() == 1, "Edit Mode visibility switches do not hide live frames")
 
 local eye = assert(E.FlareUI_EditModeEye)
-assert(select(2, eye:GetPoint()) == manager.CloseButton)
+local collapse, small = assert(E.FlareUI_EditModeCollapse), assert(E.FlareUI_EditModeBox)
+assert(select(2, eye:GetPoint()) == collapse and select(2, collapse:GetPoint()) == manager.CloseButton)
+-- the collapse button: a small box stands in for the window, which stays open off the screen
+do
+    local close = manager.CloseButton
+    E.GameTooltip.IsOwned = function(self, owner) return self:GetOwner() == owner end
+    local function parked()
+        local point, to, corner, x = manager:GetPoint()
+        return point == "TOPRIGHT" and to == E.UIParent and corner == "TOPLEFT" and x < 0
+    end
+    assert(not small:IsShown() and not ns.db.global.editModeCollapsed and not parked(), "open until collapsed")
+    manager.right, manager.top = 900, 700
+    collapse:RunScript("OnEnter")
+    assert(E.GameTooltip:GetText() == "Collapse")
+    collapse:Click()
+    assert(small:IsShown() and manager:IsShown() and parked() and ns.db.global.editModeCollapsed)
+    assert(select(2, close:GetPoint()) == small, "Blizzard's own close button is on the box")
+    local point, to, corner, x, y = small:GetPoint()
+    assert(point == "TOPRIGHT" and to == E.UIParent and corner == "BOTTOMLEFT" and x == 900 and y == 700,
+        "at the window's corner")
+    manager:SetPoint("TOP", E.UIParent, "TOP", 0, -100)
+    assert(parked(), "put back in the middle by the game: off the screen again")
+    -- dragged, then closed and opened: still collapsed, in its spot
+    small.right, small.top = 400, 300
+    small:RunScript("OnDragStop")
+    assert(ns.db.global.editModeBoxSpot.x == 400 and ns.db.global.editModeBoxSpot.y == 300)
+    manager:Hide()
+    assert(not small:IsShown() and not eye:IsVisible())
+    manager:Show()
+    assert(small:IsShown() and eye:IsVisible() and parked())
+    collapse:Click()
+    point, to, corner, x, y = manager:GetPoint()
+    assert(not small:IsShown() and point == "TOPRIGHT" and corner == "BOTTOMLEFT" and x == 400 and y == 300,
+        "the window opens where the box was")
+    assert(select(2, close:GetPoint()) ~= small and not ns.db.global.editModeCollapsed)
+    ui:flushTimers()
+end
 eye:RunScript("OnEnter")
 assert(E.GameTooltip:IsShown() and E.GameTooltip:GetText() == "Toggle Edit Mode Overlays")
 eye:RunScript("OnLeave")
@@ -145,6 +190,41 @@ ui:flushTimers()
 assert(blizz.Selection:GetAlpha() == 0 and ns.db.global.editModeHintSeen, "selection is hidden again and the hint is dismissed")
 eye:Click()
 assert(not ns.db.profile.editModeOverlaysHidden and gripRefresh == 2 and walked == 2, "the costly frame walk is cached")
+
+-- the raid and boss frames are built seconds after login: made with Edit Mode open, their boxes follow the eye
+do
+    local editing = ui.editing
+    local function late(name)
+        local f = make(name)
+        local box = make(nil, f)
+        box.ShowHighlighted = function(self) self:Show() end
+        box:Hide()
+        edit.frameSelections[f] = box
+        edit:AddFrame(f)
+        return f, box
+    end
+    ui.editing = false
+    local _, before = late("LateBeforeEditMode")
+    assert(not before:IsShown() and before:GetAlpha() == 1, "outside Edit Mode: nothing to do")
+    ui.editing = true
+    local _, seen = late("LateSeen")
+    assert(seen:IsShown() and seen:GetAlpha() == 1, "the eye open: shown at once, like the others")
+    eye:Click()
+    local _, unseen = late("LateUnseen")
+    assert(unseen:IsShown() and unseen:GetAlpha() == 0, "the eye shut: there to click, not to see")
+    eye:Click()
+    assert(unseen:GetAlpha() == 1, "and the eye finds it again")
+    ui:flushTimers()
+    -- its Frames checkbox unticked
+    E.Enum.EditModeAccountSetting.ShowBossFrames = 3
+    values[3] = false
+    ns.db.global.editModeSwitchesSet.ShowBossFrames = true
+    local boss, box = late("FlareUI_Boss")
+    ui:flushTimers()
+    assert(boss:GetAlpha() == 0 and not box:IsShown(), "Boss Frames unticked: hidden")
+    ui.editing = editing
+    gripRefresh = 2
+end
 
 local sample = assert(ui:find(function(w) return w.allPoints == tooltip and w.backdrop ~= nil end))
 assert(not sample:IsShown() and not sample:IsMouseEnabled())

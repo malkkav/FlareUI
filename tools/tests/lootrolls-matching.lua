@@ -130,6 +130,18 @@ End(first)
 Update(1)
 assert(not Open(310) and Open(311), "the second roll stays")
 
+-- the game wipes its loot history while a roll is open: the roll takes its drop again from the next update
+Reset()
+local wiped = Drop(1, 715)
+Start(315, 715)
+assert(Open(315).session.drop == wiped)
+history = {}
+ui:emit("LOOT_HISTORY_CLEAR_HISTORY")
+assert(Open(315) and Open(315).session.drop == nil and Open(315).session.key == nil, "the old drop is let go")
+local again = Drop(1, 715)
+Update(1)
+assert(Open(315).session.drop == again, "and the new one taken")
+
 -- two copies of one item, paired the wrong way round: the copy you chose on takes the drop that ended
 Reset()
 local late, early = Drop(2, 720), Drop(1, 720)

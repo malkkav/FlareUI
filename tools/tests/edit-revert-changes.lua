@@ -62,6 +62,83 @@ do
     assert(not internal.HasChanges(t.frame) and #t.moves == 0, "the place didn't change, so it isn't moved")
 end
 
+-- a menu whose get is only its box's text (Health Text, Sort By, Paging, Content) hands over a copy of what it stores
+do
+    local t = start()
+    local internal, lib = t.internal, t.lib
+    local slots = { left = { percent = true } }
+    local rows = { { kind = 0, get = function() return "summary" end, set = function(_, _, reset) if reset then slots = nil end end,
+        save = function() return slots and t.env.CopyTable(slots) or nil end, restore = function(copy) slots = copy end } }
+    function internal:GetFrameSettings() return rows, #rows end
+    internal.Remember(t.frame)
+    slots = { left = { percent = true }, right = { value = 1 } }
+    assert(internal.HasChanges(t.frame), "a change the box's text doesn't tell is seen")
+    internal.Revert({ [t.frame] = true })
+    assert(slots.left.percent and slots.right == nil and not internal.HasChanges(t.frame), "the slots are back")
+    -- nothing stored (the style's own slots): nothing stored again
+    internal.ClearReverts()
+    slots = nil
+    internal.Remember(t.frame)
+    slots = { left = { value = 1 } }
+    internal.Revert({ [t.frame] = true })
+    assert(slots == nil, "back to the style's own slots")
+end
+
+-- a row that picks which settings the others show goes back first, whatever order they come in
+for _, names in ipairs({ { "style", "text" }, { "text", "style" } }) do
+    local t = start()
+    local internal = t.internal
+    local style, text = "a", { a = 1, b = 5 }
+    local made = {
+        style = { kind = 0, revertFirst = true, get = function() return style end, set = function(_, v) style = v end },
+        text = { kind = 2, get = function() return text[style] end, set = function(_, v) text[style] = v end },
+    }
+    local rows = { made[names[1]], made[names[2]] }
+    for _ = 1, 20 do rows[#rows + 1] = { kind = 2, get = made.text.get, set = made.text.set } end
+    function internal:GetFrameSettings() return rows, #rows end
+    internal.Remember(t.frame)
+    text.a, style = 2, "b"
+    internal.Revert({ [t.frame] = true })
+    assert(style == "a" and text.a == 1 and text.b == 5, "the other style keeps its own")
+end
+
+-- FlareUI's rows under a Blizzard frame's dialog (chat, minimap, bags): the same, by the box's own key
+do
+    local t = start()
+    local internal, lib, env = t.internal, t.lib, t.env
+    env.EditModeSystemSettingsDialog = env.CreateFrame("Frame", nil, env.UIParent)
+    local Widget = getmetatable(env.UIParent)
+    function Widget:Layout() end
+    env.table = setmetatable({ wipe = env.wipe }, { __index = table })
+    internal.ReleaseAllPools, internal.PlanSections, internal.MarkSection = function() end, function() end, function() end
+    internal.GetPool = function() end
+    internal.ResetSettingsText = internal.ResetSettingsText or function() return "Reset Settings" end
+    local scale, other = 100, 5
+    local chat = { { kind = 2, default = 100, get = function() return scale end, set = function(_, v) scale = v end } }
+    local map = { { kind = 2, default = 1, get = function() return other end, set = function(_, v) other = v end } }
+    function internal:GetSystemSettings(id) local list = id == 1 and chat or id == 2 and map or {} return list, #list end
+    function internal:GetSystemSettingsButtons() return {}, 0 end
+    t.ui:load("Libs/FlareEditMode/widgets/extension.lua", { FlareEditMode = lib })
+    local box = internal:CreateExtension()
+    internal.Batched = function(run) run() box:RefreshWidgets() end
+    box.PlaceSoon = function() end
+    box:Update(1)
+    local revert = box.Settings.RevertButton
+    assert(revert:IsShown() and not revert:IsEnabled(), "nothing changed yet")
+    scale = 140
+    box:RefreshWidgets()
+    assert(revert:IsEnabled() and internal.AnyChanges(), "a change lights it")
+    box:Update(2)
+    assert(not revert:IsEnabled(), "each frame has its own")
+    other = 6
+    box:Update(1)
+    assert(revert:IsEnabled(), "kept while another frame was picked")
+    revert.handler()
+    assert(scale == 100 and other == 6 and not revert:IsEnabled(), "only this frame's rows go back")
+    box:Update(3)
+    assert(not revert:IsShown(), "no rows of ours: no button")
+end
+
 -- place: back where it was; pinned to the same frame when it was pinned
 do
     local t = start()

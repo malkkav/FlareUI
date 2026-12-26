@@ -157,11 +157,17 @@ DB.MICRO = {
     { button = "MainMenuMicroButton", label = _G.MAINMENU_BUTTON or "Game Menu", art = "GameMenu", drawn = 47, down = 2,
         press = function() DB.ToggleGameMenu() end },
 }
+-- a click that can't work in a fight says so, in the game's own words; true while in one
+function DB.Refused()
+    if not InCombatLockdown() then return false end
+    if UIErrorsFrame and ERR_NOT_IN_COMBAT then UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1) end
+    return true
+end
 -- Blizzard's Game Menu button only works with the pointer on that very button. ShowUIPanel hands the work to
 -- Blizzard's own secure code, so the menu opened here is as good as Escape's. Not in a fight: refused there.
 function DB.ToggleGameMenu()
     local menu = _G.GameMenuFrame
-    if not menu or InCombatLockdown() then return end
+    if not menu or DB.Refused() then return end
     if menu:IsShown() then
         PlaySound(SOUNDKIT.IG_MAINMENU_QUIT)
         HideUIPanel(menu)
@@ -507,9 +513,14 @@ UNITS.reputation = { {
     events = { "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" },
     tip = function()
         local rep = ns.XPBar.Reputation()
-        if rep then ns.XPBar.TipLines(rep) return end
+        local pad = ns.IsGamepadUI()   -- (no menu opens there)
+        if rep then
+            ns.XPBar.TipLines(rep)
+            if not pad then GameTooltip:AddLine(L["Right-click: pick a faction."], 0.6, 0.6, 0.6) end
+            return
+        end
         GameTooltip:AddLine(_G.REPUTATION or "Reputation")
-        GameTooltip:AddLine(L["No faction tracked. Right-click to pick one."], 1, 1, 1, true)
+        if not pad then GameTooltip:AddLine(L["No faction tracked. Right-click to pick one."], 1, 1, 1, true) end
     end,
     clicks = function() return { type1 = "click", clickbutton1 = _G.CharacterMicroButton } end,
     menu = function(cell) DB.ReputationMenu(cell) end,
@@ -1430,7 +1441,7 @@ function DB.TravelMenu(cell)
     -- (the press that closed it was on the hearthstone: it stays closed)
     local again = travel.again
     travel.again = nil
-    if again or InCombatLockdown() or ns.IsGamepadUI() then return end
+    if again or ns.IsGamepadUI() or DB.Refused() then return end
     local list = DB.TravelList()
     if #list == 0 then return end
     if not travel.main then
@@ -1741,6 +1752,16 @@ function DB.ContentRow()
             if owner.OverrideText then owner:OverrideText(DB.Summary()) end
         end,
         get = function() return DB.Summary() end,
+        -- Edit Mode's Revert Changes: the three sections as stored
+        save = function()
+            local copy = {}
+            for _, side in ipairs(DB.SIDES) do copy[side] = GetDb()[side] end
+            return copy
+        end,
+        restore = function(copy)
+            for _, side in ipairs(DB.SIDES) do GetDb()[side] = copy[side] end
+            Changed()
+        end,
         -- Edit Mode's Reset: every section back to its default
         set = function(_, _, reset)
             if not reset then return end

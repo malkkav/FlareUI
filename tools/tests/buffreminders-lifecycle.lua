@@ -437,6 +437,16 @@ local sample = br.CreateSample(env.UIParent)
 br.DrawSample(sample)
 assert(#sample.icons == 3 and sample.icons[1].count:GetText() == "2/5" and sample.icons[1]:GetAttribute("type") == nil)
 
+do
+    local said, print = {}, ns.Print
+    ns.Print = function(text) said[#said + 1] = text end
+    local name, item = env.C_Spell.GetSpellName, env.C_Item.GetItemInfoInstant
+    env.C_Spell.GetSpellName, env.C_Item.GetItemInfoInstant = function() end, function() end
+    br.AddCustom("999999999")
+    env.C_Spell.GetSpellName, env.C_Item.GetItemInfoInstant = name, item
+    assert(#said == 1 and #br.CustomChoices() == 0, "nothing found: said, not kept")
+    ns.Print = print
+end
 br.AddCustom(" 10952, item:124 ")
 br.AddCustom(" item:124 ")
 assert(#br.CustomChoices() == 2 and br.CustomChoices()[1][2] == "Inner Fire / Item 124")
@@ -477,6 +487,32 @@ br.Update()
 assert(iconFor("custom1") and iconFor("custom2") and db.custom.PRIEST[2].id == 2)
 br.SetCustom("none")
 
+do   -- the Food reminder off: a bag change reads no slot
+    local was, reads, slots = db.consumables, 0, env.C_Container.GetContainerNumSlots
+    env.C_Container.GetContainerNumSlots = function(...) reads = reads + 1 return slots(...) end
+    db.consumables = "off"
+    ui:emit("BAG_UPDATE_DELAYED")
+    assert(reads == 0, "Food off: the bags aren't read")
+    db.consumables = "always"
+    ui:emit("BAG_UPDATE_DELAYED")
+    assert(reads > 0, "on: they are")
+    db.consumables, env.C_Container.GetContainerNumSlots = was, slots
+end
+do   -- in a fight a group member's auras aren't gone through (no pass reads them; its end reads them all)
+    local asked, was = 0, br.AuraMatters
+    br.AuraMatters = function() asked = asked + 1 end
+    ui.combat = true
+    ui:emit("UNIT_AURA", "party1", { addedAuras = { { name = "Any" } } })
+    assert(asked == 0, "a fight: the group's auras are left alone")
+    ui:emit("UNIT_AURA", "player", {})
+    assert(asked == 1, "yours are read")
+    ui.combat = false
+    ui:emit("UNIT_AURA", "party1", {})
+    assert(asked == 2, "no fight: the group's too")
+    br.AuraMatters = was
+end
+local consumablesWere = db.consumables
+db.consumables = "always"
 bag[123], bag[125], bag[126] = 3, 5, 2
 names[432] = "Drink"
 -- eaten: one less in the bags, and the spell it casts (either may come first)
@@ -527,6 +563,17 @@ use(126)
 ui:flushTimers()
 assert(br.pendingFood.item == 126, "a food that never says what it does still counts")
 br.pendingFood = nil
+-- the reminder just switched on: the first food eaten is seen, with no bag change before it
+db.consumables = "off"
+ui:emit("BAG_UPDATE_DELAYED")
+db.consumables = "always"
+env.C_Item.GetItemSpell = loadedSpell
+br.Update()
+ui.time = ui.time + 100
+use(123)
+assert(br.pendingFood and br.pendingFood.item == 123, "the first food after switching on")
+br.pendingFood = nil
+db.consumables = consumablesWere
 env.C_Item.GetItemSpell = loadedSpell
 auras.player["Well Fed"] = nil
 ns.CharDB().buffFood = 125
@@ -993,6 +1040,18 @@ bag[13452], bag[9206] = 0, 2
 db.elixirs, db.elixirMode = "mongoose,giants", "any"
 br.Update()
 assert(iconFor("mongoose"):GetAttribute("item") == "item:9206" and not iconFor("giants"))
+-- snoozed: quiet pass after pass (the watched elixirs share one snooze, and the ones with no icon ended it)
+iconFor("mongoose"):RunScript("OnMouseUp", "RightButton")
+menus["Snooze Until Recast"]()
+for _ = 1, 3 do
+    br.Update()
+    assert(not iconFor("mongoose") and not iconFor("giants"), "stays snoozed")
+end
+auras.player["Spell 11405"] = { expirationTime = 1000 }
+br.Update()
+auras.player = {}
+br.Update()
+assert(iconFor("mongoose"), "drunk and run out: back")
 auras.player["Spell 11405"] = { expirationTime = 1000 }
 br.Update()
 assert(not iconFor("mongoose") and not iconFor("giants"))
@@ -1058,8 +1117,19 @@ assert(iconFor("imbue"):GetAttribute("spell") == "Flametongue Weapon")
 assert(iconFor("imbueOff"):GetAttribute("macrotext") == "/cast Flametongue Weapon\n/use 17")
 -- secret auras (battlegrounds): the weapon buffs still remind, read from the weapon
 secret = true
+local wornWas = db.durability
+db.durability = false
 br.Update()
 assert(iconFor("imbue") and iconFor("imbueOff") and br.shownCount == 2, "weapon reminders with secret auras")
+-- and those that read no aura: worn gear
+do
+    local was, read, unit = wornWas, env.GetInventoryItemDurability, br.shownCount
+    db.durability, env.GetInventoryItemDurability = true, function() return 1, 10 end
+    br.Update()
+    assert(iconFor("durability") and br.shownCount == unit + 1, "worn gear reminds in a battleground")
+    db.durability, env.GetInventoryItemDurability = was, read
+    br.Update()
+end
 secret = false
 br.Update()
 -- In Combat (none by default): weapon buffs and pets still show in a fight, as plain
@@ -1343,8 +1413,20 @@ do
 end
 ui:emit("READY_CHECK")
 assert(br.readyUntil == env.GetTime() + 8 and iconFor("imbue").glow:IsShown())
-ui:flushTimers()
-assert(br.readyUntil == nil)
+do
+    -- a second ready check 4 seconds in: the first one's end leaves its glow alone
+    local started = ui.time
+    ui.time = started + 4
+    ui:emit("READY_CHECK")
+    ui.time = started + 8.1
+    ui:flushTimers()
+    assert(br.readyUntil == started + 12, "the second still runs")
+    ui.time = started + 12.1
+    ui:emit("READY_CHECK")
+    ui.time = ui.time + 8.1
+    ui:flushTimers()
+    assert(br.readyUntil == nil, "and ends")
+end
 -- Soulstone, Keep It On: Healers by default, Tanks when picked (the tank in party1)
 do
     class, role, group = "WARLOCK", "HEALER", true
@@ -1359,6 +1441,12 @@ do
     db.soulstone = "tank"
     br.Update()
     assert(iconFor("soulstone"):GetAttribute("*unit*") == "party1", "Tanks: the tank")
+    -- Group Buffs on Only Me: the soulstone still goes to the group's tank
+    local scope = db.group
+    db.group = "self"
+    br.Update()
+    assert(iconFor("soulstone") and iconFor("soulstone"):GetAttribute("*unit*") == "party1", "Only Me is for buffs")
+    db.group = scope
     db.soulstone, bag[5232] = nil, nil
 end
 

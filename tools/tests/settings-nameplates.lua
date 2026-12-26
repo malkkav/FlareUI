@@ -583,6 +583,19 @@ set("friendlyShow", "always")
 assert(friendly == "100" and row("friendlyShow"):Get() == "always" and game.nameplateShowAll == "1")
 set("friendlyTypes", "players,minions")
 assert(friendly == "101" and row("friendlyTypes"):Get() == "players,minions")
+set("friendlyShow", "off")
+assert(friendly == "000")
+set("friendlyShow", "always")
+assert(friendly == "101", "Off keeps the types picked")
+-- Off, then In Combat: the refresh holds Players for an empty pick (NameplateExtras.lua), the types picked come back
+do
+    local apply = NP.ApplyCombatShow
+    set("friendlyShow", "off")
+    NP.ApplyCombatShow = function() held.combatFriendly = friendly == "000" and "100" or friendly end
+    set("friendlyShow", "combat")
+    assert(held.combatFriendly == "101", "In Combat keeps them too")
+    NP.ApplyCombatShow, friendly = apply, "101"
+end
 held.combatFriendly = friendly
 set("friendlyShow", "combat")
 set("friendlyTypes", "npcs")

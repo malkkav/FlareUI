@@ -87,4 +87,48 @@ manager:ShowNewLayoutDialog(one)
 manager:ShowImportLayoutDialog()
 Save({ one, copy, mine, fresh, old, { layoutName = "Imported", layoutType = 2 } }, 7)
 assert(stores.Imported == nil)
+
+-- a new account layout can take the number the character's layout on screen had: another layout all the same
+do
+    info = { activeLayout = 3, layouts = { one, mine } }
+    lib.activeLayout = nil
+    events.EDIT_MODE_LAYOUTS_UPDATED(nil, info)
+    local names = {}
+    lib:RegisterCallback("layout", function(name) names[#names + 1] = name end)
+    local before = #names
+    manager:ShowNewLayoutDialog(mine)
+    local added = { layoutName = "Added", layoutType = 1 }
+    Save({ one, added, mine }, 3)
+    assert(#names == before + 1 and names[#names] == "Added", "the frames move to the layout on screen")
+    events.EDIT_MODE_LAYOUTS_UPDATED(nil, info)
+    assert(#names == before + 1, "nothing new: nothing moves")
+end
+-- the game applies the layouts inside the save, before Blizzard says it is done: the spots still come along
+do
+    local was = info
+    info = { activeLayout = 3, layouts = { one, mine } }
+    lib.activeLayout = nil
+    events.EDIT_MODE_LAYOUTS_UPDATED(nil, info)
+    stores.Mine = { values = { ["player:width"] = 333 } }
+    manager:ShowNewLayoutDialog(mine)
+    info = { activeLayout = 3, layouts = { one, { layoutName = "Inside", layoutType = 1 }, mine } }
+    events.EDIT_MODE_LAYOUTS_UPDATED(nil, info)
+    events["EditMode.SavedLayouts"]()
+    events.EDIT_MODE_LAYOUTS_UPDATED(nil, info)
+    assert(stores.Inside.values["player:width"] == 333 and lib.activeLayoutName == "Inside")
+    info = was
+    lib.activeLayout = nil
+    events.EDIT_MODE_LAYOUTS_UPDATED(nil, info)
+end
+-- a preset's name in another language: its spots stay under the English one
+do
+    env.EditModePresetLayoutManager.presetLayoutInfo = { { layoutName = "Moderno" } }
+    stores.Modern = { values = { ["player:width"] = 210 } }
+    local list = info.layouts
+    manager:ShowNewLayoutDialog({ layoutName = "Moderno", layoutType = 0 })
+    local translated = { layoutName = "From Preset", layoutType = 2 }
+    Save({ list[1], list[2], list[3], translated }, 5)
+    assert(stores["From Preset"].values["player:width"] == 210)
+    assert(lib.PresetName({ layoutName = "Moderno", layoutType = 0 }) == "Modern" and lib.PresetName(one) == nil)
+end
 print("PASS: a copied layout keeps its source's spots, sizes and Scales")

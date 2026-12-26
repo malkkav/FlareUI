@@ -195,3 +195,8 @@ press("PAD2")
 assert(not E.FlareUI_Welcome:IsShown() and ns.db.global.welcomeSeen, "Back dismisses and records the welcome")
 
 print("PASS: gamepad focus, repeat, dropdowns, combat and welcome")
+-- the options their modules turn off in the Gamepad UI are greyed there, with the red note (Registry.lua GAMEPAD_OFF)
+for _, key in ipairs({ "ch.headerButtons", "ch.copyButton", "bl.bagButtons", "bl.bagReverse", "bl.bagCombineEmpty", "bl.bagAutoOpen",
+    "bl.skipLoot", "bl.lootWindow", "bl.lootWindowOrder", "bl.lootWindowFreeSlots", "qol.setSellGuard" }) do
+    assert(S.GAMEPAD_OFF[key], key .. " does nothing in the Gamepad UI: greyed there")
+end

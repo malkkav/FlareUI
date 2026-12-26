@@ -188,16 +188,16 @@ S:Row{ key = "ab.xpBar", tab = "xp", kind = "choice", lead = true, choices = { "
 -- one column, three sections (copy doc): Look (Bar Style, XP Bar Colours, Bar Texture, Border, Separators),
 -- Content (Quest XP, Show Pet XP), Text (XP Text, Show Tooltip)
 -- Bar Texture and Border (from its Edit Mode dialog): the bar's fill and its frame
-S:Row{ key = "ab.xpTexture", tab = "xp", kind = "choice", path = "actionbars.xpbar.texture", disabled = XPOff,
+S:Row{ key = "ab.xpTexture", tab = "xp", kind = "choice", path = "actionbars.xpbar.texture", disabled = XPOff, needs = "ab.xpBar",
     choices = function() return ns.XPBar and ns.XPBar.LookChoices and ns.XPBar.LookChoices("texture") or {} end,
     resetValue = function() return ns.XPBar and ns.XPBar.DEFAULT_TEXTURE end,
     apply = XPRefresh }
-S:Row{ key = "ab.xpBorder", tab = "xp", kind = "choice", path = "actionbars.xpbar.border", disabled = XPOff,
+S:Row{ key = "ab.xpBorder", tab = "xp", kind = "choice", path = "actionbars.xpbar.border", disabled = XPOff, needs = "ab.xpBar",
     choices = function() return ns.XPBar and ns.XPBar.LookChoices and ns.XPBar.LookChoices("border") or {} end,
     resetValue = function() return ns.XPBar and ns.XPBar.DEFAULT_BORDER end,
     apply = XPRefresh }
 -- one choice for both settings: Off clears questXP, the rest set it and pick the quests counted
-S:Row{ key = "ab.xpQuest", tab = "xp", kind = "choice", choices = { "off", "all", "done", "zone" }, disabled = XPOff,
+S:Row{ key = "ab.xpQuest", tab = "xp", kind = "choice", choices = { "off", "all", "done", "zone" }, disabled = XPOff, needs = "ab.xpBar",
     get = function()
         if not S:GetPath("actionbars.xpbar.questXP") then return "off" end
         return S:GetPath("actionbars.xpbar.questXPMode") or "done"
@@ -211,21 +211,21 @@ S:Row{ key = "ab.xpQuest", tab = "xp", kind = "choice", choices = { "off", "all"
 -- Show Always or Show On Mouseover (one of the two, ticking one unticks the other), then any of
 -- Percent, Value, Max and Remaining, joined by " / ". It took over XP Text Visibility and the old
 -- one-choice XP Text (XPBar.lua XPB.TextValue reads them until this is set).
-S:Row{ key = "ab.xpText", tab = "xp", kind = "dropdown", disabled = XPOff,
+S:Row{ key = "ab.xpText", tab = "xp", kind = "dropdown", disabled = XPOff, needs = "ab.xpBar",
     choices = { "always", "hover", { divider = true }, "percent", "value", "max", "remaining", "standing" },
     toggles = ns.XPBar and ns.XPBar.TEXT_SPEC,
     get = function() return ns.XPBar and ns.XPBar.TextValue() or "hover,value,max" end,
     set = function(v) if ns.XPBar then ns.XPBar.SetTextValue(v) end end,
     resetValue = function() return "hover,value,max" end,
     apply = XPRefresh }
-S:Row{ key = "ab.xpRestStyle", tab = "xp", kind = "choice", disabled = XPOff,
+S:Row{ key = "ab.xpRestStyle", tab = "xp", kind = "choice", disabled = XPOff, needs = "ab.xpBar",
     choices = { "original", "stripes" },
     get = function() return S:GetPath("actionbars.xpbar.restStyle") == "stripes" and "stripes" or "original" end,
     set = function(v) S:SetPath("actionbars.xpbar.restStyle", v) end,
     resetValue = function() return "original" end,
     apply = XPRefresh }
 -- Separators (saved as bubbles): Off, 10 or 20; the old switch saved true for 20, so true still reads as 20
-S:Row{ key = "ab.xpBubbles", tab = "xp", kind = "choice", choices = { "off", "10", "20" }, disabled = XPOff,
+S:Row{ key = "ab.xpBubbles", tab = "xp", kind = "choice", choices = { "off", "10", "20" }, disabled = XPOff, needs = "ab.xpBar",
     get = function()
         local v = S:GetPath("actionbars.xpbar.bubbles")
         if v == true or v == 20 then return "20" end
@@ -237,7 +237,7 @@ S:Row{ key = "ab.xpBubbles", tab = "xp", kind = "choice", choices = { "off", "10
     apply = XPRefresh }
 -- every colour the XP bar paints, in the colour window: under Bar Style, as Pick Your Colours buttons lead their section
 S:Row{ key = "ab.xpColors", tab = "xp", kind = "button", lead = true,
-    buttonText = L["Pick Your Colours"], disabled = XPOff,
+    buttonText = L["Pick Your Colours"], disabled = XPOff, needs = "ab.xpBar",
     apply = function() if ns.ColorPicker then ns.ColorPicker.Open("xp") end end }
 -- Show Tooltip: the XP, rested and quest details on mouseover
 -- Show Pet XP, Show Tooltip. Pet XP sits in the second section: greyed on Single, which has none
@@ -245,8 +245,8 @@ S:Row{ key = "ab.xpPet", tab = "xp", path = "actionbars.xpbar.petXP", apply = XP
     disabled = function() return XPOff() or S:GetPath("actionbars.xpbar.style") == "single" end }
 -- Watch Gained Reputation: the watched faction follows your last gain; Show Pet XP's partner
 S:Row{ key = "ab.xpWatchRep", tab = "xp", path = "actionbars.xpbar.watchGained", apply = XPRefresh, half = true,
-    disabled = XPOff }
-S:Row{ key = "ab.xpTooltip", tab = "xp", path = "actionbars.xpbar.tooltip", disabled = XPOff }
+    disabled = XPOff, needs = "ab.xpBar" }
+S:Row{ key = "ab.xpTooltip", tab = "xp", path = "actionbars.xpbar.tooltip", disabled = XPOff, needs = "ab.xpBar" }
 
 -- Hide Blizzard elements (also removed from Edit Mode): the last section of the Settings tab
 local function Hide(key, path)
@@ -289,16 +289,16 @@ S:Row{
     choices = { "always", { divider = true }, "mouseover", "combat", "nocombat", "casting", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" }, apply = Refresh,
     toggles = { exclusive = { "always" }, tokens = ns.Conditions.MOUSE_TOKENS, legacy = ns.Conditions.BAR_LEGACY, empty = "always" },
     -- greyed with no bar picked, as Setup Mode
-    disabled = NoFCMBar,
+    disabled = NoFCMBar, needs = "ab.fcmBars",
 }
 -- Show Only When Ready (off): a Fake CM button on cooldown is see-through until it is ready (ActionBars.PaintReady)
 S:Row{
     key = "ab.fcmOnlyReady", tab = "fcm", path = "fcm.onlyReady", section = "ab.fakeCooldownManager", apply = Refresh,
-    disabled = NoFCMBar,
+    disabled = NoFCMBar, needs = "ab.fcmBars",
 }
 S:Row{
     key = "ab.fcmSetup", kind = "button", tab = "fcm", center = true, section = "ab.fakeCooldownManager", gapAbove = 12,
-    disabled = NoFCMBar,
+    disabled = NoFCMBar, needs = "ab.fcmBars",
     apply = function() if ns.ToggleFCMSetupMode then ns.ToggleFCMSetupMode() end end,
 }
 

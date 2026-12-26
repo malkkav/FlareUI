@@ -111,13 +111,14 @@ local ELEMENTS = {
     -- The resource bars (ResourceBars.lua), fade groups allowed. They still hide on their own where they
     -- don't apply (druid mana, combo points, a swing bar with no weapon); inuse: a swing bar's Only When In
     -- Use, which the bar shows and hides itself
-    { key = "rb_health", delay = 0, bar = "health", own = true, health = "player" },
-    { key = "rb_power", delay = 0, bar = "power", own = true, power = true },   -- (Missing Power / Not Empty)
-    { key = "rb_mana", delay = 0, bar = "mana", own = true, mana = true },     -- (Missing Mana)
-    { key = "rb_combo", delay = 0, bar = "combo", own = true },
-    { key = "rb_swingMain", bar = "swingMain", own = true, inuse = true },
-    { key = "rb_swingOff", bar = "swingOff", own = true, inuse = true },
-    { key = "rb_swingRanged", bar = "swingRanged", own = true, inuse = true },
+    -- (defaultShow: what a new bar starts with, resource.bars[key].show)
+    { key = "rb_health", defaultShow = "combat", delay = 0, bar = "health", own = true, health = "player" },
+    { key = "rb_power", defaultShow = "combat", delay = 0, bar = "power", own = true, power = true },   -- (Missing Power / Not Empty)
+    { key = "rb_mana", defaultShow = "combat", delay = 0, bar = "mana", own = true, mana = true },     -- (Missing Mana)
+    { key = "rb_combo", defaultShow = "combat", delay = 0, bar = "combo", own = true },
+    { key = "rb_swingMain", defaultShow = "inuse", bar = "swingMain", own = true, inuse = true },
+    { key = "rb_swingOff", defaultShow = "inuse", bar = "swingOff", own = true, inuse = true },
+    { key = "rb_swingRanged", defaultShow = "inuse", bar = "swingRanged", own = true, inuse = true },
     { key = "rb_flight", bar = "flight", own = true },   -- the Flight Timer: it shows only in flight itself
     { key = "rb_timer", bar = "timer", own = true },     -- Timer Bars: they show only while a timer runs
     { key = "rb_seal", bar = "seal", own = true },       -- Seals: a seal's bar shows only while that seal is up
@@ -331,6 +332,8 @@ local function ApplyElementAlpha(frame, key, alpha)
         if ns.Chat and ns.Chat.FadeApply then ns.Chat:FadeApply(alpha) end
         return
     end
+    -- unticked in Edit Mode's Frames list: it stays out (EditModeOverlays.lua)
+    if ns.EditHidden and ns.EditHidden(frame) then alpha = 0 end
     if frame.actionButtons and ButtonsTaken(frame) then
         frame.FlareUI_FadeAlpha = alpha
         frame:SetAlpha(1)
@@ -767,9 +770,10 @@ function Visibility:SetGroup(key, group)
     local maxAlpha = self:GetMaxAlpha(key)
     local e = ELEMENT_BY_KEY[key]
     local delay = e and e.delay and not (e.chat or e.external) and self:GetFadeDelay(key) or nil
-    -- (the threat window on Same as Meter brings the meter's; the meter's Never can't lead a group)
+    -- (the threat window on Same as Meter brings the meter's; Never can't lead a group: every frame that joins
+    -- would be gone too, as ToggleShow has it)
     if show == "meter" then show = self:GetShow("meter") end
-    if show == "never" and (key == "meter" or key == "threat") then show = "always" end
+    if show == "never" and (group ~= 0 or key == "meter" or key == "threat") then show = "always" end
     local target = db.groups and db.groups[group]
     if group == 0 then
         target = cfg
@@ -1011,7 +1015,7 @@ Visibility.POWER_SPEC = { exclusive = SHOW_SPEC.exclusive, tokens = POWER_TOKENS
 local INUSE_SPEC = { exclusive = { "always", "inuse", "never" }, tokens = Conditions.MOUSE_TOKENS, legacy = SHOW_SPEC.legacy, empty = "always" }
 -- the chat's New Messages (right under Mouseover); the meter's Never and In an Instance; the threat
 -- window's Same as Meter and In an Instance. Kept in table fields: the main chunk is near its limit.
-Visibility.CHAT_SPEC = { exclusive = { "always", "never" }, tokens = { "mouseover", "messages", "chatonly", "combat", "nocombat", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" },
+Visibility.CHAT_SPEC = { exclusive = { "always", "never" }, tokens = { "mouseover", "messages", "chatonly", "combat", "nocombat", "casting", "hastarget", "attackable", "ingroup", "instance", "pvp", "unmounted", "city", "notcity" },
                          legacy = SHOW_SPEC.legacy, empty = "always" }
 -- (the meter, the gryphons and the totems' Never take every frame's choices: SHOW_SPEC)
 Visibility.METER_SPEC = SHOW_SPEC
@@ -1285,18 +1289,24 @@ end
 local function ShowSelection(key) return Conditions.Selection(Visibility:GetShow(key), SpecOf(key)) end
 local function ToggleShow(key, value)
     -- Never can't lead a fade group: the other members would be out for good too
-    if value == "never" and Visibility:GetGroup(key) > 0 then return end
+    if value == "never" and Visibility:GetGroup(key) > 0 then
+        if UIErrorsFrame then UIErrorsFrame:AddMessage(L["A frame in a Fade Group can't be set to Never."], 1, 0.25, 0.25) end
+        return
+    end
     Visibility:SetShow(key, Visibility.Toggled(key, value))
 end
 
 -- What a click leaves ticked. In a fade group the list is the group's: a condition only another member has
--- (the chat's New Messages) isn't in this one's menu and stays ticked
+-- (the chat's New Messages, a unit frame's Missing Health) isn't in this one's menu and stays ticked
 function Visibility.Toggled(key, value)
     local spec, old = SpecOf(key), Visibility:GetShow(key)
     local new = Conditions.Toggle(old, value, spec)
     if Visibility:GetGroup(key) > 0 and not tContains(spec.exclusive, new) and not tContains(spec.exclusive, old) then
         for token in tostring(old):gmatch("[^,]+") do
-            if tContains(Visibility.CHAT_SPEC.tokens, token) and not tContains(spec.tokens, token) then new = new .. "," .. token end
+            -- (Missing Health and Missing Mana never go together: the one just ticked stays)
+            if not tContains(spec.tokens, token) and not (token == "mana" and Conditions.Has(new, "health", spec)) then
+                new = new .. "," .. token
+            end
         end
     end
     return new
@@ -1384,9 +1394,12 @@ local function BuildElementSettings(key)
                 return values
             end)(),
             get = function() return ShowSelection(key) end,
-            set = function(_, value) ToggleShow(key, value) end,
+            -- (Edit Mode's Reset writes the start value; a pick ticks or unticks)
+            set = function(_, value, fromReset)
+                if fromReset then Visibility:SetShow(key, value) else ToggleShow(key, value) end
+            end,
             desc = (ELEMENT_BY_KEY[key] and ELEMENT_BY_KEY[key].inuse
-                and L["Only When In Use: the bar appears when this weapon swings and leaves soon after the swings stop."])
+                and L["Only When in Use: the bar appears when this weapon swings and leaves soon after the swings stop."])
                 or (ELEMENT_BY_KEY[key] and ELEMENT_BY_KEY[key].mana
                 and L["Missing Health and Missing Mana can't be ticked together: the game hides both from addons, so they can't be combined."])
                 or (ELEMENT_BY_KEY[key] and ELEMENT_BY_KEY[key].chat
@@ -1984,8 +1997,8 @@ function Visibility:Refresh()
         local key, settingKey = pair[1], pair[2]
         local hidden = db[settingKey] and Visibility.HidesOn(settingKey)
         if OwnFrame(key) then
-            -- FlareUI's own stance, pet and possess bars hide by their state driver (ActionBarsSmall.lua: BarHidden)
-            if ns.OwnBars.UpdateVisibilityAll then ns.OwnBars.UpdateVisibilityAll() end
+            -- FlareUI's own stance, pet and possess bars hide by their state driver (ActionBarsSmall.lua: BarHidden),
+            -- set above
         elseif hidden then
             ApplySecureHide(key, true)
             if inEditMode then

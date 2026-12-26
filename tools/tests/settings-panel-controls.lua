@@ -67,15 +67,24 @@ section:RunScript("OnMouseUp")
 assert(not ui:find(function(w) return w.row and w.row.key == "about.styles" and w:IsVisible() end))
 section:RunScript("OnMouseUp")
 assert(rowFrame("styles"):IsVisible())
+db.frame = false
 section.reset:Click()
 local reset = ui.dialogs[#ui.dialogs]
 assert(reset.key == "FLAREUI_RESET_SECTION" and reset.data.section == "about.controls")
+assert(ns.Dialogs.FLAREUI_RESET_SECTION.text:find("need a reload stay as they are", 1, true), "a changed option Reset leaves alone is told")
 ui.combat = true
+ui.env.ERR_NOT_IN_COMBAT = "Not in combat"
+local told = #ui.errors
 ns.Dialogs[reset.key].OnAccept(reset.data)
 assert(db.choice == "b", "combat blocks resetting the section")
+assert(#ui.errors == told + 1, "and says so")
+local asked = #ui.dialogs
+section.reset:Click()
+assert(#ui.dialogs == asked and #ui.errors == told + 2, "nor does Reset ask in a fight")
 ui.combat = false
 ns.Dialogs[reset.key].OnAccept(reset.data)
-assert(db.choice == "a" and db.binding == "J" and db.frame, "reset restores the visible changed settings without clearing keybinds or reload values")
+assert(db.choice == "a" and db.binding == "J" and not db.frame, "reset restores the visible changed settings without clearing keybinds or reload values")
+db.frame = true
 
 local key = rowFrame("binding").control
 assert(key:GetText() == "J")

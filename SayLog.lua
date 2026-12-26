@@ -54,20 +54,26 @@ local function WindowsFor(group)
 end
 
 -- whether this window's last lines hold the text (lines another addon can't read are skipped)
+-- FlareUI rewrites links in the lines it shows, so both sides are compared as plain text
+local function Plain(text)
+    if not (ns.Chat and ns.Chat.PlainLine) then return text end
+    return ns.Chat.PlainLine((text:gsub("|Hflareurl:(.-)|h.-|h", "%1")))
+end
 local function WindowHas(frame, text)
     local num = frame.GetNumMessages and frame:GetNumMessages() or 0
     for j = num, math.max(1, num - SEARCH_LINES + 1), -1 do
         local msg = frame:GetMessageInfo(j)
-        if canaccessvalue(msg) and type(msg) == "string" and msg:find(text, 1, true) then return true end
+        if canaccessvalue(msg) and type(msg) == "string" and Plain(msg):find(text, 1, true) then return true end
     end
     return false
 end
 
 local function Check(group, sender, text)
     local windows = WindowsFor(group)
+    local plain = Plain(text)
     local shown, missing = {}, {}
     for _, w in ipairs(windows) do
-        if WindowHas(w.frame, text) then shown[#shown + 1] = w.name else missing[#missing + 1] = w.name end
+        if WindowHas(w.frame, plain) then shown[#shown + 1] = w.name else missing[#missing + 1] = w.name end
     end
     local result
     if #windows == 0 then
@@ -92,6 +98,8 @@ local function OnEvent(_, event, text, sender)
         Note({ line = date("%m-%d %H:%M:%S") .. " " .. group .. " (text hidden from addons, not checked)" })
         return
     end
+    -- ({star} and the like are drawn as icons: the line can't be told by its text)
+    if text:find("{", 1, true) then return end
     local who = type(sender) == "string" and sender or "?"
     C_Timer.After(CHECK_DELAY, function() Check(group, who, text) end)
 end

@@ -254,7 +254,9 @@ local function secureClick(frame, globals, control, button, down)
     local wrote = {}
     local chunk = assert(loadstring("local self, control, button, down = ... " .. frame.secureScripts.OnClick[2]))
     setfenv(chunk, globals)
-    local _, message = chunk({ SetAttribute = function(_, key, value) wrote[key] = value end }, control, button, down)
+    local result, message = chunk({ SetAttribute = function(_, key, value) wrote[key] = value end }, control, button, down)
+    -- (nothing given back leaves the click with the radial's name as its button: a macro's [btn:1] never matches)
+    if message == "fired" then assert(result == "LeftButton", "the click goes out as a left click") end
     return wrote, message
 end
 
@@ -391,6 +393,15 @@ assert(rm.EmoteKit.TokenFor(" /greet ") == "WAVE" and rm.EmoteKit.TokenFor("/wav
 assert(rm.EmoteKit.Label("/волна") == "волна")
 local questItems = rm:ResolveEntry({ kind = "questitems" })
 assert(#questItems.children == 2 and questItems.children[1].name == "Beacon" and questItems.children[2].name == "Signal")
+-- a quest ready to hand in: its item goes
+do
+    local info = env.C_QuestLog.GetInfo
+    env.C_QuestLog.GetInfo = function(index) return { isHeader = index == 1, questID = index } end
+    env.C_QuestLog.IsComplete = function(id) return id == 3 end
+    local left = rm:ResolveEntry({ kind = "questitems" })
+    assert(#left.children == 1 and left.children[1].name == "Signal")
+    env.C_QuestLog.GetInfo, env.C_QuestLog.IsComplete = info, nil
+end
 local party = rm:ResolveEntry({ kind = "partycast", id = 201 })
 assert(#party.spread == 2 and party.spread[2].name == "Aria" and party.spread[2].attributes.unit == "party1")
 assert(party.spread[1].attributes.unit == "player", "in a group your own button is you")
@@ -534,7 +545,7 @@ do
                 return globals, wrote, result, message
             end
             local globals, wrote, result, message = click("LeftButton")
-            assert(message == "fired" and result ~= false and wrote.spell == 201 and wrote.unit == "target")
+            assert(message == "fired" and result == "LeftButton" and wrote.spell == 201 and wrote.unit == "target")
             assert(globals.MODE == nil and calls.cleared and calls.OnSecureHoldCancel and hidden == 2, "closed")
             local _, late = secureClick(caster, globals, held, "LeftButton", false)
             assert(late ~= "fired", "the key's release fires nothing more")

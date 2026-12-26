@@ -126,7 +126,7 @@ local KINDS = {
             if ns.ActionBars.Refresh then ns.ActionBars:Refresh() end
         end,
         rows = function()
-            return { { L["Status Colouring"], { { "range", L["Out of Range"] }, { "mana", L["Out of Mana"] },
+            return { { L["Status Colours"], { { "range", L["Out of Range"] }, { "mana", L["Out of Mana"] },
                 { "unusable", L["Unusable"] }, { "cooldown", L["On Cooldown"] } } } }
         end,
     },
@@ -222,6 +222,7 @@ local KINDS = {
         prepared = function(key) return ns.ResourceBars.colors[key] or { 1, 1, 1 } end,
         -- until set, the unit frames' palette (RB.PaletteName)
         palette = function() return ns.ResourceBars.PaletteName() end,
+        savedPalette = function() return ns.db.profile.unitframes.resource.palette end,
         base = function() return ns.db.profile.unitframes.resource.customBase end,
         setPalette = function(p, base)
             local db = ns.db.profile.unitframes.resource
@@ -552,7 +553,7 @@ local function Repaint()
 end
 
 -- PALETTES: the foot's dropdown picks FlareUI (the default), Blizzard or Custom, shown
--- at once. FlareUI and Blizzard drop your own colours; Custom with nothing changed draws FlareUI's.
+-- at once. FlareUI and Blizzard drop your own colours (Custom brings them back until the window closes); Custom with nothing changed draws FlareUI's.
 -- Changing any colour makes it Custom (from the palette shown). Reset (only on Custom with changes)
 -- gives every colour back. Apply keeps it all and closes; closing any other way puts back what the
 -- window opened with.
@@ -588,9 +589,15 @@ end
 local function PickPalette(p)
     local kind = KINDS[kindNow]
     if p == kind.palette() then return end
+    local kept = window.kept
     if p == "custom" then
-        kind.setPalette("custom", "flareui")
+        -- your own colours again, when another palette was only looked at
+        if kept and kept.kind == kindNow then
+            for key, c in pairs(kept.store) do kind.store()[key] = c end
+        end
+        kind.setPalette("custom", kept and kept.kind == kindNow and kept.base or "flareui")
     else
+        if kind.palette() == "custom" then window.kept = { kind = kindNow, base = kind.base(), store = CopyTable(kind.store()) } end
         wipe(kind.store())
         kind.setPalette(p, p)
     end
@@ -602,7 +609,7 @@ local function Snapshot()
     local kind = KINDS[kindNow]
     local copy = {}
     for key, c in pairs(kind.store()) do copy[key] = { c[1], c[2], c[3], c[4] } end
-    window.saved = { kind = kindNow, palette = kind.palette(), base = kind.base(), store = copy }
+    window.saved = { kind = kindNow, palette = kind.palette(), own = kind.savedPalette and kind.savedPalette(), base = kind.base(), store = copy }
 end
 local function Restore()
     local s = window.saved
@@ -612,7 +619,8 @@ local function Restore()
     local store = kind.store()
     wipe(store)
     for key, c in pairs(s.store) do store[key] = c end
-    kind.setPalette(s.palette, s.base)
+    -- (a palette of its own only when it had one: with none, the bars go on following the unit frames')
+    if kind.savedPalette then kind.setPalette(s.own, s.base) else kind.setPalette(s.palette, s.base) end
     kind.apply()
 end
 
@@ -921,7 +929,7 @@ local function Build()
             return
         end
         -- closed without Apply (nothing changed, or Discard): back to what it opened with
-        f.discard = nil
+        f.discard, f.kept = nil, nil
         Restore()
     end)
     return f

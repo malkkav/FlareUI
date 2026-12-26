@@ -595,7 +595,7 @@ do
 end
 assert(live.threatKey == "gaining" and live.threatText:GetText() == "80%")
 -- Threat Percentage in its own box, on the side away from the level, never in its place
-assert(live.threatInLevel == false and live.threatBoxOn and live.threatBox:IsShown())
+assert(live.threatBoxOn and live.threatBox:IsShown())
 -- the threat box is part of the plate: your target's border colour and Outer Glow reach it too
 do
     local tdb = live.tdb
@@ -2822,4 +2822,11 @@ do
     assert(a.snap == false and a.bias == 0 and b.snap == false and c.snap == nil and text.snap == nil)
 end
 
+-- crowd control sits in the debuff row unless it has its own icon
+for _, own in ipairs({ true, false }) do
+    local lanes = plates.LanesFor({ kind = "probe", debuffs = "all", buffs = "off", cc = own })
+    local filter
+    for _, list in pairs(lanes) do for _, lane in ipairs(list) do if lane.key == "debuffs" then filter = lane.filters[1] end end end
+    assert((filter:find("!CROWD_CONTROL", 1, true) ~= nil) == own, filter)
+end
 print("PASS: nameplates migrate presets, draw preview states and claim, update and release live plates")

@@ -26,7 +26,7 @@ local startRound
 local function StyleNow()
     return S:GetPath("minimap.style") == "round" and "round" or "square"
 end
-S:Row{ key = "mm.style", kind = "styles", choices = { "square", "round" }, hideLabel = true,
+S:Row{ key = "mm.style", kind = "styles", reloadNote = true, choices = { "square", "round" }, hideLabel = true,
     get = StyleNow,
     set = function(value)
         if startRound == nil then startRound = S:GetPath("minimap.style") == "round" end
@@ -125,7 +125,7 @@ S:Row{ key = "mm.drawerStyle", kind = "choice", tab = "buttons", reload = true, 
         return { "disabled", "sundial", "blizzard" }
     end }
 -- Drawer Opens: which side of its button the drawer opens on, Drawer Style's partner (live)
-S:Row{ key = "mm.bagSide", kind = "choice", path = "minimap.bagSide", tab = "buttons", half = true, disabled = DrawerOff,
+S:Row{ key = "mm.bagSide", kind = "choice", path = "minimap.bagSide", tab = "buttons", half = true, disabled = DrawerOff, needs = "mm.drawerStyle",
     choices = { "auto", "left", "right", "center" },
     apply = function() if ns.MinimapBag and ns.MinimapBag.Reanchor then ns.MinimapBag.Reanchor() end end }
 -- (not greyed with the drawer Off: the button then sits on the minimap). A whole row, the two
@@ -178,7 +178,7 @@ S:Row{ key = "mm.resetButtonMoves", kind = "button", center = true, section = "m
     apply = function() if ns.Minimap and ns.Minimap.ResetButtonMoves then ns.Minimap.ResetButtonMoves() end end }
 -- the drawer opens on the pointer instead of a click (live)
 S:Row{ key = "mm.bagHover", path = "minimap.bagHover", tab = "buttons", half = true,
-    disabled = DrawerOff }
+    disabled = DrawerOff, needs = "mm.drawerStyle" }
 -- the addon buttons on the map's edge only while you point at the map (Minimap.lua
 -- MM.ButtonsHover), Open Drawer on Mouseover's partner. Not greyed with the drawer Off: then every button
 -- is on the edge.
@@ -186,7 +186,7 @@ S:Row{ key = "mm.buttonsHover", path = "minimap.buttonsHover", tab = "buttons", 
 -- which addons go in it (ticked) and which are left alone on the minimap; a reload puts a
 -- button back where its addon keeps it. None: every button on the minimap's edge.
 local bagTokens = {}
-S:Row{ key = "mm.bagAddons", kind = "dropdown", reload = true, tab = "buttons", disabled = DrawerOff,
+S:Row{ key = "mm.bagAddons", kind = "dropdown", reload = true, tab = "buttons", disabled = DrawerOff, needs = "mm.drawerStyle",
     choices = function()
         local list = ns.MinimapBag and ns.MinimapBag.AddonChoices and ns.MinimapBag.AddonChoices() or {}
         wipe(bagTokens)
@@ -209,7 +209,7 @@ S:Row{ key = "mm.bagAddons", kind = "dropdown", reload = true, tab = "buttons", 
 local BAG_SIZES = {}
 for pct = 50, 150, 10 do BAG_SIZES[#BAG_SIZES + 1] = { pct, pct .. "%" } end
 S:Row{ key = "mm.bagButtonSize", kind = "range", path = "minimap.bagButtonSize", choices = BAG_SIZES, tab = "buttons",
-    disabled = DrawerOff,
+    disabled = DrawerOff, needs = "mm.drawerStyle",
     apply = function() if ns.MinimapBag and ns.MinimapBag.SizeChanged then ns.MinimapBag.SizeChanged() end end }
 
 -- while a gathering addon that moves the map to scan is loaded: the flashing is its own (Minimap.lua)

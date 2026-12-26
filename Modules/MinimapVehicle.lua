@@ -171,7 +171,7 @@ local function UpdateShown()
     Place()
 end
 
--- Blizzard's button: unseen while ours is on, back in Edit Mode or with the option off. Only a button
+-- Blizzard's button: unseen while ours is on (in Edit Mode too), back with the option off. Only a button
 -- this file took is given back (quiet defaults: another addon's way with it is kept)
 local taken = false
 -- The game or its layout sets the button's opacity again after us: while taken, any show or new

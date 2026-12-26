@@ -377,6 +377,19 @@ assert(pinned[22] and PT.open == "list" and not PT.entries)
 state.grouped, state.right = false, false
 tap("PAD4")
 assert(#PT.entries == 4 and PT.entries[2][1] == "Unpin" and not PT.menu.lines[5]:IsShown())
+-- a redraw that moves the quest to another line takes the open list along
+do
+    local other = line({ questID = 22, kind = "title", logIndex = 5, group = "q22" })
+    lines[#lines] = nil
+    other.top = q2.top
+    lines[4] = other
+    PT.OnTrackerDrawn()
+    assert(PT.key == "quest:22" and select(2, PT.menu:GetPoint()) == other, "the list follows its quest")
+    lines[4] = q2
+    PT.OnTrackerDrawn()
+    assert(select(2, PT.menu:GetPoint()) == q2)
+    other:Hide()
+end
 for _ = 1, 3 do tap("PADDDOWN") end
 tap("PAD1")
 assert(linked[#linked] == "-22")
@@ -478,7 +491,7 @@ open()
 assert(PT.hints:GetPoint() == "BOTTOM" and PT.key == "quest:21", "nothing focused: the first quest")
 tap("PAD2")
 
--- Blizzard's tracker in Gamepad mode (FlareUI's didn't start): the press is Blizzard's
+-- Blizzard's tracker in Gamepad Mode (FlareUI's didn't start): the press is Blizzard's
 tracker.initialized = nil
 start()
 holdBumpers()

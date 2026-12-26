@@ -221,6 +221,16 @@ do
     assert(sampleRow, "rows drawn from the samples")
     sampleRow:GetScript("OnClick")(sampleRow)
     assert(looted == 0, "a sample row loots nothing")
+    -- a real loot in Edit Mode: the box goes back from the preview's size
+    do
+        local fit, asked = LW.FitBox, nil
+        LW.FitBox = function(on) asked = on return fit(on) end
+        fire('LOOT_OPENED', false, false)
+        assert(asked == false, "the Edit Mode box is the window's own again")
+        fire('LOOT_CLOSED')
+        LW.FitBox = fit
+        LW.EditPreview(true)
+    end
     LW.EditPreview(false)
     assert(not win:IsShown() and not LW.previewing, "gone with Edit Mode")
     assert(win.mouse == true and win.grip.mouse == true, "clicks back for a real loot")
