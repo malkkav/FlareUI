@@ -48,6 +48,7 @@ Settings.NEW = {
     ["adv.copies"] = "7.4",
     ["adv.layoutGet"] = "7.4",
     ["adv.layoutSwitch"] = "7.4",
+    ["ch.moveToasts"] = "7.4",
     ["db.border"] = "7.4",
     ["db.center"] = "7.4",
     ["db.em.content"] = "7.4",

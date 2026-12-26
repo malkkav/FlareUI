@@ -1,6 +1,36 @@
 # FlareUI changelog history
 
-Versions 7.4 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.4.1 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.4.1
+
+The Data Bar is one day old and already learning new tricks: your cooking skill, your weapon skills and every teleport you know. Your cooldown icons can finally grow up, too. If anything looks or acts differently, let us know on Discord.
+
+## Highlights
+- **Data Bar:** right-click the Hearthstone for your class teleports and portals.
+- **Nameplates:** **Click-Through** now lets you pick plate types. You can click through friendly names and still click your enemies.
+
+## New
+- **Data Bar:** right-click the Hearthstone to open a list of the teleports you've learned. It only opens outside combat.
+  - Shaman: Astral Recall
+  - Druid: Teleport: Moonglade
+  - Mage: a Teleports and a Portals sub-menu
+- **Data Bar:** two new items:
+  - **Secondary Professions** (off): Cooking, Fishing and First Aid.
+  - **Weapon Skills** (off): the skill of each weapon you have equipped. Point at one to see them all.
+- **Cooldowns:** **Growth** for Essential and Utility Cooldowns can now be **Up** or **Down** when the icons are vertical, and **Left** or **Right** when they're horizontal.
+
+## Changed
+- **Nameplates:** **Click-Through** (None) is now a list of plate types. If you had it on, every type is ticked.
+- **Data Bar and Minimap:** the Friends and Guild tooltips show each player's level. Friends also get their class colour.
+- **Data Bar:** the centre moves aside when it would overlap the left or right side.
+- **Buff Reminders:** warlocks with Demonic Sacrifice but no Demonic Pact see the Demonic Sacrifice icon when they have no demon and no buff. Clicking it summons a demon.
+
+## Fixed
+- **Action Bars:** the Stance Bar, Pet Bar, Possess Bar and Totem Bar checkboxes in Edit Mode did nothing. An unticked bar now only shows in Edit Mode if it would show in play.
+- **Action Bars:** buttons on those bars had a double border in Edit Mode.
+- **Buff Reminders:** Elixir of the Owl was missing from the elixirs.
+- **Nameplates:** quest marks that come from Questie stayed on after the quest was complete.
 
 # FlareUI 7.4
 

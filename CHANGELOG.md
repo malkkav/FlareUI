@@ -1,3 +1,73 @@
+# FlareUI 7.4.6
+
+We gave the whole addon its year-end cleaning and looked under every rug. There was a lot under the rugs. Blizzard's pop-ups now sit where you want them, and the Edit Mode window finally gets out of your way. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Chat:** **Customize Blizzard Toasts** is on by default. If you use FlareUI's chat, the layer change notice and Battle.net pop-ups get a new look and their own box above the chat. Untick it under Chat > Notifications to get Blizzard's back.
+- **Edit Mode:** **Reset Settings** now gives a frame the look new players start with. If you've used FlareUI for a while, that can differ from what you had.
+- **Bags & Looting:** its vendor and looting options now work with Quality of Life off.
+  - If you play with Quality of Life off, five of them were switched off once so nothing starts by itself: Auto Repair, Sell Junk, Skip Loot Confirmations, Auto Type Delete and Delete Junk When Full.
+  - **Faster Auto Loot** does start working. Untick it if you don't want it.
+
+## Highlights
+- **Chat:** move and restyle Blizzard's pop-ups.
+- **Edit Mode:** shrink the HUD Edit Mode window to a small box.
+- **Everywhere:** a long list of fixes.
+
+## New
+- **Chat:** **Customize Blizzard Toasts** (on), under **Notifications**.
+  - One Edit Mode box holds the layer change notice, Battle.net pop-ups and voice chat prompts. They stack instead of covering each other.
+  - In Edit Mode, set its **Scale**, **Growth**, **Border**, **Background** and **Minimize Button**.
+  - With **Minimize Button** on Off, the layer notice fades after a few seconds and comes back for the last 30.
+- **Edit Mode:** a new button on the HUD Edit Mode window shrinks it to a small box you can move. It stays that way until you expand it.
+- **Edit Mode:** **Revert Changes** also works for FlareUI's options on the chat, meters, minimap and bags.
+- **Setup tour:** it can switch you to the FlareUI Edit Mode layout for you.
+- **Buff Reminders:** **Group Size** has a None choice.
+
+## Changed
+- **Edit Mode:** the boxes of the party, boss and flag carrier frames go around the portraits too.
+- **Nameplates:** with **Crowd Control** off, stuns, roots and fears show with the other debuffs. Before, they didn't show at all.
+- **Buff Reminders:** battlegrounds keep the reminders for pets, healthstones, mana gems, ammo, durability, supplies and stances.
+- **Radial Menu:** Quest Items leaves out finished quests.
+- **Bags:** the filter buttons fit in narrower bags.
+- **Settings:** in the colour windows, your own colours come back when you pick Custom again.
+- **Settings:** greyed-out options say what they need.
+- **Data Bar:** Game Menu and Teleports say why they don't open in a fight.
+- **Renamed:** Confirm Set Gear Sales is now **Warn on Set Gear Sales**, and Copy Chat Button is now **Copy Icon in Each Window**. Your settings carry over.
+- **Languages:** many labels are shorter so they fit, in German, French, Russian and Hungarian.
+
+## Fixed
+- **Tooltips:** with **Tooltip Scale** above 100%, the item you wear could still cover the tooltip near the edge of the screen.
+- **Action Bars:**
+  - Key names too wide for the small stance and pet buttons shrink to fit instead of showing "...".
+  - The stance bar could jump with **Growth** set.
+- **Edit Mode:**
+  - Raid and boss boxes showed after you had hidden them.
+  - **Revert Changes** missed some options, like health and power text, sorting and raid sizes.
+  - A new account-wide layout didn't switch FlareUI's frames.
+- **Unit Frames:**
+  - Names were missing for new players who picked Modern Style.
+  - The power text could stay blank after a dead target was raised.
+- **Raid Frames:** **Groups per Line** didn't follow a growing raid.
+- **Chat:**
+  - Chat setup could fail with the edit box's **Position** on **Above**.
+  - **Copy Chat** didn't work with the Meter tab open.
+- **Meters:** **Whisper Target** could go to the wrong name.
+- **Bags & Looting:**
+  - **Auto Open Containers** stopped after one slow open.
+  - **Unusable Items in Red** didn't update when you levelled up.
+- **Minimap:** addon buttons could vanish when you opened the drawer's settings with the drawer off.
+- **Map Pins:** pins could show at the last zone's spot when you changed zones in a fight.
+- **Quest Tracker:** **Auto Minimize** stopped after you opened the tracker by hand in a dungeon.
+- **Buff Reminders:** **Snooze Until Recast** didn't work for elixirs set to Any One of Them.
+- **Nameplates:** level colours didn't update when you levelled up.
+- **Flight Timer:** it could save a wrong time after you logged out in the air.
+- **Settings:**
+  - New players and new profiles got nameplate settings marked Custom instead of a preset.
+  - **Reset FlareUI** and the section resets now give the real defaults.
+  - Search didn't work from What's New.
+  - Pop-up questions no longer take Enter while you type in chat.
+
 # FlareUI 7.4.5
 
 Your health and rage no longer hide behind your own portrait. Your bags can now point out the gear you were never going to wear, and your raid frames can sit in a different spot for each raid size. If anything looks or acts differently, let us know on Discord.
@@ -213,33 +283,3 @@ Healers get a fixed place for their most important spells, vendors refill your b
 - **Profiles:**
   - Importing dropped the XP Bar's separators and older **Click-Through** settings.
   - Renaming an Edit Mode layout lost the frame sizes and Scales saved for it.
-
-# FlareUI 7.4.1
-
-The Data Bar is one day old and already learning new tricks: your cooking skill, your weapon skills and every teleport you know. Your cooldown icons can finally grow up, too. If anything looks or acts differently, let us know on Discord.
-
-## Highlights
-- **Data Bar:** right-click the Hearthstone for your class teleports and portals.
-- **Nameplates:** **Click-Through** now lets you pick plate types. You can click through friendly names and still click your enemies.
-
-## New
-- **Data Bar:** right-click the Hearthstone to open a list of the teleports you've learned. It only opens outside combat.
-  - Shaman: Astral Recall
-  - Druid: Teleport: Moonglade
-  - Mage: a Teleports and a Portals sub-menu
-- **Data Bar:** two new items:
-  - **Secondary Professions** (off): Cooking, Fishing and First Aid.
-  - **Weapon Skills** (off): the skill of each weapon you have equipped. Point at one to see them all.
-- **Cooldowns:** **Growth** for Essential and Utility Cooldowns can now be **Up** or **Down** when the icons are vertical, and **Left** or **Right** when they're horizontal.
-
-## Changed
-- **Nameplates:** **Click-Through** (None) is now a list of plate types. If you had it on, every type is ticked.
-- **Data Bar and Minimap:** the Friends and Guild tooltips show each player's level. Friends also get their class colour.
-- **Data Bar:** the centre moves aside when it would overlap the left or right side.
-- **Buff Reminders:** warlocks with Demonic Sacrifice but no Demonic Pact see the Demonic Sacrifice icon when they have no demon and no buff. Clicking it summons a demon.
-
-## Fixed
-- **Action Bars:** the Stance Bar, Pet Bar, Possess Bar and Totem Bar checkboxes in Edit Mode did nothing. An unticked bar now only shows in Edit Mode if it would show in play.
-- **Action Bars:** buttons on those bars had a double border in Edit Mode.
-- **Buff Reminders:** Elixir of the Owl was missing from the elixirs.
-- **Nameplates:** quest marks that come from Questie stayed on after the quest was complete.
