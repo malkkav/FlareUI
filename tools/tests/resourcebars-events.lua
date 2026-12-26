@@ -96,6 +96,7 @@ function editMode:GetActiveLayoutName() return "Modern" end
 function editMode:RegisterCallback(event, callback) callbacks[event] = callback end
 function editMode:Defer() return false end
 ui:load("ProfileLayout.lua", ns)
+ui:load("Modules/FlightTimes.lua", ns)
 ui:load("Modules/ResourceBars.lua", ns)
 local rb = ns.ResourceBars
 config.enabled = false
@@ -414,6 +415,110 @@ do
     assert(known.total == 210 and not known.guess, "learned: no guess")
     assert(flight.Learned("gossip 512") == ns.db.global.flightTimes["gossip 512"] and select(2, flight.Learned("gossip 512")) == false, "a talk's flight has no way back")
     assert(flight.Learned("Darnassus > Auberdine") == nil)
+    env.C_Timer.After, ns.db.global = after, global
+end
+
+-- flights picked on the flight map: the built-in time of the game's own route, and what landing keeps
+do
+    local flight, FT, global = rb.Flight, ns.FlightTimes, ns.db.global
+    local after = env.C_Timer.After
+    local names, onTaxi, tip = { "Thelsamar", "Ironforge", "Thorium Point" }, false, nil
+    local routes = { [2] = { 1, 2 }, [3] = { 1, 2, 3 } }
+    local perk = false
+    ns.db.global = {}
+    ns.HasLegacyTalent = function() return perk end
+    FT.LEGS = { [8] = { [6] = 100 }, [6] = { [74] = 90 } }
+    FT.CUTS, FT.EST_CUTS = {}, { ["8>6>74"] = 40 }
+    env.C_Timer.After = function(_, fn) fn() end
+    env.GetBuildInfo = function() return "1.60.1", "71619" end
+    env.UnitOnTaxi = function() return onTaxi end
+    env.GetTaxiMapID = function() return 1415 end
+    env.NumTaxiNodes = function() return 3 end
+    env.TaxiNodeName = function(slot) return names[slot] end
+    env.TaxiNodeGetType = function(slot) return slot == 1 and "CURRENT" or "REACHABLE" end
+    env.GetNumRoutes = function(slot) return routes[slot] and #routes[slot] - 1 or 0 end
+    env.TaxiGetNodeSlot = function(slot, hop, from) return routes[slot][from and hop or hop + 1] end
+    env.C_TaxiMap = { GetAllTaxiNodes = function()
+        return { { nodeID = 8, slotIndex = 1, name = names[1] }, { nodeID = 6, slotIndex = 2, name = names[2] }, { nodeID = 74, slotIndex = 3, name = names[3] } }
+    end }
+    env.TakeTaxiNode = function() end
+    env.TaxiRequestEarlyLanding = function() end
+    env.TaxiNodeOnButtonEnter = function() end
+    env.GameTooltip_AddNormalLine = function(_, text) tip = text end
+    flight.initialized, flight.now, flight.pending = nil, nil, nil
+    flight.Init()
+    local function takeOff(slot)
+        env.TakeTaxiNode(slot)
+        onTaxi = true
+        ui:emit("PLAYER_CONTROL_LOST")
+        return flight.now
+    end
+    local function land(seconds)
+        ui.time = ui.time + seconds
+        onTaxi = false
+        ui:emit("PLAYER_CONTROL_GAINED")
+    end
+    local function reload() flight.now = nil ui:emit("PLAYER_CONTROL_LOST") return flight.now end
+
+    env.TaxiNodeOnButtonEnter({ GetID = function() return 2 end })
+    assert(tip == "Flight time: 1:40", "the tooltip knows a flight never flown")
+    env.TaxiNodeOnButtonEnter({ GetID = function() return 3 end })
+    assert(tip == "Flight time: ~2:30", "and marks an estimate")
+
+    local first = takeOff(3)
+    assert(first.total == 150 and first.guess and first.route == "8>6>74", "the first flight counts down")
+    land(153)
+    assert(ns.db.global.flightRoutes["8>6>74"].off.seconds == 153 and not (ns.db.global.flightTimes or {})["Thelsamar > Thorium Point"],
+        "landing keeps the time by its route")
+    first = takeOff(3)
+    assert(first.total == 153 and not first.guess, "your own time next")
+
+    -- a reload in the air carries the whole flight on, with the flight map closed
+    ui.time = ui.time + 20
+    local nodes = env.NumTaxiNodes
+    env.NumTaxiNodes = function() return 0 end
+    local again = reload()
+    assert(again.total == 153 and again.route == "8>6>74" and again.keep and again.perk == "off", "the record")
+    env.NumTaxiNodes = nodes
+    -- landing early isn't the flight's time, not after a reload either
+    env.TaxiRequestEarlyLanding()
+    assert(reload().keep == false, "still not kept after a reload")
+    land(30)
+    assert(ns.db.global.flightRoutes["8>6>74"].off.seconds == 153, "an early landing teaches nothing")
+
+    perk = true
+    first = takeOff(2)
+    assert(math.abs(first.total - 100 / 1.2) < 0.01, "Frequent Flier")
+    land(83)
+    assert(ns.db.global.flightRoutes["8>6"].on.seconds == 100 and not ns.db.global.flightRoutes["8>6"].off, "kept at normal speed")
+    -- a client that can't say whether you have it: this character's own, whatever an old time by name says
+    perk = nil
+    ns.db.global.flightRoutes = nil
+    ns.db.global.flightTimes = { ["Thelsamar > Ironforge"] = 500 }
+    local char, charDB = {}, ns.CharDB
+    ns.CharDB = function() return char end
+    assert(takeOff(2).total == 100, "the built-in time first")
+    land(84)
+    assert(not (ns.db.global.flightRoutes or {})["8>6"] and char.flightRoutes["8>6"].seconds == 84, "kept for the character")
+    assert(takeOff(2).total == 84, "then your own")
+    land(84)
+    perk, ns.CharDB = false, charDB
+
+    -- an old time by name helps only where the route has no built-in one, and a route that can't be read is
+    -- learned by name as before
+    ns.db.global.flightTimes = { ["Thelsamar > Ironforge"] = 500, ["Thelsamar > Thorium Point"] = 170 }
+    ns.db.global.flightRoutes = nil
+    assert(takeOff(2).total == 100, "the built-in time over an old one")
+    land(100)
+    FT.LEGS = {}
+    assert(takeOff(3).total == 170, "the old one when there is no other")
+    land(171)
+    routes[3] = nil
+    FT.Forget()
+    ns.db.global.flightRoutes = nil
+    assert(takeOff(3).route == nil, "no route")
+    land(172)
+    assert(ns.db.global.flightTimes["Thelsamar > Thorium Point"] == 172 and not (ns.db.global.flightRoutes or {})["8>6>74"], "learned by name")
     env.C_Timer.After, ns.db.global = after, global
 end
 

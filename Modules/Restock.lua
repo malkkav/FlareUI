@@ -183,23 +183,37 @@ end
 --------------------------------------------------
 -- 4. WHAT TO BUY
 --------------------------------------------------
--- Reagent Economy, a talent of the Legacy trees (known as a spell, or by its node)
-function R.NoReagents()
-    if ns.IsPlayerSpell(R.ECONOMY) then return true end
+-- Whether a talent of the Legacy trees is taken (known as a spell, or by its node); nil when the client can't
+-- say. Also Flight Times' (Frequent Flier)
+function ns.HasLegacyTalent(spellID)
+    if ns.IsPlayerSpell(spellID) then return true end
     local ids = Constants and Constants.LegacyConsts
-    if not (ids and C_Traits) then return false end
+    if not (ids and C_Traits) then return nil end
+    -- anything of the trees that can't be read could be the talent
+    local unread
     for _, tree in ipairs({ ids.LEGACY_TREE_PROFESSIONS_ID or 0, ids.LEGACY_TREE_ADVENTURE_ID or 0, ids.LEGACY_TREE_PROGRESSION_ID or 0 }) do
-        local config = C_Traits.GetConfigIDByTreeID(tree)
-        for _, node in ipairs(config and C_Traits.GetTreeNodes(tree) or {}) do
+        local config = tree ~= 0 and C_Traits.GetConfigIDByTreeID(tree) or nil
+        local nodes = config and C_Traits.GetTreeNodes(tree) or {}
+        if #nodes == 0 then unread = true end
+        for _, node in ipairs(nodes) do
             local info = C_Traits.GetNodeInfo(config, node)
-            local entry = info and (info.activeRank or 0) > 0 and info.activeEntry and info.activeEntry.entryID
-            local entryInfo = entry and C_Traits.GetEntryInfo(config, entry)
-            local definition = entryInfo and entryInfo.definitionID and C_Traits.GetDefinitionInfo(entryInfo.definitionID)
-            if definition and definition.spellID == R.ECONOMY then return true end
+            if not info then
+                unread = true
+            elseif (info.activeRank or 0) > 0 then
+                local entry = info.activeEntry and info.activeEntry.entryID
+                local entryInfo = entry and C_Traits.GetEntryInfo(config, entry)
+                local definition = entryInfo and entryInfo.definitionID and C_Traits.GetDefinitionInfo(entryInfo.definitionID)
+                if not definition then unread = true
+                elseif definition.spellID == spellID then return true end
+            end
         end
     end
+    if unread then return nil end
     return false
 end
+
+-- Reagent Economy
+function R.NoReagents() return ns.HasLegacyTalent(R.ECONOMY) or false end
 
 function R.UsesReagent(def)
     if def.supersededBy and ns.IsPlayerSpell(def.supersededBy) then return false end

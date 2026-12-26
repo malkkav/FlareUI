@@ -1582,7 +1582,7 @@ local function BuildSettings(key)
                   or info.kind == "seal" and L["The seal's name on the left of the bar."]
                   or info.kind == "timer" and L["The timer's name on the left of the bar."] or L["The swing's name on the left of the bar."] })
         add({ name = L["Show Timer"], kind = LEM.SettingType.Checkbox, default = true, get = get("showTimer", true), set = set("showTimer"),
-              desc = info.kind == "flight" and L["The time left on the right of the bar. A route you haven't flown yet counts up while it's learned."]
+              desc = info.kind == "flight" and L["The time left on the right of the bar. A ~ marks an estimate, until you've flown the route."]
                   or info.kind == "seal" and L["The seal's time left on the right of the bar."]
                   or info.kind == "timer" and L["The time left on the right of the bar."]
                   or L["The seconds left on the right of the bar (and Waiting)."] })
@@ -2084,15 +2084,17 @@ end
 
 --------------------------------------------------
 -- 10b. FLIGHT TIMER
--- Forever tells no flight's length, so each route is learned: the first flight counts up, landing
--- keeps its time (account-wide, db.global.flightTimes, "From > To" by the nodes' names), and every
--- later flight fills the bar with the time left. A flight is caught as it is picked (TakeTaxiNode on
+-- Forever tells no flight's length: FlightTimes.lua knows them, by the route the flight map gives, and
+-- landing keeps your own time there. A route it can't tell or doesn't have is learned by name: the first
+-- flight counts up, landing keeps its time (account-wide, db.global.flightTimes, "From > To" by the nodes'
+-- names), and every later flight fills the bar with the time left. A flight is caught as it is picked (TakeTaxiNode on
 -- the flight map) and timed from take-off (UnitOnTaxi) to landing. Not kept: a flight left early
 -- (TaxiRequestEarlyLanding), one under 10 seconds, or one not caught from the start (a login in the
 -- air without the record a reload leaves). A flight started in a conversation, with no flight map (the
 -- druids' Moonglade to Rut'theran), is known by the answer picked; its name is the place it landed at
 -- the first time (global.flightPlaces). Hovering a destination on the flight map adds its time. A route not
--- flown yet whose way back is known uses that time as a guess, shown with a "~", until it lands.
+-- flown yet whose way back is known uses that time as a guess, shown with a "~", until it lands; so does a
+-- built-in time with a stop nobody timed.
 --------------------------------------------------
 local Flight = {}
 RB.Flight = Flight
@@ -2134,11 +2136,19 @@ function Flight.Learned(key)
     return nil
 end
 
--- the learned time from here to a slot on the open flight map (a guess: true second), or nil
+-- a flight's time by its route, else by name
+function Flight.Known(route, perk, key)
+    local seconds, guess = ns.FlightTimes.Time(route, perk)
+    if seconds then return seconds, guess end
+    return Flight.Learned(key)
+end
+
+-- the time from here to a slot on the open flight map (a guess: true second), or nil
 function Flight.TimeTo(slot)
     local here, there = HereName(), TaxiNodeName and TaxiNodeName(slot)
     if not (here and there) or here == there then return nil end
-    return Flight.Learned(RouteKey(here, there))
+    local FT = ns.FlightTimes
+    return Flight.Known(FT.Remember(slot), FT.Perk(), RouteKey(here, there))
 end
 
 -- "Ironforge, Dun Morogh": the place, not its zone
@@ -2191,16 +2201,21 @@ end
 
 local function TakeOff(pending, startedAt)
     local global = ns.db and ns.db.global
-    local total, guess = Flight.Learned(pending and pending.key)
+    local total, guess
+    if pending then total, guess = pending.total, pending.guess end
+    if not total then total, guess = Flight.Learned(pending and pending.key) end
     Flight.now = { key = pending and pending.key, dest = pending and pending.dest, start = startedAt or GetTime(),
-                   total = total, guess = guess or nil, keep = pending and pending.key and true or false }
+                   route = pending and pending.route, perk = pending and pending.perk,
+                   total = total, guess = guess or nil, keep = pending and pending.key and pending.keep ~= false or false }
     Flight.pending = nil
     if global and pending and pending.key and pending.gossip and not Flight.now.dest then
         Flight.now.dest = global.flightPlaces and global.flightPlaces[pending.key]
     end
     Flight.now.gossip = pending and pending.gossip
     if global and pending and pending.key then
-        global.flightNow = { guid = ns.PlayerGUID(), key = pending.key, dest = Flight.now.dest, gossip = pending.gossip, epoch = time() - (GetTime() - Flight.now.start) }
+        local now = Flight.now
+        global.flightNow = { guid = ns.PlayerGUID(), key = now.key, dest = now.dest, gossip = now.gossip, route = now.route, perk = now.perk,
+                             total = now.total, guess = now.guess, keep = now.keep, epoch = time() - (GetTime() - now.start) }
     end
     FlightShown()
 end
@@ -2212,7 +2227,9 @@ local function Land()
     if global then global.flightNow = nil end
     if now and now.keep and now.key then
         local flown = GetTime() - now.start
-        if flown >= FLIGHT_MIN then
+        if flown >= FLIGHT_MIN and now.route then
+            ns.FlightTimes.Learn(now.route, flown, now.perk)
+        elseif flown >= FLIGHT_MIN then
             FlightStore()[now.key] = math_floor(flown + 0.5)
             local place = now.gossip and global and GetMinimapZoneText and GetMinimapZoneText()
             if canaccessvalue(place) and place and place ~= "" then
@@ -2236,7 +2253,7 @@ local function FlightCheck()
         local global = ns.db and ns.db.global
         local record = global and global.flightNow
         if record and record.epoch and record.guid == ns.PlayerGUID() and time() - record.epoch < FLIGHT_RESUME then
-            TakeOff({ key = record.key, dest = record.dest, gossip = record.gossip }, GetTime() - (time() - record.epoch))
+            TakeOff(record, GetTime() - (time() - record.epoch))
         else
             local talk = Flight.talk
             TakeOff(talk and GetTime() - talk.at < FLIGHT_CATCH and talk or nil)
@@ -2269,7 +2286,10 @@ function Flight.Init()
         hooksecurefunc("TakeTaxiNode", function(slot)
             local here, there = HereName(), TaxiNodeName and TaxiNodeName(slot)
             if here and there and here ~= there then
-                Flight.pending = { key = RouteKey(here, there), dest = there, at = GetTime() }
+                local FT = ns.FlightTimes
+                local route, perk = FT.Picked(slot), FT.Perk()
+                local total, guess = Flight.Known(route, perk, RouteKey(here, there))
+                Flight.pending = { key = RouteKey(here, there), dest = there, at = GetTime(), route = route, perk = perk, total = total, guess = guess }
                 FlightCheck()
             end
         end)
@@ -2312,17 +2332,22 @@ function Flight.Init()
         end
     end)
     if TaxiRequestEarlyLanding then
-        hooksecurefunc("TaxiRequestEarlyLanding", function() if Flight.now then Flight.now.keep = false end end)
+        hooksecurefunc("TaxiRequestEarlyLanding", function()
+            if Flight.now then Flight.now.keep = false end
+            local record = ns.db and ns.db.global and ns.db.global.flightNow
+            if record then record.keep = false end   -- (a reload before landing carries on from the record)
+        end)
     end
     if TaxiNodeOnButtonEnter then
         hooksecurefunc("TaxiNodeOnButtonEnter", function(button) AddFlightTime(button and button:GetID()) end)
     end
     EventUtil.ContinueOnAddOnLoaded("Blizzard_FlightMap", function()
-        local mixin = _G.FlightMap_FlightPointPinMixin
+        local map, mixin = _G.FlightMapFrame, _G.FlightMap_FlightPointPinMixin
+        if map and map.SetMapID then hooksecurefunc(map, "SetMapID", ns.FlightTimes.Forget) end   -- (another layer)
         if mixin and mixin.OnMouseEnter then
             hooksecurefunc(mixin, "OnMouseEnter", function(pin)
                 local data = pin.taxiNodeData
-                if data and data.state == Enum.FlightPathState.Reachable then AddFlightTime(data.slotIndex) end
+                if data and data.state == Enum.FlightPathState.Reachable and not data.isMapLayerTransition then AddFlightTime(data.slotIndex) end
             end)
         end
     end)
@@ -2330,6 +2355,10 @@ function Flight.Init()
     for _, event in ipairs({ "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "PLAYER_ENTERING_WORLD", "TAXIMAP_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)
     end
+    -- a route pointed at belongs to its flight map
+    local maps = CreateFrame("Frame")
+    for _, event in ipairs({ "TAXIMAP_OPENED", "TAXIMAP_CLOSED", "TAXI_NODE_STATUS_CHANGED" }) do pcall(maps.RegisterEvent, maps, event) end
+    maps:SetScript("OnEvent", ns.FlightTimes.Forget)
     events:SetScript("OnEvent", function(_, event, login)
         -- the record is for a /reload in the air: after a logout the time away would count as flown, and a flight
         -- that ended while away would lend its route to the next one

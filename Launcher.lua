@@ -252,6 +252,8 @@ loader:SetScript("OnEvent", function(self)
             if ns.RadialMenu and ns.RadialMenu.PadLogCommand then ns.RadialMenu.PadLogCommand() end
         elseif msg == "barlog" then
             ns.BarLog.Command()   -- Blizzard's bottom bars as Edit Mode opens and closes (PerfTrace.lua)
+        elseif msg == "flights" then
+            ns.FlightTimes.Command()   -- your timed flights, to send in (FlightTimes.lua)
         elseif msg == "cvarlog" or msg == "settingslog" then
             ns.SettingsLog.Command()   -- Blizzard settings written at login, and by whom (PerfTrace.lua)
         elseif msg == "saylog" or msg:find("^saylog%s") then

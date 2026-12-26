@@ -31,6 +31,9 @@ Code
   Range checks kept on for FlareUI's own action bars in Modules/ActionBarsOwn.lua
       VoidBars by Vede, MIT License
       https://www.curseforge.com/wow/addons/voidbars ........... VoidBars.txt
+  Flight times in Modules/FlightTimesData.lua (what flights save at a stop) and tools/flights/inflight.json
+      InFlight by TotalPackage, Deranjata and LudiusMaximus, MIT License
+      https://github.com/LudiusMaximus/InFlight ................ InFlight.txt
   The dungeon finder IDs of Dire Maul and Blackrock Spire in Modules/DungeonMapsData.lua
       OpenMap, MIT License .................................... OpenMap.txt
   The buff proc spell IDs and the Cooldown Manager reading idea in Modules/ProcGlow.lua

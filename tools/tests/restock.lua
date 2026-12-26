@@ -232,6 +232,21 @@ do  -- Reagent Economy as a talent node
         }
         w.visit()
         Eq(w.count(17020), case[3], "the talent, rank " .. case[1] .. " spell " .. case[2])
+        local taken = case[3] == 0
+        Eq(w.ns.HasLegacyTalent(1225503), taken or nil, "a tree that can't be read could hold it")
+        w.env.C_Traits.GetConfigIDByTreeID = function(tree) assert(tree ~= 0) return 9 end
+        Eq(w.ns.HasLegacyTalent(1225503), taken, "every tree read")
+        for name, broken in pairs({ GetTreeNodes = false, GetNodeInfo = false, GetEntryInfo = case[1] == 0, GetDefinitionInfo = case[1] == 0 }) do
+            local real = w.env.C_Traits[name]
+            w.env.C_Traits[name] = function() end
+            -- (an untaken talent is known to be untaken without its name)
+            local want = nil
+            if broken then want = false end
+            Eq(w.ns.HasLegacyTalent(1225503), want, name .. " gives nothing, rank " .. case[1])
+            w.env.C_Traits[name] = real
+        end
+        w.env.Constants.LegacyConsts.LEGACY_TREE_PROGRESSION_ID = nil
+        Eq(w.ns.HasLegacyTalent(1225503), taken or nil, "a tree the client doesn't name")
     end
 end
 

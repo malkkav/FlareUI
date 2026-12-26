@@ -27,6 +27,7 @@ ns.Minimap = { DebugLayers = function() record("map")() end }
 ns.RadialMenu = { PadLogCommand = record("padlog") }
 ns.UnitFrames = { RangeReport = record("range"), ShiftManaTest = record("druidbar") }
 ns.Nameplates = { Report = record("plates") }
+ns.FlightTimes = { Command = record("flights") }
 ns.db.profile.tweaks = { enabled = true, way = true }
 S:Module{ key = "ch", group = "interface" }
 S:Row{ key = "ch.editBoxBorder", kind = "choice", path = "chat.editBoxBorder" }
@@ -124,6 +125,7 @@ local actions = {
     { "perf RecordA", "perf", " RecordA" }, { "mapdebug", "map" }, { "scale reset", "reset" },
     { "errors CLEAR", "errors", "clear" }, { "taint START", "taint", " start" }, { "padlog", "padlog" },
     { "saylog SHOW", "saylog", " show" }, { "range", "range" }, { "plates", "plates" }, { "druidbar", "druidbar" },
+    { "flights", "flights" },
 }
 for _, action in ipairs(actions) do command(action[1]); last(action[2], action[3]) end
 ui.fcm = true

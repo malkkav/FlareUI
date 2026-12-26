@@ -18,6 +18,8 @@ It follows your game client's language, or pick one in Settings › Language. Un
 
 Open an [issue](../../issues) here, or leave a comment on the CurseForge page.
 
+How long is that flight? See the [flight times](docs/flight-times.md), and send us yours to confirm them.
+
 ## Support
 
 FlareUI is free and always will be. If you'd like to support my work (and my game, Flare), you can do it on [Patreon](https://www.patreon.com/malkkav) or [Ko-fi](https://ko-fi.com/malkkav).

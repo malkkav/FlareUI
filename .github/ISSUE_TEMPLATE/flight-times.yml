@@ -1,0 +1,37 @@
+name: Flight times
+description: Send in flights you timed in the game, for the flight time table
+title: "Flight times: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping! FlareUI times your flights while **Resource Bars > Flight Timer** is on. See [the flight time table](https://github.com/malkkav/FlareUI/blob/main/docs/flight-times.md) for what is still missing.
+  - type: textarea
+    id: flights
+    attributes:
+      label: Your flights
+      description: Type /fui flights in the game, copy everything in the window and paste it here. It holds flight point numbers, seconds and the game build, no character names.
+      placeholder: |
+        FlareUI flights:
+        8>6>74=153@1.60.1.71619
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: perk
+    attributes:
+      label: Frequent Flier
+      description: This Legacy talent makes flights faster. FlareUI leaves those flights out, but please check.
+      options:
+        - label: These flights were flown without the Frequent Flier talent.
+          required: true
+  - type: input
+    id: name
+    attributes:
+      label: Name to credit
+      description: The name to show in the table's list of helpers. Leave it empty to use your GitHub name.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: A time that looks wrong, for example, or a flight that went another way than you expected.
