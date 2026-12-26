@@ -51,6 +51,7 @@ Settings.NEW = {
     ["ch.moveToasts"] = "7.4",
     ["db.border"] = "7.4",
     ["db.center"] = "7.4",
+    ["db.centerClock"] = "7.4",
     ["db.em.content"] = "7.4",
     ["db.em.fullWidth"] = "7.4",
     ["db.em.show"] = "7.4",
