@@ -2178,7 +2178,7 @@ L["A longer pick keeps short cooldowns you use again and again quiet; your big o
 L["A loot window, loot rolls and a loot feed"] = "Ein Beutefenster, Beutewürfe und ein Beute-Feed"
 L["A profile saves FlareUI's settings and frames. Blizzard's own frames are placed by your Edit Mode layout."] = "Ein Profil speichert die Einstellungen und Fenster von FlareUI. Blizzards eigene Fenster werden durch dein Layout des Bearbeitungsmodus platziert."
 L["A red end on your cast bar, as long as your latency. You can already start your next spell there."] = "Ein rotes Ende an deiner Zauberleiste, so lang wie deine Latenz. Dort kannst du deinen nächsten Zauber schon beginnen."
-L["A route is timed the first time you fly it: the bar reads New Route and counts up."] = "Eine Route wird gestoppt, wenn du sie zum ersten Mal fliegst: Die Leiste zeigt Neue Route und zählt hoch."
+L["Most routes have a built-in time. Any other is timed on your first flight: the bar reads New Route and counts up."] = "Die meisten Routen haben eine eingebaute Zeit. Jede andere wird bei deinem ersten Flug gestoppt: Die Leiste zeigt Neue Route und zählt hoch."
 L["A sound once, from 85%, so you hear it without watching the meter. Picking one plays it."] = "Ein einmaliger Ton ab 85%, damit du es hörst, ohne auf die Anzeige zu schauen. Bei der Auswahl wird er abgespielt."
 L["Accepts new quests when you talk to the NPC. Grey, repeatable and daily quests wait for you."] = "Nimmt neue Quests an, wenn du mit dem NPC sprichst. Graue, wiederholbare und tägliche Quests warten auf dich."
 L["Accepts resurrections from other players right away."] = "Nimmt Wiederbelebungen durch andere Spieler sofort an."

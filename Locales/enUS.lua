@@ -158,7 +158,6 @@ L["A profile saves FlareUI's settings and frames. Blizzard's own frames are plac
 L["A quest that is already done when you accept it makes no sound."] = true
 L["A red end on your cast bar, as long as your latency. You can already start your next spell there."] = true
 L["A ring of spells, items, macros and more. Hold the key, point, release."] = true
-L["A route is timed the first time you fly it: the bar reads New Route and counts up."] = true
 L["a slim bar without level, buffs, debuffs or crowd control"] = true
 L["A small frame for each pet: under its owner, or beside it."] = true
 L["A sound once, from 85%, so you hear it without watching the meter. Picking one plays it."] = true
@@ -1512,6 +1511,7 @@ L["Modern"] = true
 L["Modern Style"] = true
 L["Money"] = true
 L["Moonkin Form"] = true
+L["Most routes have a built-in time. Any other is timed on your first flight: the bar reads New Route and counts up."] = true
 L["Mounted"] = true
 L["Mounts"] = true
 L["Mouse Cursor"] = true

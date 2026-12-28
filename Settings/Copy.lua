@@ -3150,7 +3150,7 @@ ns.Copy = {
             label = L["Flight Timer"],
             section = "rb.bars",
             tags = { "flight path", "flight master", "flight map", "flight time", "taxi", "timer" },
-            tip = L["A route is timed the first time you fly it: the bar reads New Route and counts up."],
+            tip = L["Most routes have a built-in time. Any other is timed on your first flight: the bar reads New Route and counts up."],
         },
         ["rb.font.text"] = {
             desc = L["The numbers or time left on this bar."],
