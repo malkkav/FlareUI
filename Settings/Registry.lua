@@ -63,6 +63,7 @@ Settings.NEW = {
     ["db.progress"] = "7.4",
     ["db.reorder"] = "7.4",
     ["db.right"] = "7.4",
+    ["dm.headerButtons"] = "7.4",
     ["np.textOnTarget"] = "7.4",
     ["qol.restock"] = "7.4",
     ["qol.restockAmmo"] = "7.4",

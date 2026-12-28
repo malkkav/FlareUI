@@ -1,6 +1,50 @@
 # FlareUI changelog history
 
-Versions 7.4.2 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.4.3 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.4.3
+
+This one is for everyone who has sold their tank shield by accident. Equipment sets can now follow your talents, show up on the Data Bar and put up a fight at the vendor. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Restart the game fully after updating.** There are new files.
+- **Best Item Macros:** **Food** and **Water** are gone. **Health** and **Mana** now do their job too.
+  - Your setting changes by itself: Food becomes Health, and Water becomes Mana.
+  - Your Best Food and Best Water macros become Best Health and Best Mana.
+  - If you had both, or edited the old one, the old macro stays but no longer updates. You can delete it.
+
+## Highlights
+- **Equipment Sets:** switch gear with your talents, see the set you wear, and get a second chance when you sell a piece.
+- **Party and Raid Frames:** overheal now fills the full height of the health bar.
+
+## New
+- **Equipment Sets:** wear a set when you switch talents. In Quality of Life, under Combat:
+  - **Primary Gear Set** (None)
+  - **Secondary Gear Set** (None)
+  - Each character has its own.
+- **Equipment Sets:** two ways to protect set pieces at a vendor. In Bags & Looting, under Bank & Vendor:
+  - **Buy Back Set Gear** (off) asks if you want a piece back right after you sell it.
+  - **Confirm Set Gear Sales** (off) makes the first right-click a warning. Right-click again within 3 seconds to sell. It works with the mouse, out of combat. Dragging a piece to the vendor still sells it.
+- **Data Bar:** a new **Equipment Set** item (off).
+  - It shows the set you wear, or a count like "Tank 15/16" when a piece is different.
+  - Click to change set.
+  - Right-click to save the gear you're wearing to a set.
+- **Bags:** **Equipment Set Name** (off), a new choice in **Item Icons**, shows the set's name on its items.
+- **Volume:** right-click the volume button on the chat or the Data Bar to pick your sound output device.
+
+## Changed
+- **Party and Raid Frames:** overheal has the same colour as incoming heals, with your **Overheal Texture** on top. A shield starts where the overheal ends.
+- **Best Item Macros:** one key for eating and healing, one for drinking and mana.
+  - **Health** eats out of combat, and uses your healthstone or a healing potion in combat.
+  - **Mana** drinks out of combat, and uses your mana gem or a mana potion in combat.
+  - Out of combat, they only use stones, gems and potions when you have no food or water.
+- **Radial Menus:** with **Activation** on **Hold**, a left-click uses what you point at. Letting go of the key still works, and a right-click still cancels.
+- **Data Bar:** the Reputation right-click menu shows your progress with every faction.
+- **RestedXP:** the FlareUI theme has its own bronze arrow, which is easier to see.
+
+## Fixed
+- **Bags:** the **Category Rows + Sets** view used a game function that can crash the game with some equipment sets.
+- **Radial Menus:** spells that only work on you, such as Inner Fire, were offered for party members.
 
 # FlareUI 7.4.2
 
