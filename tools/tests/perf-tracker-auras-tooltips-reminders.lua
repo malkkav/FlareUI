@@ -1,6 +1,7 @@
 -- Run from the repository root with Lua 5.1 or LuaJIT.
 -- Buff Reminders' garbage in a fight and in group checks, through the whole module:
--- * the fight's row (a 1 s ticker) reuses its entries, each cleared before reuse;
+-- * the fight's row (a 1 s ticker) reuses its entries, each cleared before reuse, and skips Enabled()
+--   for entries that can't show in a fight (elixirs, food, flasks, group buffs...);
 -- * Your Buffs where auras are secret: the spell ID lists are built once, and again only when a new rank
 --   is seen (the containers then take it);
 -- * Automatic blessings: the same read-only lists, and no "also" list unless a second blessing is known.
@@ -238,6 +239,24 @@ do
     powers.party1 = "MANA"
     d = br.AutoBlessings("party1", "DRUID")
     assert(#d == 3 and d[1] == "kings" and d[2] == "wisdom" and d[3] == "might", "a tank druid out of form")
+end
+
+-- 4. The fight's 1 s tick skips Enabled() on non-combat entries (elixirs, consumables, group buffs)
+do
+    local itemReads, hideKeys = 0, 0
+    local realCount, realHideKey = env.C_Item.GetItemCount, br.HideKey
+    env.C_Item.GetItemCount = function(...) itemReads = itemReads + 1; return realCount(...) end
+    br.HideKey = function(entry) hideKeys = hideKeys + 1; return realHideKey(entry) end
+    local wasConsumables, wasElixirOn, wasElixirSource = db.consumables, db.elixirOn, db.elixirSource
+    db.inCombat, db.consumables, db.elixirOn, db.elixirSource = "self", "always", true, "bags"
+    fight()
+    itemReads, hideKeys = 0, 0
+    br.CombatUpdate()
+    assert(itemReads == 0, "elixirs aren't scanned in bags during a fight (got " .. itemReads .. " GetItemCount calls)")
+    assert(hideKeys == 2, "only the one combat-eligible buff asks HideKey (got " .. hideKeys .. ")")
+    peace()
+    env.C_Item.GetItemCount, br.HideKey = realCount, realHideKey
+    db.inCombat, db.consumables, db.elixirOn, db.elixirSource = nil, wasConsumables, wasElixirOn, wasElixirSource
 end
 
 print("PASS perf-tracker-auras-tooltips-reminders")

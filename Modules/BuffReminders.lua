@@ -3060,7 +3060,7 @@ function BR.CombatUpdate()
     local locked = AurasLocked()
     local native = locked and BR.CombatSelf(kinds, db) and BR.NativeReady()
     for _, entry in ipairs(active) do
-        if Enabled(entry) and BR.CombatWanted(entry, kinds, db) and not snoozed[BR.HideKey(entry)] then
+        if BR.CombatWanted(entry, kinds, db) and Enabled(entry) and not snoozed[BR.HideKey(entry)] then
             if BR.SelfBuff(entry) then
                 if native then
                     local s = BR.CombatEntry(#combatShows + 1)
