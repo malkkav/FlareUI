@@ -24,7 +24,7 @@ env.GetLootSlotLink = function() return "|Hitem:77|h[Ore]|h" end
 env.IsModifiedClick = function() return ui.shift end
 env.SpellIsTargeting = function() return ui.targeting end
 local locked, quality = false, 1
-env.GetLootSlotInfo = function() return nil, "Ore", 1, nil, quality, locked end
+env.GetLootSlotInfo = function() return nil, "Ore", 1, nil, quality, locked, ui.questItem, ui.questID end
 env.GetLootThreshold = function() return 2 end
 ns.IsMasterLooter = function() return ui.master end
 env.Enum.BagIndex = { Keyring = -1, ReagentBag = 5 }
@@ -168,6 +168,23 @@ assert(#pickups == 3, "never a grey worth as much as the loot, nor for loot not 
 ui.lootPrice = 13
 click()
 assert(pickups[4] == 1 and deletions[3] == 11, "a grey worth less goes")
+-- a quest item, or one that starts a quest, sells for nothing: any grey goes for it, once the game has loaded it
+for _, key in ipairs({ "questItem", "questID" }) do
+    items[1] = { itemID = 11, quality = 0, stackCount = 2, hyperlink = "Old Boot" }
+    local before = #deletions
+    ui.lootPrice = 0
+    click()
+    assert(#deletions == before, "worth nothing and no quest item")
+    ui[key] = key == "questItem" and true or 501
+    ui.lootPrice = nil
+    click()
+    assert(#deletions == before, "not loaded yet: it might still stack")
+    ui.lootPrice = 0
+    click()
+    assert(#deletions == before + 1 and deletions[#deletions] == 11, key)
+    ui[key] = nil
+    pickups[#pickups] = nil
+end
 pickups[4] = nil
 ui.lootPrice = 50
 profile.deleteJunkWhenFull = false

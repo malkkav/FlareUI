@@ -1612,4 +1612,56 @@ do
     br.Update()
 end
 
+
+-- Arcane Brilliance picked in the menu: what a click casts, and its icon; a member too low gets Arcane Intellect
+do
+    local wasClass, wasKnown, wasAuras, level = class, known, auras.player, env.UnitLevel
+    class, known = "MAGE", { [10156] = true }
+    names[10156], names[10157], names[23028] = "Arcane Intellect", "Arcane Intellect", "Arcane Brilliance"
+    auras.player = {}
+    env.UnitLevel = function() return 60 end
+    local learned = env.C_Spell.GetSpellLevelLearned
+    env.C_Spell.GetSpellLevelLearned = function(id) return id == 23028 and 56 or 42 end
+    br.Resolve()
+    br.Update()
+    menus["Arcane Brilliance"] = nil
+    iconFor("intellect"):RunScript("OnMouseUp", "RightButton")
+    assert(not menus["Arcane Brilliance"], "not offered before you know it")
+    known[23028] = true
+    br.Resolve()
+    br.Update()
+    assert(iconFor("intellect"):GetAttribute("spell") == "Arcane Intellect", "the normal one unless picked")
+    iconFor("intellect"):RunScript("OnMouseUp", "RightButton")
+    assert(menus["Arcane Intellect"].selected() and not menus["Arcane Brilliance"].selected())
+    menus["Arcane Brilliance"].pick()
+    assert(db.intellectCast == "wide" and iconFor("intellect"):GetAttribute("spell") == "Arcane Brilliance")
+    env.UnitLevel = function() return 40 end
+    br.Update()
+    assert(iconFor("intellect"):GetAttribute("spell") == "Arcane Intellect", "too low for Brilliance")
+    db.intellectCast = nil
+    env.UnitLevel, env.C_Spell.GetSpellLevelLearned = level, learned
+    class, known, auras.player = wasClass, wasKnown, wasAuras
+    br.Resolve()
+    br.Update()
+end
+
+-- a Custom Reminder for a spell of yours goes while the spec doesn't have it (Water Shield in Enhancement)
+do
+    local wasClass, wasKnown, wasCustom = class, known, db.custom
+    class, known = "SHAMAN", { [408510] = true }
+    db.custom = { SHAMAN = { { id = 1, spells = { 408510 } }, { id = 2, spells = { "Someone's Buff" } }, { id = 3, spells = { 408510 }, items = { 124 } } } }
+    local function keys()
+        local list, got = {}, {}
+        br.CustomEntries(list)
+        for _, entry in ipairs(list) do got[#got + 1] = entry.def.key end
+        return table.concat(got, " ")
+    end
+    assert(keys() == "custom1 custom2 custom3")
+    known = {}
+    assert(keys() == "custom2 custom3", "the lost spell's goes; another player's buff and one with an item stay")
+    known = { [408510] = true }
+    assert(keys() == "custom1 custom2 custom3", "back with the spell")
+    class, known, db.custom = wasClass, wasKnown, wasCustom
+end
+
 print("PASS: buff reminders for group ranks, melee weapons, pets, consumables, dialogs and Edit Mode")

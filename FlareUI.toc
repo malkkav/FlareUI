@@ -81,6 +81,7 @@ Modules\PartyFrames.lua
 Modules\RaidFrames.lua
 Modules\BossFrames.lua
 Modules\FlagCarriers.lua
+Modules\FlightTimesData.lua
 Modules\ResourceBars.lua
 Modules\FlightDestinations.lua
 Modules\MapReveal.lua

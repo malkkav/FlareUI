@@ -1826,6 +1826,19 @@ plates.UpdateColor(live)
 assert(live.threatKey == "losing" and live.threatRGB, "a mob you're losing still turns the threat colour")
 plates.TypeSet(live.kind or "enemyNpc", "threatKeepHeld", false)
 testMob.threat = 0
+-- Execute Range on Automatic: a priest's Shadow Word: Death at 20%, once it is known
+do
+    local old, known, class = { env.UnitClass, env.C_Spell }, false, "PRIEST"
+    env.UnitClass = function() return class, class end
+    env.C_Spell = setmetatable({ GetSpellName = function(id) return "spell" .. id end,
+        GetSpellInfo = function(name) return known and name == "spell32379" and { spellID = 32379 } or nil end }, { __index = old[2] })
+    assert(plates.ExecuteAt({ execute = "auto" }) == nil, "not learned yet")
+    known = true
+    assert(plates.ExecuteAt({ execute = "auto" }) == 0.2)
+    class = "MAGE"
+    assert(plates.ExecuteAt({ execute = "auto" }) == nil and plates.ExecuteAt({ execute = 25 }) == 0.25)
+    env.UnitClass, env.C_Spell = old[1], old[2]
+end
 -- a hunter's plates don't fade up close: no Wing Clip yet, or between it and the shots' reach
 do
     local names = { "UnitClass", "C_Spell" }

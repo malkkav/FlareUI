@@ -73,6 +73,7 @@ local REMINDERS = {
         -- with a stronger one isn't missing yours: the game refuses the weaker cast (Greater
         -- Intellect, Elixir of Cunning, Elixir of Intellect, Elixir of Lesser Intellect, Lesser Intellect)
         { key = "intellect", cast = INTELLECT, buffs = Join(INTELLECT, { 23028 }), group = true, casters = true,
+          wide = { 23028 },   -- Arcane Brilliance: what a click casts, when picked in the right-click menu
           amounts = { [10157] = 31, [10156] = 22, [1461] = 15, [1460] = 7, [1459] = 2 },
           stronger = { [11396] = 25, [1250918] = 25, [1250989] = 10, [1250988] = 6, [3166] = 3 } },
         -- one armor of any kind; the click casts the kind you cast last (Mage Armor, Ice Armor, Frost Armor:
@@ -996,7 +997,12 @@ function BR.CustomEntries(out)
                 if type(spellName) == "string" then names[spellName] = true end
             end
         end
-        out[#out + 1] = { def = def, names = names, castID = castID, icon = icon or 134400 }
+        -- a spell of yours this spec doesn't have (Water Shield, in Enhancement): no reminder until you have it
+        -- again. A buff you never could cast yourself is someone else's, and keeps its reminder
+        if castID then c.mine = true end
+        if castID or not c.mine or #def.items > 0 then
+            out[#out + 1] = { def = def, names = names, castID = castID, icon = icon or 134400 }
+        end
     end
 end
 
@@ -2172,6 +2178,8 @@ local function Check(entry, before)
     local far, farRank   -- the first missing member out of the spell's range, if no one closer
     -- Thorns: tanks (their group role, or the raid's main tanks; alone, yourself), you, or everyone
     local pick = def.pick and ((GetDb() or {})[def.pick] or "tank")
+    -- the party-wide version picked in the menu; a member too low for it gets the normal one
+    local wide = def.wide and (GetDb() or {})[def.key .. "Cast"] == "wide" and def.wide or nil
     local list = GroupUnits(units)
     local who = BR.WhoList(entry)
     -- Tanks Only with no tank in the group (invite groups have no roles): yourself, as alone
@@ -2212,6 +2220,7 @@ local function Check(entry, before)
                 local fine, running = HasBuff(unit, entry.names, before)
                 if not fine and def.stronger and BR.Stronger(def, unit, rank, before) then fine = true end
                 if not fine then
+                    if wide then rank = BR.RankFor(wide, unit) or rank end
                     missing = missing + 1
                     if not running then gone = true end
                     BR.AddWho(who, unit, rank)
@@ -2227,7 +2236,7 @@ local function Check(entry, before)
         end
     end
     if not first then first, firstRank = far, farRank end
-    return missing, total, first, firstRank, nil, not gone
+    return missing, total, first, firstRank, wide and firstRank and SpellIcon(firstRank) or nil, not gone
 end
 
 --------------------------------------------------
@@ -2417,6 +2426,13 @@ function BR.Menu(owner)
             ns.MenuTitle(root, L["Aura to Cast"])
             Radio(L["Last Used"], "paladinAura", "auto")
             for _, choice in ipairs(BR.PaladinAuraChoices()) do Radio(choice[2], "paladinAura", choice[1]) end
+        elseif entry.def.wide and (Known(entry.def.wide[1]) or db[entry.def.key .. "Cast"]) then
+            -- the normal buff or its party-wide version
+            local field = entry.def.key .. "Cast"
+            ns.MenuDivider(root)
+            ns.MenuTitle(root, L["Spell to Cast"])
+            Radio(SpellName(entry.def.cast[1]) or entry.def.key, field, "auto")
+            Radio(SpellName(entry.def.wide[1]) or entry.def.key, field, "wide")
         elseif entry.def.soulstone then
             ns.MenuDivider(root)
             ns.MenuTitle(root, L["Keep It On"])

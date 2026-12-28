@@ -469,4 +469,37 @@ do
     ns.UnitFrames:Refresh()
 end
 
+-- Mirror Frame: rows fill from the right, the sample raid and the group numbers with them; columns never
+do
+    local own = db.sizes.small
+    local keys = { "sort", "orientation", "groupsPerLine", "grow", "mirror" }
+    local was, ownWas = {}, {}
+    for _, key in ipairs(keys) do was[key], ownWas[key], own[key] = db[key], own[key], nil end
+    db.sort, db.orientation, db.groupsPerLine, db.grow, db.mirror = "GROUP", "ROWS", 8, "DOWN", nil
+    local function layout(value) option(holder, "Mirror Frame").set("Modern", value) end   -- (the layout runs again)
+    layout(false)
+    local point, _, _, x, y = group1:GetPoint()
+    assert(point == "TOPLEFT" and group1:GetAttribute("point") == "LEFT", "off: from the left")
+    local gap = group1:GetAttribute("xOffset")
+    layout(true)
+    local mirrored, _, _, mx, my = group1:GetPoint()
+    assert(mirrored == "TOPRIGHT" and mx == -x and my == y, "the frame's right edge, the same height")
+    assert(group1:GetAttribute("point") == "RIGHT" and group1:GetAttribute("xOffset") == -gap, "each player left of the last")
+    assert(group1.Label:GetPoint() == "BOTTOMRIGHT", "the number over the first player")
+    ui.editing = true
+    edit.callbacks.enter()
+    option(holder, "Raid Size").set("Modern", "small")
+    local row = option(holder, "Mirror Frame")
+    assert(row.get() == true and not row.hidden())
+    option(holder, "Orientation").set("Modern", "COLUMNS")
+    assert(row.hidden() and not ns.RaidFrames.Mirrored(), "columns have Growth Left")
+    option(holder, "Orientation").set("Modern", "ROWS")
+    row.set("Modern", false)
+    assert(not ns.RaidFrames.Mirrored())
+    ui.editing = false
+    edit.callbacks.exit()
+    for _, key in ipairs(keys) do db[key], own[key] = was[key], ownWas[key] end
+    ns.UnitFrames:Refresh()
+end
+
 print("PASS: raid lifecycle, headers, tank targets, Edit Mode, combat deferral and Groups per Line")

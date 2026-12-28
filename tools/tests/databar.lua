@@ -891,7 +891,24 @@ do
     assert(unit.text() == "Frost" and unit.icon(cell) == true and cell.icon:GetTexture() == 33)
     env.GameTooltip:ClearLines()
     unit.tip(cell)
-    assert(table.concat(env.GameTooltip.lines, ";") == "Spec;Frost=11 / 0 / 20;None=0 / 0 / 0;Click: Talents", table.concat(env.GameTooltip.lines, ";"))
+    assert(table.concat(env.GameTooltip.lines, ";") == "Spec;Frost=11 / 0 / 20;None=0 / 0 / 0;Click: Talents;Right-click: Switch Spec", table.concat(env.GameTooltip.lines, ";"))
+    -- a right-click switches to the other group: not in a fight, the Gamepad UI, or without dual spec
+    local switched = {}
+    env.C_SpecializationInfo.SetActiveSpecGroup = function(group) switched[#switched + 1] = group end
+    unit.menu(cell)
+    active = 2
+    unit.menu(cell)
+    assert(switched[1] == 2 and switched[2] == 1, "to the other one, and back")
+    active = 1
+    ui.combat = true
+    unit.menu(cell)
+    ui.combat = false
+    ns.IsGamepadUI = function() return true end
+    unit.menu(cell)
+    ns.IsGamepadUI = function() return false end
+    groups = 1
+    unit.menu(cell)
+    assert(#switched == 2, "nothing to switch, or not now")
     groups = 1
     env.GameTooltip:ClearLines()
     unit.tip(cell)

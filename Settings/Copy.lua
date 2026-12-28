@@ -817,7 +817,7 @@ ns.Copy = {
             tags = { "auto-type \"delete\"" },
         },
         ["bl.deleteJunkFull"] = {
-            desc = L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room. Only when that grey sells for less than the loot."],
+            desc = L["With your bags full, clicking an item in the loot window first deletes your cheapest grey item to make room. Only for quest items, or when that grey sells for less than the loot."],
             label = L["Delete Junk When Full"],
             section = "bl.tools",
             tip = L["It only happens when you click, never by itself. Chat tells you what was deleted."],
@@ -1489,7 +1489,7 @@ ns.Copy = {
         },
         ["db.left"] = {
             choices = { L["None"], L["Micro Menu"], L["Zone"], L["Clock"], L["Professions"], L["Secondary Professions"], L["Weapon Skills"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Equipment Set"], L["Spec"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
-            desc = L["What the left side of the bar shows. Some choices:\n* Zone: where you are; click for the map\n* Clock: click for the calendar, right-click for the clock settings\n* Professions: your two main ones\n* Hearthstone: your inn; click to use it, right-click for class teleports\n* Gold, Bags: click to open your bags\n* Equipment Set: the set you wear; click to change it, right-click to save your gear to one\n* Latency: H is home, W is world\n* Coords: click for the quest log and map\n* Reputation: the faction you track, right-click to pick another\n* Friends, Guild: click for their window, right-click to whisper or invite\n* Volume: click to mute, mouse wheel to change it, right-click for all volumes"],
+            desc = L["What the left side of the bar shows. Some choices:\n* Zone: where you are; click for the map\n* Clock: click for the calendar, right-click for the clock settings\n* Professions: your two main ones\n* Hearthstone: your inn; click to use it, right-click for class teleports\n* Gold, Bags: click to open your bags\n* Equipment Set: the set you wear; click to change it, right-click to save your gear to one\n* Spec: click for your talents, right-click to switch specs with Dual Spec\n* Latency: H is home, W is world\n* Coords: click for the quest log and map\n* Reputation: the faction you track, right-click to pick another\n* Friends, Guild: click for their window, right-click to whisper or invite\n* Volume: click to mute, mouse wheel to change it, right-click for all volumes"],
             label = L["Left"],
             section = "db.content",
             tags = { "data panel info bar micro menu zone region location clock time professions secondary cooking fishing first aid lockpicking comprehension weapon skills hearthstone teleports portals moonglade astral recall gold bags durability equipment set gear set equipment manager spec specialization talents dual spec ammo soul shards coordinates experience reputation faction friends guild volume sliders sound music effects ambience dialogue mute xiv titan panel" },
@@ -1604,6 +1604,14 @@ ns.Copy = {
             section = "dm.frame",
             tags = { "frame style", "meter style", "header strip", "flareui look", "modern" },
             tip = L["With `Meter Tab in the Chat`, the meter uses the chat's frame."],
+        },
+        ["dm.headerButtons"] = {
+            choices = { L["None"], L["Ready Check"], L["Countdown"], L["Segments"], L["Settings"] },
+            desc = L["Buttons on the meter's header. Tick the ones you want:\n* Ready Check: asks your group if they're ready\n* Countdown: starts a 10 second pull timer, right-click stops it\n* Segments: picks which fight you see\n* Settings: the meter's own menu"],
+            label = L["Header Buttons"],
+            section = "dm.frame",
+            tags = { "header buttons", "ready check", "countdown", "pull timer", "segments", "sessions", "gear", "cog", "hide buttons" },
+            tip = L["Ready Check and Countdown only show in a group, when you're allowed to use them."],
         },
         ["dm.matchChat"] = {
             desc = L["Gives the meter the chat's width and height. Turn it off to go back to its Edit Mode size."],
@@ -2123,7 +2131,7 @@ ns.Copy = {
             desc = L["Turns the bar the execute colour below this much health, with a thin line where it starts. Automatic uses your class's execute, like Execute or Hammer of Wrath."],
             label = L["Execute Range"],
             section = "np.specialColors",
-            tags = { "execute", "low health", "kill range", "hammer of wrath" },
+            tags = { "execute", "low health", "kill range", "hammer of wrath", "shadow word death" },
             tip = L["Outside dungeons and raids only."],
         },
         ["np.factionIcon"] = {

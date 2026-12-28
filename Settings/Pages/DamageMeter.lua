@@ -88,6 +88,9 @@ local function BarTextures()
 end
 S:Row{ key = "dm.barTexture", kind = "choice", path = "damagemeter.barTexture", choices = BarTextures,
     apply = Refresh, section = "dm.frame" }
+S:Row{ key = "dm.headerButtons", kind = "dropdown", path = "damagemeter.headerButtons", apply = Refresh, section = "dm.frame",
+    choices = { "none", { divider = true }, "ready", "countdown", "segments", "settings" },
+    toggles = { exclusive = { "none" }, tokens = { "ready", "countdown", "segments", "settings" }, empty = "none" } }
 
 -- Auto Reset: Each Fight, Reset on Entering a Dungeon and Reset on Leaving a Group as toggles
 local RESETS = { { "fight", "resetOnFight" }, { "dungeon", "resetOnInstance" }, { "group", "resetOnGroupLeave" } }

@@ -566,6 +566,59 @@ do
     TIP.PlaceComparison, env.C_Timer.After = place, after
 end
 
+-- an open tooltip is filled again every 0.2 seconds with sizes that aren't right yet: the side found a frame later holds
+do
+    local now, kind, owner = 100, "ANCHOR_RIGHT", {}
+    local time, width, scale = env.GetTime, env.GetScreenWidth, env.UIParent:GetEffectiveScale()
+    env.GetTime, env.GetScreenWidth = function() return now end, function() return 1000 end
+    env.UIParent:SetScale(1)
+    local function Box(left, w)
+        local b = { left = left, width = w, points = {}, slides = {} }
+        function b:IsForbidden() return false end
+        function b:GetLeft() return self.left end
+        function b:GetRight() return self.left + self.width end
+        function b:GetWidth() return self.width end
+        function b:GetEffectiveScale() return 1.25 end
+        function b:GetAnchorType() return kind end
+        function b:GetOwner() return owner end
+        function b:SetAnchorType(_, x) self.slides[#self.slides + 1] = x self.left = self.base + x end
+        function b:ClearAllPoints() self.points = {} end
+        function b:SetPoint(...) self.points[#self.points + 1] = { ... } end
+        return b
+    end
+    local tip = Box(448, 160)
+    tip.base = 448
+    tip.shoppingTooltips = { Box(0, 200), Box(0, 200) }
+    local manager = { tooltip = tip, anchorFrame = tip }
+    local function Side() return tip.shoppingTooltips[1].points[2][1] == "RIGHT" and "left" or "right" end
+    tooltips.PlaceComparison(manager, true, false, true)
+    assert(Side() == "left", "no room on the right")
+    tip.width = 40   -- (just filled again: not its real size yet)
+    now = now + 0.2
+    tooltips.PlaceComparison(manager, true, false)
+    assert(Side() == "left" and #tip.slides == 0, "the refresh keeps the side")
+    owner = {}
+    tooltips.PlaceComparison(manager, true, false)
+    assert(Side() == "right", "another item: worked out afresh")
+    -- a tooltip moved over to make room keeps its move through a refresh, however often
+    owner, tip.width, tip.base, tip.left = {}, 400, 200, 200
+    tip.shoppingTooltips[1].width = 260
+    tooltips.PlaceComparison(manager, true, false)
+    local moved = tip.left
+    assert(moved ~= 200, "moved over")
+    tooltips.PlaceComparison(manager, true, false, true)
+    for _ = 1, 3 do
+        now, tip.left, tip.width = now + 0.2, 200, 40
+        tooltips.PlaceComparison(manager, true, false)
+        assert(math.abs(tip.left - moved) < 0.01, "at once in its place")
+        tip.width = 400
+        tooltips.PlaceComparison(manager, true, false, true)
+    end
+    env.GetTime, env.GetScreenWidth = time, width
+    env.UIParent:SetScale(scale)
+    tooltips.comparedSide = nil
+end
+
 -- the border's pieces on whole pixels, set once per tooltip
 do
     local TIP, sets = tooltips, 0

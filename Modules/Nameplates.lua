@@ -140,7 +140,7 @@ local C = {
     SHIELD_ATLAS = "nameplates-InterruptShield",
     QUEST_FILE = "Interface\\AddOns\\FlareUI\\Media\\Art\\QuestMark",   -- Development/Tools/quest-mark
     -- Execute Range on Auto: the class's own execute spell, by name (any rank), and where it works
-    EXECUTE = { WARRIOR = { 5308, 0.2 }, PALADIN = { 24275, 0.2 } },
+    EXECUTE = { WARRIOR = { 5308, 0.2 }, PALADIN = { 24275, 0.2 }, PRIEST = { 32379, 0.2 } },
     -- Out of Range Opacity: spells by name (any rank answers), never "next swing" attacks (in range
     -- at any distance); any one in range counts. Cat and Bear Form fight in melee.
     RANGE = {

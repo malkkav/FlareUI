@@ -381,6 +381,23 @@ local GROUP_BUTTONS = {
     buttons = {},   -- window -> { key = button }
 }
 
+-- Header Buttons: whether this one is ticked ("settings", "segments", "countdown", "ready"; unset = all)
+function GROUP_BUTTONS.On(db, key)
+    local list = db and db.headerButtons
+    return not list or ("," .. list .. ","):find("," .. key .. ",", 1, true) ~= nil
+end
+
+-- A button's middle by its place from the right (0 = the first): a hidden one leaves no gap
+function GROUP_BUTTONS.X(slot) return -(ICON_RIGHT + ICON_SIZE / 2 + slot * ICON_SPACING) end
+
+-- How many of Blizzard's two (settings, segments) are ticked: the group buttons come after them
+function GROUP_BUTTONS.First(db)
+    return (GROUP_BUTTONS.On(db, "settings") and 1 or 0) + (GROUP_BUTTONS.On(db, "segments") and 1 or 0)
+end
+
+-- The room this many buttons take
+function GROUP_BUTTONS.Width(count) return count > 0 and ICON_SIZE + (count - 1) * ICON_SPACING or 0 end
+
 function GROUP_BUTTONS.CanReadyCheck()
     if not IsInGroup() then return false end
     local leader, assist = UnitIsGroupLeader("player"), UnitIsGroupAssistant("player")
@@ -396,7 +413,7 @@ function GROUP_BUTTONS.Shown(db)
     local canReady = GROUP_BUTTONS.CanReadyCheck()
     local applies = { countdown = IsInGroup() and (not IsInRaid() or canReady), ready = canReady }
     for _, key in ipairs(GROUP_BUTTONS.order) do
-        if db and applies[key] then list[#list + 1] = key end
+        if db and applies[key] and GROUP_BUTTONS.On(db, key) then list[#list + 1] = key end
     end
     return list
 end
@@ -452,14 +469,14 @@ end)
 function GROUP_BUTTONS.Layout(window, db, ref, box, levelOf)
     local shown = GROUP_BUTTONS.Shown(db)
     GROUP_BUTTONS.laidOut = table.concat(shown, ",")
-    local isShown = {}
+    local isShown, first = {}, GROUP_BUTTONS.First(db)
     for slot, key in ipairs(shown) do
         isShown[key] = true
         local btn = GROUP_BUTTONS.Get(window, key)
         btn:SetSize(box, box)
         btn:ClearAllPoints()
-        -- slots 0 and 1 are the settings and segments icons
-        btn:SetPoint("CENTER", ref, "TOPRIGHT", -(ICON_RIGHT + ICON_SIZE / 2 + (slot + 1) * ICON_SPACING), ROW_CENTER_Y)
+        -- (the settings and segments icons come first)
+        btn:SetPoint("CENTER", ref, "TOPRIGHT", GROUP_BUTTONS.X(first + slot - 1), ROW_CENTER_Y)
         if levelOf then
             ns.CopyStrata(btn, levelOf)
             btn:SetFrameLevel(levelOf:GetFrameLevel())
@@ -535,8 +552,8 @@ local function ApplyHeader(window, db)
     local sessionDropdown = GetWindowSessionDropdown(window)
     local settingsDropdown = GetWindowSettingsDropdown(window)
     if typeDropdown then typeDropdown:Show() end
-    if sessionDropdown then sessionDropdown:Show() end
-    if settingsDropdown then settingsDropdown:Show() end
+    if sessionDropdown then sessionDropdown:SetShown(GROUP_BUTTONS.On(db, "segments")) end
+    if settingsDropdown then settingsDropdown:SetShown(GROUP_BUTTONS.On(db, "settings")) end
 
     if not InCombatLockdown() then
         SafeCall(function()
@@ -548,16 +565,16 @@ local function ApplyHeader(window, db)
             if sd and sd.ClearAllPoints then
                 sd:SetSize(box, box)
                 sd:ClearAllPoints()
-                sd:SetPoint("CENTER", ref, "TOPRIGHT", -(ICON_RIGHT + ICON_SIZE / 2), ROW_CENTER_Y)
+                sd:SetPoint("CENTER", ref, "TOPRIGHT", GROUP_BUTTONS.X(0), ROW_CENTER_Y)
             end
             if sdd and sdd.ClearAllPoints then
                 sdd:SetSize(box, box)
                 sdd:ClearAllPoints()
-                sdd:SetPoint("CENTER", ref, "TOPRIGHT", -(ICON_RIGHT + ICON_SIZE / 2 + ICON_SPACING), ROW_CENTER_Y)
+                sdd:SetPoint("CENTER", ref, "TOPRIGHT", GROUP_BUTTONS.X(GROUP_BUTTONS.On(db, "settings") and 1 or 0), ROW_CENTER_Y)
             end
             -- Ready Check / Countdown left of the segments icon; the title and timer make room
             local extra = GROUP_BUTTONS.Layout(window, db, ref, box, sdd or sd)
-            local iconsWidth = ICON_SIZE + (1 + extra) * ICON_SPACING
+            local iconsWidth = GROUP_BUTTONS.Width(GROUP_BUTTONS.First(db) + extra)
             if dd and dd.ClearAllPoints then
                 dd:ClearAllPoints()
                 dd:SetPoint("TOPLEFT", ref, "TOPLEFT", DamageMeter.TitleButtonLeft(dd.FlareUI_TextX or TITLE_LEFT), 0)
@@ -652,7 +669,6 @@ end
 
 local function SetupCustomIcon(btn, iconPath, hideSessionName, drawSize, yOfs)
     if not btn then return end
-    btn:Show()
     HideBlizzardButtonVisuals(btn, hideSessionName)
 
     DamageMeter.HeaderIcon(btn, iconPath, drawSize, yOfs)
@@ -4469,27 +4485,29 @@ function DamageMeter.DrawSample(f, kind)
     title:SetPoint("LEFT", skin, "TOPLEFT", TITLE_LEFT, ROW_CENTER_Y)
 
     local box = ICON_SIZE + 9
-    local function Place(btn, x)
+    local count = 0
+    local function Place(btn, key)
+        local on = GROUP_BUTTONS.On(db, key)
+        btn:SetShown(on)
+        if not on then return end
         btn:SetSize(box, box)
         btn:ClearAllPoints()
-        btn:SetPoint("CENTER", skin, "TOPRIGHT", x, ROW_CENTER_Y)
-        btn:Show()
+        btn:SetPoint("CENTER", skin, "TOPRIGHT", GROUP_BUTTONS.X(count), ROW_CENTER_Y)
+        count = count + 1
     end
-    Place(f.Icons.settings, -(ICON_RIGHT + ICON_SIZE / 2))
+    Place(f.Icons.settings, "settings")
     DamageMeter.HeaderIcon(f.Icons.settings, ICON_SETTINGS, ICON_DRAW_SIZE.settings, ICON_DRAW_YOFS.settings)
-    Place(f.Icons.segments, -(ICON_RIGHT + ICON_SIZE / 2 + ICON_SPACING))
+    Place(f.Icons.segments, "segments")
     DamageMeter.HeaderIcon(f.Icons.segments, ICON_SEGMENTS, ICON_DRAW_SIZE.segments, ICON_DRAW_YOFS.segments)
     -- Ready Check and Countdown always (not by the group), so the picture shows them
-    local extra = 0
     for _, key in ipairs(GROUP_BUTTONS.order) do
         local btn = f.Icons[key]
         if btn then
-            extra = extra + 1
-            Place(btn, -(ICON_RIGHT + ICON_SIZE / 2 + (extra + 1) * ICON_SPACING))
+            Place(btn, key)
             DamageMeter.HeaderIcon(btn, GROUP_BUTTONS[key].icon, ICON_DRAW_SIZE[key])
         end
     end
-    local iconsWidth = ICON_SIZE + (1 + extra) * ICON_SPACING
+    local iconsWidth = GROUP_BUTTONS.Width(count)
     f.Timer:SetText(("[%s] "):format(SecondsToClock(look.SECONDS)))
     f.Timer:ClearAllPoints()
     f.Timer:SetPoint("RIGHT", skin, "TOPRIGHT", -(ICON_RIGHT + iconsWidth + 10), ROW_CENTER_Y)

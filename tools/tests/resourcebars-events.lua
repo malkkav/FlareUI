@@ -417,6 +417,72 @@ do
     env.C_Timer.After, ns.db.global = after, global
 end
 
+-- flights picked on the flight map: the built-in time by the stops the game gives, your own before an estimate
+do
+    local flight, global, after, restock = rb.Flight, ns.db.global, env.C_Timer.After, ns.Restock
+    ui:load("Modules/FlightTimesData.lua", ns)
+    local data = ns.FlightTimes
+    for stop in pairs(data.CUTS) do
+        local a, b, c = stop:match("^(%d+)>(%d+)>(%d+)$")
+        assert(data.LEGS[tonumber(a)][tonumber(b)] and data.LEGS[tonumber(b)][tonumber(c)], "a stop between two known flights: " .. stop)
+    end
+    data.LEGS, data.CUTS, data.EST_CUTS = { [8] = { [6] = 100 }, [6] = { [74] = 90, [7] = 50 } }, { ["8>6>7"] = 30 }, { ["8>6>74"] = 40 }
+    local places, onTaxi, tip, perk = { "Thelsamar, Loch Modan", "Ironforge, Dun Morogh", "Thorium Point", "Menethil" }, false, nil, false
+    local ids, routes = { 8, 6, 74, 7 }, { [2] = { 1, 2 }, [3] = { 1, 2, 3 }, [4] = { 1, 2, 4 } }
+    ns.db.global = {}
+    ns.Restock = { HasLegacyTalent = function(id) return id == 1225490 and perk end }
+    env.C_Timer.After = function(_, fn) fn() end
+    env.UnitOnTaxi = function() return onTaxi end
+    env.GetTaxiMapID = function() return 1415 end
+    env.NumTaxiNodes = function() return #places end
+    env.TaxiNodeName = function(slot) return places[slot] end
+    env.TaxiNodeGetType = function(slot) return slot == 1 and "CURRENT" or "REACHABLE" end
+    env.GetNumRoutes = function(slot) return routes[slot] and #routes[slot] - 1 or 0 end
+    env.TaxiGetNodeSlot = function(slot, hop, from) return routes[slot][from and hop or hop + 1] end
+    env.C_TaxiMap = { GetAllTaxiNodes = function()
+        local nodes = {}
+        for slot, name in ipairs(places) do nodes[slot] = { nodeID = ids[slot], slotIndex = slot, name = name } end
+        return nodes
+    end }
+    env.TakeTaxiNode, env.TaxiRequestEarlyLanding, env.TaxiNodeOnButtonEnter = function() end, function() end, function() end
+    env.GameTooltip_AddNormalLine = function(_, text) tip = text end
+    flight.initialized, flight.now, flight.pending, flight.talk = nil, nil, nil, nil
+    flight.Init()
+    local function point(slot) tip = nil env.TaxiNodeOnButtonEnter({ GetID = function() return slot end }) return tip end
+    local function takeOff(slot) env.TakeTaxiNode(slot) onTaxi = true ui:emit("PLAYER_CONTROL_LOST") return flight.now end
+    local function land(seconds) ui.time = ui.time + seconds onTaxi = false ui:emit("PLAYER_CONTROL_GAINED") end
+
+    assert(point(2) == "Flight time: 1:40" and point(4) == "Flight time: 2:00", "known before you fly it")
+    assert(point(3) == "Flight time: ~2:30", "a stop nobody timed: an estimate")
+    perk = true
+    assert(point(4) == "Flight time: 1:40", "Frequent Flier")
+    perk = false
+    local first = takeOff(3)
+    assert(first.total == 150 and first.guess, "the first flight counts down")
+    land(153)
+    assert(point(3) == "Flight time: 2:33", "your own time before an estimate")
+    -- a reload in the air keeps the time; landing early is never kept, after a reload either
+    first = takeOff(3)
+    env.TaxiRequestEarlyLanding()
+    flight.now = nil
+    ui:emit("PLAYER_CONTROL_LOST")
+    assert(flight.now.total == 153 and flight.now.keep == false, "the record")
+    land(30)
+    assert(ns.db.global.flightTimes["Thelsamar, Loch Modan > Thorium Point"] == 153, "an early landing teaches nothing")
+    -- the stops can't be read at the pick: the time last pointed at
+    point(4)
+    routes[4] = nil
+    assert(takeOff(4).total == 120, "as the tooltip said")
+    land(120)
+    -- a flight the data doesn't have is learned, as before
+    data.LEGS = {}
+    ns.db.global.flightTimes = nil
+    assert(point(2) == nil and takeOff(2).total == nil and flight.now.keep, "counts up")
+    land(101)
+    assert(point(2) == "Flight time: 1:41", "and is known from then on")
+    env.C_Timer.After, ns.db.global, ns.Restock = after, global, restock
+end
+
 -- the off-hand swing bar only with a weapon in the off hand
 do
     local inv, item = env.GetInventoryItemID, env.C_Item

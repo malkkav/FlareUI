@@ -1624,7 +1624,10 @@ function TIP.ComparisonSide(tip)
     return (from1 + from2) / 2 > screen / 2
 end
 
-function TIP.PlaceComparison(manager, primaryShown, secondaryShown)
+-- settled: the look a frame later, with the real sizes. Its answer is kept for the next refresh of the same
+-- tooltip: the game fills an open one again every 0.2 seconds, and its sizes aren't right until the next frame, so
+-- the comparison jumped to the other side for a frame each time
+function TIP.PlaceComparison(manager, primaryShown, secondaryShown, settled)
     local tip, anchor = manager.tooltip, manager.anchorFrame
     if not (tip and anchor and (primaryShown or secondaryShown)) or tip:IsForbidden() then return end
     local first, second = tip.shoppingTooltips[1], tip.shoppingTooltips[2]
@@ -1657,8 +1660,16 @@ function TIP.PlaceComparison(manager, primaryShown, secondaryShown)
     end
     local screen = GetScreenWidth() * uiScale
     local kind = Readable(slides:GetAnchorType())
-    local onLeft
-    if not left then
+    local owner = tip.GetOwner and Readable(tip:GetOwner())
+    local kept, onLeft = TIP.comparedSide, nil
+    if not settled then TIP.comparedSlide = 0 end   -- (how far the tooltip was moved over since the game placed it)
+    if not settled and kept and owner and kept.tip == tip and kept.owner == owner and kept.kind == kind
+        and kept.two == (secondaryShown and true or false) and GetTime() - kept.at < 0.5 then
+        onLeft = kept.onLeft
+        if kept.slide ~= 0 then slides:SetAnchorType(kind, kept.slide, 0) end
+        TIP.comparedSlide = kept.slide
+        left = nil   -- (the tooltip has its spot already)
+    elseif not left then
         onLeft = TIP.ComparisonSide(slides)
         if onLeft == nil then return end
     elseif width < left and (kind == "ANCHOR_LEFT" or kind == "ANCHOR_TOPLEFT" or kind == "ANCHOR_BOTTOMLEFT") then
@@ -1674,8 +1685,13 @@ function TIP.PlaceComparison(manager, primaryShown, secondaryShown)
         slides:SetAnchorType(kind, 0, 0)
         left, right = Bounds()
         if not left then return end
-        local over = onLeft and math.max(0, width - left) or math.min(0, screen - right - width)
-        if over ~= 0 then slides:SetAnchorType(kind, over / slides:GetEffectiveScale(), 0) end
+        local over = (onLeft and math.max(0, width - left) or math.min(0, screen - right - width)) / slides:GetEffectiveScale()
+        if over ~= 0 then slides:SetAnchorType(kind, over, 0) end
+        TIP.comparedSlide = over
+    end
+    if settled then
+        TIP.comparedSide = owner and { tip = tip, owner = owner, kind = kind, two = secondaryShown and true or false,
+            onLeft = onLeft, slide = TIP.comparedSlide or 0, at = GetTime() } or nil
     end
 
     -- side by side, the worn item nearest on the left, the second one nearest on the right (as Blizzard has them)
@@ -1700,7 +1716,7 @@ function TIP.OnComparison(manager, primaryShown, secondaryShown)
         local tip, first, second = unpack(TIP.compared, 1, 3)
         TIP.compared = nil
         if tip and manager.tooltip == tip and not tip:IsForbidden() and tip:IsShown() then
-            TIP.PlaceComparison(manager, first, second)
+            TIP.PlaceComparison(manager, first, second, true)
         end
     end)
 end

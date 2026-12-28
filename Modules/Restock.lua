@@ -183,9 +183,9 @@ end
 --------------------------------------------------
 -- 4. WHAT TO BUY
 --------------------------------------------------
--- Reagent Economy, a talent of the Legacy trees (known as a spell, or by its node)
-function R.NoReagents()
-    if ns.IsPlayerSpell(R.ECONOMY) then return true end
+-- a talent of the Legacy trees (known as a spell, or by its node)
+function R.HasLegacyTalent(spellID)
+    if ns.IsPlayerSpell(spellID) then return true end
     local ids = Constants and Constants.LegacyConsts
     if not (ids and C_Traits) then return false end
     for _, tree in ipairs({ ids.LEGACY_TREE_PROFESSIONS_ID or 0, ids.LEGACY_TREE_ADVENTURE_ID or 0, ids.LEGACY_TREE_PROGRESSION_ID or 0 }) do
@@ -195,11 +195,13 @@ function R.NoReagents()
             local entry = info and (info.activeRank or 0) > 0 and info.activeEntry and info.activeEntry.entryID
             local entryInfo = entry and C_Traits.GetEntryInfo(config, entry)
             local definition = entryInfo and entryInfo.definitionID and C_Traits.GetDefinitionInfo(entryInfo.definitionID)
-            if definition and definition.spellID == R.ECONOMY then return true end
+            if definition and definition.spellID == spellID then return true end
         end
     end
     return false
 end
+-- Reagent Economy
+function R.NoReagents() return R.HasLegacyTalent(R.ECONOMY) end
 
 function R.UsesReagent(def)
     if def.supersededBy and ns.IsPlayerSpell(def.supersededBy) then return false end

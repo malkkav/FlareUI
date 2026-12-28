@@ -570,7 +570,7 @@ UNITS.equipment = { {
 } }
 
 -- the talent tree with the most points, by its name and icon; the tooltip has every tree's points, for both talent
--- groups with dual spec. Click for the talents.
+-- groups with dual spec. Click for the talents, right-click for the other group.
 -- a talent group's trees in their order, { name, icon, spent }, and the one with the most points (the first on a tie,
 -- none without points); nil when the game doesn't say
 local function ReadSpec(group)
@@ -600,6 +600,12 @@ end
 function DB.SpecGroup()
     return C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup and C_SpecializationInfo.GetActiveSpecGroup() or 1
 end
+-- dual spec: a right-click switches to the other talent group, as the talent window's Activate does (a cast)
+function DB.HasDualSpec() return GetNumSpecGroups and GetNumSpecGroups() > 1 or false end
+function DB.SwitchSpec()
+    if ns.IsGamepadUI() or not DB.HasDualSpec() or DB.Refused() then return end
+    pcall(C_SpecializationInfo.SetActiveSpecGroup, DB.SpecGroup() == 1 and 2 or 1)
+end
 UNITS.spec = { {
     text = function()
         local _, main = DB.Spec(DB.SpecGroup())
@@ -616,7 +622,7 @@ UNITS.spec = { {
     tip = function()
         GameTooltip:AddLine(L["Spec"])
         local active = DB.SpecGroup()
-        for group = 1, GetNumSpecGroups and GetNumSpecGroups() > 1 and 2 or 1 do
+        for group = 1, DB.HasDualSpec() and 2 or 1 do
             local trees, main = DB.Spec(group)
             if trees then
                 local points = {}
@@ -626,8 +632,12 @@ UNITS.spec = { {
                 GameTooltip:AddDoubleLine(main and main.name or L["None"], table.concat(points, " / "), c, c, c, c, c, c)
             end
         end
-        if not ns.IsGamepadUI() then GameTooltip:AddLine(L["Click: Talents"], 0.7, 0.7, 0.7) end
+        if not ns.IsGamepadUI() then
+            GameTooltip:AddLine(L["Click: Talents"], 0.7, 0.7, 0.7)
+            if DB.HasDualSpec() then GameTooltip:AddLine(L["Right-click: Switch Spec"], 0.7, 0.7, 0.7) end
+        end
     end,
+    menu = function() DB.SwitchSpec() end,
     clicks = function() return { type1 = "click", clickbutton1 = _G.TalentMicroButton } end,
 } }
 

@@ -109,7 +109,9 @@ local LAYOUT_SNIPPET = [[
         end
         local start = -band / 2 + line * (across + ggap)
         g:ClearAllPoints()
-        if rows then
+        if rows and self:GetAttribute("mirror") then
+            g:SetPoint("TOPRIGHT", self, "CENTER", -start, -offset - room)
+        elseif rows then
             g:SetPoint("TOPLEFT", self, "CENTER", start, -offset - room)
         else
             g:SetPoint("TOPLEFT", self, "CENTER", offset, -start)
@@ -415,6 +417,12 @@ local function Rows()
     return not db or db.orientation ~= "COLUMNS"
 end
 
+-- Mirror Frame: rows fill from the right, first player there (columns have Growth Left)
+function RF.Mirrored()
+    local db = GetDb()
+    return Rows() and db and db.mirror and true or false
+end
+
 --------------------------------------------------
 -- 4. TILES
 --------------------------------------------------
@@ -683,6 +691,15 @@ local function StyleGroupLabel(label, k)
     label:SetJustifyH("LEFT")
 end
 
+-- over the group's first player
+function RF.PlaceGroupLabel(label, over)
+    if RF.Mirrored() then
+        label:SetPoint("BOTTOMRIGHT", over, "TOPRIGHT", -1, 2)
+    else
+        label:SetPoint("BOTTOMLEFT", over, "TOPLEFT", 1, 2)
+    end
+end
+
 -- shown while the group has players (the header has a size)
 local function AddGroupLabel(h, k)
     local label = h:CreateFontString(nil, "OVERLAY")
@@ -740,7 +757,7 @@ local function EnsureHeaders()
         h:SetAttribute("maxColumns", MAX_GROUPS)
         h:SetAttribute("unitsPerColumn", GROUP_SIZE)
         -- the header lays out several columns as it makes them: it needs their direction first
-        h:SetAttribute("point", Rows() and "LEFT" or "TOP")
+        h:SetAttribute("point", RF.Mirrored() and "RIGHT" or Rows() and "LEFT" or "TOP")
         h:SetAttribute("columnAnchorPoint", Rows() and "TOP" or "LEFT")
         headers.all = h
         Precreate(h)
@@ -810,8 +827,9 @@ local function ConfigureHeader(h, w, hh, gap, ggap)
     h:SetAttribute("_ignore", "batch")
     h:SetAttribute("tileWidth", w)
     h:SetAttribute("tileHeight", hh)
-    h:SetAttribute("point", rows and "LEFT" or "TOP")
-    h:SetAttribute("xOffset", rows and gap or 0)
+    local mirrored = RF.Mirrored()
+    h:SetAttribute("point", mirrored and "RIGHT" or rows and "LEFT" or "TOP")
+    h:SetAttribute("xOffset", mirrored and -gap or rows and gap or 0)
     h:SetAttribute("yOffset", rows and 0 or -gap)
     h:SetAttribute("columnSpacing", ggap)
     h:SetAttribute("columnAnchorPoint", columnAnchor)
@@ -835,6 +853,7 @@ local function LayoutGroups()
     local mode = Mode()
     holder:SetAttribute("mode", mode)
     holder:SetAttribute("rows", Rows())
+    holder:SetAttribute("mirror", RF.Mirrored())
     holder:SetAttribute("tileW", w)
     holder:SetAttribute("tileH", hh)
     holder:SetAttribute("gap", gap)
@@ -865,7 +884,7 @@ local function LayoutGroups()
             h:SetShown(show)
             StyleGroupLabel(h.Label, k)
             h.Label:ClearAllPoints()
-            h.Label:SetPoint("BOTTOMLEFT", h, "TOPLEFT", 1, 2)
+            RF.PlaceGroupLabel(h.Label, h)
             local hw, hh2 = h:GetSize()
             h.Label:SetShown((db.groupNumbers and mode == "group" and (Rows() and hw > 1 or not Rows() and hh2 > 1)) and true or false)
         end
@@ -987,6 +1006,7 @@ local function PlacePreview()
             local x, y
             if rows then
                 x, y = start + slot * (w + gap), -offset - room
+                if RF.Mirrored() then x = -x - w end
             else
                 x, y = offset, -start - slot * (hh + gap)
             end
@@ -1014,7 +1034,7 @@ local function PlacePreview()
         local first = previewTiles[(g - 1) * GROUP_SIZE + 1]
         label:ClearAllPoints()
         if first and g <= groups and db.groupNumbers and Mode() == "group" then
-            label:SetPoint("BOTTOMLEFT", first, "TOPLEFT", 1, 2)
+            RF.PlaceGroupLabel(label, first)
             label:Show()
         else
             label:Hide()
@@ -1464,6 +1484,9 @@ local function BuildSettings()
           { __index = function(_, key) if key == "minValue" then return RF.PerLineMin() end end }),
         { name = L["Group Numbers"], kind = LEM.SettingType.Checkbox, default = d.groupNumbers ~= false, get = get("groupNumbers", false), set = set("groupNumbers"),
           hidden = function() return Mode() ~= "group" end },
+        { name = L["Mirror Frame"], kind = LEM.SettingType.Checkbox, default = false, get = get("mirror", false), set = set("mirror"),
+          hidden = function() return not Rows() end,
+          desc = L["Fills each row from right to left, so the first player is on the right."] },
         { name = L["Main Tank Frames"], kind = LEM.SettingType.Checkbox, default = false,
           get = function() return TanksOn() end,
           set = function(_, value)

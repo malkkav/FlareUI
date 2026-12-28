@@ -887,4 +887,47 @@ do
     assert(pooled:GetStatusBar().fuiRowBorder, "with its row border")
     env.ScrollUtil = nil
 end
+
+-- Header Buttons: unticked ones go, the rest close up; the group's two still wait for a group
+do
+    local grouped = { env.IsInGroup, env.IsInRaid, env.UnitIsGroupLeader, env.UnitIsGroupAssistant }
+    env.IsInGroup, env.IsInRaid = function() return true end, function() return false end
+    env.UnitIsGroupLeader, env.UnitIsGroupAssistant = function() return true end, function() return false end
+    local was = db.headerButtons
+    local function refresh() ui.time = ui.time + 1 meterUI:Refresh() end   -- (one pass per moment)
+    local function x(button) return select(4, button:GetPoint(1)) end
+    local function groupIcons()
+        local shown = {}
+        for _, child in ipairs({ window:GetChildren() }) do
+            local art = child.FlareUI_Icon and child:IsShown() and child.FlareUI_Icon:GetTexture()
+            if type(art) == "string" then
+                if art:find("Countdown") then shown.countdown = child elseif art:find("Ready") then shown.ready = child end
+            end
+        end
+        return shown
+    end
+    db.headerButtons = nil
+    refresh()
+    local gear, segments, icons = window.SettingsDropdown, window.SessionDropdown, groupIcons()
+    local first, step = x(gear), x(segments) - x(gear)
+    assert(gear:IsShown() and segments:IsShown() and icons.ready and icons.countdown, "unset: all four")
+    assert(step < 0 and x(icons.countdown) == first + 2 * step and x(icons.ready) == first + 3 * step, "one after another")
+    db.headerButtons = "ready,segments"
+    refresh()
+    icons = groupIcons()
+    assert(not gear:IsShown() and segments:IsShown() and icons.ready and not icons.countdown, "the ticked ones only")
+    assert(x(segments) == first and x(icons.ready) == first + step, "no gaps")
+    meterUI.DrawSample(sample, "damage")
+    assert(not sample.Icons.settings:IsShown() and x(sample.Icons.segments) == first, "the picture too")
+    db.headerButtons = "none"
+    refresh()
+    assert(not gear:IsShown() and not segments:IsShown() and not next(groupIcons()), "none")
+    db.headerButtons = "ready,countdown,segments,settings"
+    env.IsInGroup = function() return false end
+    refresh()
+    assert(gear:IsShown() and segments:IsShown() and not next(groupIcons()), "alone: no group buttons")
+    env.IsInGroup, env.IsInRaid, env.UnitIsGroupLeader, env.UnitIsGroupAssistant = unpack(grouped, 1, 4)
+    db.headerButtons = was
+    refresh()
+end
 print("PASS: damage meter windows, preview bars, fades, separate threat and instance resets")

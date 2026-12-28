@@ -722,6 +722,7 @@ local defaults = {
             frameStyle = "modern",       -- Frame Style: modern | flareui (the chat's FlareUI look; Chat.lua Chat.ApplyFrameStyleArt)
             borderTexture = "FlareUI Frames",
             barTexture = "",            -- Bar Texture: "" = Blizzard's own, else a unit frame bar texture
+            headerButtons = "ready,countdown,segments,settings", -- Header Buttons: the ones that show, or "none"
             barFont = { face = "__global", size = 12, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
             -- the title row: Damage Meter / Threat, the session and its timer (in the header's gold)
             headerFont = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
@@ -879,6 +880,7 @@ local defaults = {
                 layouts = {}, tankLayouts = {},
                 sort = "GROUP",            -- GROUP | ROLE | CLASS
                 orientation = "ROWS",      -- ROWS (each group a row, stacked) | COLUMNS
+                mirror = false,            -- Mirror Frame: rows fill from the right
                 groupsPerLine = 8,         -- Groups per Line (per raid size): a new line of groups after this many
                 -- (new players' spacing; Bar Effects stay off; old accounts keep theirs: Import.lua)
                 spacing = 10, groupSpacing = 10, groupNumbers = false, absorbTexture = "FlareUI Shield",
@@ -3362,7 +3364,7 @@ do
         -- the resource bars' two texts right under the sliders, before Range Check
         "Bar Text", "Show Timer",
         "Range Check", "Show Name", "Show Level", "Show Combat Text", "Threat Text", "Values on Mouseover", "Two-Line Text",
-        "Sort by Role", "Show Player", "Show When Solo", "Show Player Frame in a Party", "Group Numbers", "Main Tank Frames", "Show Player Frame in a Raid", "Show Target Markers",
+        "Sort by Role", "Show Player", "Show When Solo", "Show Player Frame in a Party", "Group Numbers", "Mirror Frame", "Main Tank Frames", "Show Player Frame in a Raid", "Show Target Markers",
         "Combo Points@switch", "Flip Portrait", "Mirror Portrait", "Mirror Bars", "Portrait@switch", "Only Mana Power Bars",
         "Five-Second Rule", "GCD Spark", "Mana on Shapeshift", "Stand-Still Zone", "Queued Attack Colour", "Waiting State",
         "Show Icon", "Show Empty Bar", "Show Spell Timer", "Centre Spell Name", "Edge Glow", "Show Latency", "Show Spell Pushback", "Show Channel Ticks", "Show Craft Batch",
