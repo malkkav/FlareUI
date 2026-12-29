@@ -96,6 +96,7 @@ Modules\CooldownManager.lua
 Modules\TrainerSpells.lua
 Modules\BuffReminders.lua
 Modules\Minimap.lua
+Modules\Biomes.lua
 Modules\MinimapBag.lua
 Modules\MinimapEye.lua
 Modules\MinimapVehicle.lua

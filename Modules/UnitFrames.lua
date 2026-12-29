@@ -1270,11 +1270,21 @@ end
 -- VALUES ON MOUSEOVER (every frame's Text section, off; Blizzard's own status text option): the
 -- health and power numbers sit on a layer of their own that shows only while the pointer is on the
 -- frame. Names and the level stay. Edit Mode always shows them. texts: the font strings to move there.
+-- status: the health slot says Dead, Ghost or Offline, which shows without the pointer too
+function UF.SetValueStatus(f, status)
+    status = status and true or nil
+    if f.valueStatus == status then return end
+    f.valueStatus = status
+    if f.valuesOnHover then UF.SetValueLayersAlpha(f, (ns.EditPreviewing() or f:IsMouseOver()) and 1 or 0) end
+end
 -- one layer per bar the texts sat on: a single layer took the first text's bar, and
 -- when that was the druid's Mana on Shapeshift bar (hidden in caster form) every number hid with it.
 -- f.ValueLayer stays the first one made, f.ValueLayers holds them all (by the texts' own bar).
-function UF.SetValueLayersAlpha(f, a)
-    for _, layer in pairs(f.ValueLayers or {}) do
+-- Dead, Ghost and Offline sit in the health numbers' slot: their layer stays up (f.valueStatus)
+function UF.SetValueLayersAlpha(f, alpha)
+    for home, layer in pairs(f.ValueLayers or {}) do
+        local a = alpha
+        if f.valueStatus and f.HealthText and home == f.HealthText.FlareUI_ValueHome then a = 1 end
         -- (what was set last, kept here: in group content the layer's own alpha can't be read)
         if layer.FlareUI_Alpha ~= a then
             layer.FlareUI_Alpha = a
@@ -1667,6 +1677,7 @@ local function UpdateHealth(f, glide)
         status = UnitIsGhost(unit) and GHOST_TEXT or DEAD_TEXT
     end
     UF.FillSlots(f, "health", not status and UF.HealthSource(unit, UF.TextSlots(f, "health")) or nil, status)
+    UF.SetValueStatus(f, status)
 end
 
 local function UpdatePower(f, glide)
@@ -5882,6 +5893,17 @@ end
 -- as the power bar (its Power Bar Height), with the power text's font; only with the power bar off
 -- is it a thin strip with small text. In Forever Style it has the plate's second power slot, below the
 -- frame (UnitFramesRing.lua PLATE.two). Edit Mode previews it.
+-- The power numbers on a low bar (Power Height under 10): a smaller font. Not the pet's, whose bar is that low
+-- by default and never had them.
+UF.POWER_TEXT_ROOM = 10
+function UF.PowerTextFits(f, height)
+    return height >= UF.POWER_TEXT_ROOM or (height > 0 and f.fuiUnit ~= "pet")
+end
+function UF.PowerTextDelta(f, height)
+    if height >= UF.POWER_TEXT_ROOM or height <= 0 or (ns.UFRing and ns.UFRing.Plate(f)) then return 0 end
+    local font = UF.Font(f.fuiUnit, "power")
+    return math.min(0, math.max(UF.SHIFT_MANA_TEXT_SIZE, height + 2) - (font and font.size or 12))
+end
 UF.SHIFT_MANA_HEIGHT = 5
 UF.SHIFT_MANA_TEXT_SIZE = 8
 function UF.ShiftManaHeight(f)
@@ -6211,7 +6233,8 @@ local function LayoutFrame(f)
     ApplyFont(f.Level, UF.LevelFont(key), levelDelta)
     -- (every slot of each bar: Bar Text)
     for _, fs in pairs(UF.SlotTexts(f, "health")) do ApplyFont(fs, UF.Font(key, "health"), 0) end
-    for _, fs in pairs(UF.SlotTexts(f, "power")) do ApplyFont(fs, UF.Font(key, "power"), 0) end
+    local powerDelta = UF.PowerTextDelta(f, powerHeight)
+    for _, fs in pairs(UF.SlotTexts(f, "power")) do ApplyFont(fs, UF.Font(key, "power"), powerDelta) end
     if f.ShiftManaText then
         -- the power text's font and size; a small one on the thin strip (power bar off)
         local font = UF.Font(key, "power")
@@ -6245,7 +6268,7 @@ local function LayoutFrame(f)
     end
     -- (on the plate: by its own Power Height, which may be Off)
     local roomForText
-    if nameBox then roomForText = ns.UFRing.PlatePowerText(f) else roomForText = powerHeight >= 10 end
+    if nameBox then roomForText = ns.UFRing.PlatePowerText(f) else roomForText = UF.PowerTextFits(f, powerHeight) end
     for _, fs in pairs(UF.SlotTexts(f, "power")) do fs:SetShown(roomForText and true or false) end
     if nameBox and f.ShiftMana then UF.PlateSlotText(f) end
     if ringOn then
@@ -8086,7 +8109,7 @@ UF.Kit = {
     HEALTH_TEXT_MODES = HEALTH_TEXT_MODES, CAST_EVENTS = CAST_EVENTS,
     SetHealthLost = UF.SetHealthLost, SetSampleHealthLost = UF.SetSampleHealthLost,
     POWER_TEXT_MODES = UF.POWER_TEXT_MODES, PowerTextMode = UF.PowerTextMode, SetPowerText = UF.SetPowerText,
-    IsPowerTextMode = UF.IsPowerTextMode, FormatBarText = UF.FormatBarText,
+    SetValueStatus = UF.SetValueStatus, IsPowerTextMode = UF.IsPowerTextMode, FormatBarText = UF.FormatBarText,
     HealthSource = UF.HealthSource, PowerSource = UF.PowerSource, SampleSource = UF.SampleSource,
     DEAD_TEXT = DEAD_TEXT, GHOST_TEXT = GHOST_TEXT, OFFLINE_TEXT = OFFLINE_TEXT,
     percentCurve = percentCurve, LevelFont = UF.LevelFont,

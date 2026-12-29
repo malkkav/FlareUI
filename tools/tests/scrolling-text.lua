@@ -190,6 +190,9 @@ assert(not say("DAMAGE", 0) and not say("ENERGIZE", 0, "MANA") and not say("INTE
 power = "RAGE"
 assert(is("other", "+25 Rage", "ENERGIZE", secret(25), secret("MANA")).textColor[1] == 1)
 assert(is("other", "+25 Mana", "ENERGIZE", 25, "MANA").textColor[3] == 1)
+-- with energy it may be a combo point: the number alone
+power = "ENERGY"
+is("other", "+1", "ENERGIZE", secret(1), secret("COMBO_POINTS"))
 power = "MANA"
 -- the healer's name, Blizzard's own option; never yours
 shows.floatingCombatTextFriendlyHealers_v2 = true

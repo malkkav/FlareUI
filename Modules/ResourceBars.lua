@@ -2124,8 +2124,9 @@ local function FlightStore()
     return global.flightTimes
 end
 
+function Flight.Whole(seconds) return math_floor(seconds + 0.5) end
 local function Clock(seconds)
-    seconds = math_max(0, math_floor(seconds + 0.5))
+    seconds = math_max(0, Flight.Whole(seconds))
     return string.format("%d:%02d", math_floor(seconds / 60), seconds % 60)
 end
 Flight.Clock = Clock
@@ -2263,7 +2264,9 @@ function Flight.NextStop(holder, now, flown)
         if mark.at * now.total > flown then stop = mark break end
     end
     holder.StopName:SetText(stop and ShortName(stop.name) or "")
-    holder.StopTime:SetText(stop and (now.guess and "~" or "") .. Clock(stop.at * now.total - flown) or "")
+    -- (counted from the bar's own shown time, so the two change on the same tick)
+    local left = stop and Flight.Whole(now.total - flown) - Flight.Whole(now.total - stop.at * now.total)
+    holder.StopTime:SetText(left and (now.guess and "~" or "") .. Clock(left) or "")
 end
 
 local function FlightOnUpdate(holder, elapsed)
@@ -2388,6 +2391,23 @@ local function AddFlightTime(slot)
     GameTooltip:Show()
 end
 
+-- Landing early: the flight ends at the next stop, so the bar runs to it (in the reload's record too)
+function Flight.EndEarly()
+    local record = ns.db and ns.db.global and ns.db.global.flightNow
+    if record then record.keep = false end   -- (a reload before landing carries on from the record)
+    local now = Flight.now
+    if not now then return end
+    now.keep = false
+    local flown, stop = GetTime() - now.start, nil
+    for _, mark in ipairs(now.total and now.marks or {}) do
+        if mark.at * now.total > flown then stop = mark break end
+    end
+    if not stop then return end
+    now.dest, now.total, now.marks = stop.name, stop.at * now.total, nil
+    if record then record.dest, record.total, record.marks = now.dest, now.total, nil end
+    if bars.flight then Flight.Update(bars.flight) end
+end
+
 function Flight.Init()
     if Flight.initialized then return end
     Flight.initialized = true
@@ -2444,11 +2464,7 @@ function Flight.Init()
         end
     end)
     if TaxiRequestEarlyLanding then
-        hooksecurefunc("TaxiRequestEarlyLanding", function()
-            if Flight.now then Flight.now.keep = false end
-            local record = ns.db and ns.db.global and ns.db.global.flightNow
-            if record then record.keep = false end   -- (a reload before landing carries on from the record)
-        end)
+        hooksecurefunc("TaxiRequestEarlyLanding", Flight.EndEarly)
     end
     if TaxiNodeOnButtonEnter then
         hooksecurefunc("TaxiNodeOnButtonEnter", function(button) AddFlightTime(button and button:GetID()) end)

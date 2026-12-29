@@ -467,6 +467,24 @@ db.infoBar.left, db.infoBar.center, db.infoBar.right = "coords", "coordsSimple",
 minimap:Refresh()
 assert(bar:GetPoint() == "TOPLEFT" and not bar.Plates[1]:IsShown())
 assert(square:barText("45.3, 62.1") and square:barText("45, 62") and square:barText("XP 50% |cff4d85e6+10%"))
+-- Biome: its cell follows the text, and gives way when the bar is full
+do
+    local text = "Forest"
+    square.ns.InfoSources.biome = { text = function() return text end, events = { "ZONE_CHANGED" }, grows = true }
+    db.infoBar.left, db.infoBar.center, db.infoBar.right = "none", "biome", "none"
+    minimap:Refresh()
+    local cell = square:barText("Forest")
+    local short = cell:GetWidth()
+    text = ("Mountain, "):rep(2) .. "City"
+    ui:emit("ZONE_CHANGED")
+    assert(cell:GetText() == text and cell:GetWidth() > short, "wider for a longer name")
+    db.infoBar.left, db.infoBar.right = "xp", "xp"
+    text = ("Mountain, "):rep(20)
+    minimap:Refresh()
+    assert(cell:GetWidth() < 1.2 * (cell:GetUnboundedStringWidth() or 0) / 3, "cut short beside two others")
+    db.infoBar.left, db.infoBar.center, db.infoBar.right = "coords", "coordsSimple", "xp"
+    minimap:Refresh()
+end
 -- Friends and Guild: how many are online, and who while you point at the cell
 do
     local saved = { db.infoBar.left, db.infoBar.center, db.infoBar.right }

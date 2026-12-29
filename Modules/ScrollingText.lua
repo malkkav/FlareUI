@@ -9,7 +9,7 @@ local L = ns.L
 -- of messages: CombatTextTypeInfo and the switches in the game's Options.
 -- The amounts and names are secret: they only go whole into a font string, never compared or joined.
 -- type(x) == "nil" says whether one came; a power gain's type can't be read either, so it shows as your
--- main power.
+-- main power (energy: the number alone, it may be a combo point).
 -- The font is in Quality of Life > Fonts (tweaks.scrollingTextFont); each box has its own size.
 --------------------------------------------------
 local ST = {}
@@ -249,6 +249,8 @@ local function Power(token)
     if not (Came(token) and canaccessvalue(token) and type(token) == "string") then
         token = select(2, UnitPowerType(unit))
         if not (canaccessvalue(token) and type(token) == "string") then return nil end
+        -- (with energy the gain may be a combo point: no name, rather than a wrong one)
+        if token == "ENERGY" then return nil end
     end
     return token
 end
@@ -281,7 +283,8 @@ local function Compose(messageType, data, arg3, arg4)
     elseif messageType == "ENERGIZE" or messageType == "PERIODIC_ENERGIZE" then
         if not Came(data) or (canaccessvalue(data) and (tonumber(data) or 0) <= 0) then return nil end
         local token = Power(arg3)
-        return "+%s %s", BreakUpLargeNumbers(data), token and _G[token] or ""
+        if not (token and _G[token]) then return "+%s", BreakUpLargeNumbers(data) end
+        return "+%s %s", BreakUpLargeNumbers(data), _G[token]
     elseif messageType == "SPELL_CAST" or messageType == "SPELL_ACTIVE" or messageType == "SPELL_AURA_START"
         or messageType == "SPELL_AURA_START_HARMFUL" then
         if not Came(data) then return nil end

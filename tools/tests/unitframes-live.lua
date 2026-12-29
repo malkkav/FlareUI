@@ -468,9 +468,25 @@ assert(player.DamageTrail:GetValue() == 50 and not UF.trailDriver:GetScript("OnU
 state.player.dead, state.player.health = true, 0
 player:RunScript("OnEvent", "UNIT_HEALTH", "player"); flush()
 assert(player.HealthText:GetText() == "Dead" and player.PowerText:GetText() == "" and not player.Health.testGlide)
+local healthLayer = player.ValueLayers[player.HealthText.FlareUI_ValueHome]
+assert(healthLayer.FlareUI_Alpha == 1, "Values on Mouseover: Dead shows without the pointer")
 state.player.dead, state.player.health, state.player.power = false, 90, 35
 player:RunScript("OnEvent", "UNIT_HEALTH", "player"); flush()
 assert(player.HealthText:GetText() == "90 / 100" and player.PowerText:GetText() == "35")
+assert(healthLayer.FlareUI_Alpha == 0, "alive: on mouseover again")
+-- a low power bar keeps its numbers, smaller; the pet's (that low by default) has none
+do
+    local height = playerDb.powerHeight
+    playerDb.powerHeight = 8
+    UF.Redraw(player)
+    assert(player.PowerText:IsShown() and UF.PowerTextDelta(player, 8) < 0 and UF.PowerTextDelta(player, 12) == 0)
+    assert(UF.PowerTextFits({ fuiUnit = "pet" }, 12) and not UF.PowerTextFits({ fuiUnit = "pet" }, 8))
+    playerDb.powerHeight = 0
+    UF.Redraw(player)
+    assert(not player.PowerText:IsShown(), "no bar, no number")
+    playerDb.powerHeight = height
+    UF.Redraw(player)
+end
 state.player.power = 31
 player:RunScript("OnEvent", "UNIT_POWER_FREQUENT", "player", "ENERGY"); flush()
 assert(player.Power:GetValue() == 35)

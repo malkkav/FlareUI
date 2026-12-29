@@ -27,7 +27,7 @@ local LEM = LibStub("FlareEditMode")
 --------------------------------------------------
 DB.SIDES = { "left", "center", "right" }
 -- every item, in the dropdowns' order
-DB.ITEMS = { "micro", "zone", "clock", "professions", "secondary", "weapons", "hearthstone", "gold", "bags", "durability", "equipment", "spec", "ammo", "shards",
+DB.ITEMS = { "micro", "zone", "biome", "clock", "professions", "secondary", "weapons", "hearthstone", "gold", "bags", "durability", "equipment", "spec", "ammo", "shards",
     "fps", "latency", "coords", "coordsSimple", "xp", "reputation", "friends", "guild", "volume" }
 DB.DEFAULT_BORDER = "FlareUI Thick"
 local C = {
@@ -823,7 +823,7 @@ for _, key in ipairs(DB.ITEMS) do
             text = key == "xp" and function(size)
                 ns.XPBar.NoteXP()
                 return source.text(size)
-            end or source.text,
+            end or source.barText or source.text,
             events = source.events, every = source.every, sample = source.sample,
             tip = DB.TIPS[key] or source.tip, ownTip = not DB.TIPS[key], live = DB.TIPS[key] ~= nil,
             menu = key == "gold" and DB.GoldMenu or source.menu,

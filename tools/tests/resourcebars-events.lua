@@ -463,10 +463,16 @@ do
     assert(point(3) == "Flight time: 2:33", "your own time before an estimate")
     -- a reload in the air keeps the time; landing early is never kept, after a reload either
     first = takeOff(3)
+    local mark = first.marks[1]
+    ui.time = ui.time + 10
     env.TaxiRequestEarlyLanding()
+    local early = mark.at * 153
+    assert(math.abs(first.total - early) < 0.01 and first.dest == mark.name and not first.marks, "the bar runs to the next stop")
+    env.TaxiRequestEarlyLanding()
+    assert(math.abs(first.total - early) < 0.01, "asked twice")
     flight.now = nil
     ui:emit("PLAYER_CONTROL_LOST")
-    assert(flight.now.total == 153 and flight.now.keep == false, "the record")
+    assert(math.abs(flight.now.total - early) < 0.01 and flight.now.dest == mark.name and flight.now.keep == false, "the record")
     land(30)
     assert(ns.db.global.flightTimes["Thelsamar, Loch Modan > Thorium Point"] == 153, "an early landing teaches nothing")
     -- the stops can't be read at the pick: the time last pointed at
@@ -481,6 +487,20 @@ do
     rb.Flight.Update(holder)
     assert(holder.StopName:GetText() == "Ironforge" and holder.StopTime:GetText() == "1:25", holder.StopTime:GetText())
     assert(#holder.flightTicks == 1 and holder.flightTicks[1]:IsShown())
+    -- both times change on the same tick
+    local gap
+    local function Seconds(text) local m, s = text:match("(%d+):(%d+)") return m * 60 + s end
+    local at = stops.marks[1].at
+    stops.marks[1].at = 85.4 / 120
+    for i = 1, 20 do
+        ui.time = ui.time + 0.3
+        rb.Flight.Update(holder)
+        local now = Seconds(holder.Text:GetText()) - Seconds(holder.StopTime:GetText())
+        assert(now == (gap or now), "in step")
+        gap = now
+    end
+    stops.marks[1].at = at
+    ui.time = ui.time - 6
     ui.time = ui.time + 90
     rb.Flight.Update(holder)
     assert(holder.StopName:GetText() == "" and holder.StopTime:GetText() == "", "passed")

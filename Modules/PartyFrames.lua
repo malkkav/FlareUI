@@ -587,6 +587,7 @@ local function UpdateHealth(f, glide)
         bar:SetStatusBarColor(K.HealthBarColor(unit, ns.ClassColorsOn(st), st))
     end
 
+    K.SetValueStatus(f, not UnitIsConnected(unit) or K.IsDead(unit))
     if PF.SlotOn(f) then PF.FillHealthSlots(f, unit) return end
     local mode = st and st.healthText or "percent"
     local text = f.HealthText

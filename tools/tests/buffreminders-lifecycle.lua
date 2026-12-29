@@ -88,7 +88,7 @@ env.C_UnitAuras = {
     end,
 }
 env.C_Item = {
-    GetItemCount = function(id) return bag[id] or 0 end,
+    GetItemCount = function(id, _, uses) return (bag[id] or 0) * (uses and env.itemUses and env.itemUses[id] or 1) end,
     GetItemIconByID = function(id) return id + 2000000 end,
     GetItemNameByID = function(id) return "Item " .. id end,
     GetItemSpell = function(id)
@@ -474,6 +474,13 @@ bag[124] = 3
 br.Update()
 local custom = assert(iconFor("custom2"), "what is remembered about one follows it, not its place in the list")
 assert(custom:GetAttribute("item") == "item:124" and custom.count:GetText() == "3")
+env.itemUses = { [124] = 5 }
+ui:emit("BAG_UPDATE_DELAYED")
+ui:flushTimers()
+assert(custom.count:GetText() == "15", "an oil's uses, not its bottles")
+env.itemUses = nil
+ui:emit("BAG_UPDATE_DELAYED")
+ui:flushTimers()
 custom:RunScript("OnMouseUp", "RightButton")
 menus["Remove This Reminder"]()
 assert(#br.CustomChoices() == 0)

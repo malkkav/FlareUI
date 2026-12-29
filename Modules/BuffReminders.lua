@@ -2626,7 +2626,8 @@ local function Show(shows, sample)
         -- a click that uses an item from the bags: how many are left
         local item = s.action and s.action.tipItem
         if countText == "" and item and not sample then
-            local n = ItemCount(item)
+            -- (a wand oil's uses, not its bottles, as the action bars count)
+            local n = C_Item.GetItemCount and C_Item.GetItemCount(item, false, true) or 0
             if n > 0 or (s.entry.def and s.entry.def.supply) then countText = tostring(n) end
         end
         if s.action and s.action.durability then countText = s.action.durability .. "%" end

@@ -1109,6 +1109,7 @@ function Bar.Need(i)
     local source = Bar.sources[Bar.picks[Bar.SIDES[i]]]
     local sample = source and source.sample
     if type(sample) == "function" then sample = sample() end
+    if source and source.grows then sample = source.text() end
     local fs = Bar.cells[i]
     if not (sample and fs) then return 0 end
     local old = fs:GetText()
@@ -1125,7 +1126,7 @@ end
 -- event: only the cells whose source listens to it (money and bag events come often while looting);
 -- a cell whose text is the same is not written again
 function Bar.Fill(timedOnly, event)
-    local now = GetTime()
+    local now, grown = GetTime(), false
     for i, side in ipairs(Bar.SIDES) do
         local source = Bar.sources[Bar.picks[side]]
         local cell = Bar.cells[i]
@@ -1135,9 +1136,16 @@ function Bar.Fill(timedOnly, event)
             -- (another cell's event)
         elseif not timedOnly or (source.every and now - (Bar.at[i] or 0) >= source.every - 0.05) then
             local text = source.text()
-            if cell:GetText() ~= text then cell:SetText(text) end
+            if cell:GetText() ~= text then
+                cell:SetText(text)
+                grown = grown or source.grows == true
+            end
             Bar.at[i] = now
         end
+    end
+    -- a cell as wide as its text (Biome): the bar is laid out again for the new one
+    if grown then
+        if MM.MapAway() then Scan.Later("infoBar", MM.PlaceBar) else Bar.Place() end
     end
 end
 
@@ -1285,6 +1293,13 @@ function Bar.Place()
         local spare = math.max(0, share - (total - inner) / free)
         for i = 1, count do
             if not used[i] then total = total - width[i] + spare; width[i] = spare end
+        end
+    end
+    -- still too wide: a cell that grows with its text (Biome) is cut short, its tooltip has the rest
+    for i, sideName in ipairs(Bar.SIDES) do
+        if used[i] and Bar.sources[Bar.picks[sideName]].grows and total > inner then
+            local cut = math.min(width[i] - share, total - inner)
+            total, width[i] = total - cut, width[i] - cut
         end
     end
     local x = (inner - total) / 2

@@ -117,6 +117,7 @@ local ns = {
         durability = { text = function() return "|T136:0|t 90%" end, events = { "UPDATE_INVENTORY_DURABILITY" } },
         fps = { text = function() reads = reads + 1; return "60 fps" end, every = 1, sample = "888 fps" },
         xp = { text = function() return "XP 25%" end, events = { "PLAYER_XP_UPDATE" }, sample = "XP 88%" },
+        biome = { text = function() return calls.biome or "-" end, barText = function() return calls.biome end, events = { "ZONE_CHANGED" } },
         friends = { text = function() return "Friends 1" end, sample = function() return "Friends 88" end, events = { "FRIENDLIST_UPDATE" },
             tip = function(owner) calls.tip = owner.tipAnchor end, menu = function() calls.menu = true end },
     },
@@ -246,6 +247,23 @@ bar.sides.center[1]:RunScript("OnEnter")
 assert(table.concat(env.GameTooltip.lines, ";") == "Tirisfal Glades;Deathknell;Click: World Map")
 bar.sides.center[1]:RunScript("OnLeave")
 assert(click("clickbutton1", env.MinimapCluster.ZoneTextButton))
+-- Biome: no cell where there is none
+do
+    local was = db.center
+    db.center = "biome"
+    D:Refresh()
+    ui:flushTimers()
+    local cell = bar.sides.center[1]
+    assert(not (cell and cell.used))
+    calls.biome = "Desert"
+    db.center = "clock,biome"
+    D:Refresh()
+    ui:flushTimers()
+    assert(bar.sides.center[2].text:GetText() == "Desert")
+    db.center = was
+    D:Refresh()
+    ui:flushTimers()
+end
 -- Hide Minimap Top Bar: only with FlareUI's square minimap, the zone and the clock on the bar
 assert(not D.CanHideMinimapBar())
 ns.db.profile.minimap = { enabled = true, style = "square" }
