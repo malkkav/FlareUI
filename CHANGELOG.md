@@ -1,3 +1,25 @@
+# FlareUI 7.4.9
+
+Your flight bar now knows every stop on the way, your campfire comes with a seat, and your minimap is no longer afraid of caves. If anything looks or acts differently, let us know on Discord.
+
+## New
+- **Resource Bars:** **Flight Timer** shows the stops on your route.
+  - The bar has a line at each stop.
+  - The next stop and the time to it show under the bar.
+  - A few routes don't show their stops yet.
+- **Buff Reminders:** click the camp reminder to sit down. If you're mounted, you get off your mount first. Not in combat.
+- **Buff Reminders:** all four ranks of Cleric's Elixir are in **Elixirs and More**.
+
+## Changed
+- **Buff Reminders:** less work in combat. By LouCryox.
+
+## Fixed
+- **Minimap:** the map was blank in caves and cities with **Opacity** below 100. The map itself now stays solid there.
+- **Nameplates:** **Execute Range** on Automatic didn't work for Shadow Word: Death.
+- **Bags & Looting:** Scrap2's marks were missing or on the wrong items in the combined backpack.
+- **Chat:** an error that could repeat hundreds of times.
+- **Quality of Life:** **Cast on Key Press** could cause a blocked action message after a login or `/reload` in combat.
+
 # FlareUI 7.4.8
 
 Your flight master finally admits how long the trip takes. Your spec is one right-click away, and your raid can now look at itself in the mirror. If anything looks or acts differently, let us know on Discord.
@@ -157,48 +179,3 @@ Your health and rage no longer hide behind your own portrait. Your bags can now 
 - **Tooltips:** the border could look blurry.
 - **Settings:** the text in some dropdowns could slip off centre.
 - **Nameplates:** the note about friendly plates in dungeons and raids was cut off on the settings page.
-
-# FlareUI 7.4.4
-
-Quest tracker clicks now do what you want them to, the chat has an off switch, and the Data Bar knows your spec. The fourth loot roll is also back on your screen, where you can lose it fair and square. If anything looks or acts differently, let us know on Discord.
-
-## Heads up
-- **Show/Hide Chat:** if you can't find the new key in the game's Keybindings, restart the game fully.
-
-## Highlights
-- **Quest Tracker:** pick what each mouse click on a quest does.
-- **Chat:** a key to hide and show the whole chat.
-- **Data Bar:** a new item for your spec.
-
-## New
-- **Quest Tracker:** **Binds**, under Behaviour. The defaults are the same clicks as before:
-  - **Left-Click** (Open Quest)
-  - **Right-Click** (Quest Menu)
-  - **Middle-Click** (Collapse / Expand)
-  - **Shift-Click** (Track / Untrack)
-  - **Ctrl-Click** (Focus / Unfocus)
-  - Each one can also be **Link in Chat**, **Wowhead Link** or **None**.
-  - **Shift-Click** can't open a quest. While you're typing in chat, it always links the quest.
-- **Chat:** a **Show/Hide Chat** key (not bound), in the game's Keybindings under FlareUI.
-  - It hides every chat window, and new messages don't bring them back.
-  - The chat shows while you type, then hides again.
-- **Data Bar:** a new **Spec** item (off).
-  - It shows the talent tree with the most points and its icon.
-  - Point at it to see the points in each tree, for both specs if you have dual spec.
-  - Click it to open your talents.
-- **Data Bar:** **Secondary Professions** also shows Lockpicking and the mage's Comprehension, if you have them.
-- **Nameplates:** **Bar Text Only on Target** (off), under Text, shows the numbers and the name on the bar only on your target. Each plate type has its own.
-
-## Changed
-- **Data Bar:** it sits behind the rest of the UI, so you can place your buffs or the XP bar on top of it.
-- **Buff Reminders:** **Camping and Rest** also reminds you when your 3 Well-Rested stacks are about to run out. **Remind Before It Ends** sets how early.
-- **Minimap:** the mail icon moves up into the corner when **Hide Minimap Top Bar** is on.
-- **Bags:** **Equipment Set Name** has a dark strip behind it, so it's easier to read on bright icons.
-- **Health, Resource and Cast Bars:** the edge glow is fainter, on nameplates too.
-
-## Fixed
-- **Loot Rolls:** with Blizzard's roll windows, the fourth roll was above the top of the screen.
-- **Nameplates:** the bar could shake inside its border on plates far away.
-- **Tooltips:** with **Tooltip Scale** above 100%, the comparison with your worn gear could cover the item's tooltip near the right edge of the screen.
-- **Unit Frames:** incoming heals were too bright on the target, focus, boss and flag carrier frames.
-- **Edit Mode:** with the party frames on top of the raid frames, you could only select the raid frames.

@@ -1,6 +1,51 @@
 # FlareUI changelog history
 
-Versions 7.4.3 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.4.4 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.4.4
+
+Quest tracker clicks now do what you want them to, the chat has an off switch, and the Data Bar knows your spec. The fourth loot roll is also back on your screen, where you can lose it fair and square. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Show/Hide Chat:** if you can't find the new key in the game's Keybindings, restart the game fully.
+
+## Highlights
+- **Quest Tracker:** pick what each mouse click on a quest does.
+- **Chat:** a key to hide and show the whole chat.
+- **Data Bar:** a new item for your spec.
+
+## New
+- **Quest Tracker:** **Binds**, under Behaviour. The defaults are the same clicks as before:
+  - **Left-Click** (Open Quest)
+  - **Right-Click** (Quest Menu)
+  - **Middle-Click** (Collapse / Expand)
+  - **Shift-Click** (Track / Untrack)
+  - **Ctrl-Click** (Focus / Unfocus)
+  - Each one can also be **Link in Chat**, **Wowhead Link** or **None**.
+  - **Shift-Click** can't open a quest. While you're typing in chat, it always links the quest.
+- **Chat:** a **Show/Hide Chat** key (not bound), in the game's Keybindings under FlareUI.
+  - It hides every chat window, and new messages don't bring them back.
+  - The chat shows while you type, then hides again.
+- **Data Bar:** a new **Spec** item (off).
+  - It shows the talent tree with the most points and its icon.
+  - Point at it to see the points in each tree, for both specs if you have dual spec.
+  - Click it to open your talents.
+- **Data Bar:** **Secondary Professions** also shows Lockpicking and the mage's Comprehension, if you have them.
+- **Nameplates:** **Bar Text Only on Target** (off), under Text, shows the numbers and the name on the bar only on your target. Each plate type has its own.
+
+## Changed
+- **Data Bar:** it sits behind the rest of the UI, so you can place your buffs or the XP bar on top of it.
+- **Buff Reminders:** **Camping and Rest** also reminds you when your 3 Well-Rested stacks are about to run out. **Remind Before It Ends** sets how early.
+- **Minimap:** the mail icon moves up into the corner when **Hide Minimap Top Bar** is on.
+- **Bags:** **Equipment Set Name** has a dark strip behind it, so it's easier to read on bright icons.
+- **Health, Resource and Cast Bars:** the edge glow is fainter, on nameplates too.
+
+## Fixed
+- **Loot Rolls:** with Blizzard's roll windows, the fourth roll was above the top of the screen.
+- **Nameplates:** the bar could shake inside its border on plates far away.
+- **Tooltips:** with **Tooltip Scale** above 100%, the comparison with your worn gear could cover the item's tooltip near the right edge of the screen.
+- **Unit Frames:** incoming heals were too bright on the target, focus, boss and flag carrier frames.
+- **Edit Mode:** with the party frames on top of the raid frames, you could only select the raid frames.
 
 # FlareUI 7.4.3
 
