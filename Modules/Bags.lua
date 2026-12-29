@@ -3047,6 +3047,22 @@ function Filter.Refresh()
     end
 end
 
+-- Scrap2 marks an item by the bag of the button's window. The combined backpack is one window for every bag, so
+-- its marks were read from the wrong bag: it gets the button's own bag. Its API, its drawing: nothing of ours.
+function Bags.FixScrap2()
+    local spotlight = ns.Compat and ns.Compat.Field(_G, "Scrap2", "Spotlight")
+    if not spotlight or type(spotlight.GetItem) ~= "function" or Bags.scrapFixed then return end
+    Bags.scrapFixed = true
+    local original = spotlight.GetItem
+    spotlight.GetItem = function(self, button)
+        local bagID = button.GetBagID and button:GetBagID()
+        local slotID = button:GetID()
+        if not (bagID and slotID and slotID > 0) then return original(self, button) end
+        local location = ItemLocation:CreateFromBagAndSlot(bagID, slotID)
+        return C_Item.DoesItemExist(location) and C_Item.GetItemID(location) or nil, location
+    end
+end
+
 -- With Bags & Looting on, and no other bag addon: beside one FlareUI never touches the bags, so its own
 -- layout and cleanup are left alone. The looting side (Fast Auto-Loot, Loot Feed, loot confirms) is
 -- elsewhere and keeps working.
@@ -3057,6 +3073,7 @@ end
 function Bags:Init()
     if self.initialized then return end
     self.initialized = true
+    Bags.FixScrap2()
     -- Init runs synchronously on PLAYER_LOGIN, which can still be outside lockdown on a combat reload.
     WarmExtraSections()
     RefreshBagClickProxies()

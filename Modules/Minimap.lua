@@ -2545,6 +2545,45 @@ function MM:SetMapFaded(faded)
     return true
 end
 
+-- The game draws nothing for the map inside a building, a cave or a city's inner map while the map is
+-- see-through at all (Opacity 90 was a blank map). There the map itself stays solid and only the frame around
+-- it takes the Opacity. alpha: the map's now, 0 while it is faded.
+-- Inside: the game's own word, or its closer zoom steps (view radius in yards per zoom step, outdoors).
+MM.OUTDOOR_RADIUS = { [0] = 233.3, 200, 166.7, 133.3, 100, 66.7 }
+function MM.MapInside()
+    if IsIndoors and IsIndoors() then return true end
+    local outdoors = MM.OUTDOOR_RADIUS[MinimapFrame:GetZoom()]
+    local radius = C_Minimap and C_Minimap.GetViewRadius and C_Minimap.GetViewRadius()
+    return canaccessvalue(radius) and radius and outdoors and radius > 0 and radius < outdoors * 0.8 or false
+end
+function MM:KeepSolid(alpha)
+    if not self.initialized or not MinimapFrame.SetIgnoreParentAlpha then return end
+    self.solidAlpha = alpha or self.solidAlpha or 1
+    local solid = self.solidAlpha > 0.01 and self.solidAlpha < 1 and not MM.MapAway() and MM.MapInside()
+    if (self.solid or false) ~= solid then
+        -- (a gathering addon's secure button protects the map: again after the fight)
+        if InCombatLockdown() and MinimapFrame:IsProtected() then return end
+        self.solid = solid
+        MinimapFrame:SetIgnoreParentAlpha(solid)
+    end
+    if not self.solidWatch then
+        local watch = CreateFrame("Frame")
+        self.solidWatch = watch
+        for _, event in ipairs({ "MINIMAP_UPDATE_ZOOM", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA",
+                                 "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
+            watch:RegisterEvent(event)
+        end
+        local waiting
+        watch:SetScript("OnEvent", function()
+            self:KeepSolid()
+            -- (once more when the zone has settled)
+            if waiting then return end
+            waiting = true
+            C_Timer.After(1, function() waiting = nil self:KeepSolid() end)
+        end)
+    end
+end
+
 -- First thing in Init: a failure anywhere later must not leave the round map inside the square frame
 local function KeepMapSquare()
     ApplySquareMap()

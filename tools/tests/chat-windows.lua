@@ -1095,6 +1095,17 @@ tokens.chatonly = true
 chat:OnNPCInteractionEnd()
 assert(wakes == previous, "Only Chat Messages does not wake for NPC interactions")
 
+-- an alpha the game hides from addons is never compared: the tab goes straight back
+do
+    local access = env.canaccessvalue
+    local tab, secret = env.ChatFrame1Tab, setmetatable({}, { __eq = function() error("a secret compared") end })
+    chat:HideBlizzardTabs()
+    env.canaccessvalue = function(v) return v ~= nil and not rawequal(v, secret) end
+    tab:SetAlpha(secret)
+    env.canaccessvalue = access
+    assert(tab:GetAlpha() == 0, "back to hidden")
+end
+
 ui.gamepad = true
 chat:ApplyGamepadChatStyle()
 chat:KillGeneralDockManager()

@@ -1646,13 +1646,28 @@ end
 
 -- Cast on Key Press: Blizzard's ActionButtonUseKeyDown CVar, which Forever's Options don't offer;
 -- the player's own value comes back when it goes off
+-- The game refuses this one in a fight (a login or reload in combat): then it waits for the fight's end.
 function Tweaks.ApplyKeyDown()
     local db = GetDb()
     if not db then return end
     local forced = Tweaks.ForcedCVars("keyDown")
+    if not db.keyDown and forced.keyDown == nil then return end
+    if InCombatLockdown() then
+        local waiter = Tweaks.keyDownWaiter
+        if not waiter then
+            waiter = CreateFrame("Frame")
+            Tweaks.keyDownWaiter = waiter
+            waiter:SetScript("OnEvent", function(self)
+                self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                Tweaks.ApplyKeyDown()
+            end)
+        end
+        waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
     if db.keyDown then
         if forced.keyDown == nil then forced.keyDown = GetCVar("ActionButtonUseKeyDown") or "0" end
-        pcall(SetCVar, "ActionButtonUseKeyDown", 1)
+        if GetCVar("ActionButtonUseKeyDown") ~= "1" then pcall(SetCVar, "ActionButtonUseKeyDown", 1) end
     elseif forced.keyDown ~= nil then
         pcall(SetCVar, "ActionButtonUseKeyDown", forced.keyDown)
         forced.keyDown = nil

@@ -240,6 +240,8 @@ local function SetMinimapDrawn(alpha)
     -- fully shown at 0.95, and the blips stay
     local shown = Visibility:GetMaxAlpha("minimap") / 100
     if ns.Minimap and ns.Minimap.SetIconsFaded then ns.Minimap:SetIconsFaded(alpha < shown - 0.01) end
+    -- (a faded map may go blank inside: only its own Opacity must not)
+    if ns.Minimap and ns.Minimap.KeepSolid then ns.Minimap:KeepSolid(alpha >= shown - 0.01 and alpha or 0) end
     if not minimapFadedOut and ns.Minimap and ns.Minimap.SetMapFaded and ns.Minimap:SetMapFaded(alpha <= 0.01) then return end
     if not map or (InCombatLockdown() and map:IsProtected()) then return end
     if alpha <= 0.01 then

@@ -1588,6 +1588,27 @@ do
     br.Update()
 end
 
+-- Camping and Rest: a click on the camp reminder sits you down, off your mount first
+do
+    local wasCamping, wasEmote, wasDismount, wasMounted = db.camping, env.C_ChatInfo, env.Dismount, env.IsMounted
+    local did = {}
+    env.C_ChatInfo = { PerformEmote = function(token) did[#did + 1] = token end }
+    env.Dismount = function() did[#did + 1] = "dismount" end
+    env.IsMounted = function() return true end
+    db.camping = true
+    br.Resolve()
+    br.Update()
+    local icon = assert(iconFor("camp"), "no Camp Benefits")
+    icon:RunScript("OnMouseUp", "LeftButton")
+    assert(table.concat(did, " ") == "dismount SIT", table.concat(did, " "))
+    ui.combat = true
+    icon:RunScript("OnMouseUp", "LeftButton")
+    ui.combat = false
+    assert(#did == 2, "not in a fight")
+    db.camping, env.C_ChatInfo, env.Dismount, env.IsMounted = wasCamping, wasEmote, wasDismount, wasMounted
+    br.Resolve()
+    br.Update()
+end
 -- Camping and Rest: three Well-Rested stacks remind again as they run out (Remind Before It Ends)
 do
     local level, get, wasCamping, wasBefore = env.UnitLevel, env.C_UnitAuras.GetPlayerAuraBySpellID, db.camping, db.before

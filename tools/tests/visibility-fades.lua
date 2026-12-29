@@ -717,14 +717,15 @@ end
 -- that is only see-through (Opacity 95 took them all away)
 do
     local cluster = frame("MinimapCluster")
-    local iconsFaded
-    ns.Minimap = { initialized = true, SetIconsFaded = function(_, faded) iconsFaded = faded end,
+    local iconsFaded, solid
+    ns.Minimap = { initialized = true, KeepSolid = function(_, alpha) solid = alpha end, SetIconsFaded = function(_, faded) iconsFaded = faded end,
         SetMapFaded = function() return true end }
     profile.minimap = { enabled = true }
     vis:SetShow("minimap", "always")
     for _, opacity in ipairs({ 100, 95, 50 }) do
         vis:SetElementFade("minimap", "maxAlpha", opacity)
         assert(near(cluster:GetAlpha(), opacity / 100), "the map at its Opacity " .. cluster:GetAlpha())
+        assert(near(solid, opacity / 100), "the map learns its Opacity")
         assert(iconsFaded == false, "Always at Opacity " .. opacity .. ": the icons stay")
     end
     -- a Faded Opacity left from another Visibility changes nothing on Always
@@ -734,7 +735,7 @@ do
     vis:SetElementFade("minimap", "maxAlpha", 95)
     vis:SetShow("minimap", "mouseover")
     tick(5) tick(5)
-    assert(near(cluster:GetAlpha(), 0.2) and iconsFaded == true, "faded: the icons go " .. cluster:GetAlpha())
+    assert(near(cluster:GetAlpha(), 0.2) and iconsFaded == true and solid == 0, "faded: the icons go " .. cluster:GetAlpha())
     cluster.mouseOver = true
     tick(5) tick(5)
     assert(near(cluster:GetAlpha(), 0.95) and iconsFaded == false, "shown again at 95: the icons are back")

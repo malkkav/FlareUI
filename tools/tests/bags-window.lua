@@ -708,4 +708,27 @@ do
     db.bagUnusable, db.bagJunkIcon = nil, junk
     env.hooksecurefunc, env.C_Item.GetItemInfoInstant = hook, instant
 end
+-- Scrap2's marks in the combined backpack: read from the button's own bag, not its window's
+do
+    local asked
+    local wasLocation, wasExist, wasID, wasScrap = env.ItemLocation, env.C_Item.DoesItemExist, env.C_Item.GetItemID, env.Scrap2
+    env.ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) asked = bag .. ":" .. slot return asked end }
+    env.C_Item.DoesItemExist = function(at) return at == "3:7" end
+    env.C_Item.GetItemID = function() return 2589 end
+    local spotlight = { GetItem = function() return "original" end }
+    env.Scrap2, bags.scrapFixed = { Spotlight = spotlight }, nil
+    ns.Compat = ns.Compat or {}
+    local wasField = ns.Compat.Field
+    ns.Compat.Field = function(root, a, b) return (root[a] or env[a] or {})[b] end
+    bags.FixScrap2()
+    local button = { GetBagID = function() return 3 end, GetID = function() return 7 end }
+    local id, at = spotlight:GetItem(button)
+    assert(id == 2589 and at == "3:7")
+    button.GetID = function() return 8 end
+    assert(spotlight:GetItem(button) == nil, "an empty slot")
+    button.GetBagID = nil
+    assert(spotlight:GetItem(button) == "original", "not a bag slot: Scrap2's own way")
+    ns.Compat.Field, env.Scrap2, bags.scrapFixed = wasField, wasScrap, nil
+    env.ItemLocation, env.C_Item.DoesItemExist, env.C_Item.GetItemID = wasLocation, wasExist, wasID
+end
 print("PASS: bag filters and overlays, bank layout, safe sorting and opening, item levels and previews")

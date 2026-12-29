@@ -1128,4 +1128,23 @@ do
     db.enabled = wasEnabled
 end
 
+-- Cast on Key Press: never written in a fight (a login or reload in combat), only once it ends
+do
+    local was, wasForced, set, writes = db.keyDown, tweaks.ForcedCVars("keyDown").keyDown, env.SetCVar, 0
+    env.SetCVar = function(...) writes = writes + 1 return set(...) end
+    tweaks.ForcedCVars("keyDown").keyDown = nil
+    cv.ActionButtonUseKeyDown, db.keyDown, ui.combat = "0", true, true
+    tweaks.ApplyKeyDown()
+    assert(writes == 0 and cv.ActionButtonUseKeyDown == "0", "not in the fight")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(writes == 1 and cv.ActionButtonUseKeyDown == "1", "after it")
+    tweaks.ApplyKeyDown()
+    assert(writes == 1, "already on: nothing written")
+    db.keyDown = false
+    tweaks.ApplyKeyDown()
+    assert(cv.ActionButtonUseKeyDown == "0", "the player's own value back")
+    env.SetCVar, db.keyDown, tweaks.ForcedCVars("keyDown").keyDown = set, was, wasForced
+end
+
 print("PASS: Quality of Life vendor, quests, sync, loot, visibility and CVar behavior")

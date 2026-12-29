@@ -1831,7 +1831,7 @@ do
     local old, known, class = { env.UnitClass, env.C_Spell }, false, "PRIEST"
     env.UnitClass = function() return class, class end
     env.C_Spell = setmetatable({ GetSpellName = function(id) return "spell" .. id end,
-        GetSpellInfo = function(name) return known and name == "spell32379" and { spellID = 32379 } or nil end }, { __index = old[2] })
+        GetSpellInfo = function(name) return known and name == "spell1309595" and { spellID = 1309595 } or nil end }, { __index = old[2] })
     assert(plates.ExecuteAt({ execute = "auto" }) == nil, "not learned yet")
     known = true
     assert(plates.ExecuteAt({ execute = "auto" }) == 0.2)

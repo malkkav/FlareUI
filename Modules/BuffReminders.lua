@@ -222,6 +222,7 @@ local ELIXIRS = {
     -- Forever's own elixirs
     { key = "spirit", items = { 250347, 250346, 250345, 250344 }, buffs = { 1250979, 1250978, 1250976, 1250974 } },
     { key = "cunning", items = { 250328 }, buff = 1250918 }, { key = "phalanx", items = { 250329 }, buff = 1250920 },
+    { key = "clerics", items = { 250333, 250332, 250331, 250330 }, buffs = { 1250926, 1250925, 1250924, 1250922 } },
     { key = "owl", items = { 250337 }, buff = 1250940 },
     { key = "sagesCrit", items = { 250338 }, buff = 1250941 }, { key = "whale", items = { 250348 }, buff = 1250981 },
     { key = "ferocity", items = { 250350 }, buff = 1250985 }, { key = "grizzly", items = { 250351 }, buff = 1250986 },
@@ -2072,6 +2073,13 @@ local function Check(entry, before)
         end
         return 1, 1, "player"
     end
+    -- (a click sits you down: Camp Benefits come from sitting by the fire)
+    if def.camp then
+        if not Reachable("player") then return 0, 1 end
+        local fine, running, left = HasBuff("player", entry.names, before)
+        if fine then return 0, 1 end
+        return 1, 1, "player", nil, nil, running, { sit = true }, running and left or nil
+    end
     if def.bag then
         -- while levelling, with the bag on you: fewer than three Well-Rested stacks
         if UnitLevel("player") >= 60 or (C_Item.GetItemCount and C_Item.GetItemCount(SLEEPING_BAG) or 0) == 0 then return 0, 1 end
@@ -2293,7 +2301,9 @@ local function Icon(i)
     -- right-click: no cast (an empty macro), the hide menu instead
     b:SetAttribute("type2", "macro")
     b:SetAttribute("macrotext2", "")
-    b:HookScript("OnMouseUp", function(self, button) if button == "RightButton" then BR.Menu(self) end end)
+    b:HookScript("OnMouseUp", function(self, button)
+        if button == "RightButton" then BR.Menu(self) elseif button == "LeftButton" and self.sits then BR.Sit() end
+    end)
     b:SetScript("OnEnter", function(self)
         if not BR.TooltipWanted() then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -2536,6 +2546,13 @@ function BR.SetAttr(b, key, value)
     if b:GetAttribute(key) ~= value then b:SetAttribute(key, value) end
 end
 
+-- the camp reminder's click: down by the fire (off your mount first; the token works in every language)
+function BR.Sit()
+    if InCombatLockdown() or UnitOnTaxi("player") then return end
+    if IsMounted() then Dismount() end
+    C_ChatInfo.PerformEmote("SIT")
+end
+
 -- what a click on a reminder does, on its icon or the key's button
 function BR.SetAction(b, s)
     local castID = s.castID or s.entry.castID
@@ -2597,6 +2614,7 @@ local function Show(shows, sample)
         b.icon:SetTexture(s.icon or s.entry.icon)
         b.spellID = castID
         b.tipSpell, b.tipItem = s.entry.tipSpell, s.action and s.action.tipItem
+        b.sits = s.action and s.action.sit
         b.tipText, b.none = s.action and s.action.text, s.action and s.action.none
         b.hand = s.entry.slot and (s.entry.slot == 17 and (INVTYPE_WEAPONOFFHAND or "Off Hand") or (INVTYPE_WEAPONMAINHAND or "Main Hand"))
         if not sample then BR.SetAction(b, s) end   -- (a sample is a picture only)

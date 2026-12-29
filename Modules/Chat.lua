@@ -3229,7 +3229,8 @@ local function KeepTabAlpha(tab)
     hooksecurefunc(tab, "SetAlpha", function(self, alpha)
         if self.FlareUI_AlphaSetting then return end
         local want = ns.IsGamepadUI() and 1 or 0
-        if alpha == want then return end
+        -- (Blizzard can pass an alpha the game hides from addons: it can't be compared, so it is set anyway)
+        if canaccessvalue(alpha) and alpha == want then return end
         local db = GetDb()
         if not (db and db.enabled) then return end
         self.FlareUI_AlphaSetting = true

@@ -954,6 +954,9 @@ local function ApplyPreview(holder)
         -- a sample flight two thirds of the way
         holder:SetScript("OnUpdate", nil)
         holder.Label:SetText(L["Flight Timer"])
+        RB.Flight.PlaceTicks(holder, RB.Flight.SAMPLE)
+        holder.StopName:SetText("")
+        holder.StopTime:SetText("")
         holder.Spark:Show()
         bar:SetValue(0.65)
         holder.Text:SetText("0:42")
@@ -1148,6 +1151,13 @@ local function LayoutBar(holder)
         -- Bar Text and Timer (Look): each text can go
         holder.Label:SetShown(cfg.showLabel ~= false)
         holder.Text:SetShown(cfg.showTimer ~= false)
+        -- the flight bar's next stop, under the bar
+        if holder.StopName then
+            K.ApplyFont(holder.StopName, font)
+            K.ApplyFont(holder.StopTime, font)
+            holder.StopName:SetShown(cfg.showLabel ~= false)
+            holder.StopTime:SetShown(cfg.showTimer ~= false)
+        end
         local spark = holder.Spark
         spark:ClearAllPoints()
         spark:SetSize(math_max(8, (cfg.height or 10)), math_max(18, (cfg.height or 10) * 2.2))
@@ -1436,6 +1446,12 @@ local function CreateHolder(key, parent)
     if info.kind == "swing" or info.kind == "flight" or info.kind == "seal" or info.kind == "timer" then
         holder.Label = overlay:CreateFontString(nil, "OVERLAY")
         holder.Label:SetJustifyH("LEFT")
+        if info.kind == "flight" then
+            holder.StopName = overlay:CreateFontString(nil, "OVERLAY")
+            holder.StopName:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", K.TEXT_INSET + 2, -2)
+            holder.StopTime = overlay:CreateFontString(nil, "OVERLAY")
+            holder.StopTime:SetPoint("TOPRIGHT", holder, "BOTTOMRIGHT", -K.TEXT_INSET - 2, -2)
+        end
         holder.Spark = holder.Bar:CreateTexture(nil, "OVERLAY")
         holder.Spark:SetTexture(SWING_SPARK)
         holder.Spark:SetBlendMode("ADD")
@@ -2160,7 +2176,7 @@ Flight.FAST = { spell = 1225490, speed = 1.2 }   -- Frequent Flier, a Legacy tal
 function Flight.BuiltIn(stops)
     local data = ns.FlightTimes
     if not (data and stops) then return nil end
-    local seconds, guess = 0, false
+    local seconds, guess, at = 0, false, {}
     for i = 2, #stops do
         local leg = data.LEGS[stops[i - 1]] and data.LEGS[stops[i - 1]][stops[i]]
         if not leg then return nil end
@@ -2169,11 +2185,30 @@ function Flight.BuiltIn(stops)
             -- a flight cuts the corner at a stop
             local stop = stops[i - 2] .. ">" .. stops[i - 1] .. ">" .. stops[i]
             if not data.CUTS[stop] then guess = true end
-            seconds = seconds - (data.CUTS[stop] or data.EST_CUTS[stop] or 0)
+            local cut = data.CUTS[stop] or data.EST_CUTS[stop] or 0
+            seconds = seconds - cut
+            at[i - 2] = at[i - 2] - cut / 2   -- (passed halfway through the corner)
         end
+        at[i - 1] = seconds
     end
+    -- each stop's place on the way, 0..1
+    for i = 1, #at do at[i] = at[i] / seconds end
     if ns.Restock and ns.Restock.HasLegacyTalent(Flight.FAST.spell) then seconds = seconds / Flight.FAST.speed end
-    return seconds, guess
+    return seconds, guess, at
+end
+
+-- the stops on the way to a slot on the open flight map: { { name, at = 0..1 }, ... }, or nil (a direct flight, or
+-- a leg the data doesn't have)
+function Flight.Marks(slot)
+    local stops = Flight.Stops(slot)
+    if not stops or #stops < 3 then return nil end
+    local seconds, _, at = Flight.BuiltIn(stops)
+    if not seconds then return nil end
+    local marks = {}
+    for hop = 1, #stops - 2 do
+        marks[hop] = { name = TaxiNodeName(TaxiGetNodeSlot(slot, hop, false)), at = at[hop] }
+    end
+    return marks
 end
 
 -- the time from here to a slot on the open flight map (a guess: true second), or nil: the built-in one, but your
@@ -2193,6 +2228,44 @@ local function ShortName(name)
     return name and (name:match("^([^,]+)") or name) or ""
 end
 
+-- A flight with stops: a line on the bar at each, and under the bar the next one with the time to it (Bar Text and
+-- Timer hide them as they do the bar's own)
+function Flight.PlaceTicks(holder, marks)
+    local ticks, width = holder.flightTicks, holder.Bar:GetWidth()
+    if not ticks then
+        ticks = {}
+        holder.flightTicks = ticks
+    end
+    if holder.flightMarks == marks and holder.flightWidth == width then return end
+    holder.flightMarks, holder.flightWidth = marks, width
+    for i = 1, math_max(#ticks, marks and #marks or 0) do
+        local mark, tick = marks and marks[i], ticks[i]
+        if mark and not tick then
+            tick = holder.Bar:CreateTexture(nil, "ARTWORK", nil, 4)
+            tick:SetColorTexture(1, 1, 1, 0.6)
+            tick:SetWidth(1)
+            ticks[i] = tick
+        end
+        if mark then
+            tick:ClearAllPoints()
+            tick:SetPoint("TOP", holder.Bar, "TOPLEFT", width * mark.at, 0)
+            tick:SetPoint("BOTTOM", holder.Bar, "BOTTOMLEFT", width * mark.at, 0)
+        end
+        if tick then tick:SetShown(mark ~= nil) end
+    end
+end
+Flight.SAMPLE = { { at = 0.4 }, { at = 0.8 } }   -- Edit Mode's and the preview's
+function Flight.NextStop(holder, now, flown)
+    local marks = now and now.total and now.total > 0 and now.marks or nil
+    Flight.PlaceTicks(holder, marks)
+    local stop
+    for _, mark in ipairs(marks or {}) do
+        if mark.at * now.total > flown then stop = mark break end
+    end
+    holder.StopName:SetText(stop and ShortName(stop.name) or "")
+    holder.StopTime:SetText(stop and (now.guess and "~" or "") .. Clock(stop.at * now.total - flown) or "")
+end
+
 local function FlightOnUpdate(holder, elapsed)
     holder.flightTick = (holder.flightTick or 0) + elapsed
     local now = Flight.now
@@ -2203,6 +2276,7 @@ local function FlightOnUpdate(holder, elapsed)
     end
     if holder.flightTick < 0.2 then return end
     holder.flightTick = 0
+    Flight.NextStop(holder, now, flown)
     if now.total and now.total > 0 then
         holder.Text:SetText(now.guess and "~" .. Clock(now.total - flown) or Clock(now.total - flown))
     elseif now.keep then
@@ -2242,7 +2316,7 @@ local function TakeOff(pending, startedAt)
     if pending then total, guess = pending.total, pending.guess end
     if not total then total, guess = Flight.Learned(pending and pending.key) end
     Flight.now = { key = pending and pending.key, dest = pending and pending.dest, start = startedAt or GetTime(),
-                   total = total, guess = guess or nil, keep = pending and pending.key and pending.keep ~= false or false }
+                   total = total, guess = guess or nil, marks = pending and pending.marks, keep = pending and pending.key and pending.keep ~= false or false }
     Flight.pending = nil
     if global and pending and pending.key and pending.gossip and not Flight.now.dest then
         Flight.now.dest = global.flightPlaces and global.flightPlaces[pending.key]
@@ -2250,7 +2324,7 @@ local function TakeOff(pending, startedAt)
     Flight.now.gossip = pending and pending.gossip
     if global and pending and pending.key then
         global.flightNow = { guid = ns.PlayerGUID(), key = pending.key, dest = Flight.now.dest, gossip = pending.gossip,
-                             total = total, guess = guess, keep = Flight.now.keep, epoch = time() - (GetTime() - Flight.now.start) }
+                             total = total, guess = guess, marks = Flight.now.marks, keep = Flight.now.keep, epoch = time() - (GetTime() - Flight.now.start) }
     end
     FlightShown()
 end
@@ -2308,7 +2382,7 @@ local function AddFlightTime(slot)
     local seconds, guess
     if slot then seconds, guess = Flight.TimeTo(slot) end
     -- (kept for the pick, in case the map no longer tells its stops by then)
-    Flight.aimed = seconds and { there = TaxiNodeName(slot), here = HereName(), total = seconds, guess = guess } or nil
+    Flight.aimed = seconds and { there = TaxiNodeName(slot), here = HereName(), total = seconds, guess = guess, marks = Flight.Marks(slot) } or nil
     if not seconds then return end
     GameTooltip_AddNormalLine(GameTooltip, string.format(L["Flight time: %s"], (guess and "~" or "") .. Clock(seconds)))
     GameTooltip:Show()
@@ -2322,9 +2396,12 @@ function Flight.Init()
             local here, there = HereName(), TaxiNodeName and TaxiNodeName(slot)
             if here and there and here ~= there then
                 local total, guess = Flight.TimeTo(slot)
-                local aimed = Flight.aimed
-                if aimed and aimed.here == here and aimed.there == there and (guess or not total) then total, guess = aimed.total, aimed.guess end
-                Flight.pending = { key = RouteKey(here, there), dest = there, at = GetTime(), total = total, guess = guess }
+                local aimed, marks = Flight.aimed, Flight.Marks(slot)
+                if aimed and aimed.here == here and aimed.there == there then
+                    if guess or not total then total, guess = aimed.total, aimed.guess end
+                    marks = marks or aimed.marks
+                end
+                Flight.pending = { key = RouteKey(here, there), dest = there, at = GetTime(), total = total, guess = guess, marks = marks }
                 FlightCheck()
             end
         end)

@@ -472,8 +472,25 @@ do
     -- the stops can't be read at the pick: the time last pointed at
     point(4)
     routes[4] = nil
-    assert(takeOff(4).total == 120, "as the tooltip said")
+    local stops = takeOff(4)
+    assert(stops.total == 120, "as the tooltip said")
+    -- the stop on the way: a line on the bar, and under it the time to it, until it is passed
+    assert(#stops.marks == 1 and stops.marks[1].name == "Ironforge, Dun Morogh" and math.abs(stops.marks[1].at * 120 - 85) < 0.01)
+    assert(ns.db.global.flightNow.marks == stops.marks, "kept over a reload")
+    local holder = rb.CreateSample(env.UIParent, "flight")
+    rb.Flight.Update(holder)
+    assert(holder.StopName:GetText() == "Ironforge" and holder.StopTime:GetText() == "1:25", holder.StopTime:GetText())
+    assert(#holder.flightTicks == 1 and holder.flightTicks[1]:IsShown())
+    ui.time = ui.time + 90
+    rb.Flight.Update(holder)
+    assert(holder.StopName:GetText() == "" and holder.StopTime:GetText() == "", "passed")
+    ui.time = ui.time - 90
     land(120)
+    -- a direct flight has none
+    assert(takeOff(2).marks == nil)
+    rb.Flight.Update(holder)
+    assert(not holder.flightTicks[1]:IsShown() and holder.StopName:GetText() == "")
+    land(100)
     -- a flight the data doesn't have is learned, as before
     data.LEGS = {}
     ns.db.global.flightTimes = nil
