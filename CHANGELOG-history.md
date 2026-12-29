@@ -1,6 +1,47 @@
 # FlareUI changelog history
 
-Versions 7.4.4 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.4.5 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.4.5
+
+Your health and rage no longer hide behind your own portrait. Your bags can now point out the gear you were never going to wear, and your raid frames can sit in a different spot for each raid size. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- **Restart the game fully after updating.** There is a new icon file.
+
+## Highlights
+- **Unit Frames:** in FlareUI Style, low health and power are no longer hidden behind the portrait.
+- **Raid Frames:** each raid size can have its own position.
+- **Bags:** items you can't use can show in red.
+
+## New
+- **Raid Frames:** each **Raid Size** can have its own position.
+  - In Edit Mode, pick a size under **Raid Size**, then drag the raid frames.
+  - Moving them with **All Sizes** picked puts every size back in one spot.
+- **Bags:** **Unusable Items in Red** (off), under **Item Icons**.
+  - It marks gear, recipes and other items your character can't use, and recipes you already know.
+  - With **Junk Coin** on, junk stays grey.
+- **Bags:** **Category Filters** has a new button for your equipment sets. It shows once you have saved a set.
+- **Chat:** **Copy Chat** (off), under **Header Buttons**, puts a copy button on the chat's header.
+
+## Changed
+- **Unit Frames:** in FlareUI Style, health and power now start at the edge of the portrait.
+  - 10 rage shows right away, and so does an enemy's last bit of health.
+  - This covers the player, target, focus, pet, target of target, target of focus, party, boss and flag carrier frames.
+  - Forever and Modern Style stay the same.
+- **Chat:** **Copy Chat Button** moved to the **Frame** section of the chat settings.
+- **Minimap:** **Drawer Button Scale** now goes down to 50%.
+- **Data Bar:** **Weapon Skills** shows Feral Combat while you're in Cat or Bear Form.
+- **Buff Reminders:** the sample reminders disappear as soon as you close Edit Mode.
+- **Settings:** some dropdowns showed "Off, Right" while they were off. Now they just say "Off".
+
+## Fixed
+- **Edit Mode:** a copied layout now keeps the sizes, scales and positions of your FlareUI frames.
+- **Meters:** the threat list showed first names only. It now shows full names.
+- **Chat:** with the edit box's **Position** on **Above**, the layer change notice, Battle.net pop-ups and voice alerts covered the edit box.
+- **Tooltips:** the border could look blurry.
+- **Settings:** the text in some dropdowns could slip off centre.
+- **Nameplates:** the note about friendly plates in dungeons and raids was cut off on the settings page.
 
 # FlareUI 7.4.4
 

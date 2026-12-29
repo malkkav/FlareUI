@@ -1,3 +1,27 @@
+# FlareUI 7.4.10
+
+Your bars can now tell a forest from a swamp, your wizard oil has learned to count, and landing early no longer confuses the flight bar. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- Restart the game fully after this update. A `/reload` isn't enough.
+- **Unit Frames:** if **Power Height** is under 10 and **Power Text** is on, you'll now see a number on that bar.
+
+## New
+- **Data Bar and Minimap:** **Biome** shows the biomes you're in, like Forest or Desert.
+  - Pick it in any section of the Data Bar or the minimap's Info Bar.
+  - Point at it for the full list.
+
+## Changed
+- **Resource Bars:** if you ask to land early, **Flight Timer** runs to your next stop.
+- **Resource Bars:** the two times on **Flight Timer** now change at the same moment.
+- **Nameplates:** the **Execute Range** tip now says that Shadow Word: Death hurts you if the target survives.
+
+## Fixed
+- **Unit Frames:** the power number was missing with **Power Height** under 10. It now shows in a smaller size. The pet frame stays as it was.
+- **Unit, Party and Raid Frames:** Dead, Ghost and Offline were hidden with **Values on Mouseover** on.
+- **Buff Reminders:** items with several uses, like Wizard Oil, showed how many you carry. They now show the uses left.
+- **Quality of Life:** **Scrolling Combat Text** could show a combo point as "+1 Energy". When the game hides the type, it now shows just the number.
+
 # FlareUI 7.4.9
 
 Your flight bar now knows every stop on the way, your campfire comes with a seat, and your minimap is no longer afraid of caves. If anything looks or acts differently, let us know on Discord.
@@ -138,44 +162,3 @@ We gave the whole addon its year-end cleaning and looked under every rug. There 
   - **Reset FlareUI** and the section resets now give the real defaults.
   - Search didn't work from What's New.
   - Pop-up questions no longer take Enter while you type in chat.
-
-# FlareUI 7.4.5
-
-Your health and rage no longer hide behind your own portrait. Your bags can now point out the gear you were never going to wear, and your raid frames can sit in a different spot for each raid size. If anything looks or acts differently, let us know on Discord.
-
-## Heads up
-- **Restart the game fully after updating.** There is a new icon file.
-
-## Highlights
-- **Unit Frames:** in FlareUI Style, low health and power are no longer hidden behind the portrait.
-- **Raid Frames:** each raid size can have its own position.
-- **Bags:** items you can't use can show in red.
-
-## New
-- **Raid Frames:** each **Raid Size** can have its own position.
-  - In Edit Mode, pick a size under **Raid Size**, then drag the raid frames.
-  - Moving them with **All Sizes** picked puts every size back in one spot.
-- **Bags:** **Unusable Items in Red** (off), under **Item Icons**.
-  - It marks gear, recipes and other items your character can't use, and recipes you already know.
-  - With **Junk Coin** on, junk stays grey.
-- **Bags:** **Category Filters** has a new button for your equipment sets. It shows once you have saved a set.
-- **Chat:** **Copy Chat** (off), under **Header Buttons**, puts a copy button on the chat's header.
-
-## Changed
-- **Unit Frames:** in FlareUI Style, health and power now start at the edge of the portrait.
-  - 10 rage shows right away, and so does an enemy's last bit of health.
-  - This covers the player, target, focus, pet, target of target, target of focus, party, boss and flag carrier frames.
-  - Forever and Modern Style stay the same.
-- **Chat:** **Copy Chat Button** moved to the **Frame** section of the chat settings.
-- **Minimap:** **Drawer Button Scale** now goes down to 50%.
-- **Data Bar:** **Weapon Skills** shows Feral Combat while you're in Cat or Bear Form.
-- **Buff Reminders:** the sample reminders disappear as soon as you close Edit Mode.
-- **Settings:** some dropdowns showed "Off, Right" while they were off. Now they just say "Off".
-
-## Fixed
-- **Edit Mode:** a copied layout now keeps the sizes, scales and positions of your FlareUI frames.
-- **Meters:** the threat list showed first names only. It now shows full names.
-- **Chat:** with the edit box's **Position** on **Above**, the layer change notice, Battle.net pop-ups and voice alerts covered the edit box.
-- **Tooltips:** the border could look blurry.
-- **Settings:** the text in some dropdowns could slip off centre.
-- **Nameplates:** the note about friendly plates in dungeons and raids was cut off on the settings page.
