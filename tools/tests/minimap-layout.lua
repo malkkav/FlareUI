@@ -679,7 +679,36 @@ minimap:SetIconsFaded(true)
 assert(map.iconScale == 0)
 minimap:SetIconsFaded(false)
 assert(map.iconScale == 1)
--- see-through (Opacity) inside: the game draws no map there, so the map itself stays soliddo    local inside, radius, own = false, 233.3, nil    local wasIndoors, wasMinimap, wasZoom = env.IsIndoors, env.C_Minimap, map.zoom    env.IsIndoors = function() return inside end    env.C_Minimap = setmetatable({ GetViewRadius = function() return radius end }, { __index = wasMinimap })    map.SetIgnoreParentAlpha = function(_, on) own = on end    map.zoom = 0    minimap:KeepSolid(0.9)    assert(not own, "outside: see-through")    radius = 150    ui:emit("MINIMAP_UPDATE_ZOOM")    assert(own == true, "a city's inner map: solid")    minimap:KeepSolid(0)    assert(own == false, "faded")    radius, inside = 233.3, true    minimap:KeepSolid(0.9)    assert(own == true, "a cave")    map.protected, ui.combat, inside = true, true, false    ui:emit("ZONE_CHANGED_INDOORS")    assert(own == true, "protected in a fight: waits")    ui.combat = false    ui:emit("PLAYER_REGEN_ENABLED")    assert(own == false, "outside again")    minimap:KeepSolid(1)    ui:flushTimers()    map.protected, map.SetIgnoreParentAlpha, map.zoom = nil, nil, wasZoom    env.IsIndoors, env.C_Minimap = wasIndoors, wasMinimapend-- Edit Mode's Icon Size comes back, and a layout applied while faded draws nothing
+-- see-through (Opacity) inside: the game draws no map there, so the map itself stays solid
+do
+    local inside, radius, own = false, 233.3, nil
+    local wasIndoors, wasMinimap, wasZoom = env.IsIndoors, env.C_Minimap, map.zoom
+    env.IsIndoors = function() return inside end
+    env.C_Minimap = setmetatable({ GetViewRadius = function() return radius end }, { __index = wasMinimap })
+    map.SetIgnoreParentAlpha = function(_, on) own = on end
+    map.zoom = 0
+    minimap:KeepSolid(0.9)
+    assert(not own, "outside: see-through")
+    radius = 150
+    ui:emit("MINIMAP_UPDATE_ZOOM")
+    assert(own == true, "a city's inner map: solid")
+    minimap:KeepSolid(0)
+    assert(own == false, "faded")
+    radius, inside = 233.3, true
+    minimap:KeepSolid(0.9)
+    assert(own == true, "a cave")
+    map.protected, ui.combat, inside = true, true, false
+    ui:emit("ZONE_CHANGED_INDOORS")
+    assert(own == true, "protected in a fight: waits")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(own == false, "outside again")
+    minimap:KeepSolid(1)
+    ui:flushTimers()
+    map.protected, map.SetIgnoreParentAlpha, map.zoom = nil, nil, wasZoom
+    env.IsIndoors, env.C_Minimap = wasIndoors, wasMinimap
+end
+-- Edit Mode's Icon Size comes back, and a layout applied while faded draws nothing
 env.Enum.EditModeMinimapSetting.IconScale = 9
 minimap:SetIconsFaded(true)
 cluster:SetIconScale(1.5)
