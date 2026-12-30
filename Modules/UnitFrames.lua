@@ -2431,6 +2431,27 @@ function UF.ShowCraftTimeLeft(cast, isTradeskill, startMs, endMs)
     if text:IsShown() and not cast.craftTicker then cast.craftTicker = C_Timer.NewTicker(0.25, Tick) end
 end
 
+-- The game may not know yet how many crafts follow as the first one starts (it said 0, and the batch only showed
+-- after a cancel and a new start): asked again a moment later, and the bar drawn anew once it knows. Once per cast.
+UF.CRAFT_ASK = { 0.1, 0.5 }
+function UF.CraftCountSoon(cast, isTradeskill, castBarID, redraw)
+    if not (canaccessvalue(isTradeskill) and isTradeskill == true and canaccessvalue(castBarID) and castBarID ~= nil)
+        or cast.craftAsked == castBarID or not (C_TradeSkillUI and C_TradeSkillUI.GetRemainingRecasts) then
+        return
+    end
+    cast.craftAsked = castBarID
+    for _, delay in ipairs(UF.CRAFT_ASK) do
+        C_Timer.After(delay, function()
+            if cast.castBarID ~= castBarID or cast.batch or cast.flashing or not cast:IsShown()
+                or (cast.CraftTotal and cast.CraftTotal:IsShown()) then
+                return
+            end
+            local ok, remaining = pcall(C_TradeSkillUI.GetRemainingRecasts)
+            if ok and type(remaining) == "number" and remaining > 0 then redraw() end
+        end)
+    end
+end
+
 -- A craft of a batch ended with more to come: the bar stays and counts it. Nothing next within a
 -- second (the batch stopped): the bar goes.
 function UF.CraftBatchBetween(cast)
@@ -2875,6 +2896,11 @@ local function UpdateCastBar(cast, enabled, event, by, barID)
     if batch then UF.ShowCraftCount(cast, batch)
     elseif pc and not channeling then UF.ShowCraftTimeLeft(cast, isTradeskill, startMs, endMs)
     elseif cast.CraftTotal then UF.HideCraftTotal(cast) end
+    if pc and not batch then
+        UF.CraftCountSoon(cast, isTradeskill, castBarID, function()
+            if select("#", UnitCastingInfo("player")) > 0 then UpdateCastBar(cast, enabled) end
+        end)
+    end
 
     -- `text or name` would boolean-test a secret; only pick when the value is readable
     local label = text

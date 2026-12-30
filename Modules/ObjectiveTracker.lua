@@ -823,7 +823,18 @@ local function OpenQuest(questID)
     end
 end
 
+-- Where the game keeps addons out of the chat (battlegrounds, boss fights), a line with a link FlareUI put in can't
+-- be sent: the whole line is refused with an error. There no link goes in, and a red line says why.
+function OT.ChatRefusesLinks()
+    if not (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown) then return false end
+    local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
+    if not ok or (canaccessvalue(locked) and not locked) then return false end
+    if UIErrorsFrame then UIErrorsFrame:AddMessage(L["The game doesn't let FlareUI link quests in chat here."], 1, 0.25, 0.25) end
+    return true
+end
+
 local function LinkToChat(questID)
+    if OT.ChatRefusesLinks() then return end
     local link = GetQuestLink(questID)
     if link and not ChatFrameUtil.InsertLink(link) then ChatFrameUtil.OpenChat(link) end
 end
@@ -1245,6 +1256,7 @@ local function TryInsertQuestLink(link)
     -- (the Gamepad UI: opening or filling the chat from here breaks its controller focus)
     if ns.IsGamepadUI() then return false end
     if ChatFrameUtil.GetActiveWindow() then
+        if OT.ChatRefusesLinks() then return true end
         ChatFrameUtil.InsertLink(link)
         return true
     end

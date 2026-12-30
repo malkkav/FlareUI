@@ -1063,6 +1063,35 @@ do
     assert(UF.CraftBatchStep(bar, true, 1000, 3000, 3) == nil, "a single craft: no batch")
     left = 4
     assert(UF.CraftBatchStep(bar, false, 1000, 3000, 4) == nil, "not a craft: no batch")
+    -- the first craft of a batch: the game says how many follow only a moment later
+    do
+        local realAfter, waiting, redrawn = env.C_Timer.After, {}, 0
+        env.C_Timer.After = function(_, fn) waiting[#waiting + 1] = fn end
+        local wasID, wasShown = bar.castBarID, bar:IsShown()
+        local function redraw() redrawn = redrawn + 1; UF.CraftBatchStep(bar, true, 1000, 3000, 9) end
+        bar.castBarID = 9
+        bar:Show()
+        left = 0
+        UF.CraftCountSoon(bar, true, 9, redraw)
+        UF.CraftCountSoon(bar, true, 9, redraw)
+        assert(#waiting == 2, "two looks, asked for once per cast")
+        waiting[1]()
+        assert(redrawn == 0, "still 0: nothing to show")
+        left = 19
+        waiting[2]()
+        assert(redrawn == 1 and bar.batch and bar.batch.total == 20, "20 crafts, known on the first one")
+        waiting[2]()
+        assert(redrawn == 1, "a batch that shows is left alone")
+        UF.EndCraftBatch(bar)
+        bar.castBarID = 10
+        waiting[2]()
+        assert(redrawn == 1, "another cast by then: nothing")
+        UF.CraftCountSoon(bar, false, 11, redraw)
+        assert(#waiting == 2, "not a craft: never asked")
+        bar.castBarID = wasID
+        bar:SetShown(wasShown)
+        env.C_Timer.After = realAfter
+    end
     -- off by default: with the switch unset, a craft runs as a plain cast
     assert(ns.db.profile.unitframes.playerCastbar.craftBatch == nil)
     local core = assert(io.open("Core.lua")):read("*a")

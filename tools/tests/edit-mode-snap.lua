@@ -110,6 +110,30 @@ assert(XL.kind == "butt" and XL.frame == blizz and XL.shift == 3, "Blizzard's fr
 assert(I.PinOf(lone, XL, YL) == nil, "never pinned to Blizzard's frames")
 snapOn = false
 assert(I.SnapPlan(lone) == nil, "Snap to Elements off: nothing")
+-- the X and Y boxes: the frame's middle from the screen's, in screen units at any scale
+do
+    local f = Bar("Typed", 910, 490, 100, 100)
+    local x, y = I.CenterOffset(f)
+    assert(x == 0 and y == 0, "centred reads 0, 0")
+    local movedX, movedY
+    local oldDialog, oldTrigger = I.dialog, I.TriggerCallback
+    I.TriggerCallback = function(_, _, _, px, py) movedX, movedY = px, py end
+    I.dialog = { Update = function() end }
+    local selection = lib.frameSelections[f]
+    selection.parent = f
+    I.MoveCenterTo(selection, 0, 0)
+    local bx, by = movedX, movedY
+    I.MoveCenterTo(selection, 120.5, nil)
+    assert(movedX and movedX - bx == 120.5 and movedY == by, "X alone, Y stays")
+    movedX = nil
+    ui.combat = true
+    local oldCombat = env.InCombatLockdown
+    env.InCombatLockdown = function() return true end
+    I.MoveCenterTo(selection, 50, 50)
+    assert(movedX == nil, "nothing in a fight")
+    env.InCombatLockdown, ui.combat = oldCombat, false
+    I.dialog, I.TriggerCallback = oldDialog, oldTrigger
+end
 -- every file of the library asks for the same version: one bumped alone made the widget files stand down
 -- (they load only for a version no newer than theirs), so no Edit Mode dialog was built and every module's setup failed
 local function Minor(path)

@@ -1157,6 +1157,7 @@ L["How each plate's bar is coloured:\n* Off: Blizzard's own colours\n* Reaction:
 L["How far a tooltip at your mouse sits below (-) or above (+) it, in pixels."] = true
 L["How far a tooltip at your mouse sits to its left (-) or right (+), in pixels."] = true
 L["How far the camera can zoom out."] = true
+L["How far the frame's middle is from the middle of the screen. Type a number and press Enter."] = true
 L["How fast it comes back.\n* Fast: 0.2 seconds\n* Slow: 0.4 seconds"] = true
 L["How fast it fades away.\n* Fast: 0.2 seconds\n* Slow: 0.4 seconds\n* Slower: fades to about half over 2 seconds, then 2 seconds later fades out"] = true
 L["How fast the camera zooms with the mouse wheel."] = true
@@ -2453,6 +2454,7 @@ L["The frame round the FlareUI XP Bar."] = true
 L["The frame whose fonts show below."] = true
 L["The frame's colour and glow switches in one list. Tick the ones you want."] = true
 L["The frame's size."] = true
+L["The game doesn't let FlareUI link quests in chat here."] = true
 L["The game keeps that button for itself. Pick another."] = true
 L["The gamepad bar can't change in combat."] = true
 L["The gamepad bar is only there in Gamepad Mode."] = true

@@ -945,7 +945,7 @@ function PF.UpdateDispelSide(f)
 end
 
 -- A group member too far away to be visible comes with no aura durations: Hide Buffs drops until the
--- unit is near again (ns.AuraPolicy.UpdateReach). Enemy tiles keep it.
+-- unit is near again, and a filtered buffs row hides (ns.AuraPolicy.UpdateReach). Enemy tiles keep theirs.
 local function UpdateAuraReach(f)
     if not f.AuraPos or (f.ctx and f.ctx.hostile) then return end
     ns.AuraPolicy.UpdateReach(f, f.fuiUnit)

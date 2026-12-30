@@ -1089,6 +1089,7 @@ function Bar.PlaceHover(i, centre, width)
     hover:Show()
 end
 Bar.PAD = 8   -- a cell's room around its widest text
+Bar.GROW_PAD = 16   -- one as wide as its text (Biome) has nothing else to keep it off the box's ends
 
 -- Below the Map (minimap.infoBarBelow, off; over the map it covered the quest arrow,
 -- which the game draws on the map itself): the bar hangs under the map's frame instead, with no
@@ -1116,7 +1117,7 @@ function Bar.Need(i)
     fs:SetText(sample)
     local width = fs:GetUnboundedStringWidth() or 0
     fs:SetText(old or "")
-    return width + Bar.PAD
+    return width + (source.grows and Bar.GROW_PAD or Bar.PAD)
 end
 
 function Bar.Listens(source, event)
@@ -1314,7 +1315,8 @@ function Bar.Place()
     for i, fs in ipairs(Bar.cells) do
         fs:ClearAllPoints()
         fs:SetPoint("CENTER", f, "LEFT", center[i], 0)
-        fs:SetWidth(math.max(1, width[i] - 4))
+        local source = Bar.sources[Bar.picks[Bar.SIDES[i]]]
+        fs:SetWidth(math.max(1, width[i] - (source and source.grows and Bar.GROW_PAD - 4 or 4)))
         Bar.PlaceHover(i, center[i], width[i])
     end
     -- a divider only between two cells in use (they share a plate). Show Box off (minimap.infoBarBox):

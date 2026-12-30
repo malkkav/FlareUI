@@ -183,6 +183,7 @@ local function onDragUpdate(self)
 	local X, Y
 	if not x then x, y, X, Y = gridTarget(self.parent) end
 	internal.ShowSnapLines(X, Y)
+	if internal.ShowPlace then internal.ShowPlace(self) end
 	if x then
 		local scale = self.parent:GetEffectiveScale() / UIParent:GetEffectiveScale()
 		preview:SetSize(self.parent:GetWidth() * scale, self.parent:GetHeight() * scale)
@@ -297,6 +298,7 @@ function internal.UpdateDialogSoon(selection)
 		return
 	end
 	button:SetEnabled(true)
+	internal.ShowPlace(selection)
 	if nudgeTimer then nudgeTimer:Cancel() end
 	nudgeTimer = C_Timer.NewTimer(0.2, function()
 		nudgeTimer = nil
@@ -449,6 +451,27 @@ gridTarget = function(frame)
 	if not x then return nil end
 	local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
 	return x + (X.shift or 0) / scale, y + (Y.shift or 0) / scale, X, Y
+end
+
+-- FlareUI: the dialog's X and Y (widgets/dialog.lua): how far the frame's middle is from the screen's, in UIParent
+-- units, so frames of any scale and size compare. Nil while the frame's place can't be read.
+function internal.CenterOffset(frame)
+	local _, _, _, _, x, y = frameSides(frame)
+	local uiLeft, uiBottom, uiWidth, uiHeight = UIParent:GetRect()
+	if not (x and uiLeft) then return nil end
+	return x - (uiLeft + uiWidth / 2), y - (uiBottom + uiHeight / 2)
+end
+
+-- the frame's middle put there (nil: that axis stays), never off the screen. As a nudge: no snapping, and a pin is freed
+function internal.MoveCenterTo(selection, x, y)
+	local frame = selection.parent
+	local nowX, nowY = internal.CenterOffset(frame)
+	if not nowX or InCombatLockdown() then return end
+	local halfWidth, halfHeight = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
+	x = x and math.max(-halfWidth, math.min(halfWidth, x)) or nowX
+	y = y and math.max(-halfHeight, math.min(halfHeight, y)) or nowY
+	local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	updatePosition(selection, (x - nowX) / scale, (y - nowY) / scale)
 end
 
 -- a point of the frame (TOPLEFT, BOTTOM, CENTER...) in UIParent units

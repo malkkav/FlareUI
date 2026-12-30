@@ -192,7 +192,9 @@ assert(is("other", "+25 Rage", "ENERGIZE", secret(25), secret("MANA")).textColor
 assert(is("other", "+25 Mana", "ENERGIZE", 25, "MANA").textColor[3] == 1)
 -- with energy it may be a combo point: the number alone
 power = "ENERGY"
-is("other", "+1", "ENERGIZE", secret(1), secret("COMBO_POINTS"))
+local bare = is("other", "+1", "ENERGIZE", secret(1), secret("COMBO_POINTS"))
+assert(bare.textColor[1] == 1 and bare.textColor[2] == 1 and bare.textColor[3] == 1, "no name: white, not Blizzard's blue")
+is("other", "", "ENERGIZE", secret(0), secret("ENERGY"))   -- energy already full: no "+0"
 power = "MANA"
 -- the healer's name, Blizzard's own option; never yours
 shows.floatingCombatTextFriendlyHealers_v2 = true

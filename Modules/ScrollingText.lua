@@ -220,18 +220,20 @@ local function Trailer(name)
     return " " .. (_G[name] or "(%d)"):gsub("%%%d+%$", "%%")
 end
 
--- "-123", and nothing at all for a 0 (a hit a shield took whole). A secret 0 is emptied by the client.
-local function Loss(value)
+-- "-123" or "+25 Rage", and nothing at all for a 0 (a hit a shield took whole, energy already full). A secret 0
+-- is emptied by the client.
+local function Amount(value, before, after)
     if canaccessvalue(value) then
-        return value ~= 0 and "-" .. BreakUpLargeNumbers(value) or ""
+        return value ~= 0 and before .. BreakUpLargeNumbers(value) .. after or ""
     end
     local SU = C_StringUtil
     if SU and SU.TruncateWhenZero and SU.WrapString then
-        local ok, text = pcall(function() return SU.WrapString(SU.TruncateWhenZero(value), "-", "") end)
+        local ok, text = pcall(function() return SU.WrapString(SU.TruncateWhenZero(value), before, after) end)
         if ok and Came(text) then return text end
     end
     return BreakUpLargeNumbers(value)
 end
+local function Loss(value) return Amount(value, "-", "") end
 
 -- the healer's name, with Blizzard's own option for it on; never your own
 local function Healer(name)
@@ -283,8 +285,8 @@ local function Compose(messageType, data, arg3, arg4)
     elseif messageType == "ENERGIZE" or messageType == "PERIODIC_ENERGIZE" then
         if not Came(data) or (canaccessvalue(data) and (tonumber(data) or 0) <= 0) then return nil end
         local token = Power(arg3)
-        if not (token and _G[token]) then return "+%s", BreakUpLargeNumbers(data) end
-        return "+%s %s", BreakUpLargeNumbers(data), _G[token]
+        if canaccessvalue(data) then data = tonumber(data) end
+        return "%s", Amount(data, "+", token and _G[token] and " " .. _G[token] or "")
     elseif messageType == "SPELL_CAST" or messageType == "SPELL_ACTIVE" or messageType == "SPELL_AURA_START"
         or messageType == "SPELL_AURA_START_HARMFUL" then
         if not Came(data) then return nil end
@@ -332,7 +334,11 @@ function ST.Show(messageType, data, arg3, arg4)
     if messageType == "ENERGIZE" or messageType == "PERIODIC_ENERGIZE" then
         local token = Power(arg3)
         local color = token and _G.PowerBarColor and _G.PowerBarColor[token]
-        if color and color.r then r, g, bl = color.r, color.g, color.b end
+        if color and color.r then
+            r, g, bl = color.r, color.g, color.b
+        elseif not token then
+            r, g, bl = 1, 1, 1   -- (no name: white, as Blizzard's blue for gains reads as mana)
+        end
     end
     return ST.Add(BOX_OF[messageType] or "other", r, g, bl, crit, format, a, b, c)
 end

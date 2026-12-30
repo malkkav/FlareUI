@@ -475,6 +475,9 @@ do
     minimap:Refresh()
     local cell = square:barText("Forest")
     local short = cell:GetWidth()
+    local _, _, _, from = bar.Plates[1]:GetPoint(1)
+    local _, _, _, to = bar.Plates[1]:GetPoint(2)
+    assert(to - from - short >= 12, "room between the names and the box's ends")
     text = ("Mountain, "):rep(2) .. "City"
     ui:emit("ZONE_CHANGED")
     assert(cell:GetText() == text and cell:GetWidth() > short, "wider for a longer name")

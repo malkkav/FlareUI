@@ -17,6 +17,9 @@ local LEM = LibStub("FlareEditMode")
 -- the dialogs' Reset Settings button, beside FlareUI Settings and Reset Position (dialog.lua)
 LEM.resetSettingsText = L["Reset Settings"]
 LEM.resetPositionText = L["Default Position"]
+-- the X and Y boxes above them
+LEM.placeText = L["Position"]
+LEM.placeTip = L["How far the frame's middle is from the middle of the screen. Type a number and press Enter."]
 -- Reset Settings wipes every setting of the frame and FlareUI has no undo: it asks first
 ns.Dialogs = ns.Dialogs or {}
 ns.Dialogs["FLAREUI_RESET_FRAME"] = {

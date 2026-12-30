@@ -324,7 +324,88 @@ local function TextWidth(button)
 	return (text.GetUnboundedStringWidth and text:GetUnboundedStringWidth()) or text:GetStringWidth() or 0
 end
 
+-- FlareUI: the frame's place in numbers, over the buttons: X and Y from the middle of the screen (CenterOffset).
+-- Enter puts the frame there, Tab too and goes on to the other box; Escape or leaving the box changes nothing.
+local PLACE_HEIGHT, PLACE_BOX = 26, 70
+local function PlaceText(value)
+	local text = ('%.1f'):format(value):gsub('%.0$', '')
+	return text == '-0' and '0' or text
+end
+
+function dialogMixin:PlaceBox(row, axis)
+	local box = CreateFrame('EditBox', nil, row, 'InputBoxTemplate')
+	box:SetSize(PLACE_BOX, 20)
+	box:SetAutoFocus(false)
+	box:SetJustifyH('CENTER')
+	local label = row:CreateFontString(nil, 'ARTWORK', 'GameFontHighlight')
+	label:SetText(axis)
+	label:SetPoint('RIGHT', box, 'LEFT', -10, 0)
+	local function apply()
+		-- (a decimal comma counts as a point)
+		local value = tonumber((box:GetText():gsub(',', '.')))
+		if value and value == value and self.selection then
+			internal.MoveCenterTo(self.selection, axis == 'X' and value or nil, axis == 'Y' and value or nil)
+		end
+	end
+	box:SetScript('OnEditFocusGained', function() box.typing = true box:HighlightText() end)
+	box:SetScript('OnEditFocusLost', function()
+		box.typing = nil
+		box:HighlightText(0, 0)
+		self:UpdatePlace()
+	end)
+	box:SetScript('OnEnterPressed', function() apply() box:ClearFocus() end)
+	box:SetScript('OnTabPressed', function()
+		apply()
+		local other = axis == 'X' and row.Y or row.X
+		other:SetFocus()
+	end)
+	box:SetScript('OnEscapePressed', function() box:ClearFocus() end)
+	box:SetScript('OnEnter', function()
+		if not lib.placeTip then return end
+		SettingsTooltip:SetOwner(box, 'ANCHOR_TOP')
+		SettingsTooltip:SetText(lib.placeText or axis, 1, 1, 1)
+		SettingsTooltip:AddLine(lib.placeTip, nil, nil, nil, true)
+		SettingsTooltip:Show()
+	end)
+	box:SetScript('OnLeave', function() SettingsTooltip:Hide() end)
+	return box
+end
+
+function dialogMixin:UpdatePlace()
+	local row = self.Buttons and self.Buttons.PlaceRow
+	if not (row and self.selection) then return end
+	local x, y = internal.CenterOffset(self.selection.parent)
+	if not row.X.typing then row.X:SetText(x and PlaceText(x) or '') end
+	if not row.Y.typing then row.Y:SetText(y and PlaceText(y) or '') end
+end
+
+-- the numbers follow a drag or a held arrow key of the frame the dialog is for
+function internal.ShowPlace(selection)
+	local dialog = internal.dialog
+	if dialog and dialog.selection == selection and dialog:IsShown() then dialog:UpdatePlace() end
+end
+
+function dialogMixin:UpdatePlaceRow()
+	local bar = self.Buttons
+	local row = bar.PlaceRow
+	if not row then
+		row = CreateFrame('Frame', nil, bar)
+		row:SetSize(BAR_WIDTH, PLACE_HEIGHT)
+		row.layoutIndex = 0.05
+		bar.PlaceRow = row
+		local title = row:CreateFontString(nil, 'ARTWORK', 'GameFontHighlight')
+		title:SetPoint('LEFT', 4, 0)
+		title:SetText(lib.placeText or '')
+		row.Y = self:PlaceBox(row, 'Y')
+		row.Y:SetPoint('RIGHT', row, 'RIGHT', -4, 0)
+		row.X = self:PlaceBox(row, 'X')
+		row.X:SetPoint('RIGHT', row.Y, 'LEFT', -36, 0)
+	end
+	self:UpdatePlace()
+end
+
 function dialogMixin:UpdateButtons()
+	if internal.CenterOffset then self:UpdatePlaceRow() end
 	local parent = self.selection.parent
 	local bar = self.Buttons
 	local pool = internal:GetPool('button')
@@ -715,6 +796,7 @@ function dialogMixin:ResetPosition()
 	self.Buttons.ResetPositionButton:SetEnabled(false)
 
 	internal:TriggerCallback(parent, pos.point, pos.x, pos.y)
+	self:UpdatePlace()
 end
 
 local BIG_STEP = 10

@@ -68,6 +68,38 @@ assert(f.HealSpots.container:GetAlpha() == 1)
 assert(f.HealSpots.container.updates == reads + 1, "read again: a heal may have ended out of sight")
 ns.AuraPolicy.UpdateReach(f, "party1")
 assert(f.HealSpots.container.updates == reads + 1, "once")
+-- (eshreff 12-30) the buffs row too: a filtered one goes while the member is out of sight, or every buff comes through
+do
+    local function onlyMine(on)
+        local saved = ns.db.profile.unitframes.party
+        saved = saved[saved.style == "raid" and "raid" or "classic"]
+        saved.onlyMyBuffs = on
+        party:Refresh()
+    end
+    local function sight(far)
+        unit.party1.far = far
+        ns.AuraPolicy.UpdateReach(f, "party1")
+        return buffsLane(f) ~= nil
+    end
+    assert(sight(nil) and not sight(true), "Only My Buffs: hidden out of sight")
+    party:Refresh()
+    assert(buffsLane(f) == nil, "a refresh doesn't bring it back")
+    assert(sight(nil), "back in sight, back on")
+    sight(true)
+    onlyMine(false)
+    assert(buffsLane(f) ~= nil, "no filter on: everyone's buffs stay")
+    local st = { buffs = "TOP", debuffs = "RIGHT", onlyMyBuffs = false, hideBuffs = "PERMANENT" }
+    local function hides(opts)
+        for _, l in ipairs(ns.AuraPolicy.TileLanes(st, opts)) do
+            if l.hideFar then assert(l.key == "buffs", "only the buffs row") return true end
+        end
+        return false
+    end
+    assert(hides({ place = "party" }), "Filter Buffs counts as a filter")
+    assert(not hides({ place = "party", editing = true }) and not hides({ place = "boss", hostile = true }))
+    onlyMine(true)
+    assert(buffsLane(f) == nil and sight(nil))
+end
 -- a refresh with nothing changed reads nothing again
 local updates = f.HealSpots.container.updates
 party:Refresh()

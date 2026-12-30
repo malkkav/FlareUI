@@ -1488,3 +1488,5 @@ L["Stripes show the rested bonus. A bright line marks your current XP."] = "Las 
 L["After the tour, press |cffffd100Esc|r and choose |cffffd100Edit Mode|r. Click anything on your screen to move it and change its size and look."] = "Después del recorrido, presiona |cffffd100Esc|r y elige |cffffd100Modo Edición|r. Haz clic en cualquier cosa de tu pantalla para moverla y cambiar su tamaño y aspecto."
 L["Finish the tour first. Then press |cffffd100Esc|r and choose |cffffd100Edit Mode|r."] = "Termina primero el recorrido. Después presiona |cffffd100Esc|r y elige |cffffd100Modo Edición|r."
 L["The setup tour needs keyboard and mouse. Turn modules on in the settings instead."] = "El recorrido inicial necesita teclado y mouse. Activa los módulos en las opciones."
+L["How far the frame's middle is from the middle of the screen. Type a number and press Enter."] = "A qué distancia está el centro del marco del centro de la pantalla. Escribe un número y presiona Enter."
+L["The game doesn't let FlareUI link quests in chat here."] = "El juego no deja que FlareUI enlace misiones en el chat aquí."

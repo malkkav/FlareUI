@@ -191,10 +191,10 @@ pf:Refresh()
 assert(buffLane.groups[buffKey].candidates.maxDuration == 30)
 unit.party1.far = true
 a:RunScript("OnEvent", "UNIT_IN_RANGE_UPDATE", "party1")
-assert(not buffLane.groups[buffKey].candidates.maxDuration)
+assert(buffLane.groups[buffKey].enabled == false and buffLane.groups[buffKey].candidates.maxDuration == 30, "out of sight: the filtered row goes")
 unit.party1.far = false
 a:RunScript("OnEvent", "UNIT_IN_RANGE_UPDATE", "party1")
-assert(buffLane.groups[buffKey].candidates.maxDuration == 30)
+assert(buffLane.groups[buffKey].enabled and buffLane.groups[buffKey].candidates.maxDuration == 30, "back with its filter")
 -- Always Show: its row needs plain rules, so it has a container of its own, on past the buffs
 do
     local oldAuras = ns.db.profile.auras

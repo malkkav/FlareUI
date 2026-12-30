@@ -2687,6 +2687,10 @@ do
                               filter = onlyMine and "HELPFUL|PLAYER" or "HELPFUL",
                               candidates = AP.HideBuffs(st.hideBuffs, opts.editing,
                                   (onlyMine and processed) and { processedAuraType = processed.Buff } or nil) }
+        -- a filtered row goes while the member is out of sight: the game then says neither whose a buff is nor how
+        -- long it lasts, so every buff they have came through (and with the wrong tooltips). Unfiltered: it stays.
+        local buffs = lanes[#lanes]
+        buffs.hideFar = not opts.editing and (onlyMine or (buffs.candidates and buffs.candidates.maxDuration ~= nil)) or nil
         -- Blizzard's raid rules keep only a sample or two of Edit Mode's auras: there the buffs and debuffs take plain rules, so all
         -- of Blizzard's samples show and the Amount can be seen. The dispel icons keep theirs.
         if opts.editing then
@@ -2786,7 +2790,8 @@ do
 
     -- Live state per frame (f.auraLive): the groups whose filter follows the unit's side, and the ones
     -- with Hide Buffs' duration, which drops while a group member is too far to be visible (it then
-    -- comes with no durations: every buff reads as permanent, so Hide Buffs would hide them all).
+    -- comes with no durations: every buff reads as permanent, so Hide Buffs would hide them all); a tile's
+    -- filtered buffs row (lane.hideFar) goes as a whole instead.
     -- Begin before a frame's groups are built; Track each built group; Done after.
     function AP.Begin(f)
         f.auraLive = { enemy = {}, reach = {} }
@@ -2798,7 +2803,9 @@ do
         if lane.enemyFilter then
             live.enemy[#live.enemy + 1] = { container = container, key = key, lane = lane }
         end
-        if lane.candidates and lane.candidates.maxDuration then
+        if lane.hideFar then
+            live.reach[#live.reach + 1] = { container = container, key = key, hide = true }
+        elseif lane.candidates and lane.candidates.maxDuration then
             local far = CopyTable(lane.candidates)
             far.maxDuration = nil
             live.reach[#live.reach + 1] = { container = container, key = key, near = lane.candidates, far = far }
@@ -2887,7 +2894,11 @@ do
         if live.isFar == far then return end
         live.isFar = far
         for _, rec in ipairs(live.reach) do
-            pcall(rec.container.SetAuraGroupCandidateFilters, rec.container, rec.key, far and rec.far or rec.near)
+            if rec.hide then
+                pcall(rec.container.SetAuraGroupEnabled, rec.container, rec.key, not far)
+            else
+                pcall(rec.container.SetAuraGroupCandidateFilters, rec.container, rec.key, far and rec.far or rec.near)
+            end
         end
     end
 

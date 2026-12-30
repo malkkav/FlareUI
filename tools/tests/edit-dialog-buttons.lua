@@ -40,6 +40,10 @@ local function start(names)
     end
     function internal:GetFrameSettings() return {}, 0 end
     function internal:GetFrameButtons() return names.frameButtons, names.frameButtons and #names.frameButtons or 0 end
+    if names.place then
+        internal.CenterOffset = function() return names.place[1], names.place[2] end
+        internal.MoveCenterTo = function(_, x, y) names.moved = { x, y } end
+    end
     ui:load("Libs/FlareEditMode/widgets/dialog.lua", { FlareEditMode = lib })
     local dialog = internal:CreateDialog()
     local frame = env.CreateFrame("Frame", nil, env.UIParent)
@@ -84,6 +88,34 @@ do
         assert(made[i]:GetParent() == bar and made[i].layoutIndex == i * 0.1, "button " .. i .. " stacked in order")
     end
     assert(not bar.Line:IsShown() and bar.Line.ignoreInLayout, "no frame buttons: no line")
+end
+
+-- X and Y over the buttons: the place in numbers; Enter moves, Escape and nonsense don't
+do
+    local names = { revert = "a", reset = "b", position = "c", place = { -12.04, 300 } }
+    local dialog = start(names)
+    local row = dialog.Buttons.PlaceRow
+    assert(row.layoutIndex < 0.1, "over the buttons, stacked or not")
+    assert(row.X:GetText() == "-12" and row.Y:GetText() == "300", "rounded to a tenth")
+    row.X:SetFocus()
+    row.X:SetText("45,5")
+    dialog:UpdatePlace()
+    assert(row.X:GetText() == "45,5", "typing isn't overwritten")
+    row.X:RunScript("OnEnterPressed")
+    assert(names.moved[1] == 45.5 and names.moved[2] == nil, "a decimal comma works; the other axis stays")
+    names.moved = nil
+    row.Y:SetFocus()
+    row.Y:SetText("abc")
+    row.Y:RunScript("OnEnterPressed")
+    assert(names.moved == nil and row.Y:GetText() == "300", "not a number: put back")
+    row.Y:SetFocus()
+    row.Y:SetText("7")
+    row.Y:RunScript("OnEscapePressed")
+    assert(names.moved == nil and row.Y:GetText() == "300", "Escape changes nothing")
+    row.X:SetFocus()
+    row.X:SetText("9")
+    row.X:RunScript("OnTabPressed")
+    assert(names.moved[1] == 9 and row.Y.focus, "Tab moves it and goes on to Y")
 end
 
 print("PASS: the Edit Mode dialog's reset buttons share a row above a line and the frame's own buttons")

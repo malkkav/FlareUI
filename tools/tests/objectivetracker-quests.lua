@@ -393,6 +393,20 @@ assert(focused == 21)
 ui.shift, chatActive = true, true
 click("Patrol Moonbrook", "LeftButton")
 assert(chatLink == "|Hquest:21|h[Quest]|h" and watched[21])
+-- where the game refuses addon links in chat (battlegrounds): no link goes in, a red line says why
+do
+    local said
+    local oldInfo, oldErrors = env.C_ChatInfo, env.UIErrorsFrame
+    env.C_ChatInfo = { InChatMessagingLockdown = function() return true end }
+    env.UIErrorsFrame = { AddMessage = function(_, text) said = text end }
+    chatLink = nil
+    click("Patrol Moonbrook", "LeftButton")
+    assert(chatLink == nil and watched[21] and said and said:find("link quests in chat"), "no link in lockdown, the quest stays tracked")
+    env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+    click("Patrol Moonbrook", "LeftButton")
+    assert(chatLink == "|Hquest:21|h[Quest]|h", "links as before elsewhere")
+    env.C_ChatInfo, env.UIErrorsFrame = oldInfo, oldErrors
+end
 chatActive, allowUntrack = false, false
 click("Patrol Moonbrook", "LeftButton")
 assert(watched[21] and #watchChanges == 0)
