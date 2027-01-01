@@ -1,3 +1,36 @@
+# FlareUI 7.4.12
+
+Casters can finally right-click without running in to punch something, tooltips at 100% are really at 100%, and the cast bar has learned to stay out of your map. If anything looks or acts differently, let us know on Discord.
+
+## Heads up
+- Restart the game fully after this update. A `/reload` isn't enough.
+- **Tooltips:** at 100% (the default), **Background Opacity** is now fully solid. For a see-through background like before, lower it.
+  - The tooltips of your own buffs stay slightly see-through.
+
+## New
+- **Quality of Life:** **Auto Wand** (off). Right-click an enemy to use Shoot instead of your melee attack, while you have a wand equipped.
+  - **Keep Modified Right-Clicks for Auto-Attacks** (off): right-clicking with Shift, Ctrl or Alt still starts your melee attack.
+- **Quality of Life:** **Accept Invites** (None). Accepts group invites from friends, guild members or both.
+  - You still choose when the invite asks for a role, or when joining would end your queue.
+- **Quest Tracker:** **Auto Track Zone Quests** (Off). Tracks the quests of the zone you're in, and can untrack them when you leave.
+- **Raid Frames:** **Group Order** has a new choice, **Group, by Role**. Each group shows tanks first, then damage, then healers.
+- **XP Bar:** **XP Text** has a new choice, **Rested XP** (off). It shows your rested bonus as a percent of the level.
+- **Resource Bars:** **Flight Timer** has a new choice under Text in Edit Mode, **Stops** (on). Untick it to hide the stop lines and the next stop.
+
+## Changed
+- **Minimap:** **Hide Minimap Top Bar** is now **Hide on Minimap** (None), on the Minimap page.
+  - Pick what to hide: Zone Name, Clock, Calendar or Tracking.
+  - It works without the Data Bar, on the square minimap only.
+  - Your old setting carries over.
+- **Unit Frames:** the **Player Cast Bar** stays behind the world map while the map is open.
+- **Quality of Life:** hiding **Error Messages** no longer mutes the error sounds.
+
+## Fixed
+- **Buff Reminders:** in battlegrounds, the food reminder stayed up after you ate some foods.
+- **Buff Reminders:** a custom reminder added by name could keep a "?" icon. It now gets its icon the first time you have the buff.
+- **Nameplates:** there was an empty gap between buffs and debuffs when one of the rows was empty.
+- **Unit Frames:** Wrack was missing its channel ticks on the cast bar.
+
 # FlareUI 7.4.11
 
 You can now tell your frames exactly where to stand, your crafts are counted from the first one, and party members in another zone keep their buffs to themselves. If anything looks or acts differently, let us know on Discord.
@@ -92,26 +125,3 @@ Your flight master finally admits how long the trip takes. Your spec is one righ
 ## Fixed
 - **Tooltips:** the tooltip of the item you wear could flicker to the other side and back.
 - **Resource Bars:** **Flight Timer** saved a time that was too short if you asked to land early and then reloaded during the flight.
-
-# FlareUI 7.4.7
-
-Your clams finally open themselves. Your battle shout reminder can take a break until there's a battle, and your buff reminders remember where the middle is, even in a battleground. If anything looks or acts differently, let us know on Discord.
-
-## New
-- **Buff Reminders:** **Snooze Until Next Combat**, in a reminder's right-click menu. It stays away until your next fight starts.
-- **Resource Bars:** **Show Empty Bar** (off) for the paladin seal bar, in Edit Mode. An empty bar stays on screen while no seal is up.
-- **Data Bar:** **Centre the Clock** (on). Turn it off to centre everything in the Centre section together, instead of keeping the clock in the exact middle.
-
-## Changed
-- **Bags & Looting:** **Auto Open Containers** tries again after a fight, a cast, or a loot or vendor window got in its way.
-- **Data Bar:** the question before you save an equipment set shows the set's name in gold.
-- **Languages:** two French wording fixes. By Brainc3ll.
-
-## Fixed
-- **Buff Reminders:**
-  - With **Growth** set to From the Middle, reminders sat too far right in battlegrounds.
-  - **Low Supplies** asked for reagents you don't need with the Legacy talent Reagent Economy.
-- **Bags & Looting:** **Auto Open Containers** didn't open clams.
-- **Action Bars:** some key names on the stance and pet bars still ended in "...".
-- **Data Bar:** the Equipment Set menu stayed open after you picked a set, with the old one still ticked.
-- **Tooltips:** another fix for the item you wear covering the tooltip near the edge of the screen, with **Tooltip Scale** above 100%.

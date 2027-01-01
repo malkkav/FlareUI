@@ -1,6 +1,29 @@
 # FlareUI changelog history
 
-Versions 7.4.6 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+Versions 7.4.7 and before. The latest versions are in [CHANGELOG.md](CHANGELOG.md).
+
+# FlareUI 7.4.7
+
+Your clams finally open themselves. Your battle shout reminder can take a break until there's a battle, and your buff reminders remember where the middle is, even in a battleground. If anything looks or acts differently, let us know on Discord.
+
+## New
+- **Buff Reminders:** **Snooze Until Next Combat**, in a reminder's right-click menu. It stays away until your next fight starts.
+- **Resource Bars:** **Show Empty Bar** (off) for the paladin seal bar, in Edit Mode. An empty bar stays on screen while no seal is up.
+- **Data Bar:** **Centre the Clock** (on). Turn it off to centre everything in the Centre section together, instead of keeping the clock in the exact middle.
+
+## Changed
+- **Bags & Looting:** **Auto Open Containers** tries again after a fight, a cast, or a loot or vendor window got in its way.
+- **Data Bar:** the question before you save an equipment set shows the set's name in gold.
+- **Languages:** two French wording fixes. By Brainc3ll.
+
+## Fixed
+- **Buff Reminders:**
+  - With **Growth** set to From the Middle, reminders sat too far right in battlegrounds.
+  - **Low Supplies** asked for reagents you don't need with the Legacy talent Reagent Economy.
+- **Bags & Looting:** **Auto Open Containers** didn't open clams.
+- **Action Bars:** some key names on the stance and pet bars still ended in "...".
+- **Data Bar:** the Equipment Set menu stayed open after you picked a set, with the old one still ticked.
+- **Tooltips:** another fix for the item you wear covering the tooltip near the edge of the screen, with **Tooltip Scale** above 100%.
 
 # FlareUI 7.4.6
 
