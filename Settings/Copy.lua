@@ -430,11 +430,11 @@ ns.Copy = {
             tags = { "rested xp", "rest bonus", "stripes", "rested bar look" },
         },
         ["ab.xpText"] = {
-            choices = { L["Always"], L["Mouseover"], L["Percent"], L["Value"], L["Max"], L["Remaining"], L["Standing"] },
+            choices = { L["Always"], L["Mouseover"], L["Percent"], L["Value"], L["Max"], L["Remaining"], L["Rested XP"], L["Standing"] },
             desc = L["The numbers in the middle of the XP bar. Pick when they show, then tick the numbers you want. Standing adds a faction's standing after its name, like Revered."],
             label = L["XP Text"],
             section = "ab.xpInfo",
-            tags = { "xp bar text", "xp bar numbers", "xp text visibility", "mouseover", "percent", "remaining", "standing", "reputation level", "revered", "exalted" },
+            tags = { "rested xp", "rested percent", "xp bar text", "xp bar numbers", "xp text visibility", "mouseover", "percent", "remaining", "standing", "reputation level", "revered", "exalted" },
             tip = L["Reputation and honor use the same numbers."],
         },
         ["ab.xpTexture"] = {
@@ -490,7 +490,7 @@ ns.Copy = {
             kind = "text",
             label = L["Supporters"],
             section = "about.supporters",
-            text = L["Thank you to our Patreon supporters for helping keep FlareUI going:\n|cffffd100chriiiiiiiiisss|r · |cffffd100juneberri|r · |cffffd100kiwislop|r · |cffffd100seabeard|r · |cffffd100sphrog|r"],
+            text = L["Thank you to our Patreon supporters for helping keep FlareUI going:\n|cffffd100chriiiiiiiiisss|r · |cffffd100juneberri|r · |cffffd100kiwislop|r · |cffffd100MattMckenzy|r · |cffffd100seabeard|r · |cffffd100sphrog|r"],
         },
         ["about.thanks"] = {
             kind = "text",
@@ -2543,6 +2543,19 @@ ns.Copy = {
             section = "qol.other",
             tip = L["Heard even with sound effects off."],
         },
+        ["qol.autoWand"] = {
+            desc = L["Right-clicking an enemy uses Shoot instead of your melee attack, while you have a wand equipped."],
+            label = L["Auto Wand"],
+            section = "qol.combat",
+            tags = { "wand", "shoot", "auto attack", "right click", "caster", "ranged" },
+            tip = L["To stop shooting, move or clear your target."],
+        },
+        ["qol.autoWandKeep"] = {
+            desc = L["Right-clicking with Shift, Ctrl or Alt held still starts your melee attack."],
+            label = L["Keep Modified Right-Clicks for Auto-Attacks"],
+            section = "qol.combat",
+            tags = { "wand", "shoot", "modifier", "melee", "shift", "ctrl", "alt", "right click" },
+        },
         ["qol.bulkBuy"] = {
             desc = L["Shift-click a vendor item to buy many at once, even items that don't stack:\n* Stack: fills in one stack\n* MAX: fills in the most you can buy"],
             label = L["Enhanced Vendor Purchases"],
@@ -2614,7 +2627,7 @@ ns.Copy = {
             tip = L["/fui pad still switches. It never asks while ConsolePort or another controller addon is loaded."],
         },
         ["qol.hideErrors"] = {
-            desc = L["Hides the red error text, like \"Not enough rage\"."],
+            desc = L["Hides the red error text, like \"Not enough rage\". The error sounds still play."],
             label = L["Error Messages"],
             reload = true,
             section = "qol.hideClutter",
@@ -3442,7 +3455,7 @@ ns.Copy = {
             tip = L["To move Blizzard's spot instead, drag the HUD Tooltip box in Edit Mode."],
         },
         ["tt.opacity"] = {
-            desc = L["How dark the tooltips' background is."],
+            desc = L["How dark the tooltips' background is. At 100% nothing shows through."],
             label = L["Background Opacity"],
             section = "tt.look",
             tags = { "tooltip opacity transparency background" },

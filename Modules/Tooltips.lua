@@ -179,6 +179,25 @@ function TIP.SharpenBorder(tip)
     end
 end
 
+-- The flat background, one texture per tooltip, under everything else on its frame. Kept in a table of ours: nothing
+-- is written on Blizzard's tooltip. It is the frame's own region, so it hides with it (an embedded tooltip).
+TIP.fills = setmetatable({}, { __mode = "k" })
+function TIP.PaintFill(tip, alpha)
+    local slice = tip.NineSlice
+    local fill = TIP.fills[tip]
+    if not fill then
+        local center = slice.Center
+        if not (center and slice.CreateTexture) then return false end
+        local ok, made = pcall(slice.CreateTexture, slice, nil, "BACKGROUND", nil, -8)
+        if not ok or not made then return false end
+        fill = made
+        fill:SetAllPoints(center)
+        TIP.fills[tip] = fill
+    end
+    fill:SetColorTexture(BACKGROUND[1], BACKGROUND[2], BACKGROUND[3], alpha)
+    return true
+end
+
 local function ApplyColors(tip, borderColor)
     if applyingBackdrop or not SafeToColor(tip) or not tip.NineSlice then return end
     applyingBackdrop = true
@@ -187,10 +206,12 @@ local function ApplyColors(tip, borderColor)
     local bg = BACKGROUND
     local db = GetDb()
     local alpha = db and tonumber(db.opacity) or bg[4]   -- Background Opacity (Look)
-    -- Background Opacity is the background texture's own alpha, not its colour's:
+    -- Blizzard's background art is see-through in itself: a flat fill takes its place, so 100% is solid. The art's
+    -- colour goes clear, and its own alpha still follows Background Opacity:
     -- ClassicUI Forever's Bronze theme draws a copy of the background that follows the texture's alpha
     -- only, so a colour alpha left that copy solid black
-    pcall(tip.NineSlice.SetCenterColor, tip.NineSlice, bg[1], bg[2], bg[3], 1)
+    local filled = TIP.PaintFill(tip, alpha)
+    pcall(tip.NineSlice.SetCenterColor, tip.NineSlice, bg[1], bg[2], bg[3], filled and 0 or 1)
     local center = tip.NineSlice.Center
     if center and center.SetAlpha then pcall(center.SetAlpha, center, alpha) end
 

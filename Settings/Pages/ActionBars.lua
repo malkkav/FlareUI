@@ -212,7 +212,7 @@ S:Row{ key = "ab.xpQuest", tab = "xp", kind = "choice", choices = { "off", "all"
 -- Percent, Value, Max and Remaining, joined by " / ". It took over XP Text Visibility and the old
 -- one-choice XP Text (XPBar.lua XPB.TextValue reads them until this is set).
 S:Row{ key = "ab.xpText", tab = "xp", kind = "dropdown", disabled = XPOff, needs = "ab.xpBar",
-    choices = { "always", "hover", { divider = true }, "percent", "value", "max", "remaining", "standing" },
+    choices = { "always", "hover", { divider = true }, "percent", "value", "max", "remaining", "rested", "standing" },
     toggles = ns.XPBar and ns.XPBar.TEXT_SPEC,
     get = function() return ns.XPBar and ns.XPBar.TextValue() or "hover,value,max" end,
     set = function(v) if ns.XPBar then ns.XPBar.SetTextValue(v) end end,

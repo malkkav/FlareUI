@@ -247,6 +247,11 @@ assert(setting("tweaks.cameraMaxZoom") == nil and row("qol.cameraMaxZoom"):Get()
 assert(S.rows["qol.mapCoords"] == nil)
 set("qol.flightDestinations", true)
 assert(setting("tweaks.flightDestinations") == true and row("qol.flightDestinations"):Get())
+-- Auto Wand: off for everyone; the modifier switch greys without it
+assert(not setting("tweaks.autoWand") and row("qol.autoWandKeep"):IsDisabled())
+set("qol.autoWand", true)
+assert(setting("tweaks.autoWand") == true and not row("qol.autoWandKeep"):IsDisabled())
+set("qol.autoWand", false)
 -- World Map (12-18): Fade While Moving, Zone Levels and Unexplored Areas as toggles over their own saved switches;
 -- an open map follows Unexplored Areas
 ns.MapReveal = { Refresh = record("reveal") }
@@ -853,11 +858,11 @@ do
     assert(table.concat(got, " ") == "bl.bankWindow qol.vendor qol.restocking", table.concat(got, " "))
     assert(PageOrder("bl", "bank", "%.", "qol.vendor"):find("qol.setBuyBack| qol.setSellGuard", 1, true), "the set switches share a line")
 end
--- Quality of Life > Gameplay > Combat: the set for each talent group, then Scrolling Combat Text, off at first, asking for a reload; its font
+-- Quality of Life > Gameplay > Combat: the set for each talent group, Auto Wand, then Scrolling Combat Text, off at first, asking for a reload; its font
 -- greys while it is off, and has no size (each box has its own, in Edit Mode)
 do
     local got = PageOrder("qol", "gameplay", "%.", "qol.combat")
-    assert(got == "qol.setPrimary| qol.setSecondary| qol.scrollingText", got)
+    assert(got == "qol.setPrimary| qol.setSecondary| qol.autoWand qol.autoWandKeep qol.scrollingText", got)
     local text = row("qol.scrollingText")
     assert(text.path == "tweaks.scrollingText" and text.reload and not text:Get())
     assert(row("qol.font.scrollingText.face"):IsDisabled() and S.rows["qol.font.scrollingText.size"] == nil)

@@ -3202,6 +3202,7 @@ function ActionBars.KeysNext()
     end
 end
 function ActionBars:OnBindingsUpdate()
+    if ns.WandRebound and ns.WandRebound() then return end   -- (AutoWand.lua: no key shown here changed)
     self:OnExtraActionBarUpdate()
     C_Timer.After(0, ActionBars.KeysNext)
 end

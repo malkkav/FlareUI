@@ -268,7 +268,37 @@ end
 ui:emit("PLAYER_REGEN_DISABLED")
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(cv.nameplateShowEnemies == "1" and cv.nameplateShowFriendlyPlayers == "1" and cv.nameplateShowFriendlyNpcs == "0")
-ui:emit("UI_ERROR_MESSAGE", 1, "Out of range")
+do
+    -- a hidden error keeps its sound: the voice line if it has one, else the plain sound; a quick repeat is silent
+    local frame, played = env.UIErrorsFrame, {}
+    frame.GetMessagesSuppressed = function(self) return self.quiet == true end
+    frame.ShouldDisplayMessageType = function(_, kind) return kind ~= 9 end
+    env.GetGameMessageInfo = function(kind) return "ERR", 100 + kind, kind == 2 and 50 or nil end
+    env.C_Sound = { PlayVocalErrorSound = function(id) played[#played + 1] = "voice" .. id end }
+    local playSound = env.PlaySound
+    env.PlaySound = function(id) played[#played + 1] = "sound" .. id end
+    local function heard(kind, want, what)
+        played = {}
+        ui:emit("UI_ERROR_MESSAGE", kind, "Out of range")
+        assert(table.concat(played, " ") == want, what)
+    end
+    ui.time = (ui.time or 0) + 10
+    heard(1, "sound101", "the sound")
+    heard(2, "voice50", "the voice line")
+    heard(1, "", "a quick repeat")
+    ui.time = ui.time + 1
+    heard(1, "sound101", "again later")
+    heard(9, "", "a kind Blizzard never shows")
+    ui.time = ui.time + 1
+    frame.quiet = true
+    heard(1, "", "messages held back by the game")
+    frame.quiet = nil
+    local settings = ns.Settings
+    ns.Settings = { rows = { ["qol.fe_keepErrorSounds"] = { get = function() return true end } } }
+    heard(1, "", "another addon plays it")
+    ns.Settings = settings
+    env.PlaySound = playSound
+end
 assert(#texts == 0)
 ui:emit("UI_ERROR_MESSAGE", 1, env.ERR_INV_FULL)
 assert(texts[#texts] == "Inventory is full")

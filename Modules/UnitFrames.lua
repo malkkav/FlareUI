@@ -7122,6 +7122,15 @@ end
 -- the FlareUI Player Cast Bar's frame, for its fading (Visibility.lua); nil until it is made
 function UF.GetPlayerCastHolder() return playerCastHolder end
 
+-- The world map covers the cast bar while it is open: the map is in MEDIUM and the bar over it in HIGH, so it goes
+-- under everything, the black behind a full-screen map too. A plain frame: fine in a fight.
+function UF.CastUnderMap()
+    local map = _G.WorldMapFrame
+    if playerCastHolder then
+        playerCastHolder:SetFrameStrata(map and map:IsShown() and "BACKGROUND" or "HIGH")
+    end
+end
+
 local function CreatePlayerCastBar()
     if playerCastHolder then return playerCastHolder end
     local holder = CreateFrame("Frame", "FlareUI_UF_PlayerCastBar", UIParent)
@@ -7148,6 +7157,15 @@ local function CreatePlayerCastBar()
     for _, event in ipairs(CAST_EVENTS) do pcall(holder.RegisterUnitEvent, holder, event, "player") end
     pcall(holder.RegisterEvent, holder, "PLAYER_ENTERING_WORLD")
     playerCastHolder = holder
+    if EventUtil and EventUtil.ContinueOnAddOnLoaded then
+        EventUtil.ContinueOnAddOnLoaded("Blizzard_WorldMap", function()
+            local map = _G.WorldMapFrame
+            if not map then return end
+            map:HookScript("OnShow", UF.CastUnderMap)
+            map:HookScript("OnHide", UF.CastUnderMap)
+            UF.CastUnderMap()
+        end)
+    end
     return holder
 end
 

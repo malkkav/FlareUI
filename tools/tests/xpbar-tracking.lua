@@ -96,6 +96,20 @@ assert(select(2, right:GetPoint()) == left and right:GetWidth() == left:GetWidth
 bar.SetTextValue("remaining")
 bar:Refresh()
 assert(bar.TextAlways() and left.Text:GetText():find("XP  600 to go", 1, true))
+-- Rested XP: the bonus as a share of the level, before the quest XP; no bonus, no text
+do
+    local rest, want = env.GetXPExhaustion, math.floor(90 / left.info.max * 100 + 0.5)
+    assert(not left.Text:GetText():find("Rested", 1, true))
+    bar.SetTextValue("always,remaining,rested")
+    bar:Refresh()
+    assert(left.Text:GetText():find("XP  600 to go  Rested " .. want .. "%  +", 1, true), left.Text:GetText())
+    env.GetXPExhaustion = function() return nil end
+    bar:Refresh()
+    assert(not left.Text:GetText():find("Rested", 1, true))
+    env.GetXPExhaustion = rest
+    bar.SetTextValue("remaining")
+    bar:Refresh()
+end
 assert(frame:GetFrameStrata() == "MEDIUM", "above the minimap, which a click raises in LOW (11-25)")
 frame:SetAlpha(0.01)
 assert(not left:IsMouseEnabled())

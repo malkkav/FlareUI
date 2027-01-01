@@ -1693,7 +1693,7 @@ end
 -- 8. HIDE
 --------------------------------------------------
 -- Hide Error Messages keeps only the errors the player would otherwise miss (loot, money, quest
--- log), shown through Blizzard's TryDisplayMessage
+-- log), shown through Blizzard's TryDisplayMessage. The others keep their sound (Tweaks.ErrorSound)
 local KEPT_ERRORS = {
     "ERR_INV_FULL", "ERR_ITEM_MAX_COUNT", "ERR_LOOT_GONE",    -- loot that did not make it into the bags
     "ERR_BAG_FULL", "ERR_LOOT_NO_SPACE",                      -- (only those the client has are kept)
@@ -1703,6 +1703,22 @@ local KEPT_ERRORS = {
     "ERR_PARTY_LFG_BOOT_LIMIT", "ERR_PARTY_LFG_BOOT_DUNGEON_COMPLETE", "ERR_PARTY_LFG_BOOT_IN_COMBAT",
     "ERR_PARTY_LFG_BOOT_IN_PROGRESS", "ERR_PARTY_LFG_BOOT_LOOT_ROLLS",
 }
+
+-- The sound a hidden error would have made, picked as Blizzard's TryDisplayMessage does. Blizzard holds repeats back
+-- while their text is still up; without the text, the same error is silent for half a second.
+Tweaks.errorSoundAt = {}
+function Tweaks.ErrorSound(frame, messageType, message)
+    if type(messageType) ~= "number" or not GetGameMessageInfo then return end
+    -- (Flare Extras' own switch for this is on: it plays them)
+    local theirs = ns.Settings and ns.Settings.rows and ns.Settings.rows["qol.fe_keepErrorSounds"]
+    if theirs and theirs.get and theirs.get() then return end
+    if frame:GetMessagesSuppressed() or not frame:ShouldDisplayMessageType(messageType, message) then return end
+    local now, last = GetTime(), Tweaks.errorSoundAt[messageType]
+    if last and now - last < 0.5 then return end
+    Tweaks.errorSoundAt[messageType] = now
+    local _, sound, voice = GetGameMessageInfo(messageType)
+    if voice then C_Sound.PlayVocalErrorSound(voice) elseif sound then PlaySound(sound) end
+end
 
 local function InitHideErrors()
     local frame = _G.UIErrorsFrame
@@ -1722,6 +1738,8 @@ local function InitHideErrors()
     listener:SetScript("OnEvent", function(_, _, messageType, message)
         if message and kept[message] then
             frame:TryDisplayMessage(messageType, message, RED_FONT_COLOR:GetRGB())
+        else
+            Tweaks.ErrorSound(frame, messageType, message)
         end
     end)
     -- ping errors come through Blizzard's own event router, straight into the errors frame
@@ -3489,6 +3507,7 @@ function Tweaks:Refresh()
     Tweaks.ApplyMapFade()
     Tweaks.ApplyKeyDown()
     if ns.Fishing then ns.Fishing:Apply() end
+    if ns.AutoWand then ns.AutoWand.Apply() end
     ApplyPortraitNumbers()
     ApplyTips()
     if (GetDb() or {}).hideLootAlerts then Tweaks.ApplyLootAlerts() end

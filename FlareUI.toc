@@ -111,6 +111,7 @@ Modules\NameplateExtras.lua
 Modules\JunkDelete.lua
 Modules\Restock.lua
 Modules\EquipmentSets.lua
+Modules\AutoWand.lua
 Modules\RestedXP.lua
 Modules\Fishing.lua
 Modules\Bags.lua

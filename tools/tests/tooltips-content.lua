@@ -33,6 +33,13 @@ for _, name in ipairs({ "GameTooltipHeaderText", "GameTooltipText", "GameTooltip
 
 local function nineSlice(widget)
     local slice = { Center = widget:CreateTexture() }
+    function slice:CreateTexture(_, layer, _, sub)
+        local fill = widget:CreateTexture()
+        fill.layer, fill.sub = layer, sub
+        function fill:SetColorTexture(...) self.flat = { ... } end
+        self.fillsMade = (self.fillsMade or 0) + 1
+        return fill
+    end
     function slice:SetCenterColor(...) self.centerColor = { ... } end
     function slice:SetBorderColor(...) self.borderColor = { ... } end
     widget.NineSlice = slice
@@ -265,6 +272,12 @@ assert(env.GameTooltipTextLeft3:GetText():find("Human Mage", 1, true))
 assert(env.GameTooltipTextLeft4:GetText() == "" and env.GameTooltipTextLeft5:GetText() == "" and env.GameTooltipTextLeft6:GetText() == "")
 assert(tip.lines[1] == "Target: |cffff4040You|r")
 assert(tip.NineSlice.borderColor[1] == 0.4 and tip.NineSlice.Center:GetAlpha() == 0.55)
+-- Background Opacity: one flat fill under the tooltip, Blizzard's see-through art clear over it
+do
+    local fill = tooltips.fills[tip]
+    assert(fill and tip.NineSlice.fillsMade == 1 and fill.layer == "BACKGROUND" and fill.sub == -8)
+    assert(fill.flat[4] == 0.55 and tip.NineSlice.centerColor[4] == 0)
+end
 assert(not env.GameTooltipStatusBar:IsShown() and select(2, tip:GetPadding()) == tooltips.INSIDE_PAD)
 local healthWatch = assert(ui:find(function(w) return w:GetParent() == tip and w:GetScript("OnUpdate") end))
 healthWatch:RunScript("OnUpdate", 0.1)

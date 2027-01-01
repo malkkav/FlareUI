@@ -144,10 +144,10 @@ local LEM
 
 -- XP Text (actionbars.xpbar.text): one dropdown, as the unit frames' Bar Text but one spot, in the
 -- middle. Show Always or Show On Mouseover (one of the two), then any of Percent, Value,
--- Max and Remaining, joined by " / ", and Standing after a faction's name. Saved as an ns.Conditions
+-- Max and Remaining, joined by " / ", Rested XP after the player's XP, and Standing after a faction's name. Saved as an ns.Conditions
 -- value ("hover,value,max"). Until set it reads the old XP Text Visibility (textMode) and XP Text
 -- (textFormat) choices.
-XPB.TEXT_SPEC = { tokens = { "always", "hover", "percent", "value", "max", "remaining", "standing" },
+XPB.TEXT_SPEC = { tokens = { "always", "hover", "percent", "value", "max", "remaining", "rested", "standing" },
     rivals = { always = "hover", hover = "always" }, exclusive = {}, empty = "hover" }
 XPB.TEXT_PARTS = { "percent", "value", "max", "remaining" }
 XPB.OLD_TEXT_FORMAT = { VALUES = "value,max", BOTH = "percent,value,max", PERCENT = "percent", REMAINING = "remaining" }
@@ -243,6 +243,10 @@ function Read.xp()
     local color = rested > 0 and XPB.Color("rested") or XPB.Color("xp")
     local db = GetDb()
     local text = Labelled(L["XP"], value, maxValue)
+    -- Rested XP: the bonus as a share of the level, as the tooltip gives it (none: nothing)
+    if rested > 0 and ns.Conditions.Has(XPB.TextValue(), "rested") then
+        text = ("%s  %s %d%%"):format(text, L["Rested"], math.floor(rested / maxValue * 100 + 0.5))
+    end
     local quest, questOpen = 0, 0
     if db and db.questXP then quest, questOpen = QuestXPTotals() end
     if quest > 0 then text = text .. "  " .. L["+%s quest XP"]:format(BreakUpLargeNumbers(quest)) end

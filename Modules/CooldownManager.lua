@@ -931,6 +931,7 @@ local function WatchKeys()
             -- a mouseover macro drawn again: the same spell on the same key (Shared.lua)
             if event == "ACTIONBAR_SLOT_CHANGED" and ns.MacroRedraw(slot) then return end
             if event == "UPDATE_SHAPESHIFT_FORM" and ns.FormRepeat() then return end   -- (the same form again)
+            if event == "UPDATE_BINDINGS" and ns.WandRebound and ns.WandRebound() then return end   -- (AutoWand.lua)
             keysStale = true
             if keysQueued then return end
             keysQueued = true

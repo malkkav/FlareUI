@@ -35,6 +35,8 @@ Code
       InFlight by TotalPackage, Deranjata and LudiusMaximus, MIT License
       Data prepared by tylxr59 (GitHub PR 343)
       https://github.com/LudiusMaximus/InFlight ................ InFlight.txt
+  Right-click shoots the wand, in Modules/AutoWand.lua
+      Flare Extras for FlareUI by MattMckenzy, MIT License ..... FlareExtras.txt
   The dungeon finder IDs of Dire Maul and Blackrock Spire in Modules/DungeonMapsData.lua
       OpenMap, MIT License .................................... OpenMap.txt
   The buff proc spell IDs and the Cooldown Manager reading idea in Modules/ProcGlow.lua

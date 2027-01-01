@@ -129,6 +129,10 @@ for group, key in ipairs({ "qol.setPrimary", "qol.setSecondary" }) do
         set = function(value) if ns.EquipmentSets then ns.EquipmentSets.SetTalentSet(group, value) end end,
         resetValue = function() return "none" end }
 end
+-- Auto Wand (AutoWand.lua): an open fight holds the change back until it ends
+S:Row{ key = "qol.autoWand", tab = "gameplay", section = "qol.combat", path = "tweaks.autoWand", apply = Refresh }
+S:Row{ key = "qol.autoWandKeep", tab = "gameplay", section = "qol.combat", path = "tweaks.autoWandKeepModified",
+    parent = "qol.autoWand", apply = Refresh }
 -- Scrolling Combat Text (ScrollingText.lua); where it goes and its sizes are in Edit Mode
 S:Row{ key = "qol.scrollingText", tab = "gameplay", section = "qol.combat", path = "tweaks.scrollingText", reload = true }
 -- EXTRAS (tab key "interface"): Hide Clutter, then Camera and Controller

@@ -2188,6 +2188,8 @@ function OB.WrapLibraryEvents(lib)
         -- the library has just written every button's raw key ("SHIFT-R"): FlareUI's key text at once, in the
         -- same frame (no flash of the raw key)
         if event == "UPDATE_BINDINGS" or event == "GAME_PAD_ACTIVE_CHANGED" then
+            -- (Auto Wand took or gave back right-click: no button's key changed)
+            if event == "UPDATE_BINDINGS" and ns.WandRebound and ns.WandRebound() then return end
             original(self, event, arg1, ...)
             OB.KeysAgain()
             return
@@ -2314,6 +2316,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     elseif OB.FLYOUT_EVENTS[event] then
         if not OB.built then return end
         if event == "UPDATE_SHAPESHIFT_FORM" and ns.FormRepeat() then return end   -- (Shared.lua)
+        if event == "UPDATE_BINDINGS" and ns.WandRebound and ns.WandRebound() then return end
         if event == "ACTIONBAR_SLOT_CHANGED" then
             if not OB.SlotKindChanged(arg1) then return end
             OB.QueueMouse()   -- (a slot filled or emptied: its mouse follows)

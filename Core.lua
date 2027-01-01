@@ -1290,6 +1290,8 @@ local defaults = {
             lootFeedOwned = true,       -- how many you own, on each item icon
             lootFeedTime = 3,           -- Line Time: seconds a line takes to rise through the feed
             lootFeedFont = { face = "__global", size = 14, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
+            autoWand = false,           -- Auto Wand: right-click an enemy to use Shoot (AutoWand.lua)
+            autoWandKeepModified = false,   -- Shift, Ctrl or Alt with right-click stays the melee attack
             scrollingText = false,      -- Scrolling Combat Text in three boxes (ScrollingText.lua); on and off need a reload
             -- its font: face "" keeps Blizzard's; each box has its own size (scrollingTextBoxes, Edit Mode)
             scrollingTextFont = { face = "", flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },

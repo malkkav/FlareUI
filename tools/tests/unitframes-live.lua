@@ -21,6 +21,9 @@ local db = {
 }
 local ui, ns = dofile("tools/tests/fixtures/unitframes-ui.lua")(db)
 local env = ui.env
+env.WorldMapFrame = env.CreateFrame("Frame", "WorldMapFrame", env.UIParent)
+env.WorldMapFrame:Hide()
+env.EventUtil = { ContinueOnAddOnLoaded = function(_, callback) callback() end }
 ns.db.profile.visibility = { elements = {} }
 local UF = ns.UnitFrames
 local state = {
@@ -292,6 +295,17 @@ assert(playerDb.healthText == "valuemax" and targetDb.threatGlow == false and no
 assert(focusDb.buffs == "OFF" and focusDb.debuffs == "OFF" and focusDb.hideAuras == nil)
 assert(select(2, env.PlayerBottomManagedFrameContainer:GetPoint()) == player)
 assert(not env.PlayerCastingBarFrame:IsShown() and UF.GetPlayerCastHolder():IsShown())
+-- the open world map covers the cast bar, in a fight too; closed, the bar is over the action bars again
+do
+    local holder, map = UF.GetPlayerCastHolder(), env.WorldMapFrame
+    assert(holder:GetFrameStrata() == "HIGH")
+    ui.combat = true
+    map:Show()
+    assert(holder:GetFrameStrata() == "BACKGROUND")
+    map:Hide()
+    assert(holder:GetFrameStrata() == "HIGH")
+    ui.combat = false
+end
 local targetBuffs, targetDebuffs = target.Auras.TOP.container, target.Auras.TOPLEFT.container
 local purge, normal = target.Auras.TOP.lanes.purge.key, target.Auras.TOP.lanes.buffs.key
 local harm = target.Auras.TOPLEFT.lanes.debuffs.key
