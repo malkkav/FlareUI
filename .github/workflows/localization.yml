@@ -1,12 +1,9 @@
 # Uploads FlareUI's English phrases to CurseForge's localization tool whenever the phrase list changes,
 # so translators always see the current text and the release packager (release.yml) can fill the
 # Locales/<locale>.lua files with their translations.
-# The phrase list is Locales/enUS.lua, regenerated from every L["..."] in the code (it also holds the
-# Edit Mode section titles, which the code looks up as L[name]), so only that file is scanned.
-# Phrases dropped from the list are deleted on CurseForge unless someone has translated them.
-# Excludes match from the repository root ("*.lua" is root files only), and every L["key"] = "text"
-# the action finds becomes that key's English text: so the other locale files are excluded by name.
-# ptBR.lua holds hand-kept translations; scanning it once uploaded Portuguese as the English text.
+# The phrase list is Locales/enUS.lua, regenerated from every L["..."] in the code (tools/enus.js).
+# CurseForge cuts a request off after 30 seconds, so tools/upload-phrases.js sends the list in small parts.
+# Phrases dropped from the list stay on CurseForge until someone runs this by hand with "clean" ticked.
 name: Upload localization phrases
 
 on:
@@ -16,6 +13,11 @@ on:
     paths:
       - Locales/enUS.lua
   workflow_dispatch:       # run by hand from the Actions tab
+    inputs:
+      clean:
+        description: Also delete dropped phrases nobody translated (one big request, can time out)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,97 +26,12 @@ jobs:
   upload:
     environment: localization   # main only; holds CF_API_KEY
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
 
-      # CurseForge cuts a request off after about 30 seconds, and our list takes it nearly that long: a slow moment
-      # there fails the upload. So up to three tries; only the last one can fail the run.
       - name: Upload phrases
-        id: try1
-        continue-on-error: true
-        uses: p3lim/curseforge-localizations@v2
-        with:
-          handle_missing: DeleteIfNoTranslations
-          exclude: |
-            Libs/**
-            Modules/**
-            Settings/**
-            *.lua
-            Locales/Locale.lua
-            Locales/deDE.lua
-            Locales/esES.lua
-            Locales/esMX.lua
-            Locales/frFR.lua
-            Locales/huHU.lua
-            Locales/itIT.lua
-            Locales/koKR.lua
-            Locales/nlNL.lua
-            Locales/ptBR.lua
-            Locales/ruRU.lua
-            Locales/zhCN.lua
-            Locales/zhTW.lua
-        env:
-          CF_API_KEY: ${{ secrets.CF_API_KEY }}
-
-      - name: Wait before try 2
-        if: steps.try1.outcome == 'failure'
-        run: sleep 60
-
-      - name: Upload phrases (try 2)
-        id: try2
-        if: steps.try1.outcome == 'failure'
-        continue-on-error: true
-        uses: p3lim/curseforge-localizations@v2
-        with:
-          handle_missing: DeleteIfNoTranslations
-          exclude: |
-            Libs/**
-            Modules/**
-            Settings/**
-            *.lua
-            Locales/Locale.lua
-            Locales/deDE.lua
-            Locales/esES.lua
-            Locales/esMX.lua
-            Locales/frFR.lua
-            Locales/huHU.lua
-            Locales/itIT.lua
-            Locales/koKR.lua
-            Locales/nlNL.lua
-            Locales/ptBR.lua
-            Locales/ruRU.lua
-            Locales/zhCN.lua
-            Locales/zhTW.lua
-        env:
-          CF_API_KEY: ${{ secrets.CF_API_KEY }}
-
-      - name: Wait before try 3
-        if: steps.try2.outcome == 'failure'
-        run: sleep 60
-
-      - name: Upload phrases (try 3)
-        if: steps.try2.outcome == 'failure'
-        uses: p3lim/curseforge-localizations@v2
-        with:
-          handle_missing: DeleteIfNoTranslations
-          exclude: |
-            Libs/**
-            Modules/**
-            Settings/**
-            *.lua
-            Locales/Locale.lua
-            Locales/deDE.lua
-            Locales/esES.lua
-            Locales/esMX.lua
-            Locales/frFR.lua
-            Locales/huHU.lua
-            Locales/itIT.lua
-            Locales/koKR.lua
-            Locales/nlNL.lua
-            Locales/ptBR.lua
-            Locales/ruRU.lua
-            Locales/zhCN.lua
-            Locales/zhTW.lua
+        run: node tools/upload-phrases.js ${{ inputs.clean && '--clean' || '' }}
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
