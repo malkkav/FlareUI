@@ -3137,4 +3137,4 @@ L["The layer notice's button. On Off the notice fades like a toast and comes bac
 L["Which way the toasts stack when more than one shows."] = "Le sens dans lequel les notifications s'empilent quand il y en a plusieurs."
 L["How dark the toasts' background is."] = "À quel point le fond des notifications est sombre."
 L["How far the frame's middle is from the middle of the screen. Type a number and press Enter."] = "Distance entre le centre du cadre et le centre de l'écran. Tapez un nombre et appuyez sur Entrée."
-L["The game doesn't let FlareUI link quests in chat here."] = "Le jeu ne permet pas à FlareUI de lier des quêtes dans la discussion ici."
+L["The game doesn't let FlareUI link quests in chat here."] = "Le jeu ne permet pas à FlareUI de lier des quêtes dans le chat ici."
