@@ -954,7 +954,7 @@ local function ApplyPreview(holder)
         -- a sample flight two thirds of the way
         holder:SetScript("OnUpdate", nil)
         holder.Label:SetText(L["Flight Timer"])
-        RB.Flight.PlaceTicks(holder, RB.Flight.SAMPLE)
+        RB.Flight.PlaceTicks(holder, cfg.showStops ~= false and RB.Flight.SAMPLE or nil)
         holder.StopName:SetText("")
         holder.StopTime:SetText("")
         holder.Spark:Show()
@@ -1602,6 +1602,10 @@ local function BuildSettings(key)
                   or info.kind == "seal" and L["The seal's time left on the right of the bar."]
                   or info.kind == "timer" and L["The time left on the right of the bar."]
                   or L["The seconds left on the right of the bar (and Waiting)."] })
+        if info.kind == "flight" then
+            add({ name = L["Show Stops"], kind = LEM.SettingType.Checkbox, default = true, get = get("showStops", true), set = set("showStops"),
+                  desc = L["A line on the bar at each stop, and the next stop with its time under the bar."] })
+        end
     end
     -- (Show in Caster Form is a choice in its Visibility list: Fading below)
     -- Show Icon (off): the seal's icon at the bar's left end
@@ -2229,8 +2233,8 @@ local function ShortName(name)
     return name and (name:match("^([^,]+)") or name) or ""
 end
 
--- A flight with stops: a line on the bar at each, and under the bar the next one with the time to it (Bar Text and
--- Timer hide them as they do the bar's own)
+-- A flight with stops: a line on the bar at each, and under the bar the next one with the time to it. Show Stops
+-- (showStops, on) hides both; Show Name and Show Timer hide the texts as they do the bar's own
 function Flight.PlaceTicks(holder, marks)
     local ticks, width = holder.flightTicks, holder.Bar:GetWidth()
     if not ticks then
@@ -2257,7 +2261,9 @@ function Flight.PlaceTicks(holder, marks)
 end
 Flight.SAMPLE = { { at = 0.4 }, { at = 0.8 } }   -- Edit Mode's and the preview's
 function Flight.NextStop(holder, now, flown)
-    local marks = now and now.total and now.total > 0 and now.marks or nil
+    local cfg = Cfg("flight")
+    local on = not cfg or cfg.showStops ~= false
+    local marks = on and now and now.total and now.total > 0 and now.marks or nil
     Flight.PlaceTicks(holder, marks)
     local stop
     for _, mark in ipairs(marks or {}) do

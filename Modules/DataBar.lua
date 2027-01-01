@@ -1719,7 +1719,6 @@ local function Relayout()
     DB.Position()
     DB.Build()
     DB.MeasureLater()
-    if ns.Minimap and ns.Minimap.ApplyTopBar then ns.Minimap.ApplyTopBar() end
 end
 
 -- Content: one dropdown, a submenu of ticks per section, each tick with its place, as the unit frames' Health Text
@@ -1809,21 +1808,6 @@ end
 function DB:ShouldLoad()
     local db = GetDb()
     return db and db.enabled or false
-end
-
--- Hide Minimap Top Bar: the bar shows the zone and the time itself, so the square minimap can do without its own
--- (Minimap.lua MM.ApplyTopBar). CanHideMinimapBar: both are on the bar, and the minimap is FlareUI's square one.
-function DB.CanHideMinimapBar()
-    local mm = ns.db and ns.db.profile and ns.db.profile.minimap
-    if not (mm and mm.enabled and mm.style ~= "round") then return false end
-    local found = {}
-    for _, side in ipairs(DB.SIDES) do
-        for _, item in ipairs(DB.Items(side)) do found[item] = true end
-    end
-    return found.zone == true and found.clock == true
-end
-function DB.HidesMinimapBar()
-    return bar ~= nil and GetDb().hideMinimapBar == true and DB.CanHideMinimapBar()
 end
 
 -- for the Visibility module's fader

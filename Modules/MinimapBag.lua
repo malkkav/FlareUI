@@ -1268,7 +1268,7 @@ local function CreateCompartmentButton()
     badgeButton:SetScript("OnLeave", function(self) self.Add:Hide() GameTooltip:Hide() end)
     badgeButton:SetScript("OnMouseDown", function(self) self.Add:SetAlpha(0.2) end)
     badgeButton:SetScript("OnMouseUp", function(self) self.Add:SetAlpha(0.1) end)
-    -- (the calendar's own place, with Hide Minimap Top Bar)
+    -- (a button hidden by Hide on Minimap leaves its place)
     if ns.Minimap and ns.Minimap.ApplyTopBar then ns.Minimap.ApplyTopBar() end
 end
 

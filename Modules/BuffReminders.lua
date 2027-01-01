@@ -182,15 +182,19 @@ local EXTRAS = {
 -- food and flask, for every class
 local CONSUMABLES = {
     -- Well Fed, and the foods whose buff has its own name (Grilled Squid, Nightfin Soup, Runn Tum Tuber
-    -- Surprise, Dirge's Chimaerok Chops, Blessed Sunfruit and its juice)
-    -- Well Fed by name; the six by ID, as their names are shared ("Mana Regeneration" is also
+    -- Surprise, Dirge's Chimaerok Chops, Blessed Sunfruit and its juice, Windblossom Berries, Darkclaw Bisque,
+    -- Smoked Redgill)
+    -- Well Fed by name; these by ID, as their names are shared ("Mana Regeneration" is also
     -- Elixir of Mageblood's, which would hide this reminder)
     -- switch: its own box under Consumables
     -- lockedIDs: where auras are secret only IDs can match (BR.SelfIDs), so the other Well Fed buffs by ID too
-    -- (Classic IDs, unverified on Forever; every Well Fed seen on you out of an instance counts as well)
+    -- (Classic's, then Forever's own: a food eaten in a battleground can't be read there, so one missing here
+    -- reminds until the match ends; every Well Fed seen on you outside, since the last reload, counts as well)
     { key = "food", consumable = true, switch = "food", buffs = { 19705 }, icon = 19705,
-      ids = { 18192, 18194, 22730, 25661, 18125, 18141 },
-      lockedIDs = { 19706, 19708, 19709, 19710, 19711, 24799, 24870, 25694, 25941 } },
+      ids = { 18192, 18194, 22730, 25661, 18125, 18141, 18191, 470361, 470367 },
+      lockedIDs = { 19706, 19708, 19709, 19710, 19711, 24799, 24870, 25694, 25941,
+        1225778, 1225779, 1225780, 1225782, 1248406, 1248420, 1248421, 1248422, 1248688, 1249519, 1249520,
+        1249521, 1249523, 1249907, 1249926, 1249927, 1294007, 1302064, 1319310 } },
     -- the four flasks and Forever's four Natural flasks, and their items: a click drinks
     -- the one in your bags
     { key = "flask", consumable = true, switch = "flask", buffs = { 17626, 17627, 17628, 17629, 1293740, 1293741, 1293742, 1293743 },
@@ -968,7 +972,11 @@ function BR.ForgetCustom(c)
     if db and db.hidden then db.hidden[key] = nil end
     dismissed[key], snoozed[key] = nil, nil
 end
+-- a buff typed by name that the game can't look up (yours only once you have it): its picture and spell ID are saved
+-- the first time it is seen on you (BR.SeeRank). [buff name] = { its entries }
+BR.customUnknown = {}
 function BR.CustomEntries(out)
+    wipe(BR.customUnknown)
     for _, c in ipairs(BR.CustomIds(CustomList())) do
         local def = { key = "custom" .. c.id, custom = true, stored = c, items = c.items or {} }
         local names, castID, icon = {}, nil, nil
@@ -984,11 +992,11 @@ function BR.CustomEntries(out)
             local name = id and SpellName(id) or (type(s) == "string" and s)
             if name then names[name] = true end
             if id and not castID and Known(id) then castID = id end
-            icon = icon or (id and SpellIcon(id))
+            icon = icon or (id and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id))
         end
         for _, item in ipairs(def.items) do
             if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(item) end
-            icon = icon or ItemIcon(item)
+            icon = icon or (C_Item.GetItemIconByID and C_Item.GetItemIconByID(item))
             -- the buff the item gives is its use spell: with no spell given, the item's own one is read in a
             -- fight and in battlegrounds
             local spellName, spellID = nil, nil
@@ -1001,8 +1009,16 @@ function BR.CustomEntries(out)
         -- a spell of yours this spec doesn't have (Water Shield, in Enhancement): no reminder until you have it
         -- again. A buff you never could cast yourself is someone else's, and keeps its reminder
         if castID then c.mine = true end
+        if c.buffID then def.combatIDs[#def.combatIDs + 1] = c.buffID end
         if castID or not c.mine or #def.items > 0 then
-            out[#out + 1] = { def = def, names = names, castID = castID, icon = icon or 134400 }
+            local entry = { def = def, names = names, castID = castID, icon = icon or c.icon or 134400 }
+            out[#out + 1] = entry
+            if entry.icon == 134400 or #def.combatIDs == 0 then
+                for name in pairs(names) do
+                    BR.customUnknown[name] = BR.customUnknown[name] or {}
+                    table.insert(BR.customUnknown[name], entry)
+                end
+            end
         end
     end
 end
@@ -1260,6 +1276,7 @@ BR.seenRanks = {}   -- [buff name] = { [spell ID] = true }
 function BR.SeeRank(name, aura)
     local id = Readable(aura) and aura.spellId
     if not (Readable(id) and type(id) == "number") then return end
+    if BR.customUnknown[name] then BR.SeeCustom(name, id, aura.icon) end
     local seen = BR.seenRanks[name]
     if not seen then seen = {}; BR.seenRanks[name] = seen end
     if not seen[id] then
@@ -1268,6 +1285,16 @@ function BR.SeeRank(name, aura)
     end
 end
 BR.rankVersion = 0
+-- a custom reminder's buff seen for the first time: what the game couldn't tell from its name is kept
+function BR.SeeCustom(name, id, icon)
+    if not (Readable(icon) and icon) then return end
+    for _, entry in ipairs(BR.customUnknown[name]) do
+        local stored = entry.def.stored
+        stored.buffID = id
+        if entry.icon == 134400 then stored.icon, entry.icon = icon, icon end
+    end
+    BR.customUnknown[name] = nil
+end
 -- every name ever asked about on a group member: their aura changes matter only for these
 BR.groupNames, BR.seenSets = {}, setmetatable({}, { __mode = "k" })
 -- true when the unit has one of the names with more than `before` seconds left; second: it has it,

@@ -3596,6 +3596,45 @@ function Tweaks.InitAcceptRes()
     end)
 end
 
+-- Accept Invites (tweaks.acceptInvites: "friends,guild"): a group invite from a friend (character or Battle.net) or a
+-- guild member is taken at once. Left to you: an invite that asks for a role, one that would end your queue, and one
+-- while you're in a group or listed in the Group Finder. Blizzard's pop-up goes once you're in: closed earlier, it
+-- declines the invite.
+function Tweaks.InviteFrom(guid, db)
+    if not (canaccessvalue(guid) and type(guid) == "string") then return false end
+    local from = ns.Conditions.Set(db.acceptInvites or "none")
+    local function Yes(fn, ...)
+        local ok, value = pcall(fn, ...)
+        return ok and canaccessvalue(value) and value and true or false
+    end
+    if from.friends and (Yes(C_FriendList.IsFriend, guid) or Yes(C_BattleNet.GetGameAccountInfoByGUID, guid)) then return true end
+    return from.guild and Yes(IsGuildMember, guid) or false
+end
+function Tweaks.InitAcceptInvites()
+    local listener = CreateFrame("Frame")
+    Tweaks.AddListener(listener, { "PARTY_INVITE_REQUEST", "GROUP_ROSTER_UPDATE", "PARTY_INVITE_CANCEL" }, function(db)
+        return (db.acceptInvites or "none") ~= "none"
+    end)
+    listener:SetScript("OnEvent", function(self, event, _, tank, healer, damage, _, _, _, guid)
+        if event == "PARTY_INVITE_CANCEL" then self.taken = nil return end
+        if event == "GROUP_ROSTER_UPDATE" then
+            if self.taken and IsInGroup() then
+                self.taken = nil
+                if not ns.IsGamepadUI() then StaticPopup_Hide("PARTY_INVITE") end   -- (it would break the pad's focus)
+            end
+            return
+        end
+        self.taken = nil
+        local db = GetDb()
+        if not db or tank or healer or damage or IsInGroup() then return end
+        if C_LFGList and C_LFGList.HasActiveEntryInfo and C_LFGList.HasActiveEntryInfo() then return end
+        if WillAcceptInviteRemoveQueues and WillAcceptInviteRemoveQueues() then return end
+        if not Tweaks.InviteFrom(guid, db) then return end
+        self.taken = true
+        AcceptGroup()
+    end)
+end
+
 -- Accept Summons: a summon is taken 10 seconds after it comes, unless you cancel. A
 -- small window says where to and counts for you: Go Now takes it at once, Cancel leaves Blizzard's own
 -- pop-up to answer. Never in a fight or where you can't teleport (Blizzard greys Accept then too): it
@@ -3694,6 +3733,7 @@ function Tweaks:Init()
     InitAlerts()
     Tweaks.InitAcceptRes()
     Tweaks.InitAcceptSummon()
+    Tweaks.InitAcceptInvites()
     Tweaks.WatchSettings()
     UnclampPartyFrame()
 end

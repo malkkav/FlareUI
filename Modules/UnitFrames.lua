@@ -2650,6 +2650,7 @@ UF.CHANNEL_TICK_IDS = {
     [1949] = 1,   -- Hellfire
     [5740] = 2,   -- Rain of Fire
     [15407] = 1,  -- Mind Flay
+    [1316697] = 1,   -- Wrack
     [16914] = 1,  -- Hurricane
     [740] = 2,    -- Tranquility
     [1510] = 1,   -- Volley

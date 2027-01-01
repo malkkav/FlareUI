@@ -900,6 +900,82 @@ function OT.ToggleWatched(questID)
     end
 end
 
+-- AUTO TRACK ZONE QUESTS (objectivetracker.autoTrack: off | track | both): the quests of the zone you are in are
+-- tracked as you come in; with both, they are untracked as you leave. Only quests tracked by this (or by the game, as
+-- you took them here) are untracked: kept per character in autoTracked. One you untrack yourself stays so until you
+-- leave the zone (autoDeclined). Never in a fight, on a flight path (it crosses zones) or while the world map has the
+-- quest log on another zone: state.autoTrackWait tries again later.
+OT.AUTO_TRACK_DELAY = 1   -- (the zone's name and map settle first)
+OT.NEW_QUEST = 3          -- seconds a quest counts as just taken
+function OT.AutoTrackLater(delay)
+    local mode = (GetDb() or {}).autoTrack or "off"
+    if mode == "off" or state.autoTrackPending then return end
+    state.autoTrackPending = true
+    C_Timer.After(delay or OT.AUTO_TRACK_DELAY, function()
+        state.autoTrackPending = nil
+        OT.AutoTrack()
+    end)
+end
+function OT.AutoTrack()
+    local mode = (GetDb() or {}).autoTrack or "off"
+    if mode == "off" then return end
+    state.autoTrackWait = InCombatLockdown() or UnitOnTaxi("player") or not OT.QuestMapIsPlayers()
+    if state.autoTrackWait then return end
+    local me = Char()
+    me.autoTracked, me.autoDeclined = me.autoTracked or {}, me.autoDeclined or {}
+    local ours, declined = me.autoTracked, me.autoDeclined
+    ReadLog()
+    CurrentZoneNames()
+    local room = Constants.QuestWatchConsts.MAX_QUEST_WATCHES - state.logTracked
+    local header
+    local add, remove = {}, {}
+    for _, info in ipairs(logBuf) do
+        local questID = info.questID
+        if info.isHeader then
+            header = info.title
+        elseif not info.isHidden and not info.isTask and not info.isBounty and canaccessvalue(questID) and questID and questID > 0 then
+            local here = (header and zoneNames[header]) or OT.OnPlayerMap(questID, true)
+            if here then
+                local taken = state.acceptedAt[questID]
+                if info.ftWatched then
+                    if taken and GetTime() - taken <= OT.NEW_QUEST then ours[questID] = true end
+                elseif not declined[questID] then
+                    add[#add + 1] = questID
+                end
+            else
+                declined[questID] = nil
+                -- (one you pinned or focused stays)
+                if mode == "both" and info.ftWatched and ours[questID] and not me.pinned[questID] and not OT.IsFocused(questID) then
+                    remove[#remove + 1] = questID
+                end
+            end
+        end
+    end
+    -- the zone you left first: it makes room
+    state.autoUntracked = state.autoUntracked or {}
+    for _, questID in ipairs(remove) do
+        ours[questID], state.autoUntracked[questID] = nil, true
+        C_QuestLog.RemoveQuestWatch(questID)
+    end
+    room = room + #remove
+    for _, questID in ipairs(add) do
+        if room <= 0 then break end
+        room = room - 1
+        ours[questID] = true
+        if state.autoUntracked then state.autoUntracked[questID] = nil end
+        C_QuestLog.AddQuestWatch(questID)
+    end
+end
+-- a quest came off the tracker (QUEST_WATCH_LIST_CHANGED): by you, it stays off while you're in its zone
+function OT.AutoTrackChanged(questID, added)
+    if ((GetDb() or {}).autoTrack or "off") == "off" or not questID or added then return end
+    if state.autoUntracked and state.autoUntracked[questID] then state.autoUntracked[questID] = nil return end
+    local me = Char()
+    me.autoDeclined = me.autoDeclined or {}
+    me.autoDeclined[questID] = true
+    if me.autoTracked then me.autoTracked[questID] = nil end
+end
+
 -- the quest focused, or in a fight the one that will be once it ends: a second click undoes the first
 function OT.IsFocused(questID)
     return (OT.focusAfterCombat or C_SuperTrack.GetSuperTrackedQuestID()) == questID
@@ -4179,6 +4255,7 @@ end
 
 function OT:Refresh()
     if not holder then return end
+    OT.AutoTrackLater()
     self:ApplyLook()
     self:Render()
 end
@@ -4222,17 +4299,20 @@ function OT:Init()
     }) do events:RegisterEvent(e) end
     events:RegisterUnitEvent("UNIT_QUEST_LOG_CHANGED", "player")
     OT.KeepFocusChanged()   -- Keep Quest Focus: note the focus we start with
-    events:SetScript("OnEvent", function(_, event, arg1)
+    OT.AutoTrackLater()
+    events:SetScript("OnEvent", function(_, event, arg1, arg2)
         -- (also with a recipe tracked, whose redraw can't touch the buttons in a fight)
         if event == "BAG_UPDATE_DELAYED" and state.itemsShown > 0 then OT:UpdateItemCounts() end
         if event == "PLAYER_ENTERING_WORLD" then
             state.enteredAt = GetTime()   -- (Quest Complete Sound: the log may still be filling in)
             ParkBlizzardTracker()
             OT:CheckContext()
+            OT.AutoTrackLater(3)
             -- once more a moment later: the first layout can come before the fonts are ready
             C_Timer.After(1, function() OT:Render() end)
         elseif event == "PLAYER_REGEN_ENABLED" then
             ParkBlizzardTracker()
+            if state.autoTrackWait then OT.AutoTrackLater() end
             local wasFrozen = state.frozenOrder ~= nil
             state.frozenOrder, state.frozenCollapsed, state.frozenZones = nil, nil, nil
             OT:CheckContext()
@@ -4254,6 +4334,7 @@ function OT:Init()
             -- a flight path starts or ends (UnitOnTaxi can lag the event a moment)
             OT:CheckContext()
             C_Timer.After(0.5, function() OT:CheckContext() end)
+            if state.autoTrackWait then OT.AutoTrackLater() end
             return
         elseif event == "PLAYER_TARGET_CHANGED" then
             UpdateRangeTicker()
@@ -4272,7 +4353,18 @@ function OT:Init()
         elseif event == "ZONE_CHANGED_NEW_AREA" then
             OT.ZoneMoved()
             OT:CheckContext()
+            OT.AutoTrackLater()
+        elseif event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" then
+            OT.AutoTrackLater()
+        elseif event == "QUEST_LOG_UPDATE" then
+            -- (the world map closed: the quest log is back on your zone)
+            if state.autoTrackWait then OT.AutoTrackLater() end
+        elseif event == "QUEST_WATCH_LIST_CHANGED" then
+            OT.AutoTrackChanged(arg1, arg2)
         elseif event == "QUEST_REMOVED" and arg1 then
+            local me = Char()
+            if me.autoTracked then me.autoTracked[arg1] = nil end
+            if me.autoDeclined then me.autoDeclined[arg1] = nil end
             Char().collapsedQuests[arg1] = nil
             Char().pinned[arg1] = nil
             state.seen[arg1] = nil
@@ -4282,6 +4374,8 @@ function OT:Init()
         elseif event == "QUEST_ACCEPTED" then
             if arg1 then state.acceptedAt[arg1] = GetTime() end
             OT:QuestAccepted(arg1)
+            if arg1 and Char().autoDeclined then Char().autoDeclined[arg1] = nil end
+            OT.AutoTrackLater()
             OT.KeepFocusAccepted(arg1)
         elseif event == "SUPER_TRACKING_CHANGED" then
             OT.KeepFocusChanged()

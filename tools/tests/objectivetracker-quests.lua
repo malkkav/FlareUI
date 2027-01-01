@@ -1135,4 +1135,87 @@ do
     db.autoMinimize, env.IsInInstance, env.UnitAffectingCombat, env.UnitOnTaxi = rules, instance, fighting, taxi
     ot:SetMinimized(false)
 end
+-- Auto Track Zone Quests: this zone's quests tracked, and with Track and Untrack off again as you leave
+do
+    local was, acceptedWas, zoneText, taxiWas = {}, db.autoTrack, env.GetRealZoneText, env.UnitOnTaxi
+    for id in pairs(watched) do was[id] = true end
+    local zone, flying = "Westfall", false
+    env.GetRealZoneText = function() return zone end
+    env.GetZoneText = env.GetRealZoneText
+    env.UnitOnTaxi = function() return flying end
+    env.Constants = { QuestWatchConsts = { MAX_QUEST_WATCHES = 25 } }
+    local onMap = env.C_QuestLog.IsOnMap
+    env.C_QuestLog.IsOnMap = function(id) return (id >= 20) == (zone == "Westfall") end
+    local function set(list)
+        for id in pairs(watched) do watched[id] = nil end
+        for _, id in ipairs(list) do watched[id] = true end
+    end
+    local function go(to) zone = to; event("ZONE_CHANGED_NEW_AREA"); ui:flushTimers() end
+    local me = char.objectiveTracker
+    set({ 21 })
+    db.autoTrack = "off"
+    go("Westfall")
+    assert(not watched[22] and not watched[23], "off: nothing tracked")
+    db.autoTrack = "track"
+    ot:Refresh()
+    ui:flushTimers()
+    assert(watched[21] and watched[22] and watched[23] and not watched[24] and not watched[11], "this zone's, no hidden task")
+    go("Elwynn Forest")
+    assert(watched[11] and watched[12] and watched[22], "Track: the last zone's stay")
+    -- Track and Untrack: only those it tracked go; yours, a pinned and a focused one stay
+    db.autoTrack = "both"
+    me.pinned[23] = true
+    go("Westfall")
+    assert(not watched[11] and not watched[12], "left: untracked")
+    go("Elwynn Forest")
+    assert(watched[21] and not watched[22] and watched[23] and watched[11], "yours and the pinned one stay")
+    me.pinned[23] = nil
+    -- untracked by hand: off until you leave the zone
+    watched[11] = nil
+    event("QUEST_WATCH_LIST_CHANGED", 11, false)
+    ot:Refresh()
+    ui:flushTimers()
+    assert(not watched[11] and watched[12], "your choice stays")
+    go("Westfall")
+    event("QUEST_WATCH_LIST_CHANGED", 12, false)
+    go("Elwynn Forest")
+    assert(watched[11] and watched[12], "asked again on the next visit; its own untracking is no choice of yours")
+    -- one the game tracked as you took it here goes with the zone
+    set({})
+    me.autoTracked = {}
+    watched[22] = true
+    go("Westfall")
+    set({ 22 })
+    me.autoTracked = {}
+    event("QUEST_ACCEPTED", 22)
+    ui:flushTimers()
+    go("Elwynn Forest")
+    assert(not watched[22], "taken here: untracked as you leave")
+    -- a fight or a flight: later
+    flying = true
+    go("Westfall")
+    assert(not watched[23])
+    flying = false
+    event("PLAYER_CONTROL_GAINED")
+    ui:flushTimers()
+    assert(watched[23], "landed")
+    ui.combat = true
+    go("Elwynn Forest")
+    assert(watched[23], "nothing in a fight")
+    ui.combat = false
+    event("PLAYER_REGEN_ENABLED")
+    ui:flushTimers()
+    assert(watched[11])
+    -- a full list takes no more
+    env.Constants.QuestWatchConsts.MAX_QUEST_WATCHES = 1
+    set({ 11 })
+    go("Westfall")
+    local n = 0
+    for _ in pairs(watched) do n = n + 1 end
+    assert(n <= 1, "never past the game's limit")
+    env.GetRealZoneText, env.GetZoneText, env.UnitOnTaxi, env.C_QuestLog.IsOnMap, env.Constants = zoneText, zoneText, taxiWas, onMap, nil
+    db.autoTrack = acceptedWas
+    for id in pairs(watched) do watched[id] = nil end
+    for id in pairs(was) do watched[id] = true end
+end
 print("PASS: quest tracker sorting, watch and focus, timers, recipes, auto-minimize and preview")

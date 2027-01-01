@@ -72,6 +72,19 @@ S:Row{ key = "mm.squareBorder", kind = "choice", section = "mm.styleSection",
         Refresh()
         if ns.Minimap and ns.Minimap.PlaceAllButtons then ns.Minimap.PlaceAllButtons() end
     end }
+-- Hide on Minimap: the parts of the square map's top row to take away (Minimap.lua MM.ApplyTopBar)
+local TOP_PARTS = { "zone", "clock", "calendar", "tracking" }
+S:Row{ key = "mm.hideTop", kind = "dropdown", section = "mm.styleSection", path = "minimap.hideTop",
+    choices = { "none", { divider = true }, "zone", "clock", "calendar", "tracking" },
+    toggles = { exclusive = { "none" }, tokens = TOP_PARTS, empty = "none" },
+    get = function()
+        local hide = ns.Minimap and ns.Minimap.TopHidden and ns.Minimap.TopHidden() or {}
+        local on = {}
+        for _, part in ipairs(TOP_PARTS) do if hide[part] then on[#on + 1] = part end end
+        return #on > 0 and table.concat(on, ",") or "none"
+    end,
+    hidden = function() return StyleNow() ~= "square" end,
+    apply = Refresh }
 -- the Info Bar
 -- (the Info Bar shows under the round map too)
 local BAR_VALUES = { "none", "gold", "bags", "durability", "ammo", "shards", "fps", "latency", "biome", "coords", "coordsSimple", "xp", "friends", "guild" }

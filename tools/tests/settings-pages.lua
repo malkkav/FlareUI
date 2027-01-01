@@ -746,7 +746,7 @@ end
 -- (the helpers from Quality of Life, same saved values): greyed in the Gamepad UI
 do
     local got = PageOrder("qt", "behaviour", "^qt%.", "qt.quests")
-    assert(got == "qt.sort qt.completeSound qt.completedLast| qt.focusedFirst| qt.untracked| qt.hideFinished| qt.collapseCompleted| qt.keepFocus| qt.autoAcceptQuests| qt.autoTurnInQuests| qt.questLevelWindow| qt.questLevelNpc| qt.dialogSpace| qt.dialogNumbers|", got)
+    assert(got == "qt.sort qt.completeSound qt.autoTrack qt.completedLast| qt.focusedFirst| qt.untracked| qt.hideFinished| qt.collapseCompleted| qt.keepFocus| qt.autoAcceptQuests| qt.autoTurnInQuests| qt.questLevelWindow| qt.questLevelNpc| qt.dialogSpace| qt.dialogNumbers|", got)
     -- Quest Complete Sound: the chat's alert list (Off first); a pick and the speaker play it (default: core-profile-lifecycle)
     do
         local sound, played = row("qt.completeSound"), {}

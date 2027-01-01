@@ -1480,13 +1480,6 @@ ns.Copy = {
             label = L["Bar Text"],
             section = "db.fonts",
         },
-        ["db.hideMinimapBar"] = {
-            desc = L["Takes the zone and clock off the top of the square minimap, since they're on the Data Bar."],
-            label = L["Hide Minimap Top Bar"],
-            section = "db.content",
-            tags = { "minimap clock zone name calendar tracking addon drawer" },
-            tip = L["Needs Zone and Clock ticked above. Tracking takes the calendar's place, with the addon drawer's small button below it. Click the bar's clock for the calendar."],
-        },
         ["db.left"] = {
             choices = { L["None"], L["Micro Menu"], L["Zone"], L["Biome"], L["Clock"], L["Professions"], L["Secondary Professions"], L["Weapon Skills"], L["Hearthstone"], L["Gold"], L["Bags"], L["Durability"], L["Equipment Set"], L["Spec"], L["Ammo"], L["Soul Shards"], L["FPS"], L["Latency"], L["Coords (Decimals)"], L["Coords (Simple)"], L["Experience"], L["Reputation"], L["Friends"], L["Guild"], L["Volume"] },
             desc = L["What the left side of the bar shows. Some choices:\n* Zone: where you are; click for the map\n* Clock: click for the calendar, right-click for the clock settings\n* Professions: your two main ones\n* Hearthstone: your inn; click to use it, right-click for class teleports\n* Gold, Bags: click to open your bags\n* Equipment Set: the set you wear; click to change it, right-click to save your gear to one\n* Spec: click for your talents, right-click to switch specs with Dual Spec\n* Latency: H is home, W is world\n* Coords: click for the quest log and map\n* Reputation: the faction you track, right-click to pick another\n* Friends, Guild: click for their window, right-click to whisper or invite\n* Volume: click to mute, mouse wheel to change it, right-click for all volumes\n* Biome: forest, desert and so on; point at it for the list"],
@@ -1846,6 +1839,14 @@ ns.Copy = {
             desc = L["The zone's name above the map."],
             label = L["Zone Name"],
             section = "mm.fonts",
+        },
+        ["mm.hideTop"] = {
+            choices = { L["None"], L["Zone Name"], L["Clock"], L["Calendar"], L["Tracking"] },
+            desc = L["Takes parts off the top of the square minimap. The others move to fill the space."],
+            label = L["Hide on Minimap"],
+            section = "mm.styleSection",
+            tags = { "hide minimap top bar", "hide minimap icons", "hide zone name", "hide clock", "hide calendar", "hide tracking", "data bar" },
+            tip = L["The Data Bar can show the zone and the clock. Click its clock for the calendar."],
         },
         ["mm.hudNote"] = {
             kind = "text",
@@ -2514,6 +2515,14 @@ ns.Copy = {
             label = L["Width"],
             section = "np.frameSection",
         },
+        ["qol.acceptInvites"] = {
+            choices = { L["None"], L["Friends"], L["Guild Members"] },
+            desc = L["Accepts group invites right away from the people you tick. Friends includes Battle.net friends."],
+            label = L["Accept Invites"],
+            section = "qol.other",
+            tags = { "auto accept invite", "party invite", "group invite", "friends", "guild" },
+            tip = L["You still choose when the invite asks for a role, or when joining would end your queue."],
+        },
         ["qol.acceptRes"] = {
             desc = L["Accepts resurrections from other players right away."],
             label = L["Accept Resurrections"],
@@ -2872,6 +2881,14 @@ ns.Copy = {
             label = L["Auto Minimize"],
             section = "qt.minimizeIn",
             tags = { "auto-minimize", "instances", "combat", "taxi", "flight path", "flying" },
+        },
+        ["qt.autoTrack"] = {
+            choices = { L["Off"], L["Track"], L["Track and Untrack"] },
+            desc = L["Tracks the quests of the zone you're in:\n* Track: as you enter the zone or take a quest there\n* Track and Untrack: also untracks them when you leave"],
+            label = L["Auto Track Zone Quests"],
+            section = "qt.quests",
+            tags = { "automatic tracking", "auto track", "current zone", "local quests", "untrack" },
+            tip = L["Quests you track, pin or focus yourself stay. One you untrack stays off until you leave the zone."],
         },
         ["qt.autoTurnInQuests"] = {
             desc = L["Turns in finished quests when you talk to the NPC. These wait for you:\n* Repeatable and daily quests\n* A reward to choose\n* A gold or currency cost\n* Marks, crafting materials or account-bound items"],

@@ -700,7 +700,6 @@ local defaults = {
             opacity = 0.75,
             fullWidth = true, width = 1000, height = 28,
             progress = true,            -- Show Progress Bars: the thin line under Professions and Experience
-            hideMinimapBar = false,     -- Hide Minimap Top Bar (Minimap.lua MM.ApplyTopBar)
             -- each section's items, in the order they were ticked
             left = "micro", center = "zone,clock,professions", right = "durability,bags,gold,hearthstone",
             centerClock = true,         -- Centre the Clock: at the bar's exact middle; off: the whole section centred
@@ -756,6 +755,7 @@ local defaults = {
             style = "square",
             squareHeader = "headerless", -- Header (square style): headerless | art (Minimap.lua HEADER_STYLES)
             squareBorder = "bronze",    -- Border (with squareHeader headerless): bronze | thick | thin; Header = squareHeader art (Minimap.lua MM.SQUARE_BORDERS)
+            hideTop = "none",           -- Hide on Minimap (square style): zone,clock,calendar,tracking (Minimap.lua MM.TopHidden)
             autoZoom = 5,               -- seconds before zooming back out (0 = off)
             flareButton = true,         -- FlareUI Minimap Button: FlareUI's own button, on the map or in the drawer (Minimap.lua MM.UpdateFlareButton)
             buttonBag = true,           -- the badge opens a bag with every addon's minimap button (MinimapBag.lua)
@@ -878,7 +878,7 @@ local defaults = {
                 enabled = true,             -- on with the Unit Frames module
                 hidePlayerInRaid = false,   -- Hide Player Frame in a Raid: player and pet frames hide in a raid
                 layouts = {}, tankLayouts = {},
-                sort = "GROUP",            -- GROUP | ROLE | CLASS
+                sort = "GROUP",            -- GROUP | GROUPTANK | GROUPROLE | ROLE | CLASS
                 orientation = "ROWS",      -- ROWS (each group a row, stacked) | COLUMNS
                 mirror = false,            -- Mirror Frame: rows fill from the right
                 groupsPerLine = 8,         -- Groups per Line (per raid size): a new line of groups after this many
@@ -1157,6 +1157,7 @@ local defaults = {
             hideScrollBar = true,       -- Hide Scroll Bar (FlareUI and Custom styles): no thumb; the mouse wheel still scrolls
             questIcons = false,         -- Quest Buttons > Quest Icon: Blizzard's round quest button before each title; click focuses
             focusButtons = false,       -- Quest Buttons > Focus Button: a dot before each title; click focuses
+            autoTrack = "off",          -- Auto Track Zone Quests: off | track | both (and untracked as you leave) (ObjectiveTracker.lua OT.AutoTrack)
             showUntracked = false,      -- Show Untracked Quests: with zone headings, this zone's untracked quests too (dimmed)
             -- on the way in, and open again on the way out: "minimize" or "none"
             autoMinimize = { dungeon = "none", raid = "none", pvp = "none", arena = "none", combat = "none", taxi = "none" },
@@ -1262,6 +1263,7 @@ local defaults = {
 
         -- [[ TWEAKS MODULE ]]
         tweaks = {
+            acceptInvites = "none",     -- Accept Invites: none, or friends,guild (Tweaks.InitAcceptInvites)
             acceptSummon = false,       -- Accept Summons: taken after 10 seconds unless cancelled
             enabled = false,
             moveAnyFrame = true,        -- drag any Blizzard panel by its header; positions in frames{}
@@ -3373,7 +3375,7 @@ do
         -- switches
         -- first of their sections' switches: Range Check (Look) and Show Level (Frame)
         -- the resource bars' two texts right under the sliders, before Range Check
-        "Bar Text", "Show Timer",
+        "Bar Text", "Show Timer", "Show Stops",
         "Range Check", "Show Name", "Show Level", "Show Combat Text", "Threat Text", "Values on Mouseover", "Two-Line Text",
         "Sort by Role", "Show Player", "Show When Solo", "Show Player Frame in a Party", "Group Numbers", "Mirror Frame", "Main Tank Frames", "Show Player Frame in a Raid", "Show Target Markers",
         "Combo Points@switch", "Flip Portrait", "Mirror Portrait", "Mirror Bars", "Portrait@switch", "Only Mana Power Bars",
@@ -3490,13 +3492,13 @@ do
         { name = "Colours & Glows", sections = { Look = true },
           members = { { "Class Colours" }, { "Class Colour Name Box" }, { "Threat Glow" }, { "Combat Glow" } } },
         { name = "Text", sections = { Text = true },
-          members = { { "Show Name", "Name" }, { "Show Timer", "Timer" }, { "Show Icon", "Icon" } } },
+          members = { { "Show Name", "Name" }, { "Show Timer", "Timer" }, { "Show Stops", "Stops" }, { "Show Icon", "Icon" } } },
     }
     -- (the phrase list reads L["..."] literals: tools/enus.js)
     ns.EDIT_TOGGLE_WORDS = function()
         local L = ns.L
         return L["Bar Effects"], L["Colours & Glows"], L["Show"], L["Text"], L["Icons"], L["Icon"], L["Spell Timer"], L["Centred Spell Name"],
-            L["Latency"], L["Spell Pushback"], L["Channel Ticks"], L["Craft Batch"], L["Name"], L["Timer"]
+            L["Latency"], L["Spell Pushback"], L["Channel Ticks"], L["Craft Batch"], L["Name"], L["Timer"], L["Stops"]
     end
     local function Hidden(item)
         local h = item.hidden
@@ -3829,7 +3831,7 @@ do
         -- the frame's look picks: first in its Look section (ns.EditSections takes them there)
         look = { "Portrait", "Flip Portrait", "Mirror Portrait", "Mirror Bars", "Combo Points" },
         text = { "Health Text", "Power Text", "Druid Mana Text", "Name Above Frames", "Text", "Show Name", "Show Level", "Show Combat Text",
-                 "Threat Text", "Bar Text", "Show Timer", "Show Icon", "Level Disc Scale", "Values on Mouseover", "Two-Line Text" },
+                 "Threat Text", "Bar Text", "Show Timer", "Show Stops", "Show Icon", "Level Disc Scale", "Values on Mouseover", "Two-Line Text" },
     }
     -- the section titles reach ns.L as variables (EditSections): listed here for the phrase list
     -- (tools/enus.js reads L["..."] literals)

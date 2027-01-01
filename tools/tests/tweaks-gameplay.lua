@@ -965,6 +965,51 @@ do
     tweaks:Refresh()
 end
 
+-- Accept Invites: friends and guild members only, and never one that asks for a role or costs your queue
+do
+    local was = { env.IsInGroup, env.C_FriendList, env.C_BattleNet, env.IsGuildMember, env.AcceptGroup, env.C_LFGList, env.WillAcceptInviteRemoveQueues, db.acceptInvites }
+    local grouped, listed, queued, taken = false, false, false, 0
+    env.IsInGroup = function() return grouped end
+    env.C_FriendList = { IsFriend = function(guid) return guid == "friend" end }
+    env.C_BattleNet = { GetGameAccountInfoByGUID = function(guid) return guid == "bnet" and {} or nil end }
+    env.IsGuildMember = function(guid) return guid == "guild" end
+    env.AcceptGroup = function() taken = taken + 1 end
+    env.C_LFGList = { HasActiveEntryInfo = function() return listed end }
+    env.WillAcceptInviteRemoveQueues = function() return queued end
+    local function Invite(guid, tank)
+        local before = taken
+        ui:emit("PARTY_INVITE_REQUEST", "Juniper", tank or false, false, false, true, false, false, guid, false)
+        return taken > before
+    end
+    db.acceptInvites = "none"
+    tweaks:Refresh()
+    assert(not Invite("friend"), "off by default")
+    db.acceptInvites = "friends"
+    tweaks:Refresh()
+    assert(Invite("friend") and Invite("bnet") and not Invite("guild") and not Invite("stranger"))
+    db.acceptInvites = "friends,guild"
+    assert(Invite("guild") and not Invite("stranger") and not Invite(nil))
+    assert(not Invite("friend", true), "a role to choose: yours")
+    queued = true
+    assert(not Invite("friend"), "it would end the queue")
+    queued, listed = false, true
+    assert(not Invite("friend"), "listed in the Group Finder")
+    listed = false
+    -- the pop-up closes once you're in the group, not before (closing it declines)
+    assert(Invite("friend"))
+    local count = #hidden
+    ui:emit("GROUP_ROSTER_UPDATE")
+    assert(#hidden == count, "not in yet")
+    grouped = true
+    ui:emit("GROUP_ROSTER_UPDATE")
+    assert(hidden[#hidden] == "PARTY_INVITE" and #hidden == count + 1)
+    ui:emit("GROUP_ROSTER_UPDATE")
+    assert(#hidden == count + 1 and not Invite("friend"), "in a group already")
+    env.IsInGroup, env.C_FriendList, env.C_BattleNet, env.IsGuildMember = was[1], was[2], was[3], was[4]
+    env.AcceptGroup, env.C_LFGList, env.WillAcceptInviteRemoveQueues, db.acceptInvites = was[5], was[6], was[7], was[8]
+    tweaks:Refresh()
+end
+
 -- (P7) Accept Summons switched on (or a /reload) while a summon waits: its countdown starts at once
 do
     tweaks.summon.ticker = nil

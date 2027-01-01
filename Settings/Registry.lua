@@ -57,7 +57,6 @@ Settings.NEW = {
     ["db.em.show"] = "7.4",
     ["db.font.clock"] = "7.4",
     ["db.font.text"] = "7.4",
-    ["db.hideMinimapBar"] = "7.4",
     ["db.left"] = "7.4",
     ["db.opacity"] = "7.4",
     ["db.progress"] = "7.4",

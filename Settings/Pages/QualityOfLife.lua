@@ -41,6 +41,10 @@ S:Row{ key = "qol.trainAll", half = true, tab = "gameplay", section = "qol.other
 -- accepting for you at the bottom
 S:Row{ key = "qol.acceptRes", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.acceptRes" }
 S:Row{ key = "qol.acceptSummon", half = true, tab = "gameplay", section = "qol.other", path = "tweaks.acceptSummon" }
+-- whose group invites are taken for you
+S:Row{ key = "qol.acceptInvites", kind = "dropdown", tab = "gameplay", section = "qol.other", path = "tweaks.acceptInvites",
+    toggles = { exclusive = { "none" }, tokens = { "friends", "guild" }, empty = "none" },
+    choices = { "none", { divider = true }, "friends", "guild" } }
 -- each worn item's enchant beside its slot on the character sheet (CharacterEnchants.lua). A toggle
 -- dropdown: Off alone, then Show Enchants and Show Missing ticked together or apart; saved as "off" or the
 -- ticked tokens ("show,missing"). It sorts first in the section, over the switch pairs

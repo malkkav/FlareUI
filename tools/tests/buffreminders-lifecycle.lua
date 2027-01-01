@@ -512,6 +512,26 @@ br.Update()
 assert(iconFor("custom1") and iconFor("custom2") and db.custom.PRIEST[2].id == 2)
 br.SetCustom("none")
 
+-- a buff typed by name that the game can't look up: its picture and spell ID are kept the first time it is seen
+do
+    br.AddCustom("Gift of the Grove")
+    local stored = db.custom.PRIEST[1]
+    local icon = assert(iconFor("custom" .. stored.id))
+    assert(icon.entry.icon == 134400 and not stored.icon, "not known yet: a question mark")
+    auras.player = auras.player or {}
+    auras.player["Gift of the Grove"] = { expirationTime = 0, sourceUnit = "party1", spellId = 777001, icon = 424242 }
+    br.Update()
+    assert(stored.icon == 424242 and stored.buffID == 777001, "seen: kept")
+    auras.player["Gift of the Grove"] = nil
+    br.Update()
+    assert(iconFor("custom" .. stored.id).entry.icon == 424242, "its own picture once it is gone")
+    br.Resolve()
+    br.Update()
+    local entry = iconFor("custom" .. stored.id).entry
+    assert(entry.icon == 424242 and entry.def.combatIDs[1] == 777001, "after a reload too")
+    br.SetCustom("none")
+end
+
 do   -- the Food reminder off: a bag change reads no slot
     local was, reads, slots = db.consumables, 0, env.C_Container.GetContainerNumSlots
     env.C_Container.GetContainerNumSlots = function(...) reads = reads + 1 return slots(...) end
@@ -1553,6 +1573,25 @@ do
     ids = br.SelfIDs(food)
     assert(ids[19705] and ids[18192] and ids[24799], "every Well Fed by ID")
     assert(br.SelfIDs(elixir)[17538])
+end
+
+-- Battlegrounds (eshreff 12-30): the food reminder's own containers know Forever's Well Fed buffs too, so
+-- eating there makes it go away
+do
+    local wasSecret, was, wasFood = secret, db.consumables, db.food
+    db.consumables, db.food = "always", true
+    br.Resolve()
+    secret = true
+    br.Update()
+    local st = assert(br.native.states["aura:food"], "the food reminder goes through the containers there")
+    local ids = st.gate.groups.fui.candidates.includeSpellIDs
+    for _, id in ipairs({ 19705, 24799, 25661, 1225780, 1248406, 1248422, 1249520, 1249926, 1319310, 470361 }) do
+        assert(ids[id], "a food buff the reminder misses in a battleground: " .. id)
+    end
+    assert(not ids[17538], "an elixir's buff is not food")
+    secret, db.consumables, db.food = wasSecret, was, wasFood
+    br.Resolve()
+    br.Update()
 end
 
 -- (12-21 audit B1) Only Provider: a warrior in another raid group doesn't give you Battle Shout

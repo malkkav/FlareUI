@@ -391,38 +391,78 @@ do
     db.scaleLayouts = nil
     minimap:UpdateLayout()
 end
--- Data Bar > Hide Minimap Top Bar: the zone, the clock and their plate go; tracking takes the calendar's corner, with
--- the drawer's button under it (or the calendar, without one); all back when it is switched off
+-- Hide on Minimap: each part of the top row goes by itself, and the others fill the space
 do
     local env, ns = square.ui.env, square.ns
-    local hides = true
-    ns.DataBar = { HidesMinimapBar = function() return hides end }
-    local zone, clock, calendar = cluster.ZoneTextButton, env.TimeManagerClockButton, env.GameTimeFrame
-    minimap:UpdateLayout()
-    assert(not minimap.Header:IsShown() and zone:GetAlpha() == 0 and clock:GetAlpha() == 0 and not clock:IsMouseEnabled())
-    local tracking = cluster.Tracking
+    local zone, clock, calendar, tracking = cluster.ZoneTextButton, env.TimeManagerClockButton, env.GameTimeFrame, cluster.Tracking
+    local header = minimap.Header
     local function At(frame, point, to, toPoint)
         local p, rel, relPoint = frame:GetPoint()
         return p == point and rel == to and relPoint == toPoint
     end
+    local function Top(frame) return (select(5, frame:GetPoint())) end
+    local function hide(value) square.db.hideTop = value; minimap.ApplyTopBar() end
+    local wide = header:GetWidth()
+    -- the calendar or tracking alone: the zone bar takes its room
+    hide("calendar")
+    assert(calendar:GetAlpha() == 0 and not calendar:IsMouseEnabled() and tracking:GetAlpha() == 1 and header:IsShown())
+    assert(header:GetWidth() > wide and At(header, "LEFT", tracking, "RIGHT"), "the zone bar reaches the right corner")
+    hide("tracking")
+    assert(tracking:GetAlpha() == 0 and not tracking.Button:IsMouseEnabled() and calendar:GetAlpha() == 1)
+    assert(header:GetWidth() > wide and At(header, "TOPLEFT", minimap.Frame, "TOPLEFT"), "and the left one")
+    -- the clock alone: the name has its room; the zone alone: a bar as wide as the clock, at the right
+    hide("clock")
+    assert(clock:GetAlpha() == 0 and zone:GetAlpha() == 1 and header:GetWidth() == wide)
+    local _, _, _, clockless = zone:GetPoint(2)
+    hide("zone")
+    assert(zone:GetAlpha() == 0 and clock:GetAlpha() == 1 and header:IsShown() and header:GetWidth() < wide / 2)
+    assert(At(header, "TOPRIGHT", minimap.Frame, "TOPRIGHT") and At(tracking, "TOPLEFT", minimap.Frame, "TOPLEFT"))
+    assert(select(4, zone:GetPoint(2)) < clockless)
+    -- both: no bar, the buttons one under the other in the right corner
+    hide("zone,clock")
+    assert(not header:IsShown() and zone:GetAlpha() == 0 and clock:GetAlpha() == 0 and not clock:IsMouseEnabled())
     assert(At(tracking, "TOPRIGHT", minimap.Frame, "TOPRIGHT"))
     -- the mail icon goes up with it, level with tracking
-    local function Top(frame) return (select(5, frame:GetPoint())) end
     local mailUp = Top(cluster.IndicatorFrame)
     assert(mailUp == Top(tracking), "mail level with tracking")
-    assert(calendar:GetAlpha() == 1 and At(calendar, "TOP", tracking, "BOTTOM"), "no drawer button: the calendar under tracking")
+    assert(calendar:GetAlpha() == 1 and At(calendar, "TOP", tracking, "BOTTOM"), "the calendar under tracking")
+    -- the drawer's small button: under the last one left, or in the corner
     local drawer = env.CreateFrame("Button", "FlareUI_DrawerButton", cluster)
     minimap.ApplyTopBar()
+    assert(calendar:GetAlpha() == 1 and At(drawer, "TOP", calendar, "BOTTOM"), "the calendar stays until you pick it")
+    hide("zone,clock,tracking")
+    assert(At(calendar, "TOPRIGHT", minimap.Frame, "TOPRIGHT") and At(drawer, "TOP", calendar, "BOTTOM"))
+    hide("zone,clock,calendar,tracking")
+    assert(At(drawer, "TOPRIGHT", minimap.Frame, "TOPRIGHT"), "nothing left: the corner")
+    hide("zone,clock,calendar")
     assert(calendar:GetAlpha() == 0 and At(drawer, "TOP", tracking, "BOTTOM"))
     minimap:UpdateLayout()
     assert(At(tracking, "TOPRIGHT", minimap.Frame, "TOPRIGHT") and At(drawer, "TOP", tracking, "BOTTOM"), "a new layout keeps it")
-    hides = false
-    minimap.ApplyTopBar()
+    hide("none")
     assert(Top(cluster.IndicatorFrame) < mailUp, "mail back under the title band")
-    assert(minimap.Header:IsShown() and zone:GetAlpha() == 1 and clock:IsMouseEnabled() and calendar:GetAlpha() == 1)
+    assert(header:IsShown() and header:GetWidth() == wide and zone:GetAlpha() == 1 and clock:IsMouseEnabled() and calendar:GetAlpha() == 1)
     assert(At(drawer, "TOP", calendar, "BOTTOM") and At(tracking, "TOPLEFT", minimap.Frame, "TOPLEFT")
-        and At(calendar, "LEFT", minimap.Header, "RIGHT"))
-    env.FlareUI_DrawerButton, ns.DataBar = nil, nil
+        and At(calendar, "LEFT", header, "RIGHT") and tracking.Button:IsMouseEnabled())
+    -- the Data Bar's old switch moves here once, as it looked; off, or with no zone or clock on the bar, it did nothing
+    local was = ns.db.profile.databar
+    local function Moved(bar, style)
+        square.db.hideTop, square.db.drawerStyle = nil, style
+        ns.db.profile.databar = bar
+        minimap.TopHidden()
+        assert(bar.hideMinimapBar == nil, "once")
+        return square.db.hideTop
+    end
+    local styleWas = square.db.drawerStyle
+    local function Bar(fields)
+        local bar = { enabled = true, hideMinimapBar = true, left = "micro", center = "zone,clock", right = "bags" }
+        for key, value in pairs(fields or {}) do bar[key] = value end
+        return bar
+    end
+    assert(Moved(Bar(), "blizzard") == "zone,clock,calendar" and Moved(Bar(), "sundial") == "zone,clock")
+    assert(Moved(Bar({ hideMinimapBar = false }), "sundial") == nil and Moved(Bar({ center = "clock" }), "sundial") == nil)
+    assert(Moved(Bar({ enabled = false }), "sundial") == nil)
+    ns.db.profile.databar, square.db.drawerStyle, square.db.hideTop = was, styleWas, nil
+    env.FlareUI_DrawerButton = nil
     drawer:Hide()
 end
 assert(not db.coords and not db.coordsOnHover and not db.fps and not db.latency)

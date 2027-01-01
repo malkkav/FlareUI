@@ -132,6 +132,8 @@ local function Quests(key, path, invert)
     S:Row{ key = "qt." .. key, path = "objectivetracker." .. path, invert = invert, apply = Refresh, section = "qt.quests", half = true,
         tab = "behaviour" }
 end
+S:Row{ key = "qt.autoTrack", kind = "choice", path = "objectivetracker.autoTrack", choices = { "off", "track", "both" },
+    section = "qt.quests", tab = "behaviour", apply = Refresh }
 -- In pairs by job: the order (Completed Last | Focused Quest First), what the tracker lists
 -- (Show Untracked Quests | Show Completed Objectives), how quests behave (Collapse Completed | Keep Quest Focus)
 Quests("completedLast", "completedLast")

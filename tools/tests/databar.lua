@@ -264,17 +264,6 @@ do
     D:Refresh()
     ui:flushTimers()
 end
--- Hide Minimap Top Bar: only with FlareUI's square minimap, the zone and the clock on the bar
-assert(not D.CanHideMinimapBar())
-ns.db.profile.minimap = { enabled = true, style = "square" }
-assert(D.CanHideMinimapBar() and not D.HidesMinimapBar())
-db.hideMinimapBar = true
-assert(D.HidesMinimapBar())
-db.center = "clock"
-assert(not D.HidesMinimapBar(), "no zone on the bar: the minimap keeps its own")
-db.center, ns.db.profile.minimap.style = "zone,clock", "round"
-assert(not D.HidesMinimapBar())
-
 -- tooltips: the profession list, a micro button's name and key
 local smith = bar.sides.center[4]
 smith:RunScript("OnEnter")

@@ -487,6 +487,19 @@ do
     rb.Flight.Update(holder)
     assert(holder.StopName:GetText() == "Ironforge" and holder.StopTime:GetText() == "1:25", holder.StopTime:GetText())
     assert(#holder.flightTicks == 1 and holder.flightTicks[1]:IsShown())
+    -- Show Stops off: no line, no next stop, the bar's own texts stay; on again brings them back mid-flight
+    local cfg = ns.db.profile.unitframes.resource.bars.flight
+    cfg.showStops = false
+    rb.Flight.Update(holder)
+    assert(not holder.flightTicks[1]:IsShown() and holder.StopName:GetText() == "" and holder.StopTime:GetText() == "", "Show Stops off")
+    assert(holder.Text:GetText() ~= "" and holder.Label:GetText() ~= "")
+    rb.DrawSample(holder)
+    assert(not holder.flightTicks[1]:IsShown(), "nor in Edit Mode's sample")
+    cfg.showStops = nil
+    rb.DrawSample(holder)
+    assert(holder.flightTicks[1]:IsShown() and holder.flightTicks[2]:IsShown())
+    rb.Flight.Update(holder)
+    assert(holder.StopName:GetText() == "Ironforge" and holder.flightTicks[1]:IsShown() and not holder.flightTicks[2]:IsShown())
     -- both times change on the same tick
     local gap
     local function Seconds(text) local m, s = text:match("(%d+):(%d+)") return m * 60 + s end

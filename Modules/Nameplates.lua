@@ -1841,6 +1841,32 @@ function NP.AuraLift(db, place)
     return (look and look.cellHeight or size) + C.AURA_GAP
 end
 
+function NP.PlaceAuraRow(p, db, place, row)
+    local container = p.auras[place].container
+    container:ClearAllPoints()
+    local point = (row == "left" and "BOTTOMLEFT") or (row == "right" and "BOTTOMRIGHT") or "BOTTOM"
+    container:SetPoint(point, p.box, (row == "left" and "TOPLEFT") or (row == "right" and "TOPRIGHT") or "TOP",
+        (row == "left" and -1 or row == "right" and 1 or 0) * NP.AuraOverhang(p, db),
+        C.AURA_GAP + NP.AuraLift(db, place) + (p.nameAboveLift or 0))
+end
+-- Stacked rows: the higher one sits on the lower one itself, so it comes down when that row is empty or has fewer
+-- lines (the rows take their icons' size). Until the lower row is built, or if the game refuses: NP.AuraLift's spot.
+function NP.HangAuraRow(p, db)
+    local stack = NP.AuraStack(db)
+    if not stack or p.nameOnly then return end
+    local place = stack == "buffsTop" and "buffs" or "debuffs"
+    local upper = p.auras[place]
+    local lower = p.auras[stack == "buffsTop" and "debuffs" or "buffs"]
+    if not (upper and lower and upper.used and lower.used) then return end
+    local row = NP.AuraRowSide(db, place)
+    local side = (row == "left" and "LEFT") or (row == "right" and "RIGHT") or ""
+    local container = upper.container
+    container:ClearAllPoints()
+    if not pcall(container.SetPoint, container, "BOTTOM" .. side, lower.container, "TOP" .. side, 0, C.AURA_GAP) then
+        NP.PlaceAuraRow(p, db, place, row)
+    end
+end
+
 -- The dispel type icons only on units you can help. The look already leaves them out on enemy types, but a plate
 -- reused in a fight can keep its earlier type's buttons (Blizzard locks them), so the unit is asked too.
 function NP.DispelSide(p)
@@ -2085,13 +2111,7 @@ local function LayoutAuras(p, db, onlyNew)
             -- above the plate, as the unit frames: buffs from the left, debuffs from the right; one alone
             -- centred, as Blizzard's (the container takes its icons' size, so its middle is theirs)
             local row = NP.AuraRowSide(db, place)
-            if row then
-                container:ClearAllPoints()
-                local point = (row == "left" and "BOTTOMLEFT") or (row == "right" and "BOTTOMRIGHT") or "BOTTOM"
-                container:SetPoint(point, p.box, (row == "left" and "TOPLEFT") or (row == "right" and "TOPRIGHT") or "TOP",
-                    (row == "left" and -1 or row == "right" and 1 or 0) * NP.AuraOverhang(p, db),
-                    C.AURA_GAP + NP.AuraLift(db, place) + (p.nameAboveLift or 0))
-            end
+            if row then NP.PlaceAuraRow(p, db, place, row) end
             -- (crowd control and defensives beside the plate: NP.PlaceSides)
             pcall(container.SetFlowLayoutAxis, container, AnchorUtil.FlowLayoutAxis.Horizontal)
             local big = (place == "cc" or place == "defensives") and NP.BigSide(db, place) or nil
@@ -2109,6 +2129,7 @@ local function LayoutAuras(p, db, onlyNew)
             if not on then container:ClearAllPoints() end
         end
     end
+    NP.HangAuraRow(p, db)
     if pending and not p.warming then NP.QueueRows(p) end
     return pending
 end

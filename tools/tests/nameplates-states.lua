@@ -781,6 +781,31 @@ do
     assert(plates.AuraRowSide(view, "buffs") == "left" and plates.AuraRowSide(view, "debuffs") == "right", "One Line: halves")
     assert(plates.AuraRowSide(view, "cc") == nil)
 end
+-- stacked rows: the higher one sits on the lower one itself, so an empty or shorter lower row leaves no gap
+do
+    local box = env.CreateFrame("Frame")
+    local plate = { box = box, plateW = 156, auras = {
+        buffs = { container = env.CreateFrame("Frame"), used = true }, debuffs = { container = env.CreateFrame("Frame"), used = false } } }
+    local view = { width = 150, debuffs = "mine", buffs = "all", auraRows = "debuffsTop", auraAlign = "left", buffSize = 18, debuffSize = 18 }
+    local upper, lower = plate.auras.debuffs.container, plate.auras.buffs.container
+    plates.PlaceAuraRow(plate, view, "debuffs", "left")
+    plates.HangAuraRow(plate, view)
+    assert(select(2, upper:GetPoint(1)) == box, "the lower or higher row not built yet: the fixed spot")
+    plate.auras.debuffs.used = true
+    plates.HangAuraRow(plate, view)
+    local point, rel, relPoint, x = upper:GetPoint(1)
+    assert(point == "BOTTOMLEFT" and rel == lower and relPoint == "TOPLEFT" and x == 0, "on the buffs")
+    -- refused by the game: its fixed spot again
+    local set = upper.SetPoint
+    upper.SetPoint = function(self, a, to, ...) if to == lower then error("refused") end return set(self, a, to, ...) end
+    plates.HangAuraRow(plate, view)
+    assert(select(2, upper:GetPoint(1)) == box)
+    upper.SetPoint = nil
+    -- One Line: nothing to hang
+    view.auraRows = "one"
+    plates.HangAuraRow(plate, view)
+    assert(select(2, upper:GetPoint(1)) == box)
+end
 -- the dispel type icons: only on friendly plates you can help, a plate reused in a fight included
 do
     local AP, look, seen = ns.AuraPolicy, ns.AuraLook, nil

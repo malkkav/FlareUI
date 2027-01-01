@@ -595,11 +595,36 @@ function MM.FitZone()
     zoneText:SetTextScale(math.max(MM.ZONE_MIN_SCALE, room / need))
 end
 
+-- Hide on Minimap (minimap.hideTop): the parts of the top row picked there, { zone, clock, calendar, tracking = true }.
+-- FlareUI's square map only. MM.topHidden: as last applied (MM.ApplyTopBar)
+MM.TOP_PARTS = { "zone", "clock", "calendar", "tracking" }
+MM.topHidden = {}
+function MM.TopHidden()
+    local db = GetDb()
+    local hide = {}
+    if not db then return hide end
+    -- the Data Bar's old Hide Minimap Top Bar switch, once: what it hid while it worked (the zone and the clock on the
+    -- Data Bar; the calendar too, with the drawer's small button in its place)
+    local bar = ns.db.profile.databar
+    if bar and bar.hideMinimapBar ~= nil then
+        local items = "," .. table.concat({ bar.left or "", bar.center or "", bar.right or "" }, ",") .. ","
+        if bar.hideMinimapBar and bar.enabled and items:find(",zone,", 1, true) and items:find(",clock,", 1, true) then
+            local drawer = db.drawerStyle == "blizzard" or (db.drawerStyle ~= "disabled" and db.sundial == false)
+            db.hideTop = drawer and "zone,clock,calendar" or "zone,clock"
+        end
+        bar.hideMinimapBar = nil
+    end
+    for part in tostring(db.hideTop or ""):gmatch("[^,]+") do hide[part] = true end
+    hide.none = nil
+    return hide
+end
+
 local function PlaceZone()
     local zoneButton, header = Cluster.ZoneTextButton, MM.Header
     zoneButton:ClearAllPoints()
     zoneButton:SetPoint("TOPLEFT", header, "TOPLEFT", HEADER_GAP, 0)
-    zoneButton:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -clockWidth, 0)
+    -- (the clock hidden: the name takes its room)
+    zoneButton:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -(MM.topHidden.clock and HEADER_GAP or clockWidth), 0)
     Raise(zoneButton)
     MM.FitZone()
 end
@@ -676,6 +701,8 @@ local function StyleHeader()
             if width == clock:GetWidth() then return end
             clock:SetWidth(width)
             clockWidth = width
+            -- (the clock alone in the bar: the bar is as wide as it)
+            if MM.topHidden.zone and not MM.topHidden.clock then MM.PlaceTopRow() end
             PlaceZone()
         end
         hooksecurefunc("TimeManagerClockButton_Update", FitClock)
@@ -687,9 +714,11 @@ local function StyleHeader()
 end
 
 -- Tracking, the zone / clock bar and the calendar, left to right along the frame art's top (the
--- real row and the settings preview's sample). gone: Hide Minimap Top Bar, tracking in the calendar's corner and
--- the calendar under it (the drawer's button takes that spot when there is one: MM.ApplyTopBar)
-function MM.PlaceHeaderRow(frame, tracking, header, calendar, gone)
+-- real row and the settings preview's sample). hide: the parts Hide on Minimap takes away. The bar takes the room of
+-- a hidden button; with no zone name it is as wide as the clock (clockW), at the right. With neither, the buttons
+-- left go one under the other in the right corner. A hidden part keeps a place: Blizzard still shows these frames
+function MM.PlaceHeaderRow(frame, tracking, header, calendar, hide, clockW)
+    hide = hide or {}
     tracking:ClearAllPoints()
     calendar:ClearAllPoints()
     header:ClearAllPoints()
@@ -697,62 +726,89 @@ function MM.PlaceHeaderRow(frame, tracking, header, calendar, gone)
     -- shift: the row centred on the frame art, not the map (the bronze reaches 9 out on the left, 7 on
     -- the right: its centre is 1 left of the map's)
     local shift, top = HeaderStyle().shift or 0, -HeaderStyle().headerTop
-    header:SetWidth(frame:GetWidth() - 2 * side - tracking:GetWidth() - calendar:GetWidth() - 2 * HEADER_GAP)
-    if gone then
+    local trackRoom = hide.tracking and 0 or tracking:GetWidth() + HEADER_GAP
+    local calendarRoom = hide.calendar and 0 or calendar:GetWidth() + HEADER_GAP
+    header:SetWidth(frame:GetWidth() - 2 * side - trackRoom - calendarRoom)
+    if hide.zone and hide.clock then
         tracking:SetPoint("TOPRIGHT", frame, "TOPRIGHT", shift - side, top)
         header:SetPoint("RIGHT", tracking, "LEFT", -HEADER_GAP, 0)
-        calendar:SetPoint("TOP", tracking, "BOTTOM", 0, -HEADER_GAP)
+        if hide.tracking or hide.calendar then
+            calendar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", shift - side, top)
+        else
+            calendar:SetPoint("TOP", tracking, "BOTTOM", 0, -HEADER_GAP)
+        end
         return
     end
     tracking:SetPoint("TOPLEFT", frame, "TOPLEFT", side + shift, top)
-    header:SetPoint("LEFT", tracking, "RIGHT", HEADER_GAP, 0)
-    calendar:SetPoint("LEFT", header, "RIGHT", HEADER_GAP, 0)
+    if hide.zone then
+        header:SetWidth((clockW or clockWidth) + PLATE_INSET)
+        header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", shift - side - calendarRoom, top)
+    elseif hide.tracking then
+        header:SetPoint("TOPLEFT", frame, "TOPLEFT", side + shift, top)
+    else
+        header:SetPoint("LEFT", tracking, "RIGHT", HEADER_GAP, 0)
+    end
+    if hide.calendar then
+        calendar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", shift - side, top)
+    else
+        calendar:SetPoint("LEFT", header, "RIGHT", HEADER_GAP, 0)
+    end
+end
+function MM.PlaceTopRow()
+    MM.PlaceHeaderRow(MM.Frame, Cluster.Tracking, MM.Header, _G.GameTimeFrame, MM.topHidden)
+end
+-- the drawer's small button: under the calendar's place, as Blizzard's; with the zone and the clock hidden, under the
+-- last button left in the corner, or in the corner itself
+function MM.PlaceDrawerButton(button, frame, tracking, calendar, hide)
+    button:ClearAllPoints()
+    if hide.zone and hide.clock and hide.calendar and hide.tracking then
+        button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", (HeaderStyle().shift or 0) - (HeaderStyle().side or HEADER_SIDE), -HeaderStyle().headerTop)
+    else
+        button:SetPoint("TOP", hide.zone and hide.clock and hide.calendar and tracking or calendar, "BOTTOM", 0, 1)
+    end
 end
 
--- Data Bar > Hide Minimap Top Bar: the zone and the clock are on the Data Bar, so theirs goes from the map and
--- tracking takes the calendar's place. The drawer's own button sits under it, as it did under the calendar, which
--- goes; without that button the calendar sits there. Hidden by opacity and mouse alone: Blizzard shows and places
--- these frames itself, and the Data Bar still presses them.
+-- Hidden by opacity and mouse alone: Blizzard shows and places these frames itself, and the Data Bar still presses them
 function MM.ApplyTopBar()
     if not MM.Header then return end
-    local gone = ns.DataBar and ns.DataBar.HidesMinimapBar and ns.DataBar.HidesMinimapBar() or false
-    if not gone and not MM.topBarGone then return end
+    local hide = MM.TopHidden()
+    if not next(hide) and not next(MM.topHidden) then return end
     -- (a gathering addon's secure button on the map protects it: the layout after the fight does this)
     if InCombatLockdown() and MinimapFrame:IsProtected() then MM:UpdateLayout() return end
-    MM.topBarGone = gone
+    MM.topHidden = hide
     local calendar, drawer = _G.GameTimeFrame, _G.FlareUI_DrawerButton
     local function Set(frame, off)
         if not frame then return end
         frame:SetAlpha(off and 0 or 1)
         frame:EnableMouse(not off)
     end
-    MM.PlaceHeaderRow(MM.Frame, Cluster.Tracking, MM.Header, calendar, gone)
+    MM.PlaceTopRow()
+    PlaceZone()
     MM.PlaceIndicators()
-    MM.Header:SetShown(not gone)
-    Set(Cluster.ZoneTextButton, gone)
-    Set(_G.TimeManagerClockButton, gone)
-    Set(calendar, gone and drawer ~= nil)
-    if drawer then
-        drawer:ClearAllPoints()
-        drawer:SetPoint("TOP", gone and Cluster.Tracking or calendar, "BOTTOM", 0, 1)
-    end
+    MM.Header:SetShown(not (hide.zone and hide.clock))
+    Set(Cluster.ZoneTextButton, hide.zone)
+    Set(_G.TimeManagerClockButton, hide.clock)
+    Set(calendar, hide.calendar)
+    Cluster.Tracking:SetAlpha(hide.tracking and 0 or 1)
+    Cluster.Tracking.Button:EnableMouse(not hide.tracking)
+    if drawer then MM.PlaceDrawerButton(drawer, MM.Frame, Cluster.Tracking, calendar, hide) end
 end
 
 local function PlaceHeader()
-    MM.PlaceHeaderRow(MM.Frame, Cluster.Tracking, MM.Header, _G.GameTimeFrame, MM.topBarGone)
+    MM.PlaceTopRow()
     PlaceZone()
     MM.ApplyTopBar()
 end
 
--- Mail and similar indicators: top-left, just below the title band; with Hide Minimap Top Bar, up in the corner
--- tracking left, level with it
+-- Mail and similar indicators: top-left, just below the title band; with the zone and the clock hidden, up in the
+-- corner tracking left, level with it
 local function PlaceIndicators()
     local indicators = Cluster.IndicatorFrame
     Raise(indicators)
     indicators:ClearAllPoints()
     local style = HeaderStyle()
     indicators:SetPoint("TOPLEFT", MM.Frame, "TOPLEFT", style.side or HEADER_SIDE,
-        -(MM.topBarGone and style.headerTop or style.band + MAIL_GAP))
+        -(MM.topHidden.zone and MM.topHidden.clock and style.headerTop or style.band + MAIL_GAP))
 end
 MM.PlaceIndicators = PlaceIndicators
 
@@ -3826,16 +3882,20 @@ do
             MM.sampleArt = nil
             sq:SetHeight(MAP_SIZE + 2 * FRAME_PAD + MM.TitleRoom())
             ApplyBorder(sq.Art, sq.Above)
-            MM.PlaceHeaderRow(sq.Art, sq.Tracking, sq.Header, sq.Calendar, MM.topBarGone)
-            sq.Header:SetShown(not MM.topBarGone)
+            local hide, clockWidth = MM.TopHidden(), MM.ClockWidth(plate.Clock)
+            MM.PlaceHeaderRow(sq.Art, sq.Tracking, sq.Header, sq.Calendar, hide, clockWidth)
+            sq.Header:SetShown(not (hide.zone and hide.clock))
+            sq.Tracking:SetShown(not hide.tracking)
+            sq.Calendar:SetShown(not hide.calendar)
+            plate.Zone:SetShown(not hide.zone)
+            plate.Clock:SetShown(not hide.clock)
             f.sunOverhang = MM.SquareBorder().sun
             MM.sampleHeader = nil
             -- the zone text runs up to the clock, which grows with its time (StyleHeader)
             local header = f.Square.Header
-            local clockWidth = MM.ClockWidth(plate.Clock)
             plate.Zone:ClearAllPoints()
             plate.Zone:SetPoint("TOPLEFT", header, "TOPLEFT", HEADER_GAP + PLATE_INSET, 0)
-            plate.Zone:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -clockWidth, 0)
+            plate.Zone:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -(hide.clock and PLATE_INSET or clockWidth), 0)
             plate.Clock:ClearAllPoints()
             plate.Clock:SetPoint("RIGHT", header, "RIGHT", -PLATE_INSET, 0)
         end
@@ -3879,10 +3939,7 @@ do
             if f.Flare:IsShown() then PlaceSampleFlare(f, square, db) end
             f.Badge.Highlight:SetShown(drawerOn and style == "sundial")
             f.Compartment:SetShown(drawerOn and style == "blizzard")
-            f.Compartment:ClearAllPoints()
-            local gone = square and MM.topBarGone or false
-            base.Calendar:SetShown(not (gone and f.Compartment:IsShown()))
-            f.Compartment:SetPoint("TOP", gone and base.Tracking or base.Calendar, "BOTTOM", 0, 1)
+            MM.PlaceDrawerButton(f.Compartment, square and f.Square.Art or base, base.Tracking, base.Calendar, square and MM.TopHidden() or {})
         end
         if drawer and drawerOn then
             local w, h, count = bag.DrawSample(drawer, preview)

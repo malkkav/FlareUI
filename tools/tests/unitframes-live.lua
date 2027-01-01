@@ -741,6 +741,7 @@ do
     assert(shown() == 2, "a channel cut short keeps only the ticks still to come")
     channel(686)
     assert(shown() == 0, "a spell with no known tick rate: none")
+    assert(UF.CHANNEL_TICK_IDS[1316697] == 1, "Wrack ticks each second")
     channel(25345)
     UF.UpdatePlayerCastExtras(cast, "UNIT_SPELLCAST_START", false, nil, 1000, 6000, nil, 5143)
     assert(shown() == 0, "a cast: none")

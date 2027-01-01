@@ -189,6 +189,9 @@ end
 option(holder, "Group Order").set("Modern", "GROUPTANK")
 assert(group1:IsShown() and not (E.FlareUI_RaidAll and E.FlareUI_RaidAll:IsShown()), "Tanks First keeps the groups")
 assert(group1:GetAttribute("groupBy") == "ASSIGNEDROLE" and group1:GetAttribute("groupingOrder") == "TANK")
+option(holder, "Group Order").set("Modern", "GROUPROLE")
+assert(group1:IsShown() and group1:GetAttribute("groupBy") == "ASSIGNEDROLE" and group1:GetAttribute("groupingOrder") == "TANK,DAMAGER,HEALER,NONE",
+    "Group, by Role: tanks, damage, healers inside each group")
 option(holder, "Group Order").set("Modern", "GROUP")
 assert(group1:GetAttribute("groupBy") == nil and group1:GetAttribute("groupingOrder") == nil, "Group: index order again")
 option(holder, "Group Order").set("Modern", "ROLE")
@@ -447,6 +450,8 @@ do
     assert(RF.PerLine() == 8 and option(holder, "Groups per Line").hidden(), "Group Order Role: hidden")
     db.sort = "GROUPTANK"
     assert(not option(holder, "Groups per Line").hidden(), "Group, Tanks First keeps Groups per Line")
+    db.sort = "GROUPROLE"
+    assert(not option(holder, "Groups per Line").hidden(), "Group, by Role too")
     db.sort = "GROUP"
     assert(not option(holder, "Groups per Line").hidden())
     -- at most two lines on screen: the slider starts at half the size's groups (10: 1, 25: 3, 40: 4)
