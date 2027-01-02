@@ -2,8 +2,8 @@
 # so translators always see the current text and the release packager (release.yml) can fill the
 # Locales/<locale>.lua files with their translations.
 # The phrase list is Locales/enUS.lua, regenerated from every L["..."] in the code (tools/enus.js).
-# CurseForge cuts a request off after 30 seconds, so tools/upload-phrases.js sends the list in small parts.
-# Phrases dropped from the list stay on CurseForge until someone runs this by hand with "clean" ticked.
+# CurseForge often cuts the upload off after 30 seconds, so tools/upload-phrases.js keeps trying for about 25 minutes.
+# Phrases dropped from the list are deleted on CurseForge unless someone has translated them.
 name: Upload localization phrases
 
 on:
@@ -13,11 +13,6 @@ on:
     paths:
       - Locales/enUS.lua
   workflow_dispatch:       # run by hand from the Actions tab
-    inputs:
-      clean:
-        description: Also delete dropped phrases nobody translated (one big request, can time out)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -26,12 +21,12 @@ jobs:
   upload:
     environment: localization   # main only; holds CF_API_KEY
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
 
       - name: Upload phrases
-        run: node tools/upload-phrases.js ${{ inputs.clean && '--clean' || '' }}
+        run: node tools/upload-phrases.js
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
