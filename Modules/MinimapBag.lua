@@ -453,8 +453,15 @@ end
 -- stay out of the drawer too, or the addon shows twice
 local leftOut = {}
 
+-- Whether the addon named label made this button ("WSEMinimapButton", made by WowSimsExporter: "WowSims Exporter")
+local function MadeBy(frame, label)
+    local addon = SourceAddon(frame)
+    if not addon then return false end
+    local key = NameKey(label)
+    return key ~= "" and (key == NameKey(addon) or key == NameKey(C_AddOns.GetAddOnTitle(addon) or ""))
+end
 -- A compartment entry for an addon already in the bag as a button, or left on the map as one (by name
--- or icon). Returns that button's entry.
+-- or icon). Returns that button's entry, and true when only the addon that made the button tells.
 local function AlreadyListed(data, label)
     for _, list in ipairs({ entries, leftOut }) do
         for _, e in ipairs(list) do
@@ -465,6 +472,11 @@ local function AlreadyListed(data, label)
             elseif e.kind == "ldb" and data.icon ~= nil and data.icon == e.object.icon then
                 return e
             end
+        end
+    end
+    for _, list in ipairs({ entries, leftOut }) do
+        for _, e in ipairs(list) do
+            if e.kind == "frame" and MadeBy(e.frame, label) then return e, true end
         end
     end
     return nil
@@ -621,8 +633,12 @@ local function CollectEntries()
         local label = StripText(data.text)
         -- FlareUI's own entry only while FlareUI Minimap Button is on (Bag.FlareOn)
         if label == "FlareUI" and not Bag.FlareOn() then label = "" end
-        local match = nil
-        if label ~= "" and not seen[label:lower()] then match = AlreadyListed(data, label) end
+        local match, byAddon = nil, nil
+        if label ~= "" and not seen[label:lower()] then match, byAddon = AlreadyListed(data, label) end
+        -- its menu entry unticked while the list had both: that was to drop the duplicate, and the button stays
+        if byAddon and Left("compartment:" .. label) and not Left("frame:" .. match.name) then
+            GetDb().bagLeave["compartment:" .. label] = nil
+        end
         -- a button known only by its frame name ("abcMinimapButton") takes its compartment title
         if match and match.kind == "frame" and match.label == match.name then
             match.label = label

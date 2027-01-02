@@ -266,6 +266,27 @@ do
     db.bagLeave["ldb:Beta"] = nil
     listed[#listed] = nil
 end
+-- a button whose name and icon don't match its menu entry: the addon that made it tells. One row, one button
+do
+    local wse, biome = NewButton("WSEMinimapButton", 910), NewButton("BiomeInfoMinimapButton", 911)
+    function wse:GetSourceLocation() return "Interface/AddOns/WowSimsExporter/Minimap.lua:41" end
+    function biome:GetSourceLocation() return "Interface/AddOns/BiomeTracker/Button.lua:3" end
+    local title = env.C_AddOns.GetAddOnTitle
+    env.C_AddOns.GetAddOnTitle = function(addon) return addon == "BiomeTracker" and "|cff00ff00Biome Ahead|r" or nil end
+    listed[#listed + 1] = { text = "WowSims Exporter", icon = 920, func = function() error("shown twice") end }
+    listed[#listed + 1] = { text = "Biome Ahead", icon = 921, func = function() error("shown twice") end }
+    db.bagLeave["compartment:Biome Ahead"] = true   -- the workaround: one of the two unticked
+    badge:Click()
+    assert(wse:GetParent() == drawer and biome:GetParent() == drawer, "both buttons in the drawer")
+    assert(not button("WowSims Exporter") and not button("Biome Ahead"), "and no second entry")
+    assert(not db.bagLeave["compartment:Biome Ahead"], "the unticked duplicate is forgotten")
+    local count = {}
+    for _, row in ipairs(bag.AddonChoices()) do count[row[2]] = (count[row[2]] or 0) + 1 end
+    assert(count["WowSims Exporter"] == 1 and count["Biome Ahead"] == 1 and not count.WSEMinimapButton and not count.BiomeInfoMinimapButton)
+    ui:emit("GLOBAL_MOUSE_DOWN")
+    listed[#listed], listed[#listed - 1] = nil, nil
+    env.C_AddOns.GetAddOnTitle = title
+end
 -- a frame with thousands of children (a gathering addon's pins) is not listed
 local crowded = env.CreateFrame("Frame", nil, env.UIParent)
 env.CreateFrame("Button", nil, crowded)

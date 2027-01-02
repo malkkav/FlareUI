@@ -888,8 +888,55 @@ ui:emit("PLAYER_REGEN_DISABLED")
 ui.combat = true
 ot:SetMinimized(true)
 assert(item:IsShown(), "combat keeps existing secure item positions")
-ui.combat = false
-event("PLAYER_REGEN_ENABLED")
+-- a click on the minimize button in a fight hides the item buttons and brings them back: a secure click over it
+do
+    local host, over = assert(env.FlareUI_TrackerItems), env.FlareUI_TrackerFightMinimize
+    assert(item:GetParent() == host and host:IsShown())
+    ui.combat = false
+    event("PLAYER_REGEN_ENABLED")
+    assert(not (over and over:IsShown()), "out of a fight the plain button takes the click")
+    ot:SetMinimized(false)
+    local wasPoint, wasStyle, wasAnchor = { ot:GetFrame():GetPoint(1) }, db.minimizeStyle, db.anchor
+    db.anchor = "TOP"
+    ot:GetFrame():ClearAllPoints()
+    ot:GetFrame():SetPoint("TOPRIGHT", env.UIParent, "TOPRIGHT", -50, -50)
+    Widget.GetFrameRef = function(self, key) return self.testRefs[key] end
+    Widget.SetFrameRef = function(self, key, frame) self.testRefs = self.testRefs or {}; self.testRefs[key] = frame end
+    Widget.GetCenter = Widget.GetCenter or function(self) return self:GetLeft() + self:GetWidth() / 2, self:GetBottom() + self:GetHeight() / 2 end
+    local function click()
+        local body = over:GetAttribute("_onclick"):gsub('"%$screen"', "nil")
+        assert(loadstring("local self = ... " .. body))(over)
+        over:GetScript("PostClick")(over)
+    end
+    for _, style in ipairs({ "header", "button" }) do
+        db.minimizeStyle = style
+        ot:Render()
+        assert(item:IsShown())
+        ui:emit("PLAYER_REGEN_DISABLED")
+        over = assert(env.FlareUI_TrackerFightMinimize)
+        assert(over:IsShown())
+        ui.combat = true
+        click()
+        assert(not host:IsShown() and not item:IsVisible() and char.objectiveTracker.minimized, style .. ": minimized, icons gone")
+        assert(over:GetWidth() == over:GetAttribute("shutsize"))
+        click()
+        assert(host:IsShown() and item:IsVisible() and not char.objectiveTracker.minimized, style .. ": open, icons back")
+        click()
+        ui.combat = false
+        event("PLAYER_REGEN_ENABLED")
+        assert(host:IsShown() and not item:IsShown() and not over:IsShown(), "the fight's end: no secure click left")
+        ot:SetMinimized(false)
+    end
+    -- held by its bottom, the header moves with the list: no secure click
+    db.anchor = "BOTTOM"
+    ui:emit("PLAYER_REGEN_DISABLED")
+    assert(not over:IsShown())
+    event("PLAYER_REGEN_ENABLED")
+    db.anchor, db.minimizeStyle = wasAnchor, wasStyle
+    ot:GetFrame():ClearAllPoints()
+    ot:GetFrame():SetPoint(unpack(wasPoint))
+    ot:SetMinimized(true)
+end
 assert(not item:IsShown())
 ot:SetMinimized(false)
 assert(item:IsShown())

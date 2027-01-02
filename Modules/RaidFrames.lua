@@ -872,8 +872,8 @@ local function LayoutGroups()
             if not show then h:Hide() end
             -- Group, Tanks First: each group's tanks on top, the others in their order (the header
             -- groups by the role you set, and those it doesn't list keep their place after them).
-            -- Group, by Role: tanks, damage, healers, then those with no role
-            local inGroup = db.sort == "GROUPTANK" and "TANK" or db.sort == "GROUPROLE" and "TANK,DAMAGER,HEALER,NONE" or nil
+            -- Group, by Role: tanks, healers, damage, as Role and the party frames sort
+            local inGroup = db.sort == "GROUPTANK" and "TANK" or db.sort == "GROUPROLE" and ROLE_ORDER or nil
             -- (each SetAttribute lays a shown header out at once: groupBy never without its groupingOrder,
             -- or Blizzard's update indexes a nil order)
             if inGroup then
@@ -980,7 +980,7 @@ local function PlacePreview()
                 -- (each sample's own group first, its tanks on top)
                 rank[i] = math_ceil(i / GROUP_SIZE) * 10 + (s.role == "TANK" and 0 or 1)
             elseif sort == "GROUPROLE" then
-                rank[i] = math_ceil(i / GROUP_SIZE) * 10 + (s.role == "TANK" and 0 or s.role == "DAMAGER" and 1 or s.role == "HEALER" and 2 or 3)
+                rank[i] = math_ceil(i / GROUP_SIZE) * 10 + (SAMPLE_ROLE_RANK[s.role] or 4)
             elseif sort == "ROLE" then
                 rank[i] = SAMPLE_ROLE_RANK[s.role] or 4
             else
@@ -1463,7 +1463,7 @@ local function BuildSettings()
                      { text = L["Group, Tanks First"], value = "GROUPTANK", isRadio = true },
                      { text = L["Group, by Role"], value = "GROUPROLE", isRadio = true },
                      { text = L["Role"], value = "ROLE", isRadio = true }, { text = L["Class"], value = "CLASS", isRadio = true } },
-          desc = L["The Group choices keep each raid group together; by Role puts tanks first, then damage, then healers. Role and Class fill rows of five."],
+          desc = L["The Group choices keep each raid group together; by Role puts tanks first, then healers, then damage. Role and Class fill rows of five."],
           get = get("sort", "GROUP"), set = set("sort") },
         { name = L["Orientation"], search = L["Groups"], kind = LEM.SettingType.Dropdown, default = "ROWS",
           values = { { text = L["Rows"], value = "ROWS", isRadio = true }, { text = L["Columns"], value = "COLUMNS", isRadio = true } },

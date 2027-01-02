@@ -2477,7 +2477,7 @@ L["The gap between the frames. In Raid Style it's between the bars: 0 makes them
 L["The gap between the groups, measured between the bars."] = true
 L["The gap between the two frames."] = true
 L["The gold, silver and copper at the bottom of your bags. Default keeps Blizzard's font."] = true
-L["The Group choices keep each raid group together; by Role puts tanks first, then damage, then healers. Role and Class fill rows of five."] = true
+L["The Group choices keep each raid group together; by Role puts tanks first, then healers, then damage. Role and Class fill rows of five."] = true
 L["The guild line on players' tooltips, with or without their rank."] = true
 L["The health and power numbers show only while you point at the frame, as Blizzard's own option does."] = true
 L["The health bar's texture."] = true

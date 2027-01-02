@@ -128,6 +128,19 @@ assert(drivers[W.driver], "waits for the fight's end")
 ui.combat = false
 ui:emit("PLAYER_REGEN_ENABLED")
 assert(not drivers[W.driver] and not next(over) and not W.listening, "off again")
+-- turned on in a fight, or a reload in one: it starts as the fight ends
+for _, start in ipairs({ W.Apply, function() ui:emit("PLAYER_ENTERING_WORLD") end }) do
+    db.autoWand = true
+    ui.combat = true
+    start()
+    assert(not drivers[W.driver], "nothing secure is touched in the fight")
+    ui.combat = false
+    ui:emit("PLAYER_REGEN_ENABLED")
+    assert(drivers[W.driver], "on once the fight ends")
+    db.autoWand = false
+    W.Apply()
+    assert(not drivers[W.driver] and not W.listening)
+end
 
 -- where it can't work, right-click stays the game's
 db.autoWand = true

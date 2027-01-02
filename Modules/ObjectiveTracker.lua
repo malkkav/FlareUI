@@ -2236,10 +2236,82 @@ end
 -- Secure buttons, on UIParent by screen position (a protected frame may only anchor to UIParent),
 -- beside their quest's title. In combat they stay put and work; the layout catches up after.
 --------------------------------------------------
+-- Their parent: a fight's secure click hides it, and every button with it (OT.FightMinimize)
+function OT.ItemHost()
+    local host = OT.itemHost
+    if not host then
+        host = CreateFrame("Frame", "FlareUI_TrackerItems", UIParent, "SecureHandlerBaseTemplate")
+        host:SetAllPoints(UIParent)
+        OT.itemHost = host
+    end
+    return host
+end
+
+-- Minimizing in a fight: the item buttons are protected, so only a secure click can hide them. It lies over the
+-- minimize button for the fight, by screen position (anchored to the tracker, it would make the tracker protected
+-- too), and moves to the lone "+" and back with Minimize Style Button. Only with the tracker held by its top: held
+-- by its bottom, the header moves as the list changes. fighting: PLAYER_REGEN_DISABLED, before lockdown.
+OT.FIGHT_CLICK = [[
+    local host = self:GetFrameRef("items")
+    local open = not host:IsShown()
+    if open then host:Show() else host:Hide() end
+    local spot = open and "open" or "shut"
+    local size = self:GetAttribute(spot .. "size")
+    self:SetWidth(size)
+    self:SetHeight(size)
+    self:ClearAllPoints()
+    self:SetPoint("CENTER", "$screen", "BOTTOMLEFT", self:GetAttribute(spot .. "x"), self:GetAttribute(spot .. "y"))
+]]
+function OT.FightMinimize(fighting)
+    local host, b = OT.itemHost, OT.fightClick
+    if not host or InCombatLockdown() then return end
+    host:Show()
+    local right, top = OT:Side()
+    local x, y = header.minimize:GetCenter()
+    if not (fighting and top and x and state.itemsShown > 0 and holder:IsVisible()) then
+        if b then b:Hide() end
+        return
+    end
+    if not b then
+        b = CreateFrame("Button", "FlareUI_TrackerFightMinimize", UIParent, "SecureHandlerClickTemplate")
+        b:SetFrameStrata("MEDIUM")
+        b:SetFrameRef("items", host)
+        b:SetAttribute("_onclick", OT.FIGHT_CLICK)
+        -- the tracker follows the buttons, so the two can't disagree
+        b:SetScript("PostClick", function() OT:SetMinimized(not host:IsShown()) end)
+        -- (the button underneath lights up and shows its tooltip)
+        local function Under(script)
+            return function()
+                local target = miniButton and miniButton:IsShown() and miniButton or header.minimize
+                local run = target:GetScript(script)
+                if run then run(target) end
+            end
+        end
+        b:SetScript("OnEnter", Under("OnEnter"))
+        b:SetScript("OnLeave", Under("OnLeave"))
+        OT.fightClick = b
+    end
+    local size = header.minimize:GetWidth()
+    b:SetAttribute("openx", x)
+    b:SetAttribute("openy", y)
+    b:SetAttribute("opensize", size)
+    if GetDb().minimizeStyle == "button" then
+        local half = C.LONE / 2
+        x, y, size = right and holder:GetRight() - half or holder:GetLeft() + half, holder:GetTop() - half, C.LONE
+    end
+    b:SetAttribute("shutx", x)
+    b:SetAttribute("shuty", y)
+    b:SetAttribute("shutsize", size)
+    b:SetSize(b:GetAttribute("opensize"), b:GetAttribute("opensize"))
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", UIParent, "BOTTOMLEFT", b:GetAttribute("openx"), b:GetAttribute("openy"))
+    b:Show()
+end
+
 local function GetItemButton(i)
     local b = itemButtons[i]
     if b then return b end
-    b = CreateFrame("Button", "FlareUI_TrackerItem" .. i, UIParent, "SecureActionButtonTemplate")
+    b = CreateFrame("Button", "FlareUI_TrackerItem" .. i, OT.ItemHost(), "SecureActionButtonTemplate")
     local size = C.ITEM_SIZE
     b:SetSize(size, size)
     b:SetFrameStrata("MEDIUM")
@@ -2349,9 +2421,10 @@ function OT:UpdateItemCounts()
     self:UpdateItemCooldowns()
 end
 
--- Minimized or hidden in combat the buttons cannot hide (they are protected) and stay where they are,
--- visible and working: made invisible, a click on the empty spot would still use the item. They go
--- once the fight ends. (Minimizing at the start of a fight runs before lockdown and hides them.)
+-- Filtered or hidden in combat, or minimized with the key, the buttons cannot hide (they are protected) and stay
+-- where they are, visible and working: made invisible, a click on the empty spot would still use the item. They go
+-- once the fight ends. (A click on the minimize button hides them: OT.FightMinimize. Minimizing at the start of a
+-- fight runs before lockdown and hides them.)
 function OT:UpdateItemButtons()
     local showing = holder and holder:IsVisible() and scroll:IsShown()
     if InCombatLockdown() then
@@ -3553,7 +3626,7 @@ end
 function OT:IsMouseOverExtras()
     if miniButton and miniButton:IsShown() and miniButton:IsMouseOver() then return true end
     for _, b in ipairs(itemButtons) do
-        if b:IsShown() and b:IsMouseOver() then return true end
+        if b:IsVisible() and b:IsMouseOver() then return true end
     end
     return false
 end
@@ -4315,6 +4388,7 @@ function OT:Init()
             if state.autoTrackWait then OT.AutoTrackLater() end
             local wasFrozen = state.frozenOrder ~= nil
             state.frozenOrder, state.frozenCollapsed, state.frozenZones = nil, nil, nil
+            OT.FightMinimize()
             OT:CheckContext()
             OT.ItemMouse()
             if wasFrozen then OT:Render() end
@@ -4325,6 +4399,7 @@ function OT:Init()
             -- (the secure click over a quest line: hidden while it still can be)
             OT.HideSecureClick()
             OT:CheckContext()
+            OT.FightMinimize(true)
             OT:FreezeForCombat()
             return
         elseif event == "BAG_UPDATE_COOLDOWN" then

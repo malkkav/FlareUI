@@ -234,7 +234,7 @@ do
 end
 assert(br.AuraMatters("player", { addedAuras = {} }) and br.AuraMatters("party1", { addedAuras = { { name = "hidden" } } }),
     "the player, and a name that can't be read, always count")
--- Divine Spirit counts every member, the party's warrior too: Spirit speeds health regeneration (#314)
+-- Divine Spirit counts mana users only: never the party's warrior, and the member again as a mage
 do
     local unitLevel = env.UnitLevel
     env.UnitLevel = function() return 60 end
@@ -242,7 +242,13 @@ do
     auras.player["Spell 14752"] = { expirationTime = 1000 }
     ui:emit("SPELLS_CHANGED")
     ui:flushTimers()
-    local spirit = assert(iconFor("spirit"), "the warrior is missing Divine Spirit")
+    assert(not iconFor("spirit"), "a warrior needs no Divine Spirit")
+    local unitClass = env.UnitClass
+    env.UnitClass = function(unit) if unit == "party1" then return "Mage", "MAGE" end return unitClass(unit) end
+    ui:emit("SPELLS_CHANGED")
+    ui:flushTimers()
+    local spirit = assert(iconFor("spirit"), "the mage is missing Divine Spirit")
+    env.UnitClass = unitClass
     assert(spirit:GetAttribute("*unit*") == "party1")
     known[14752], auras.player["Spell 14752"], env.UnitLevel = nil, nil, unitLevel
     ui:emit("SPELLS_CHANGED")

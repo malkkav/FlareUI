@@ -89,7 +89,8 @@ end
 
 -- Out of combat only: the driver does the rest. Runs again when a binding, a spell or an option changes.
 function W.Apply()
-    if InCombatLockdown() then return end   -- (PLAYER_REGEN_ENABLED asks again)
+    -- (listening from here on, also when turned on or reloaded in a fight: PLAYER_REGEN_ENABLED asks again)
+    if InCombatLockdown() then W.Listen(true) return end
     local db = Db()
     W.Listen(db ~= nil)
     local keep = db and db.autoWandKeepModified == true
